@@ -42,7 +42,7 @@ Paket adı `com.alimertyasar.sensea` olarak ayarlandı. Eski `com.example.emotio
 
 ## 2.1 Expo Go yerine development build
 
-Expo Go yalnızca Expo'nun kendi modüllerini çalıştırır. Telefonda arka plan temizleme (`modules/sensea-cutout`), abonelikler (RevenueCat) ve bazı bildirim özellikleri **development build** ister. Bir kez kurulur, sonra Expo Go gibi kullanılır: `npx expo start` ile açtığın QR kodu bu uygulamayla okutursun. Native kod değişmedikçe yeniden build almak gerekmez.
+Expo Go yalnızca Expo'nun kendi modüllerini çalıştırır. Abonelikler (RevenueCat) ve bazı bildirim özellikleri **development build** ister. Bir kez kurulur, sonra Expo Go gibi kullanılır: `npx expo start` ile açtığın QR kodu bu uygulamayla okutursun. Native kod değişmedikçe yeniden build almak gerekmez.
 
 **iPhone** (Apple Developer Program üyeliği gerekir, App Store için zaten lazım):
 ```powershell
@@ -205,6 +205,6 @@ Mağaza tarafındaki adımlar:
 - [ ] `/privacy` sayfasındaki e-posta senin (`SENSEA_CONTACT_EMAIL`).
 - [ ] Android: 12 test kullanıcısı × 14 gün tamamlandı.
 - [ ] Mağaza metinleri `store/listing.md` dosyasından kopyalandı.
-- [ ] Development build'de gardıroba fotoğraf eklendi; arka plan telefonda temizlendi (iPhone iOS 17+ ve Android'de ayrı ayrı denendi).
+- [ ] Gardıroba fotoğraf eklendi; arka plan temizlendi (`FAL_KEY` canlı sunucuda tanımlı).
 - [ ] Gerçek telefonda sabah hatırlatması ve haftalık özet bildirimi denendi (Expo Go'da Android'de bildirimler sınırlı; development build ile dene).
 - [ ] Ekran görüntüleri alındı. Bunun için gerçek cihazda, AI açıkken birkaç güzel örnek hazırla.

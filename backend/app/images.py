@@ -21,7 +21,7 @@ from .schemas import Outfit, RenderRef, TagResponse
 FAL_KEY = os.getenv("FAL_KEY", "")
 FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
 FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
-# Fallback only: the app removes backgrounds on the phone when it can. FeyNobg costs about $0.001 per image.
+# FeyNobg costs about $0.001 per image (Dec 2026); BiRefNet can be chosen with SENSEA_BG_MODEL.
 FAL_BG_MODEL = os.getenv("SENSEA_BG_MODEL", "fal-ai/feynobg")
 
 # Settings carried over from the original Sensea image prompts, softened where needed.
