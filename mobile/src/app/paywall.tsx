@@ -128,15 +128,18 @@ export default function Paywall() {
       {plans === null && purchasesAvailable && <ActivityIndicator color={C.text} style={{ marginTop: S.xl }} />}
       {!purchasesAvailable && (
         <Txt v="small" color={C.textDim} style={{ marginTop: S.xl }}>
-          {t.storeUnavailable}
+          {Platform.OS === 'web' ? t.webSubsSoon : t.storeUnavailable}
         </Txt>
       )}
 
-      <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.xl }} />
-
-      <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.xl }}>
-        {t.legal}
-      </Txt>
+      {Platform.OS !== 'web' && (
+        <>
+          <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.xl }} />
+          <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.xl }}>
+            {t.legal}
+          </Txt>
+        </>
+      )}
       <View style={styles.links}>
         <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(EULA)}>
           <Txt v="tiny" color={C.textDim} style={styles.link}>

@@ -1,29 +1,87 @@
+# Render Blueprint: the website and the API, both from this repo.
+# Render → New → Blueprint → pick this repository. See mobile/YAYIN_REHBERI.md ("Web sitesi").
 services:
+  # ---------------------------------------------------------------- API (FastAPI)
   - type: web
     name: sensea-api
     runtime: docker
+    region: frankfurt        # closest Render region to Turkey
     rootDir: backend         # monorepo: the API lives in /backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
     buildFilter:
       paths:
-        - backend/**     # changes to the mobile app don't redeploy the API
-    plan: starter            # persistent disk needs a paid plan; free works but quotas reset on deploy
+        - backend/**         # changes to the app/website don't redeploy the API
+    # free: sleeps after 15 min idle and takes about a minute to wake (the website pings it on open).
+    # Quotas and stats live in Cloudflare D1, so nothing is lost when it sleeps. Switch to starter to keep it awake.
+    plan: free
     healthCheckPath: /health
-    disk:
-      name: data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: FAL_KEY
         sync: false
-      - key: REVENUECAT_SECRET_KEY
+      - key: CF_ACCOUNT_ID       # Cloudflare D1 (quotas + anonymous stats)
+        sync: false
+      - key: CF_D1_DATABASE_ID
+        sync: false
+      - key: CF_API_TOKEN
         sync: false
       - key: SENSEA_CONTACT_EMAIL
         sync: false
-      - key: SENSEA_DB
-        value: /data/sensea_usage.db
-      - key: SENSEA_APP_KEY
+      - key: SENSEA_ADMIN_KEY    # for /v1/stats
         generateValue: true
+      - key: SENSEA_APP_KEY      # the website and the apps send this; generated once, copied to the site below
+        generateValue: true
+      - key: SENSEA_IP_SALT      # IP addresses are only stored as salted hashes
+        generateValue: true
+      - key: REVENUECAT_SECRET_KEY
+        sync: false
+
+  # ---------------------------------------------------------------- Website (Expo web, installable PWA)
+  - type: web
+    name: sensea-web
+    runtime: static
+    rootDir: mobile
+    buildCommand: npm ci && npx expo export --platform web --output-dir dist
+    staticPublishPath: dist
+    buildFilter:
+      paths:
+        - mobile/**
+    pullRequestPreviewsEnabled: false
+    envVars:
+      - key: EXPO_PUBLIC_API_URL       # public host name of the API (the app adds https://)
+        fromService:
+          name: sensea-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: EXPO_PUBLIC_APP_KEY
+        fromService:
+          name: sensea-api
+          type: web
+          envVarKey: SENSEA_APP_KEY
+      - key: NODE_VERSION
+        value: "22"
+    routes:
+      - type: rewrite          # single-page app: every path is served by index.html
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self), geolocation=(self), microphone=()

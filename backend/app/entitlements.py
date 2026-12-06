@@ -72,69 +72,110 @@ async def resolve_tier(user_id: str | None, dev_tier: str | None = None) -> str:
 
 
 class Usage:
-    """Tiny persistent counter store. Point SENSEA_DB at a persistent disk in production."""
+    """Usage quotas and anonymous event counters.
+
+    Storage: Cloudflare D1 when CF_ACCOUNT_ID, CF_D1_DATABASE_ID and CF_API_TOKEN are set (production on a
+    server without a persistent disk, e.g. Render's free plan), otherwise a local SQLite file (SENSEA_DB).
+    Both speak the same SQL. Quota updates are single atomic statements, so no locking is needed.
+    """
+
+    SCHEMA = [
+        "CREATE TABLE IF NOT EXISTS usage (user TEXT, kind TEXT, period TEXT, n INTEGER, PRIMARY KEY (user, kind, period))",
+        # Anonymous product analytics: daily counts per event name and tier. No user ids, no content.
+        "CREATE TABLE IF NOT EXISTS events (day TEXT, name TEXT, tier TEXT, n INTEGER, PRIMARY KEY (day, name, tier))",
+    ]
 
     def __init__(self, path: str | None = None):
-        self.path = path or os.getenv("SENSEA_DB", "sensea_usage.db")
-        self._lock = threading.Lock()
-        self._db = sqlite3.connect(self.path, check_same_thread=False)
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS usage (user TEXT, kind TEXT, period TEXT, n INTEGER, PRIMARY KEY (user, kind, period))"
-        )
-        # Anonymous product analytics: daily counts per event name and tier. No user ids, no content.
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS events (day TEXT, name TEXT, tier TEXT, n INTEGER, PRIMARY KEY (day, name, tier))"
-        )
-        self._db.commit()
+        self.d1 = None
+        acc, dbid, tok = os.getenv("CF_ACCOUNT_ID"), os.getenv("CF_D1_DATABASE_ID"), os.getenv("CF_API_TOKEN")
+        if acc and dbid and tok and path is None:
+            self.d1 = (f"https://api.cloudflare.com/client/v4/accounts/{acc}/d1/database/{dbid}/query", tok)
+            self._http = httpx.AsyncClient(timeout=10)
+        else:
+            self.path = path or os.getenv("SENSEA_DB", "sensea_usage.db")
+            self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+            self._lock = threading.Lock()
+            for stmt in self.SCHEMA:
+                self._db.execute(stmt)
+        self._ready = self.d1 is None
+        self._takes = 0
+
+    @property
+    def backend(self) -> str:
+        return "d1" if self.d1 else "sqlite"
+
+    async def _q(self, sql: str, params: list | tuple = ()) -> list[dict]:
+        if self.d1:
+            url, tok = self.d1
+            r = await self._http.post(url, json={"sql": sql, "params": [str(p) for p in params]},  # the API takes strings
+                                      headers={"Authorization": f"Bearer {tok}"})
+            data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+            if r.status_code != 200 or not data.get("success", False):
+                raise RuntimeError(f"D1 error {r.status_code}: {str(data.get('errors'))[:200]}")
+            return data["result"][0].get("results") or []
+        with self._lock:
+            cur = self._db.execute(sql, tuple(params))
+            cols = [c[0] for c in cur.description] if cur.description else []
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+    async def _ensure(self) -> None:
+        if not self._ready:
+            for stmt in self.SCHEMA:
+                await self._q(stmt)
+            self._ready = True
 
     @staticmethod
     def period(kind: str) -> str:
         now = datetime.now(timezone.utc)
         return now.strftime("%Y-%m-%d") if kind.endswith("_day") else now.strftime("%Y-%m")
 
-    def used(self, user: str, kind: str) -> int:
-        row = self._db.execute(
-            "SELECT n FROM usage WHERE user=? AND kind=? AND period=?", (user, kind, self.period(kind))
-        ).fetchone()
-        return row[0] if row else 0
+    async def used(self, user: str, kind: str) -> int:
+        await self._ensure()
+        rows = await self._q("SELECT n FROM usage WHERE user=? AND kind=? AND period=?", (user, kind, self.period(kind)))
+        return int(rows[0]["n"]) if rows else 0
 
-    def take(self, user: str, kind: str, limit: int) -> bool:
+    async def take(self, user: str, kind: str, limit: int) -> bool:
         """Atomically consume one unit; False if the limit is reached."""
-        with self._lock:
-            n = self.used(user, kind)
-            if n >= limit:
-                return False
-            self._db.execute(
-                "INSERT INTO usage (user, kind, period, n) VALUES (?, ?, ?, 1) "
-                "ON CONFLICT(user, kind, period) DO UPDATE SET n = n + 1",
-                (user, kind, self.period(kind)),
-            )
-            self._db.commit()
-            return True
+        if limit <= 0:
+            return False
+        await self._ensure()
+        rows = await self._q(
+            "INSERT INTO usage (user, kind, period, n) VALUES (?, ?, ?, 1) "
+            "ON CONFLICT(user, kind, period) DO UPDATE SET n = n + 1 WHERE usage.n < ? RETURNING n",
+            (user, kind, self.period(kind), limit),
+        )
+        self._takes += 1
+        if self._takes % 500 == 1:
+            await self.cleanup()
+        return bool(rows)
 
-    def give_back(self, user: str, kind: str) -> None:
-        with self._lock:
-            self._db.execute(
-                "UPDATE usage SET n = MAX(0, n - 1) WHERE user=? AND kind=? AND period=?", (user, kind, self.period(kind))
-            )
-            self._db.commit()
+    async def give_back(self, user: str, kind: str) -> None:
+        await self._ensure()
+        await self._q("UPDATE usage SET n = MAX(0, n - 1) WHERE user=? AND kind=? AND period=?",
+                      (user, kind, self.period(kind)))
 
-    def left(self, user: str, kind: str, limit: int) -> int:
-        return max(0, limit - self.used(user, kind))
+    async def left(self, user: str, kind: str, limit: int) -> int:
+        return max(0, limit - await self.used(user, kind))
 
-    def count_event(self, name: str, tier: str) -> None:
+    async def cleanup(self) -> None:
+        """Drop counters older than ~2 months (daily periods sort as YYYY-MM-DD, monthly as YYYY-MM)."""
+        cutoff = datetime.now(timezone.utc).strftime("%Y-%m")
+        prev = f"{int(cutoff[:4]) - (1 if cutoff[5:] == '01' else 0)}-{(int(cutoff[5:]) - 2) % 12 + 1:02d}"
+        await self._q("DELETE FROM usage WHERE period < ?", (prev,))
+
+    async def count_event(self, name: str, tier: str) -> None:
+        await self._ensure()
         day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        with self._lock:
-            self._db.execute(
-                "INSERT INTO events (day, name, tier, n) VALUES (?, ?, ?, 1) "
-                "ON CONFLICT(day, name, tier) DO UPDATE SET n = n + 1",
-                (day, name, tier),
-            )
-            self._db.commit()
+        await self._q(
+            "INSERT INTO events (day, name, tier, n) VALUES (?, ?, ?, 1) "
+            "ON CONFLICT(day, name, tier) DO UPDATE SET n = n + 1",
+            (day, name, tier),
+        )
 
-    def event_stats(self, days: int = 30) -> list[dict]:
-        rows = self._db.execute(
+    async def event_stats(self, days: int = 30) -> list[dict]:
+        await self._ensure()
+        rows = await self._q(
             "SELECT day, name, tier, n FROM events WHERE day >= date('now', ?) ORDER BY day DESC, name",
             (f"-{days} day",),
-        ).fetchall()
-        return [{"day": d, "name": n, "tier": t, "count": c} for d, n, t, c in rows]
+        )
+        return [{"day": r["day"], "name": r["name"], "tier": r["tier"], "count": r["n"]} for r in rows]

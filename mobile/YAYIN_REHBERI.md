@@ -14,7 +14,7 @@
 
 ## 1. Backend'i yayına al
 
-`backend/README.md` dosyasındaki adımları izle. Sonunda iki şeyin olmalı:
+Kökteki [`WEB_YAYIN.md`](../WEB_YAYIN.md) adımlarını izle (Render Blueprint, API ile web sitesini birlikte kurar). Sonunda iki şeyin olmalı:
 
 - API adresi, örneğin `https://sensea-api.onrender.com`
 - Gizlilik politikası adresi: `https://sensea-api.onrender.com/privacy`. Mağazalar bu URL'yi zorunlu istiyor.

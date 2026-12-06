@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
 import time
@@ -84,7 +85,20 @@ def _burst(client_id: str, limit: int | None = None) -> None:
     q.append(now)
 
 
+IP_SALT = os.getenv("SENSEA_IP_SALT", "sensea")
+
+
+def _hash_ip(ip: str) -> str:
+    """Counters are keyed by a salted hash, so raw IP addresses are never stored."""
+    return hashlib.sha256(f"{IP_SALT}:{ip}".encode()).hexdigest()[:20]
+
+
 def client_ip(request: Request) -> str | None:
+    ip = _raw_client_ip(request)
+    return _hash_ip(ip) if ip else None
+
+
+def _raw_client_ip(request: Request) -> str | None:
     """The caller's real address, or None if it can't be known reliably.
 
     Behind Render the socket address is Render's own proxy, shared by every user, so without the
@@ -106,20 +120,20 @@ def _ip_capped(ip: str | None, tier: str, kind: str) -> bool:
     return bool(ip) and tier == "free" and kind in IP_FREE_DAILY
 
 
-def _take_daily(user: str, ip: str | None, tier: str, kind: str) -> bool:
+async def _take_daily(user: str, ip: str | None, tier: str, kind: str) -> bool:
     """Consume one unit of a daily quota: per install, plus a per-IP ceiling on the free tier."""
-    if not usage().take(user, kind, LIMITS[tier][kind]):
+    if not await usage().take(user, kind, LIMITS[tier][kind]):
         return False
-    if _ip_capped(ip, tier, kind) and not usage().take(f"ip:{ip}", kind, IP_FREE_DAILY[kind]):
-        usage().give_back(user, kind)
+    if _ip_capped(ip, tier, kind) and not await usage().take(f"ip:{ip}", kind, IP_FREE_DAILY[kind]):
+        await usage().give_back(user, kind)
         return False
     return True
 
 
-def _give_back_daily(user: str, ip: str | None, tier: str, kind: str) -> None:
-    usage().give_back(user, kind)
+async def _give_back_daily(user: str, ip: str | None, tier: str, kind: str) -> None:
+    await usage().give_back(user, kind)
     if _ip_capped(ip, tier, kind):
-        usage().give_back(f"ip:{ip}", kind)
+        await usage().give_back(f"ip:{ip}", kind)
 
 
 async def _context(request: Request, x_sensea_key: str | None, x_install_id: str | None, x_dev_tier: str | None):
@@ -142,6 +156,7 @@ def health():
         "engine": "ai" if llm_enabled() else "fallback",
         "model": MODEL if llm_enabled() else None,
         "renders": "fal" if images.render_enabled() else "demo",
+        "storage": usage().backend,
     }
 
 
@@ -153,9 +168,9 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
     u = usage()
     return MeResponse(
         tier=tier,
-        daily_left=u.left(user, "recommend_day", lim["recommend_day"]) if tier == "free" else None,
-        renders_left=u.left(user, "render_month", lim["render_month"]),
-        tags_left=u.left(user, "tag_month", lim["tag_month"]),
+        daily_left=await u.left(user, "recommend_day", lim["recommend_day"]) if tier == "free" else None,
+        renders_left=await u.left(user, "render_month", lim["render_month"]),
+        tags_left=await u.left(user, "tag_month", lim["tag_month"]),
     )
 
 
@@ -163,7 +178,7 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
 async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                     x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if not _take_daily(user, ip, tier, "recommend_day"):
+    if not await _take_daily(user, ip, tier, "recommend_day"):
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
     if tier != "plus":
         req.wardrobe = None  # wardrobe outfits are a Premium Plus feature
@@ -192,7 +207,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if req.index >= len(req.outfit.items):
         raise HTTPException(status_code=422, detail="BAD_INDEX")
-    if not _take_daily(user, ip, tier, "swap_day"):
+    if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
     if tier != "plus":
         req.wardrobe = None
@@ -208,7 +223,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
         req.seed += attempt
         item = validate_swap(swap_fallback(req), req)
     if not item:
-        _give_back_daily(user, ip, tier, "swap_day")
+        await _give_back_daily(user, ip, tier, "swap_day")
         raise HTTPException(status_code=422, detail="NO_ALTERNATIVE")
     return SwapResponse(item=item)
 
@@ -220,16 +235,16 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     if tier == "free":
         raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
     limit = LIMITS[tier]["render_month"]
-    if not usage().take(user, "render_month", limit):
+    if not await usage().take(user, "render_month", limit):
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
     refs = req.refs if tier == "plus" else None
     try:
         image, provider = await images.render(req.outfit, req.fit, req.dominant, refs)
     except Exception as exc:
-        usage().give_back(user, "render_month")
+        await usage().give_back(user, "render_month")
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
-    return RenderResponse(image=image, provider=provider, remaining=usage().left(user, "render_month", limit))
+    return RenderResponse(image=image, provider=provider, remaining=await usage().left(user, "render_month", limit))
 
 
 async def _none() -> None:
@@ -242,7 +257,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
-    if not usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
+    if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
     # Background removal runs alongside tagging and is kept even if the AI tagger fails.
     cut_task = asyncio.create_task(images.remove_background(req.image_b64) if req.remove_bg else _none())
@@ -252,7 +267,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
             res = await tag_with_llm(req.image_b64, req.locale)
             if res is None:
                 cut_task.cancel()
-                usage().give_back(user, "tag_month")
+                await usage().give_back(user, "tag_month")
                 raise HTTPException(status_code=422, detail="NOT_A_GARMENT")
         except HTTPException:
             raise
@@ -264,7 +279,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
             res = images.tag_locally(req.image_b64, req.locale)
         except Exception as exc:
             cut_task.cancel()
-            usage().give_back(user, "tag_month")
+            await usage().give_back(user, "tag_month")
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
     res.cutout = await cut_task
     return res
@@ -288,14 +303,14 @@ async def event(ev: EventIn, request: Request, x_sensea_key: str | None = Header
     """Anonymous counter. Only the event name and the subscription tier are recorded."""
     _, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if ev.name in EVENTS:
-        usage().count_event(ev.name, tier)
+        await usage().count_event(ev.name, tier)
 
 
 @app.get("/v1/stats")
-def stats(days: int = 30, x_admin_key: str | None = Header(default=None)):
+async def stats(days: int = 30, x_admin_key: str | None = Header(default=None)):
     if not ADMIN_KEY or x_admin_key != ADMIN_KEY:
         raise HTTPException(status_code=404)
-    return usage().event_stats(min(max(days, 1), 365))
+    return await usage().event_stats(min(max(days, 1), 365))
 
 
 PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -303,7 +318,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body>
 <h1>Sensea Gizlilik Politikası</h1>
 <p>Sensea hesap oluşturmanı istemez. Adın, stil tercihin ve duygu günlüğün yalnızca cihazında saklanır.</p>
-<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir; sunucumuzda saklanmaz ve kayıt altına alınmaz. Kötüye kullanımı önlemek için cihazına özel rastgele bir kimlik ve IP adresi geçici olarak (en fazla 1 saat, yalnızca bellekte) kullanılır.</p>
+<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir; sunucumuzda saklanmaz ve kayıt altına alınmaz. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için cihazına özel rastgele bir kimlik ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
 <h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle, arka planını temizlemek için fal.ai ile işlenir ve saklanmaz; fotoğrafların yalnızca cihazında durur.</p>
 <h2>Abonelikler</h2><p>Ödemeler Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu doğrulamak için RevenueCat kullanılır ve ona yalnızca rastgele uygulama kimliğin ile satın alma bilgisi iletilir.</p>
@@ -314,7 +329,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>İletişim</h2><p>CONTACT_EMAIL</p>
 <hr><h1>Privacy Policy (English)</h1>
 <p>Sensea does not require an account. Your name, style preference and mood journal are stored only on your device.</p>
-<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not stored or logged on our server. A random per-install identifier and your IP address are used temporarily (in memory, at most 1 hour) to prevent abuse.</p>
+<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not stored or logged on our server. To prevent abuse and enforce daily limits, a random per-install identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
 <h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour and with fal.ai to remove the background, and is not stored; your photos stay on your device.</p>
 <h2>Subscriptions</h2><p>Payments are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and receives only your random app identifier and purchase information.</p>
