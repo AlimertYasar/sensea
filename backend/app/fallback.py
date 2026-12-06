@@ -22,38 +22,41 @@ LEXICON: dict[str, list[str]] = {
     "happy": [
         "mutlu", "sevin", "neşe", "keyif", "harika", "süper", "iyiyim", "iyi hissed", "memnun", "şükür",
         "güzel", "gülümse", "happy", "glad", "joy", "great", "good", "cheerful", "delighted", "grateful",
-        "thankful", "lovely", "wonderful", "amazing", "😊", "😄", "😁", "🙂", "🥰", "❤",
+        "thankful", "lovely", "wonderful", "amazing", "good mood", "neşeli", "gülmekten", "😊", "😄", "😁", "🙂", "🥰", "❤", "😂",
     ],
     "excited": [
         "heyecan", "sabırsız", "coşku", "enerjik", "hevesl", "can atıyor", "bayılıyorum", "çılgın", "parti",
-        "excited", "thrilled", "pumped", "hyped", "can't wait", "cant wait", "eager", "energetic", "🤩", "🎉", "🔥",
+        "kıpır", "konser", "enerjim yüksek", "enerjim yerinde", "excited", "thrilled", "pumped", "hyped", "can't wait",
+        "cant wait", "eager", "energetic", "🤩", "🎉", "🔥", "🥳",
     ],
     "calm": [
         "sakin", "huzur", "rahat", "dingin", "sessiz", "normal", "idare", "fena değil", "dengeli",
         "calm", "relaxed", "peaceful", "chill", "fine", "okay", "serene", "balanced", "😌",
     ],
     "confident": [
-        "özgüven", "güçlü", "kendimden emin", "eminim", "hazırım", "başar", "gurur", "iddialı", "kararlı",
+        "özgüven", "güçlü", "kendimden emin", "eminim", "hazırım", "başar", "gurur", "iddialı", "kararlı", "güveniyorum",
+        "kendime güven", "yapabilirim",
         "confident", "strong", "proud", "ready", "powerful", "determined", "bold", "unstoppable", "💪", "😎",
     ],
     "tired": [
         "yorgun", "yoruldu", "yorul", "bitkin", "uykusuz", "uyku", "tükendi", "tükenmiş", "halsiz", "enerjim yok",
-        "bıkkın", "tired", "exhausted", "sleepy", "drained", "burnt out", "burned out", "worn out", "fatigued",
+        "bıkkın", "pilim bitti", "bitik", "uyumadım", "uykum", "tired", "exhausted", "sleepy", "drained", "burnt out", "burned out", "worn out", "fatigued",
         "😴", "🥱",
     ],
     "sad": [
         "üzgün", "üzül", "mutsuz", "kötü", "hüzün", "ağla", "kırgın", "yalnız", "boşluk", "moralim", "keder",
-        "özledim", "sad", "down", "unhappy", "lonely", "cry", "depressed", "blue", "heartbroken", "miss",
+        "özledim", "canım sıkkın", "canım sıkıl", "sıkıldım", "içim daraldı", "anlamsız", "sad", "down", "unhappy", "lonely", "cry", "depressed", "blue", "heartbroken", "miss",
         "😢", "😭", "😔",
     ],
     "anxious": [
         "kaygı", "endişe", "gergin", "stres", "panik", "korku", "korkuyorum", "tedirgin", "huzursuz", "sınav",
-        "anxious", "nervous", "worried", "stressed", "panic", "scared", "afraid", "overwhelmed", "tense",
+        "kafam karışık", "içim içimi", "anxious", "nervous", "worried", "stressed", "panic", "scared", "afraid",
+        "overwhelmed", "tense", "overthinking",
         "😰", "😟",
     ],
     "angry": [
         "sinir", "kızgın", "kızdım", "kızıyorum", "öfke", "deliriyorum", "bıktım", "nefret", "gıcık",
-        "angry", "mad", "furious", "annoyed", "pissed", "irritated", "hate", "frustrated", "😡", "😠", "🤬",
+        "tepemde", "kafayı yi", "ters gid", "angry", "mad", "furious", "annoyed", "pissed", "irritated", "hate", "frustrated", "😡", "😠", "🤬",
     ],
 }
 
@@ -67,10 +70,15 @@ DIRECT = {
 BOOSTERS = {"çok", "aşırı", "acayip", "cidden", "fazla", "so", "very", "really", "extremely", "super", "too"}
 NEGATORS_AFTER = {"değil", "değilim", "degil"}
 NEGATORS_BEFORE = {"not", "never", "isn't", "dont", "don't", "hiç"}
+POSITIVE = {"happy", "excited", "calm", "confident"}
+# "Harika, yine yağmur 🙄" / "Oh great, another Monday": praise words used sarcastically
+SARCASM = re.compile(r"🙄|\b(harika|süper|ne güzel|great|perfect|wonderful)\b[^.!?]{0,25}\b(yine|again|another|just what)")
 
 CRISIS = [
     "intihar", "kendimi öldür", "ölmek istiyorum", "yaşamak istemiyorum", "kendime zarar", "canıma kıy",
     "suicide", "kill myself", "want to die", "end my life", "self harm", "self-harm", "hurt myself",
+    "don't want to be here anymore", "dont want to be here anymore", "want it all to stop", "her şeye son ver",
+    "yaşamanın anlamı yok",
 ]
 
 LIFT = {
@@ -103,14 +111,23 @@ def read_emotions(text: str) -> tuple[dict[str, float], float]:
                 before = t[:start].split()[-2:]
                 after = t[m.end():].split()[:2]
                 if any(w in NEGATORS_AFTER for w in after) or any(w in NEGATORS_BEFORE for w in before):
+                    if emo in POSITIVE:  # "hiç mutlu değilim" / "not happy" reads as sad
+                        scores["sad"] += 1.0
+                        hits += 1
                     continue
                 weight = 1.6 if any(w in BOOSTERS for w in before) else 1.0
                 scores[emo] += weight
                 hits += 1
 
+    if any(c in t for c in CRISIS):  # crisis wording without the usual sad words is still sadness
+        scores["sad"] += 2.0
+        hits += 1
     if hits == 0:
         scores["calm"] = 1.0
         return scores, 0.25
+    if SARCASM.search(t) and scores["happy"] > 0:
+        scores["angry"] += scores["happy"]
+        scores["happy"] = 0.0
 
     for e in scores:
         scores[e] += 0.05  # a little background so mixes stay proportional

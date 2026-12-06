@@ -532,3 +532,48 @@ def test_tag_skips_server_cutout_when_phone_did_it(monkeypatch):
     body["remove_bg"] = True
     r = client.post("/v1/wardrobe/tag", json=body, headers={"X-Dev-Tier": "plus", "X-Install-Id": "cut2"})
     assert r.json()["cutout"] == "data:image/png;base64,AAAA" and calls == [1]
+
+
+def test_call_tool_forces_tool_only_where_supported(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import app.llm as llm
+
+    seen = []
+
+    class FakeMessages:
+        async def create(self, **kw):
+            seen.append(kw)
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="tool_use", input={"ok": True})],
+                usage=SimpleNamespace(input_tokens=100, output_tokens=20, cache_read_input_tokens=0,
+                                      cache_creation_input_tokens=0))
+
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(messages=FakeMessages()))
+    tool = {"name": "t", "input_schema": {"type": "object"}}
+    out, stats = asyncio.run(llm.call_tool(model="claude-haiku-5-5", system="S", tool=tool, content="x", max_tokens=10))
+    assert out == {"ok": True} and stats["output_tokens"] == 20
+    assert seen[0]["tool_choice"] == {"type": "tool", "name": "t"}
+    assert seen[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
+    # Sonnet / Opus 5.5 reject a forced tool_choice: auto + instruction, thinking blocks skipped
+    asyncio.run(llm.call_tool(model="claude-sonnet-5-5", system="S", tool=tool, content="x", max_tokens=10, effort="low"))
+    assert seen[1]["tool_choice"] == {"type": "auto"} and "calling the t tool" in seen[1]["system"][0]["text"]
+    assert seen[1]["extra_body"] == {"output_config": {"effort": "low"}}
+
+
+def test_eval_raw_checks_catch_prompt_violations():
+    from evals.run import make_request, raw_checks
+
+    case = {"text": "x", "locale": "tr", "context": {"fit": "menswear", "weather": {"temp_c": 3, "condition": "clear"},
+                                                     "prefs": {"avoid_types": ["boots"]}}}
+    req = make_request(case)
+    item = lambda t, c="#336699": {"type": t, "slot": "x", "name": "Keten gömlek", "color_hex": c, "color_name": "Mavi"}  # noqa: E731
+    raw = {"mood_summary": "Bugün güzel", "outfits": [
+        {"title": "Şık", "why": "çünkü", "tip": "katla", "items": [item("shirt"), item("jeans"), item("boots"), item("skirt")]},
+        {"title": "Şık", "why": "çünkü", "tip": "katla", "items": [item("shirt"), item("jeans"), item("sneakers"), item("coat")]},
+    ]}
+    res = raw_checks(case, req, raw)
+    joined = " ".join(res["raw_problems"])
+    assert not res["raw_ok"]
+    assert "menswear" in joined and "avoided type" in joined and "cold but no outer" in joined
