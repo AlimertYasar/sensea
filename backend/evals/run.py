@@ -3,10 +3,12 @@
 Run from the backend folder (needs ANTHROPIC_API_KEY for AI configs):
 
     python -m evals.run --config haiku:v1 --config haiku:v2 --judge sonnet
+    python -m evals.run --config haiku:v2 --config gemini/gemini-3.5-flash-lite:v2 --config openai/gpt-5-mini:v2
     python -m evals.run --config fallback            # offline baseline, no key needed
     python -m evals.run --config haiku:v2 --only tr-sad,mix-en --repeat 2
 
-A config is  model:prompt[:effort]  (model: haiku | sonnet | opus | full model id | fallback).
+A config is  model:prompt[:effort]. Model: haiku | sonnet | opus | a Claude model id, or
+provider/model for other companies (gemini/..., openai/..., compat/... - see evals/providers.py).
 Results go to evals/results/<time>.md (readable report) and .json (everything, for later comparison).
 """
 
@@ -31,13 +33,19 @@ from app.color_science import color_distance, family_of  # noqa: E402
 from app.fallback import recommend_fallback  # noqa: E402
 from app.postprocess import MENSWEAR_BLOCK, finalize  # noqa: E402
 from app.schemas import RecommendRequest  # noqa: E402
+from evals.providers import call_structured, needed_key  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ALIASES = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
-# USD per million tokens: input, output, cache read, cache write (5 min). Check current prices before relying on them.
+# USD per million tokens: input, output, cache read, cache write (5 min).
+# Claude: platform.claude.com pricing (Dec 2026). Others: third-party price lists (Dec 2026) - verify on the
+# provider's own page, or override with --price model=input,output[,cache_read].
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50, 0.03, 0.0),
+    "gemini-3.8-flash": (0.75, 3.75, 0.075, 0.0),
+    "glm-5.3-flash": (0.075, 0.25, 0.0075, 0.0),
 }
 PRESENT_MIN = 0.15  # an emotion "is there" from this share up
 CLOSE = 80  # redmean colour distance that still counts as "this palette colour"
@@ -50,7 +58,7 @@ COLD_C, HOT_C = 10, 26
 class Config:
     label: str
     engine: str  # ai | fallback
-    model: str = ""
+    model: str = ""  # provider/model spec
     prompt: str = "v1"
     effort: str = ""
 
@@ -59,14 +67,14 @@ def parse_config(s: str) -> Config:
     if s == "fallback":
         return Config(label="fallback", engine="fallback")
     parts = s.split(":")
-    model = ALIASES.get(parts[0], parts[0])
+    model = ALIASES.get(parts[0], parts[0])  # spec, e.g. claude-haiku-5-5 or gemini/gemini-3.5-flash-lite
     prompt = parts[1] if len(parts) > 1 else "v1"
     effort = parts[2] if len(parts) > 2 else ""
     return Config(label=s, engine="ai", model=model, prompt=prompt, effort=effort)
 
 
 def cost_usd(stats: dict) -> float:
-    p = PRICES.get(stats.get("model", ""))
+    p = PRICES.get(str(stats.get("model", "")).split("/")[-1])
     if not p:
         return 0.0
     fresh = stats.get("input_tokens", 0)
@@ -177,8 +185,6 @@ Grade 1-5 (5 = excellent, 3 = acceptable but bland or slightly off, 1 = wrong or
 
 
 async def judge(model: str, case: dict, rec) -> dict:
-    from app.llm import call_tool
-
     shown = {
         "emotions": [(e.key, e.score) for e in rec.emotions[:4]],
         "mood_summary": rec.mood_summary,
@@ -187,8 +193,8 @@ async def judge(model: str, case: dict, rec) -> dict:
     }
     prompt = (f"User wrote ({case['locale']}): {case['text']}\nContext: {json.dumps(case['context'], ensure_ascii=False)}\n"
               f"App answer:\n{json.dumps(shown, ensure_ascii=False, indent=1)}")
-    out, stats = await call_tool(model=model, system=JUDGE_SYSTEM, tool=JUDGE_TOOL, content=prompt, max_tokens=400,
-                                 effort="low")
+    out, stats = await call_structured(model, system=JUDGE_SYSTEM, tool=JUDGE_TOOL, content=prompt, max_tokens=400,
+                                       effort="low")
     out["_cost"] = cost_usd(stats)
     return out
 
@@ -208,9 +214,11 @@ async def run_case(cfg: Config, case: dict, judge_model: str | None, sem: asynci
                 rec = recommend_fallback(req)
                 out.update(latency_s=round(time.perf_counter() - t0, 3), cost=0.0)
             else:
-                from app.llm import recommend_raw
+                from app.llm import TOOL, _user_prompt, system_prompt
 
-                raw, stats = await recommend_raw(req, model=cfg.model, prompt=cfg.prompt, effort=cfg.effort or None)
+                raw, stats = await call_structured(cfg.model, system=system_prompt(cfg.prompt), tool=TOOL,
+                                                   content=_user_prompt(req), max_tokens=2000,
+                                                   effort=cfg.effort or None)
                 out.update(latency_s=stats["latency_s"], cost=cost_usd(stats), tokens=stats)
                 out.update(raw_checks(case, req, raw))
                 rec = finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12])
@@ -307,7 +315,12 @@ async def main() -> None:
     ap.add_argument("--tag", help="only cases with this tag")
     ap.add_argument("--repeat", type=int, default=1, help="run each case N times (checks consistency)")
     ap.add_argument("--concurrency", type=int, default=4)
+    ap.add_argument("--price", action="append", default=[], help="model=input,output[,cache_read] USD per 1M tokens")
     args = ap.parse_args()
+    for p in args.price:
+        name, vals = p.split("=", 1)
+        nums = [float(x) for x in vals.split(",")] + [0.0, 0.0]
+        PRICES[name] = (nums[0], nums[1], nums[2] if len(vals.split(",")) > 2 else nums[0] / 10, 0.0)
 
     cases = [json.loads(line) for line in (HERE / "cases.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.only:
@@ -316,9 +329,14 @@ async def main() -> None:
     if args.tag:
         cases = [c for c in cases if args.tag in c["tags"]]
     configs = [parse_config(c) for c in args.config]
-    if any(c.engine == "ai" for c in configs) and not os.getenv("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is not set (put it in your environment or backend/.env).")
     judge_model = ALIASES.get(args.judge, args.judge) if args.judge else None
+    specs = [c.model for c in configs if c.engine == "ai"] + ([judge_model] if judge_model else [])
+    missing = sorted({needed_key(s) for s in specs if not os.getenv(needed_key(s))})
+    if missing:
+        sys.exit(f"Missing API key(s): {', '.join(missing)} (set them in your environment or backend/.env).")
+    unpriced = sorted({s.split("/")[-1] for s in specs if s.split("/")[-1] not in PRICES})
+    if unpriced:
+        print(f"! No price for {', '.join(unpriced)}: cost shows 0. Add --price model=input,output", flush=True)
 
     sem = asyncio.Semaphore(args.concurrency)
     results: dict[str, list[dict]] = {}
