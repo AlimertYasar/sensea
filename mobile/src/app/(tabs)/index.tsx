@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { DyeLoader } from '@/components/DyeLoader';
+import { InstallHint } from '@/components/InstallHint';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { Button, Chip, Screen, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS, OCCASIONS, STYLES } from '@/lib/catalog';
@@ -100,6 +101,8 @@ export default function Home() {
       <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, maxWidth: 520 }}>
         {t.homeHint}
       </Txt>
+
+      <InstallHint />
 
       {anchorItem && (
         <View style={styles.anchor}>

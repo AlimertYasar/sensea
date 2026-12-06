@@ -651,3 +651,54 @@ def test_eval_gemini_provider_falls_back_to_openapi_schema(monkeypatch):
     schema = bodies[1]["tools"][0]["functionDeclarations"][0]["parameters"]
     assert schema["properties"]["w"] == {"type": "string", "nullable": True}
     assert bodies[1]["toolConfig"]["functionCallingConfig"]["mode"] == "ANY"
+
+
+def test_d1_storage_backend(monkeypatch):
+    """The D1 store sends plain SQL to Cloudflare's REST API; simulate D1 with an in-memory SQLite."""
+    import asyncio
+    import json as _json
+    import sqlite3
+
+    import httpx
+
+    from app.entitlements import Usage
+
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    calls = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        calls.append((str(req.url), req.headers["authorization"]))
+        cur = db.execute(body["sql"], body["params"])
+        cols = [c[0] for c in cur.description] if cur.description else []
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        return httpx.Response(200, json={"success": True, "result": [{"results": rows, "success": True}]})
+
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acc")
+    monkeypatch.setenv("CF_D1_DATABASE_ID", "db1")
+    monkeypatch.setenv("CF_API_TOKEN", "tok")
+
+    async def go():
+        u = Usage()
+        u._http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        assert u.backend == "d1"
+        got = [await u.take("a", "recommend_day", 2) for _ in range(3)]
+        await u.give_back("a", "recommend_day")
+        left = await u.left("a", "recommend_day", 2)
+        await u.count_event("recommend", "free")
+        stats = await u.event_stats(7)
+        return got, left, stats
+
+    got, left, stats = asyncio.run(go())
+    assert got == [True, True, False] and left == 1
+    assert stats[0]["name"] == "recommend" and stats[0]["count"] == 1
+    assert calls[0] == ("https://api.cloudflare.com/client/v4/accounts/acc/d1/database/db1/query", "Bearer tok")
+
+
+def test_ip_is_hashed_before_storage(monkeypatch):
+    import app.main as m
+
+    monkeypatch.setitem(m.IP_FREE_DAILY, "recommend_day", 5)
+    client.post("/v1/recommend", json={"text": "iyiyim"}, headers={"X-Install-Id": "hash1", "True-Client-IP": "192.0.2.55"})
+    rows = m.usage()._db.execute("SELECT user FROM usage WHERE user LIKE 'ip:%'").fetchall()
+    assert rows and all("192.0.2.55" not in r[0] for r in rows)
