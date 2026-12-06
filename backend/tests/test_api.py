@@ -577,3 +577,77 @@ def test_eval_raw_checks_catch_prompt_violations():
     joined = " ".join(res["raw_problems"])
     assert not res["raw_ok"]
     assert "menswear" in joined and "avoided type" in joined and "cold but no outer" in joined
+
+
+def _mock_http(monkeypatch, handler):
+    import httpx
+
+    import evals.providers as pv
+
+    real = httpx.AsyncClient
+
+    class Mocked(real):
+        def __init__(self, *a, **k):
+            k["transport"] = httpx.MockTransport(handler)
+            super().__init__(*a, **k)
+
+    monkeypatch.setattr(pv.httpx, "AsyncClient", Mocked)
+
+
+def test_eval_openai_compatible_provider(monkeypatch):
+    import asyncio
+    import json as _json
+
+    import httpx
+
+    from evals.providers import call_structured
+
+    sent = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        sent.append((str(req.url), req.headers["authorization"], body))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"tool_calls": [{"function": {"name": "t", "arguments": '{"ok": 1}'}}]}}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 50, "prompt_tokens_details": {"cached_tokens": 200}}})
+
+    _mock_http(monkeypatch, handler)
+    monkeypatch.setenv("COMPAT_BASE_URL", "https://api.example.com/v1/")
+    monkeypatch.setenv("COMPAT_API_KEY", "k")
+    tool = {"name": "t", "description": "d", "input_schema": {"type": "object"}}
+    out, stats = asyncio.run(call_structured("compat/glm-5.3-flash", system="S", tool=tool, content="hi", max_tokens=10))
+    url, auth, body = sent[0]
+    assert out == {"ok": 1} and url == "https://api.example.com/v1/chat/completions" and auth == "Bearer k"
+    assert body["messages"][0] == {"role": "system", "content": "S"} and body["tool_choice"]["function"]["name"] == "t"
+    assert stats["input_tokens"] == 800 and stats["cache_read_input_tokens"] == 200 and stats["model"] == "glm-5.3-flash"
+
+
+def test_eval_gemini_provider_falls_back_to_openapi_schema(monkeypatch):
+    import asyncio
+    import json as _json
+
+    import httpx
+
+    from evals.providers import call_structured
+
+    bodies = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        bodies.append(body)
+        decl = body["tools"][0]["functionDeclarations"][0]
+        if "parametersJsonSchema" in decl:
+            return httpx.Response(400, json={"error": "unsupported"})
+        return httpx.Response(200, json={
+            "candidates": [{"content": {"parts": [{"functionCall": {"name": "t", "args": {"ok": 2}}}]}}],
+            "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 40, "thoughtsTokenCount": 60}})
+
+    _mock_http(monkeypatch, handler)
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    tool = {"name": "t", "input_schema": {"type": "object", "properties": {"w": {"type": ["string", "null"]}}}}
+    out, stats = asyncio.run(call_structured("gemini/gemini-3.5-flash-lite", system="S", tool=tool, content="hi",
+                                             max_tokens=10))
+    assert out == {"ok": 2} and stats["output_tokens"] == 100
+    schema = bodies[1]["tools"][0]["functionDeclarations"][0]["parameters"]
+    assert schema["properties"]["w"] == {"type": "string", "nullable": True}
+    assert bodies[1]["toolConfig"]["functionCallingConfig"]["mode"] == "ANY"
