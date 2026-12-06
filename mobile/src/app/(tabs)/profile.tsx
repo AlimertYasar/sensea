@@ -60,7 +60,6 @@ export default function Profile() {
 
   const confirmClear = () => {
     if (Platform.OS === 'web') {
-      // eslint-disable-next-line no-alert
       if (globalThis.confirm?.(t.clearConfirm)) clearHistory();
       return;
     }

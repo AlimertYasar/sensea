@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { R, makeStyles, useColors } from '@/lib/theme';
+import { R, makeStyles } from '@/lib/theme';
 import type { Outfit, OutfitItem } from '@/lib/types';
 import { Garment } from './garments';
 
