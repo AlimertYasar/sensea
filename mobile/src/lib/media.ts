@@ -29,7 +29,7 @@ export function saveJpeg(folder: 'wardrobe' | 'renders', id: string, base64: str
 
 /**
  * Same for a PNG with transparency (background-removed wardrobe pieces).
- * `data` is base64 / a data URI (cut out on the server) or a file:// URI (cut out on the device).
+ * `data` is base64 / a data URI from the server, or a file:// URI.
  */
 export function savePng(folder: 'wardrobe', id: string, data: string): string {
   if (!isWeb && data.startsWith('file:')) {
