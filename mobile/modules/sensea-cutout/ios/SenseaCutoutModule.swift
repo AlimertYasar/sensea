@@ -40,7 +40,7 @@ public final class SenseaCutoutModule: Module {
       ofInstances: result.allInstances, from: handler, croppedToInstancesExtent: true)
     let ci = CIImage(cvPixelBuffer: buffer)
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-      let png = CIContext().pngRepresentation(of: ci, format: .RGBA8, colorSpace: space)
+      let png = CIContext().pngRepresentation(of: ci, format: .RGBA8, colorSpace: space, options: [:])
     else { return nil }
 
     let out = FileManager.default.temporaryDirectory.appendingPathComponent("cutout-\(UUID().uuidString).png")

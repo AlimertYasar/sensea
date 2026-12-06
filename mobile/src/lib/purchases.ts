@@ -38,6 +38,8 @@ export async function initPurchases(installId: string) {
   }
   if (!purchasesAvailable) return;
   try {
+    // Loaded lazily: the native module doesn't exist in Expo Go / on the web, and a static import would crash there.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     rc = require('react-native-purchases').default as RC;
     rc.configure({ apiKey: KEY!, appUserID: installId });
     rc.addCustomerInfoUpdateListener((info) => useStore.getState().setTier(tierFrom(info)));
