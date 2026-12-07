@@ -8,6 +8,8 @@ here deterministically (never by the LLM), so citations can't be hallucinated.
 
 from __future__ import annotations
 
+import json
+
 from .catalog import EMOTIONS, GARMENTS
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -159,6 +161,16 @@ def filter_palette(palette: list[Swatch], req: RecommendRequest) -> list[Swatch]
     return out if len(out) >= 3 else out + [Swatch(hex=h, name=name_for(h, req.locale)) for h in ("#1C1C22", "#F4F2EE", "#9A9AA0") if all(o.hex != h for o in out) and family_of(h) not in avoid][: 3 - len(out)]
 
 
+def _as_list(v: object) -> list:
+    """Models occasionally return a nested array as a JSON string ("[{...}]"); accept both."""
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return []
+    return v if isinstance(v, list) else []
+
+
 def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier: str = "free",
              wardrobe: list[WardrobeItem] | None = None) -> Recommendation:
     emotions = normalise_emotions(raw.get("emotions") or {})
@@ -167,7 +179,9 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     lift = filter_palette([Swatch(hex=s.hex, name=s.name) for s in lift_palette(emotions, req.locale)], req)
 
     by_id = {w.id: w for w in (wardrobe or [])}
-    raws = [r for r in (raw.get("outfits") or []) if isinstance(r, dict)]
+    raws = [r for r in _as_list(raw.get("outfits")) if isinstance(r, dict)]
+    for r in raws:
+        r["items"] = _as_list(r.get("items"))
     outfits = []
     for i, r in enumerate(raws[:2]):
         pal = tune if i == 0 else lift
