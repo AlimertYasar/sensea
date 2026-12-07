@@ -38,6 +38,17 @@ services:
         generateValue: true
       - key: REVENUECAT_SECRET_KEY
         sync: false
+      # Accounts. Google: the OAuth client IDs (web, iOS, Android), comma-separated.
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      # Apple: the app's bundle id, plus the web Services ID if Sign in with Apple is used on the website.
+      - key: APPLE_CLIENT_IDS
+        value: com.alimertyasar.sensea
+      # Password reset emails (resend.com). Without it, "Forgot password" is hidden.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SENSEA_MAIL_FROM
+        sync: false
 
   # ---------------------------------------------------------------- Website (Expo web, installable PWA)
   - type: web
@@ -67,6 +78,10 @@ services:
           name: sensea-api
           type: web
           envVarKey: SENSEA_CONTACT_EMAIL
+      - key: EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID # Google sign-in on the website (public id, not a secret)
+        sync: false
+      - key: EXPO_PUBLIC_APPLE_SERVICE_ID     # Sign in with Apple on the website (optional)
+        sync: false
       - key: NODE_VERSION
         value: "22"
     routes:

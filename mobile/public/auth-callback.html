@@ -1,0 +1,9 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Sensea</title></head>
+<body style="background:#191022">
+<script>
+  // Google sign-in pop-up lands here; hand the ID token back to the Sensea window and close.
+  try { window.opener && window.opener.postMessage({ source: 'sensea-auth', hash: location.hash }, location.origin); } catch (e) {}
+  window.close();
+</script>
+</body></html>

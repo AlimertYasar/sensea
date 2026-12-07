@@ -21,9 +21,11 @@ import { useEffect, useMemo, useState } from "react";
 import { track, wrapRoot } from "@/lib/monitoring";
 import { useLocale } from "@/lib/i18n";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
-import { initPurchases } from "@/lib/purchases";
+import { initPurchases, purchasesLogIn } from "@/lib/purchases";
 import { WebFrame } from "@/components/WebFrame";
 import { useStore } from "@/lib/store";
+import { loadSession, useSession } from "@/lib/session";
+import { startSync } from "@/lib/sync";
 import { useColors } from "@/lib/theme";
 import { warmUpApi } from "@/lib/web";
 
@@ -49,7 +51,15 @@ function RootLayout() {
     const id = setTimeout(() => setFontTimeout(true), 3500);
     return () => clearTimeout(id);
   }, []);
-  const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated;
+  const sessionReady = useSession((s) => s.ready);
+  const signedIn = useSession((s) => !!s.token);
+  useEffect(() => {
+    loadSession();
+  }, []);
+  useEffect(() => {
+    if (hydrated && sessionReady) startSync();
+  }, [hydrated, sessionReady]);
+  const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated && sessionReady;
 
   const installId = useStore((s) => s.installId);
 
@@ -59,7 +69,11 @@ function RootLayout() {
 
   useEffect(() => {
     if (!hydrated) return;
-    initPurchases(installId);
+    initPurchases(installId).then(() => {
+      // purchases belong to the account (RevenueCat app user id = account id)
+      const id = useSession.getState().account?.id;
+      if (id) purchasesLogIn(id);
+    });
     track("app_open");
   }, [hydrated, installId]);
 
@@ -81,9 +95,9 @@ function RootLayout() {
   }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, locale]);
 
   useEffect(() => {
-    if (!ready || !onboarded) return;
+    if (!ready || !onboarded || !signedIn) return;
     return listenForTaps((url) => router.navigate(url as never));
-  }, [ready, onboarded]);
+  }, [ready, onboarded, signedIn]);
 
   // Website: the page behind the app (and the browser bars) follow the app's own theme, not the phone's.
   useEffect(() => {
@@ -120,7 +134,9 @@ function RootLayout() {
             contentStyle: { backgroundColor: C.bg },
           }}
         >
-          <Stack.Protected guard={onboarded}>
+          {/* Signed in and set up: the app. Not signed in: the welcome steps, then sign-in.
+              Signed in on a new device without a saved profile: the welcome steps. */}
+          <Stack.Protected guard={signedIn && onboarded}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
             <Stack.Screen
@@ -135,6 +151,9 @@ function RootLayout() {
           </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          <Stack.Protected guard={!signedIn && onboarded}>
+            <Stack.Screen name="auth" />
           </Stack.Protected>
 
         </Stack>
