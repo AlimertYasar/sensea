@@ -221,7 +221,11 @@ async def run_case(cfg: Config, case: dict, judge_model: str | None, sem: asynci
                                                    effort=cfg.effort or None)
                 out.update(latency_s=stats["latency_s"], cost=cost_usd(stats), tokens=stats)
                 out.update(raw_checks(case, req, raw))
-                rec = finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12])
+                try:
+                    rec = finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12])
+                except Exception:
+                    out["raw"] = raw  # keep the model's answer to see why it couldn't be used
+                    raise
             scores = {e.key: e.score for e in rec.emotions}
             out["scores"] = {k: round(v, 2) for k, v in sorted(scores.items(), key=lambda kv: -kv[1]) if v >= 0.05}
             out.update(emotion_checks(case, scores))
