@@ -7,7 +7,7 @@ export type EventName =
   | 'app_open' | 'onboarding_done' | 'recommend' | 'result_view' | 'outfit_like' | 'outfit_dislike' | 'outfit_worn'
   | 'outfit_saved' | 'share_card' | 'render' | 'paywall_view' | 'purchase_start' | 'purchase_done' | 'wardrobe_add'
   | 'prefs_changed' | 'error' | 'swap' | 'reminder_on' | 'weekly_view' | 'anchor_outfit'
-  | 'signup' | 'login' | 'account_deleted';
+  | 'signup' | 'login' | 'account_deleted' | 'invite_share' | 'report_view';
 
 /** Fire-and-forget anonymous counter: only the event name (and tier, added server-side) is stored. */
 export function track(name: EventName) {

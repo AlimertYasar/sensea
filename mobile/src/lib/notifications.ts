@@ -27,6 +27,8 @@ const TEXT = {
     ],
     weeklyTitle: 'Haftalık duygu özetin hazır',
     weeklyBody: 'Bu hafta en çok ne hissettin, hangi renkleri giydin? Bir bak.',
+    eveningTitle: 'Bugünkü kombin nasıldı?',
+    eveningBody: 'Tek dokunuşla söyle; sonraki önerilerin sana daha çok benzesin.',
   },
   en: {
     morningTitle: 'How are you feeling today?',
@@ -37,6 +39,8 @@ const TEXT = {
     ],
     weeklyTitle: 'Your weekly mood summary is ready',
     weeklyBody: 'What did you feel most this week, and which colours did you wear? Take a look.',
+    eveningTitle: 'How was today’s outfit?',
+    eveningBody: 'Tell us with one tap, and your next suggestions will feel more like you.',
   },
 };
 
@@ -54,6 +58,7 @@ export interface ReminderSettings {
   reminderHour: number;
   reminderMinute: number;
   weeklyOn: boolean;
+  eveningOn: boolean;
   locale: Locale;
 }
 
@@ -62,7 +67,7 @@ export async function syncReminders(s: ReminderSettings) {
   if (isWeb) return;
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if (!s.reminderOn && !s.weeklyOn) return;
+    if (!s.reminderOn && !s.weeklyOn && !s.eveningOn) return;
     const perm = await Notifications.getPermissionsAsync();
     if (!perm.granted) return;
     if (Platform.OS === 'android') {
@@ -79,12 +84,23 @@ export async function syncReminders(s: ReminderSettings) {
         content: {
           title: L.morningTitle,
           body: L.morningBody[new Date().getDate() % L.morningBody.length],
-          data: { url: '/' },
+          data: { url: '/?focus=1' }, // opens Bugün with the keyboard up
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DAILY,
           hour: s.reminderHour,
           minute: s.reminderMinute,
+          channelId: 'reminders',
+        },
+      });
+    }
+    if (s.eveningOn) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: L.eveningTitle, body: L.eveningBody, data: { url: '/?ask=1' } },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: 20,
+          minute: 30,
           channelId: 'reminders',
         },
       });

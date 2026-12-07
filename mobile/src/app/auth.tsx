@@ -54,6 +54,8 @@ export default function Auth() {
   const locale = useLocale();
   const initialMode = useSession((s) => s.authMode);
   const skippedWelcome = useSession((s) => s.skippedWelcome);
+  const invite = useSession((s) => s.invite);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const setProfile = useStore((s) => s.setProfile);
   const profileName = useStore((s) => s.profile.name);
 
@@ -101,7 +103,7 @@ export default function Auth() {
     setError(null);
     setBusy('email');
     try {
-      if (mode === 'signup') await signedIn(await register(email.trim(), password, name.trim()), name.trim());
+      if (mode === 'signup') await signedIn(await register(email.trim(), password, name.trim(), invite), name.trim());
       else if (mode === 'login') await signedIn(await login(email.trim(), password));
       else if (mode === 'forgot') {
         await forgotPassword(email.trim(), locale);
@@ -124,8 +126,8 @@ export default function Auth() {
       if (!res) return; // cancelled
       const reply =
         which === 'google'
-          ? await loginGoogle(res.idToken, res.name || name.trim() || undefined)
-          : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined);
+          ? await loginGoogle(res.idToken, res.name || name.trim() || undefined, invite)
+          : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined, invite);
       await signedIn(reply, res.name);
     } catch (e) {
       fail(e);
@@ -291,6 +293,39 @@ export default function Auth() {
         )}
       </View>
 
+      {signup &&
+        (invite && !inviteOpen ? (
+          <Pressable accessibilityRole="button" onPress={() => setInviteOpen(true)} style={styles.inviteOk} hitSlop={6}>
+            <Feather name="gift" size={15} color={C.text} />
+            <Txt v="small">
+              {t.inviteCode}: <Txt v="smallSemi">{invite}</Txt>
+            </Txt>
+          </Pressable>
+        ) : inviteOpen ? (
+          <View style={{ marginTop: S.md }}>
+            <Field label={t.inviteCode}>
+              <TextInput
+                value={invite ?? ''}
+                onChangeText={(v) => useSession.setState({ invite: v.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12) || null })}
+                placeholder="ABC234"
+                placeholderTextColor={C.textFaint}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={12}
+                style={[styles.input, { letterSpacing: 2 }]}
+                accessibilityLabel={t.inviteCode}
+              />
+            </Field>
+          </View>
+        ) : (
+          <Pressable accessibilityRole="button" onPress={() => setInviteOpen(true)} style={styles.inviteOk} hitSlop={6}>
+            <Feather name="gift" size={15} color={C.textDim} />
+            <Txt v="small" color={C.textDim} style={{ textDecorationLine: 'underline' }}>
+              {t.inviteHave}
+            </Txt>
+          </Pressable>
+        ))}
+
       {note && (
         <Txt v="small" color={C.textDim} style={{ marginTop: S.md }} accessibilityLiveRegion="polite">
           {note}
@@ -409,6 +444,7 @@ const useStyles = makeStyles((C) =>
     },
     showBtn: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
     error: { flexDirection: 'row', gap: 8, marginTop: S.md },
+    inviteOk: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: S.md, alignSelf: 'flex-start' },
     link: { alignSelf: 'center', marginTop: S.lg },
     switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: S.lg },
     legal: { flexDirection: 'row', gap: 8, marginTop: S.xl, marginBottom: S.md },

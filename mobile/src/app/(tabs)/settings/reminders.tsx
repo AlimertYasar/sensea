@@ -18,7 +18,7 @@ export default function ReminderSettings() {
   const setProfile = useStore((s) => s.setProfile);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const toggle = async (key: 'reminderOn' | 'weeklyOn', on: boolean) => {
+  const toggle = async (key: 'reminderOn' | 'weeklyOn' | 'eveningOn', on: boolean) => {
     setMsg(null);
     if (!on) return setProfile({ [key]: false });
     const ok = await ensurePermission();
@@ -62,6 +62,11 @@ export default function ReminderSettings() {
             </Pressable>
           </View>
         )}
+        <Row
+          label={t.reminderEvening}
+          hint={t.reminderEveningHint}
+          right={<Toggle value={profile.eveningOn ?? false} onChange={(v) => toggle('eveningOn', v)} label={t.reminderEvening} />}
+        />
         <Row
           label={t.reminderWeekly}
           hint={t.reminderWeeklyHint}
