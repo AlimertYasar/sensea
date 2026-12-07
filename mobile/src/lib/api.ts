@@ -164,7 +164,7 @@ export interface SwapInput {
 }
 
 export const swapPiece = (input: SwapInput, installId: string) =>
-  call<{ item: OutfitItem }>('/v1/swap', installId, input, 60000);
+  call<{ item: OutfitItem; why?: string | null; tip?: string | null }>('/v1/swap', installId, input, 60000);
 
 export const getMe = (installId: string) =>
   call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number }>('/v1/me', installId);

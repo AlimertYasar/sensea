@@ -246,8 +246,13 @@ def test_render_prompt_mentions_pieces_and_refs():
     p = build_prompt(o, "menswear", "sad", with_refs=True)
     assert o.items[0].name in p and "reference photos" in p and "a young adult man" in p and "studio" in p
     from app.images import piece_prompt
-    pp = piece_prompt("Kanvas sneaker", "#EEEEEE", "menswear")
-    assert "white background" in pp and "men's Kanvas sneaker" in pp
+    pp = piece_prompt("leather_belt", "#4A4540", "menswear")
+    assert "white #FFFFFF background" in pp and "one men's leather belt" in pp
+    from app.images import _whiten
+    from PIL import Image
+    im = Image.new("RGB", (8, 8), (240, 238, 236)); im.putpixel((0, 0), (80, 60, 40))
+    w = _whiten(im)
+    assert w.getpixel((4, 4)) == (255, 255, 255) and w.getpixel((0, 0)) == (80, 60, 40)
 
 
 def _png_b64(color):
