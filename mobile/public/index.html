@@ -7,7 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>%WEB_TITLE%</title>
     <meta name="description" content="Nasıl hissettiğini yaz; renk–duygu araştırmalarına dayanan bir paletle sana kombin önerelim." />
-    <meta name="theme-color" content="#191022" />
+    <meta name="theme-color" content="#F5F2ED" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="dark light" />
 
     <!-- Installable web app (Add to Home Screen) -->
@@ -31,10 +32,21 @@
       body {
         height: 100%;
         margin: 0;
-        background: #191022; /* no white flash before the app paints */
+        background: #F5F2ED; /* no flash before the app paints */
       }
       /* Pin the page to the screen. iOS Safari otherwise scrolls the whole document up when the
          keyboard opens and doesn't always scroll it back, which shifts the app under the status bar. */
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #111111;
+        }
+      }
+      /* our inputs draw their own border; the browser's focus ring would double it */
+      input:focus,
+      textarea:focus {
+        outline: none;
+      }
       body {
         position: fixed;
         inset: 0;
@@ -139,12 +151,12 @@
           var tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0;
           var box = document.createElement('div');
           box.id = 'boot-fail';
-          box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px;font:16px/1.5 -apple-system,system-ui,sans-serif;color:#F4EFFA;background:#191022';
+          box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px;font:16px/1.5 -apple-system,system-ui,sans-serif;color:#141414;background:#F5F2ED';
           box.innerHTML =
             '<b style="font-size:22px">' + (tr ? 'Sensea açılamadı' : 'Sensea could not start') + '</b>' +
-            '<span style="color:#B3A2CB">' + (tr ? 'Sayfayı yenilemeyi dene. Sorun sürerse bu yazının ekran görüntüsünü gönder.' : 'Try reloading. If it keeps happening, send a screenshot of this text.') + '</span>' +
-            '<code style="font-size:12px;color:#9C8BB3;word-break:break-word"></code>' +
-            '<button style="margin-top:8px;height:52px;border:0;border-radius:26px;background:#7F13EC;color:#fff;font-size:16px;font-weight:600">' + (tr ? 'Yenile' : 'Reload') + '</button>';
+            '<span style="color:#57534D">' + (tr ? 'Sayfayı yenilemeyi dene. Sorun sürerse bu yazının ekran görüntüsünü gönder.' : 'Try reloading. If it keeps happening, send a screenshot of this text.') + '</span>' +
+            '<code style="font-size:12px;color:#6E6A63;word-break:break-word"></code>' +
+            '<button style="margin-top:8px;height:52px;border:0;border-radius:12px;background:#1A1A1A;color:#fff;font-size:16px;font-weight:600">' + (tr ? 'Yenile' : 'Reload') + '</button>';
           box.querySelector('code').textContent = (errors.join(' | ') || 'timeout') + ' · ' + navigator.userAgent;
           box.querySelector('button').onclick = function () {
             if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (x) { x.unregister(); }); location.reload(); });

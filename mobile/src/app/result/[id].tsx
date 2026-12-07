@@ -1,21 +1,19 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { MoodSwatch } from '@/components/MoodSwatch';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { ShareSheet } from '@/components/ShareCard';
-import { Button, IconButton, Screen, Segmented, tap, Txt } from '@/components/ui';
+import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
-import { makeStyles, R, S, useColors, withAlpha } from '@/lib/theme';
+import { F, makeStyles, R, readableOn, S, T, useColors, withAlpha } from '@/lib/theme';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs } from '@/lib/prefs';
 import { wardrobePayload } from '@/lib/wear';
@@ -41,6 +39,10 @@ export default function Result() {
   const [thanks, setThanks] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
   const [swapMsg, setSwapMsg] = useState<string | null>(null);
+  const [mixOpen, setMixOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const { width } = useWindowDimensions();
+  const narrow = Math.min(width, 640) < 370; // iPhone SE and smaller: stack the columns
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
   const tier = useStore((s) => s.tier);
@@ -173,12 +175,54 @@ export default function Result() {
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 
+  const ink = readableOn(domColor);
+  const dom = rec.emotions.find((e) => e.key === rec.dominant);
+
   return (
     <Screen edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <IconButton icon="chevron-down" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-        <IconButton icon="share" label={t.share} onPress={() => setSharing(true)} />
-      </View>
+      <TopBar
+        right={
+          <>
+            <IconButton
+              icon="heart"
+              label={saved ? t.saved : t.save}
+              color={saved ? '#E5487A' : C.text}
+              onPress={() => {
+                if (!saved) track('outfit_saved');
+                toggleFavorite(entry.id, idx);
+              }}
+            />
+            <IconButton icon="share" label={t.share} onPress={() => setSharing(true)} />
+            <IconButton icon="more-horizontal" label={t.more} onPress={() => setMenu(!menu)} />
+          </>
+        }
+      />
+      {menu && (
+        <View style={styles.menu}>
+          {(
+            [
+              ['thumbs-up', t.like, fb === 'like', () => giveFeedback('like')],
+              ['thumbs-down', t.dislike, fb === 'dislike', () => giveFeedback('dislike')],
+              ['refresh-cw', t.again, false, again],
+            ] as const
+          ).map(([icon, label, on, press]) => (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => {
+                setMenu(false);
+                press();
+              }}
+              style={({ pressed }) => [styles.menuItem, on && styles.menuOn, pressed && { opacity: 0.7 }]}>
+              <Feather name={icon} size={16} color={on ? C.onBrand : C.text} />
+              <Txt v="smallSemi" color={on ? C.onBrand : C.text}>
+                {label}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {rec.wellbeing_concern && (
         <View style={styles.support} accessibilityRole="alert">
@@ -190,18 +234,59 @@ export default function Result() {
         </View>
       )}
 
-      {/* Compact mood header: the outfit has to be visible on the first screen */}
-      <MoodSwatch emotions={rec.emotions} seed={entry.id} height={128} radius={24} animate style={{ marginTop: S.md }}>
-        <LinearGradient colors={['#00000000', '#00000099']} style={styles.scrim} />
-        <View style={styles.swatchText}>
-          <Txt v="h1" color="#FFFFFF" style={styles.swatchTitle}>
+      {/* The feeling as a colour field, the palette as stripes beside it */}
+      <View style={styles.hero}>
+        <View style={[styles.heroMain, { backgroundColor: domColor }]}>
+          <Txt v="label" color={withAlpha(ink, 0.75)}>
+            {t.todayFeeling.toLocaleUpperCase(locale)}
+          </Txt>
+          <Txt style={[styles.heroTitle, { color: ink }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
             {t.emotion[rec.dominant]}
           </Txt>
-          <Txt v="small" color="#FFFFFFE6" style={styles.shadow} numberOfLines={2}>
+          {dom && <Txt style={[styles.heroPct, { color: ink }]}>{pct(dom.score)}</Txt>}
+          <Txt v="small" color={withAlpha(ink, 0.88)} style={{ marginTop: S.md }} numberOfLines={4}>
             {rec.mood_summary}
           </Txt>
         </View>
-      </MoodSwatch>
+        {palette.slice(0, 5).map((p) => (
+          <View key={p.hex} style={{ flex: 0.12, backgroundColor: p.hex }} accessible accessibilityLabel={p.name} />
+        ))}
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: mixOpen }}
+        onPress={() => setMixOpen(!mixOpen)}
+        style={({ pressed }) => [styles.mixHead, pressed && { opacity: 0.7 }]}>
+        <View style={{ flex: 1 }}>
+          <Txt v="bodySemi">{t.moodMixTitle}</Txt>
+          <View style={styles.mixLine}>
+            {shown.map((e) => (
+              <Txt key={e.key} v="small" color={C.textDim}>
+                {t.emotion[e.key]} <Txt v="smallSemi">{pct(e.score)}</Txt>
+              </Txt>
+            ))}
+          </View>
+        </View>
+        <Feather name={mixOpen ? 'chevron-up' : 'chevron-right'} size={20} color={C.text} />
+      </Pressable>
+      {mixOpen && (
+        <View style={{ gap: 10, paddingBottom: S.lg }}>
+          {shown.map((e) => (
+            <View key={e.key} style={styles.mixRow} accessibilityLabel={`${t.emotion[e.key]} ${pct(e.score)}`}>
+              <Txt v="smallSemi" style={{ width: 96 }}>
+                {t.emotion[e.key]}
+              </Txt>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${Math.max(4, e.score * 100)}%`, backgroundColor: EMOTION_COLOR[e.key] }]} />
+              </View>
+              <Txt v="smallSemi" color={C.textDim} style={{ width: 42, textAlign: 'right' }}>
+                {pct(e.score)}
+              </Txt>
+            </View>
+          ))}
+        </View>
+      )}
 
       {rec.outfits.length > 1 && (
         <View style={{ marginTop: S.lg }}>
@@ -214,54 +299,87 @@ export default function Result() {
       )}
 
       <View style={styles.outfitHead}>
-        <View style={{ flex: 1 }}>
-          <Txt v="h2">{outfit.title}</Txt>
-          {!!outfit.vibe && (
-            <Txt v="small" color={C.textDim}>
-              {outfit.vibe}
-            </Txt>
-          )}
-        </View>
-        <IconButton
-          icon="heart"
-          label={saved ? t.saved : t.save}
-          color={saved ? '#E5487A' : C.text}
-          onPress={() => {
-            if (!saved) track('outfit_saved');
-            toggleFavorite(entry.id, idx);
-          }}
-        />
+        <Txt v="h3">{outfit.title}</Txt>
+        {!!outfit.vibe && (
+          <Txt v="small" color={C.textDim}>
+            {outfit.vibe}
+          </Txt>
+        )}
       </View>
 
-      <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
-
-      <View style={styles.feedback}>
-        {(
-          [
-            ['like', 'thumbs-up', t.like, fb === 'like', () => giveFeedback('like')],
-            ['dislike', 'thumbs-down', t.dislike, fb === 'dislike', () => giveFeedback('dislike')],
-          ] as const
-        ).map(([key, icon, label, on, press]) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{ selected: on }}
-            onPress={press}
-            style={({ pressed }) => [styles.fbIcon, on && styles.fbOn, pressed && { opacity: 0.8 }]}>
-            <Feather name={icon} size={18} color={on ? C.text : C.textDim} />
-          </Pressable>
-        ))}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: worn }}
-          onPress={toggleWorn}
-          style={({ pressed }) => [styles.fbBtn, worn && styles.fbOn, pressed && { opacity: 0.8 }]}>
-          <Feather name="check-circle" size={16} color={worn ? C.text : C.textDim} />
-          <Txt v="smallSemi" color={worn ? C.text : C.textDim}>
-            {t.worn}
+      <View style={[styles.cols, narrow && { flexDirection: 'column' }]}>
+        <View style={narrow ? undefined : { flex: 1.1 }}>
+          <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
+        </View>
+        <View style={narrow ? { marginTop: S.lg } : { flex: 1 }}>
+          <Txt v="smallSemi" style={{ marginBottom: 4 }}>
+            {t.piecesTitle}
           </Txt>
-        </Pressable>
+          {outfit.items.map((it, ii) => (
+            <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.itemRow}>
+              <View style={[styles.itemDot, { backgroundColor: it.color_hex }]} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt v="tiny" style={{ fontFamily: F.bodySemi }} numberOfLines={2}>
+                  {it.name}
+                </Txt>
+                <Txt v="tiny" color={C.textDim} numberOfLines={1}>
+                  {it.color_name}
+                  {rec.uses_wardrobe ? ` · ${it.wardrobe_id ? t.owned : t.suggestion}` : ''}
+                </Txt>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t.swapPiece}: ${it.name}`}
+                disabled={swapping !== null}
+                onPress={() => swap(ii)}
+                hitSlop={8}
+                style={({ pressed }) => [pressed && { opacity: 0.6 }, swapping !== null && swapping !== ii && { opacity: 0.4 }]}>
+                {swapping === ii ? (
+                  <ActivityIndicator size="small" color={C.textDim} />
+                ) : (
+                  <Txt v="tiny" style={styles.swapLink}>
+                    {t.swapShort}
+                  </Txt>
+                )}
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      </View>
+      {swapMsg && (
+        <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+          {swapMsg}
+        </Txt>
+      )}
+
+      <View style={[styles.notes, narrow && { flexDirection: 'column' }]}>
+        <View style={{ flex: 1 }}>
+          <Txt v="bodySemi">{t.why}</Txt>
+          <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
+            {outfit.why}
+          </Txt>
+        </View>
+        {!!outfit.tip && (
+          <>
+            <View style={narrow ? styles.noteRuleH : styles.noteRule} />
+            <View style={{ flex: 1 }}>
+              <Txt v="bodySemi">{t.tip}</Txt>
+              <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
+                {outfit.tip}
+              </Txt>
+            </View>
+          </>
+        )}
+      </View>
+
+      <View style={styles.actions}>
+        <Button
+          label={t.worn}
+          icon={worn ? 'check' : undefined}
+          kind={worn ? 'primary' : 'ghost'}
+          onPress={toggleWorn}
+          style={{ flex: 1, minHeight: 50 }}
+        />
       </View>
       {thanks && (
         <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
@@ -299,102 +417,12 @@ export default function Result() {
         </Txt>
       )}
 
-      <Txt v="h3" style={styles.section}>
-        {t.pieces}
-      </Txt>
-      <View style={{ gap: 2 }}>
-        {outfit.items.map((it, ii) => (
-          <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.itemRow}>
-            <View style={[styles.itemDot, { backgroundColor: it.color_hex }]} />
-            <View style={{ flex: 1 }}>
-              <Txt v="bodySemi">{it.name}</Txt>
-              <Txt v="small" color={C.textDim}>
-                {it.color_name}
-              </Txt>
-            </View>
-            {rec.uses_wardrobe && (
-              <View style={[styles.badge, !it.wardrobe_id && styles.badgeGhost]}>
-                <Txt v="tiny" color={it.wardrobe_id ? C.text : C.textDim}>
-                  {it.wardrobe_id ? t.owned : t.suggestion}
-                </Txt>
-              </View>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${t.swapPiece}: ${it.name}`}
-              disabled={swapping !== null}
-              onPress={() => swap(ii)}
-              hitSlop={6}
-              style={({ pressed }) => [styles.swapBtn, pressed && { opacity: 0.7 }, swapping !== null && swapping !== ii && { opacity: 0.4 }]}>
-              {swapping === ii ? <ActivityIndicator size="small" color={C.textDim} /> : <Feather name="shuffle" size={16} color={C.textDim} />}
-            </Pressable>
-          </View>
-        ))}
-      </View>
-      {swapMsg && (
-        <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-          {swapMsg}
-        </Txt>
-      )}
-
-      <View style={[styles.note, { borderLeftColor: domColor }]}>
-        <Txt v="smallSemi" color={C.textDim}>
-          {t.why}
-        </Txt>
-        <Txt v="body" style={{ marginTop: 4 }}>
-          {outfit.why}
-        </Txt>
-        {!!outfit.tip && (
-          <>
-            <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.lg }}>
-              {t.tip}
-            </Txt>
-            <Txt v="body" style={{ marginTop: 4 }}>
-              {outfit.tip}
-            </Txt>
-          </>
-        )}
-      </View>
-
-      <Txt v="h3" style={styles.section}>
-        {t.palette}
-      </Txt>
-      <View style={styles.palette}>
-        {palette.map((p) => (
-          <View key={p.hex} style={{ flex: 1, minWidth: 0, gap: 6 }} accessible accessibilityLabel={p.name}>
-            <View style={[styles.chipColor, { backgroundColor: p.hex }]} />
-            <Txt v="tiny" color={C.textDim} style={styles.paletteName}>
-              {p.name}
-            </Txt>
-          </View>
-        ))}
-      </View>
-
-      <Txt v="h3" style={styles.section}>
-        {t.moodMix}
-      </Txt>
-      <View style={{ gap: 10 }}>
-        {shown.map((e) => (
-          <View key={e.key} style={styles.mixRow} accessibilityLabel={`${t.emotion[e.key]} ${pct(e.score)}`}>
-            <Txt v="smallSemi" style={{ width: 96 }}>
-              {t.emotion[e.key]}
-            </Txt>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.max(4, e.score * 100)}%`, backgroundColor: EMOTION_COLOR[e.key] }]} />
-            </View>
-            <Txt v="smallSemi" color={C.textDim} style={{ width: 42, textAlign: 'right' }}>
-              {pct(e.score)}
-            </Txt>
-          </View>
-        ))}
-      </View>
-
       {error && (
         <Txt v="small" color={C.danger} style={{ marginTop: S.lg }}>
           {error}
         </Txt>
       )}
-      <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xxl }} />
+      <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
 
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
     </Screen>
@@ -404,54 +432,51 @@ export default function Result() {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     header: { flexDirection: 'row', justifyContent: 'space-between', marginTop: S.sm },
+    menu: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: S.md },
+    menuItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      minHeight: 38,
+      borderRadius: R.chip,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    menuOn: { backgroundColor: C.brand, borderColor: C.brand },
     support: {
-      marginTop: S.lg,
+      marginBottom: S.lg,
       padding: S.lg,
       borderRadius: R.card,
       backgroundColor: C.surface,
       borderWidth: 1,
       borderColor: C.line,
     },
-    scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '80%' },
-    swatchText: { position: 'absolute', left: 18, right: 18, bottom: 14, gap: 2 },
-    swatchTitle: { textShadowColor: '#00000055', textShadowRadius: 12, textShadowOffset: { width: 0, height: 1 } },
-    shadow: { textShadowColor: '#00000066', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
-    section: { marginTop: S.xxl, marginBottom: S.md },
-    mixRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    track: { flex: 1, height: 10, borderRadius: 5, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
-    fill: { height: '100%', borderRadius: 5 },
-    palette: { flexDirection: 'row', gap: 8 },
-    paletteName: { fontSize: 11, lineHeight: 14 },
-    chipColor: { height: 56, borderRadius: 14, borderWidth: 1, borderColor: C.line },
-    outfitHead: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg, marginBottom: S.md },
-    feedback: { flexDirection: 'row', gap: 8, marginTop: S.md },
-    fbBtn: {
-      flex: 1,
+    hero: { flexDirection: 'row', marginHorizontal: -S.gutter, minHeight: 250 },
+    heroMain: { flex: 1, padding: S.gutter, paddingTop: S.xl, justifyContent: 'flex-start' },
+    heroTitle: { ...T.hero, fontSize: 40, lineHeight: 44, marginTop: S.md },
+    heroPct: { fontFamily: F.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.8, marginTop: 2 },
+    mixHead: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      minHeight: 44,
-      paddingHorizontal: 8,
-      borderRadius: R.chip,
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.surface,
+      gap: S.md,
+      paddingVertical: S.lg,
+      borderBottomWidth: 1,
+      borderBottomColor: C.line,
     },
-    fbIcon: {
-      width: 48,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: R.chip,
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.surface,
-    },
-    fbOn: { borderColor: C.brandSoft, backgroundColor: C.surfaceHigh },
-    itemRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-    itemDot: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: withAlpha('#808080', 0.35) },
-    note: { marginTop: S.xl, paddingLeft: S.lg, borderLeftWidth: 3 },
+    mixLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2, marginTop: 4 },
+    mixRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: S.sm },
+    track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
+    fill: { height: '100%', borderRadius: 4 },
+    outfitHead: { marginTop: S.lg, marginBottom: S.md },
+    cols: { flexDirection: 'row', gap: S.md },
+    itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+    itemDot: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
+    swapLink: { fontFamily: F.bodySemi, textDecorationLine: 'underline' },
+    notes: { flexDirection: 'row', gap: S.lg, marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
+    noteRule: { width: 1, backgroundColor: C.line },
+    noteRuleH: { height: 1, backgroundColor: C.line },
+    actions: { flexDirection: 'row', gap: S.sm, marginTop: S.xl },
     render: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, marginTop: S.md, backgroundColor: C.surface },
     renderCta: {
       marginTop: S.md,
@@ -460,19 +485,10 @@ const useStyles = makeStyles((C) =>
       gap: 12,
       padding: S.lg,
       borderRadius: R.card,
-      borderWidth: 1.5,
+      borderWidth: 1,
       borderColor: C.line,
       borderStyle: 'dashed',
     },
     badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: R.chip, backgroundColor: C.surfaceHigh },
-    swapBtn: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: C.surface,
-    },
-    badgeGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line },
   }),
 );

@@ -1,13 +1,15 @@
 import Feather from '@expo/vector-icons/Feather';
+import type React from 'react';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodSwatch } from '@/components/MoodSwatch';
-import { Button, Chip, Screen, Txt } from '@/components/ui';
+import { Button, Chip, Screen, tap, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS, OCCASIONS, STYLES } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
@@ -24,6 +26,8 @@ export default function Home() {
   const t = useT();
   const locale = useLocale();
   const name = useStore((s) => s.profile.name);
+  const [open, setOpen] = useState<null | 'occasion' | 'style'>(null);
+  const small = useWindowDimensions().width < 380; // iPhone SE / mini
   const useWeather = useStore((s) => s.profile.useWeather);
   const last = useStore((s) => s.entries[0]);
   const [text, setText] = useState('');
@@ -72,38 +76,64 @@ export default function Home() {
 
   const today = new Date().toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
+  const initial = (name || 'S').trim().charAt(0).toLocaleUpperCase(locale);
+  const styleText = todayStyle ? t.style[todayStyle] : `${t.myStyle} (${myStyles.map((st) => t.style[st]).join(' + ')})`;
+
   return (
     <Screen
       overlay={loading ? <DyeLoader /> : null}
-      footer={<Button label={loading ? t.reading : t.create} onPress={submit} loading={loading} />}>
-      <View style={styles.topRow}>
-        <View style={{ flex: 1 }}>
-          <Txt v="smallSemi" color={C.textDim}>
-            {name ? fmt(t.helloName, { name }) : t.hello}
-          </Txt>
-          <Txt v="small" color={C.textFaint}>
-            {today}
-          </Txt>
-        </View>
-        {useWeather && weather && (
-          <View style={styles.weather} accessibilityLabel={`${weather.temp_c}°, ${t.condition[weather.condition]}`}>
-            <Feather name={weather.condition === 'rain' ? 'cloud-rain' : weather.condition === 'clear' ? 'sun' : 'cloud'} size={16} color={C.textDim} />
-            <Txt v="smallSemi" color={C.textDim}>
-              {weather.temp_c}° · {t.condition[weather.condition]}
-            </Txt>
-          </View>
-        )}
+      footer={<Button label={loading ? t.reading : t.create} onPress={submit} loading={loading} disabled={!text.trim()} />}>
+      {/* a little warm light in the corner */}
+      <View pointerEvents="none" style={styles.glow}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
+              <Stop offset="0" stopColor={last ? EMOTION_COLOR[last.rec.dominant] : C.glow} stopOpacity={C.scheme === 'light' ? 0.42 : 0.3} />
+              <Stop offset="1" stopColor={C.bg} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#glow)" />
+        </Svg>
       </View>
 
-      <Txt v="hero" style={{ marginTop: S.xl }} accessibilityRole="header">
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/journal')}
+          hitSlop={8}
+          style={({ pressed }) => [styles.headerLeft, pressed && { opacity: 0.6 }]}>
+          <Feather name="calendar" size={20} color={C.text} />
+          <Txt v="smallSemi">{t.tabJournal}</Txt>
+        </Pressable>
+        <Txt v="h3" style={styles.brand}>
+          Sensea
+        </Txt>
+        <View style={styles.headerRight}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.tabWardrobe}
+            onPress={() => router.push('/wardrobe')}
+            hitSlop={8}
+            style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.6 }]}>
+            <Feather name="layers" size={20} color={C.text} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.tabProfile}
+            onPress={() => router.push('/profile')}
+            hitSlop={8}
+            style={({ pressed }) => [styles.avatar, pressed && { opacity: 0.7 }]}>
+            <Txt v="bodySemi">{initial}</Txt>
+          </Pressable>
+        </View>
+      </View>
+
+      <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl }}>
+        {name ? fmt(t.helloName, { name }) : t.hello} · {today}
+      </Txt>
+      <Txt v="hero" style={[styles.title, small && { fontSize: 34, lineHeight: 37, letterSpacing: -1 }]} accessibilityRole="header">
         {t.homeTitle}
       </Txt>
-      <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, maxWidth: 520 }}>
-        {t.homeHint}
-      </Txt>
-
-      {/* ask to install only once they've seen what Sensea does */}
-      {last && <InstallHint />}
 
       {anchorItem && (
         <View style={styles.anchor}>
@@ -142,48 +172,83 @@ export default function Home() {
           textAlignVertical="top"
         />
         <Txt v="tiny" color={C.textFaint} style={styles.counter}>
-          {text.length}/{MAX}
+          {text.length} / {MAX}
         </Txt>
       </View>
 
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.quickFeelings}
-      </Txt>
-      <View style={styles.chips}>
-        {EMOTIONS.map((k) => (
-          <Chip key={k} label={t.emotion[k]} dot={EMOTION_COLOR[k]} onPress={() => addFeeling(k)} />
-        ))}
-      </View>
+      {useWeather && weather && (
+        <View style={styles.row} accessibilityLabel={`${weather.temp_c}°, ${t.condition[weather.condition]}`}>
+          <Feather
+            name={weather.condition === 'rain' ? 'cloud-rain' : weather.condition === 'clear' ? 'sun' : weather.condition === 'snow' ? 'cloud-snow' : 'cloud'}
+            size={20}
+            color={weather.condition === 'clear' ? '#E8A33A' : C.textDim}
+          />
+          <Txt v="body">
+            {weather.temp_c}°C · {t.condition[weather.condition]}
+          </Txt>
+        </View>
+      )}
 
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.occasionQ}
-      </Txt>
-      <View style={styles.chips}>
+      <SelectRow
+        label={t.occasionLabel}
+        value={t.occasion[occasion]}
+        open={open === 'occasion'}
+        onToggle={() => setOpen(open === 'occasion' ? null : 'occasion')}>
         {OCCASIONS.map((o) => (
-          <Chip key={o} label={t.occasion[o]} selected={occasion === o} onPress={() => setOccasion(o)} />
+          <Chip
+            key={o}
+            label={t.occasion[o]}
+            selected={occasion === o}
+            onPress={() => {
+              setOccasion(o);
+              setOpen(null);
+            }}
+          />
         ))}
-      </View>
+      </SelectRow>
 
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.todayStyle}
-      </Txt>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      <SelectRow
+        label={t.styleLabel}
+        value={styleText}
+        open={open === 'style'}
+        onToggle={() => setOpen(open === 'style' ? null : 'style')}>
         <Chip
-          label={`${t.myStyle}: ${myStyles.map((st) => t.style[st]).join(' + ')}`}
+          label={t.myStyle}
           selected={todayStyle === null}
-          onPress={() => setTodayStyle(null)}
+          onPress={() => {
+            setTodayStyle(null);
+            setOpen(null);
+          }}
         />
         {STYLES.map((st) => (
-          <Chip key={st} label={t.style[st]} selected={todayStyle === st} onPress={() => setTodayStyle(st)} />
+          <Chip
+            key={st}
+            label={t.style[st]}
+            selected={todayStyle === st}
+            onPress={() => {
+              setTodayStyle(st);
+              setOpen(null);
+            }}
+          />
+        ))}
+      </SelectRow>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.quick}
+        contentContainerStyle={{ gap: 8, paddingRight: S.gutter }}
+        accessibilityLabel={t.quickFeelings}>
+        {EMOTIONS.map((k) => (
+          <Chip key={k} plus label={t.emotion[k]} onPress={() => addFeeling(k)} />
         ))}
       </ScrollView>
 
       {canUseWardrobe && (
-        <View style={{ marginTop: S.lg }}>
+        <View style={{ marginTop: S.md, flexDirection: 'row' }}>
           <Chip
             label={t.useMyWardrobe}
             selected={useWardrobe}
-            dot={useWardrobe ? '#7CE0A3' : undefined}
             onPress={() => setProfile({ useWardrobe: !useWardrobe })}
           />
         </View>
@@ -206,7 +271,7 @@ export default function Home() {
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/result/[id]', params: { id: last.id } })}
           style={({ pressed }) => [styles.last, pressed && { opacity: 0.85 }]}>
-          <MoodSwatch emotions={last.rec.emotions} seed={last.id} height={64} radius={16} style={{ width: 64 }} />
+          <MoodSwatch emotions={last.rec.emotions} height={52} radius={6} style={{ width: 52 }} />
           <View style={{ flex: 1 }}>
             <Txt v="tiny" color={C.textFaint}>
               {t.lastReading}
@@ -214,28 +279,73 @@ export default function Home() {
             <Txt v="smallSemi" numberOfLines={1}>
               {t.emotion[last.rec.dominant]} · {last.rec.outfits[0]?.title}
             </Txt>
-            <Txt v="small" color={C.textDim} numberOfLines={1}>
-              {last.rec.mood_summary}
-            </Txt>
           </View>
           <Feather name="chevron-right" size={20} color={C.textFaint} />
         </Pressable>
       )}
+
+      {/* ask to install only once they've seen what Sensea does */}
+      {last && <InstallHint />}
     </Screen>
   );
 }
 
+/** "Etkinlik: İş ⌄" — a quiet line that opens its choices underneath. */
+function SelectRow({
+  label,
+  value,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  value: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  const C = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.selectWrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${label}: ${value}`}
+        onPress={() => {
+          tap();
+          onToggle();
+        }}
+        style={({ pressed }) => [styles.row, { borderTopWidth: 0 }, pressed && { opacity: 0.7 }]}>
+        <Txt v="body" color={C.textDim}>
+          {label}:
+        </Txt>
+        <Txt v="bodySemi" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {value}
+        </Txt>
+        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.text} />
+      </Pressable>
+      {open && <View style={styles.options}>{children}</View>}
+    </View>
+  );
+}
+
 const useStyles = makeStyles((C) => StyleSheet.create({
-  topRow: { flexDirection: 'row', alignItems: 'center', marginTop: S.lg, gap: S.md },
-  weather: {
-    flexDirection: 'row',
+  glow: { position: 'absolute', top: -140, right: -170, width: 420, height: 420 },
+  header: { flexDirection: 'row', alignItems: 'center', marginTop: S.sm, minHeight: 48 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  brand: { textAlign: 'center' },
+  headerRight: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6 },
+  headerIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: R.chip,
-    backgroundColor: C.surface,
+    justifyContent: 'center',
+    backgroundColor: C.scheme === 'light' ? '#F1D9C9' : C.surfaceHigh,
   },
+  title: { marginTop: S.sm, maxWidth: 520 },
   inputWrap: {
     marginTop: S.xl,
     backgroundColor: C.surface,
@@ -248,7 +358,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     flex: 1,
     minHeight: 150,
     padding: 18,
-    paddingBottom: 30,
+    paddingBottom: 32,
     color: C.text,
     fontFamily: F.body,
     fontSize: 18,
@@ -263,21 +373,31 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     borderRadius: R.card,
     backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: C.brandSoft,
+    borderColor: C.line,
   },
-  anchorPhoto: { width: 52, height: 60, borderRadius: 10, backgroundColor: C.board },
+  anchorPhoto: { width: 52, height: 60, borderRadius: 8, backgroundColor: C.board },
   anchorX: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  counter: { position: 'absolute', right: 16, bottom: 10 },
-  label: { marginTop: S.xl, marginBottom: S.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  counter: { position: 'absolute', right: 16, bottom: 12 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 54,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  selectWrap: { borderTopWidth: 1, borderTopColor: C.line },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: S.md },
+  quick: { marginTop: S.sm, marginRight: -S.gutter, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
   last: {
-    marginTop: S.xxl,
+    marginTop: S.xl,
     flexDirection: 'row',
     alignItems: 'center',
     gap: S.md,
-    padding: 12,
+    padding: 10,
     borderRadius: R.card,
-    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.line,
   },
 }));
