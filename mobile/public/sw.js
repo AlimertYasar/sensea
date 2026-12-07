@@ -2,7 +2,7 @@
  * - Page navigations: network first, cached shell when offline.
  * - Build assets (/_expo/static/*, /assets/*, /icons/*): cache first (file names change with every build).
  * - The API lives on another origin and is never cached. */
-const VERSION = 'sensea-v1';
+const VERSION = 'sensea-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

@@ -58,6 +58,51 @@
         }
       }
     </style>
+    <script>
+      // Older iPhones (iOS < 16) lack a few newer JS functions the app's libraries use; add them so the page doesn't stop.
+      (function () {
+        var A = Array.prototype;
+        function def(o, k, f) { if (!o[k]) try { Object.defineProperty(o, k, { value: f, writable: true, configurable: true }); } catch (e) {} }
+        def(A, 'at', function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; });
+        def(A, 'findLast', function (f, t) { for (var i = this.length - 1; i >= 0; i--) if (f.call(t, this[i], i, this)) return this[i]; });
+        def(A, 'findLastIndex', function (f, t) { for (var i = this.length - 1; i >= 0; i--) if (f.call(t, this[i], i, this)) return i; return -1; });
+        def(A, 'toSpliced', function () { var c = this.slice(); c.splice.apply(c, arguments); return c; });
+        def(A, 'toSorted', function (f) { return this.slice().sort(f); });
+        def(A, 'toReversed', function () { return this.slice().reverse(); });
+        def(A, 'with', function (i, v) { var c = this.slice(); c[i < 0 ? c.length + i : i] = v; return c; });
+        def(String.prototype, 'at', function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this.charAt(i); });
+        def(String.prototype, 'replaceAll', function (a, b) { return typeof a === 'string' ? this.split(a).join(b) : this.replace(a, b); });
+        def(Object, 'hasOwn', function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); });
+        if (!window.structuredClone) window.structuredClone = function (v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); };
+      })();
+
+      // If the app can't start, show why (and a reload button) instead of an empty page.
+      (function () {
+        var errors = [];
+        function show() {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0 || document.getElementById('boot-fail')) return;
+          var tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0;
+          var box = document.createElement('div');
+          box.id = 'boot-fail';
+          box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px;font:16px/1.5 -apple-system,system-ui,sans-serif;color:#F4EFFA;background:#191022';
+          box.innerHTML =
+            '<b style="font-size:22px">' + (tr ? 'Sensea açılamadı' : 'Sensea could not start') + '</b>' +
+            '<span style="color:#B3A2CB">' + (tr ? 'Sayfayı yenilemeyi dene. Sorun sürerse bu yazının ekran görüntüsünü gönder.' : 'Try reloading. If it keeps happening, send a screenshot of this text.') + '</span>' +
+            '<code style="font-size:12px;color:#9C8BB3;word-break:break-word"></code>' +
+            '<button style="margin-top:8px;height:52px;border:0;border-radius:26px;background:#7F13EC;color:#fff;font-size:16px;font-weight:600">' + (tr ? 'Yenile' : 'Reload') + '</button>';
+          box.querySelector('code').textContent = (errors.join(' | ') || 'timeout') + ' · ' + navigator.userAgent;
+          box.querySelector('button').onclick = function () {
+            if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (x) { x.unregister(); }); location.reload(); });
+            else location.reload();
+          };
+          document.body.appendChild(box);
+        }
+        window.addEventListener('error', function (e) { errors.push(String(e.message || e.error || e.type)); setTimeout(show, 1500); }, true);
+        window.addEventListener('unhandledrejection', function (e) { errors.push(String(e.reason && e.reason.message || e.reason)); });
+        window.addEventListener('load', function () { setTimeout(show, 12000); });
+      })();
+    </script>
   </head>
 
   <body>
