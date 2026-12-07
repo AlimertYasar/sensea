@@ -515,3 +515,190 @@ def test_no_trusted_ip_header_skips_ip_cap(monkeypatch):
     codes = [client.post("/v1/recommend", json={"text": "iyiyim"}, headers={"X-Install-Id": f"nh{i}"}).status_code
              for i in range(3)]
     assert codes == [200, 200, 200]
+
+
+def test_tag_skips_server_cutout_when_phone_did_it(monkeypatch):
+    import app.main as m
+    calls = []
+
+    async def cut(*a, **k):
+        calls.append(1)
+        return "data:image/png;base64,AAAA"
+
+    monkeypatch.setattr(m.images, "remove_background", cut)
+    body = {"image_b64": _png_b64((20, 200, 30)), "locale": "tr", "remove_bg": False}
+    r = client.post("/v1/wardrobe/tag", json=body, headers={"X-Dev-Tier": "plus", "X-Install-Id": "cut2"})
+    assert r.status_code == 200 and r.json()["cutout"] is None and calls == []
+    body["remove_bg"] = True
+    r = client.post("/v1/wardrobe/tag", json=body, headers={"X-Dev-Tier": "plus", "X-Install-Id": "cut2"})
+    assert r.json()["cutout"] == "data:image/png;base64,AAAA" and calls == [1]
+
+
+def test_call_tool_forces_tool_only_where_supported(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import app.llm as llm
+
+    seen = []
+
+    class FakeMessages:
+        async def create(self, **kw):
+            seen.append(kw)
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="tool_use", input={"ok": True})],
+                usage=SimpleNamespace(input_tokens=100, output_tokens=20, cache_read_input_tokens=0,
+                                      cache_creation_input_tokens=0))
+
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(messages=FakeMessages()))
+    tool = {"name": "t", "input_schema": {"type": "object"}}
+    out, stats = asyncio.run(llm.call_tool(model="claude-haiku-5-5", system="S", tool=tool, content="x", max_tokens=10))
+    assert out == {"ok": True} and stats["output_tokens"] == 20
+    assert seen[0]["tool_choice"] == {"type": "tool", "name": "t"}
+    assert seen[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
+    # Sonnet / Opus 5.5 reject a forced tool_choice: auto + instruction, thinking blocks skipped
+    asyncio.run(llm.call_tool(model="claude-sonnet-5-5", system="S", tool=tool, content="x", max_tokens=10, effort="low"))
+    assert seen[1]["tool_choice"] == {"type": "auto"} and "calling the t tool" in seen[1]["system"][0]["text"]
+    assert seen[1]["extra_body"] == {"output_config": {"effort": "low"}}
+
+
+def test_eval_raw_checks_catch_prompt_violations():
+    from evals.run import make_request, raw_checks
+
+    case = {"text": "x", "locale": "tr", "context": {"fit": "menswear", "weather": {"temp_c": 3, "condition": "clear"},
+                                                     "prefs": {"avoid_types": ["boots"]}}}
+    req = make_request(case)
+    item = lambda t, c="#336699": {"type": t, "slot": "x", "name": "Keten gömlek", "color_hex": c, "color_name": "Mavi"}  # noqa: E731
+    raw = {"mood_summary": "Bugün güzel", "outfits": [
+        {"title": "Şık", "why": "çünkü", "tip": "katla", "items": [item("shirt"), item("jeans"), item("boots"), item("skirt")]},
+        {"title": "Şık", "why": "çünkü", "tip": "katla", "items": [item("shirt"), item("jeans"), item("sneakers"), item("coat")]},
+    ]}
+    res = raw_checks(case, req, raw)
+    joined = " ".join(res["raw_problems"])
+    assert not res["raw_ok"]
+    assert "menswear" in joined and "avoided type" in joined and "cold but no outer" in joined
+
+
+def _mock_http(monkeypatch, handler):
+    import httpx
+
+    import evals.providers as pv
+
+    real = httpx.AsyncClient
+
+    class Mocked(real):
+        def __init__(self, *a, **k):
+            k["transport"] = httpx.MockTransport(handler)
+            super().__init__(*a, **k)
+
+    monkeypatch.setattr(pv.httpx, "AsyncClient", Mocked)
+
+
+def test_eval_openai_compatible_provider(monkeypatch):
+    import asyncio
+    import json as _json
+
+    import httpx
+
+    from evals.providers import call_structured
+
+    sent = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        sent.append((str(req.url), req.headers["authorization"], body))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"tool_calls": [{"function": {"name": "t", "arguments": '{"ok": 1}'}}]}}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 50, "prompt_tokens_details": {"cached_tokens": 200}}})
+
+    _mock_http(monkeypatch, handler)
+    monkeypatch.setenv("COMPAT_BASE_URL", "https://api.example.com/v1/")
+    monkeypatch.setenv("COMPAT_API_KEY", "k")
+    tool = {"name": "t", "description": "d", "input_schema": {"type": "object"}}
+    out, stats = asyncio.run(call_structured("compat/glm-5.3-flash", system="S", tool=tool, content="hi", max_tokens=10))
+    url, auth, body = sent[0]
+    assert out == {"ok": 1} and url == "https://api.example.com/v1/chat/completions" and auth == "Bearer k"
+    assert body["messages"][0] == {"role": "system", "content": "S"} and body["tool_choice"]["function"]["name"] == "t"
+    assert stats["input_tokens"] == 800 and stats["cache_read_input_tokens"] == 200 and stats["model"] == "glm-5.3-flash"
+
+
+def test_eval_gemini_provider_falls_back_to_openapi_schema(monkeypatch):
+    import asyncio
+    import json as _json
+
+    import httpx
+
+    from evals.providers import call_structured
+
+    bodies = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        bodies.append(body)
+        decl = body["tools"][0]["functionDeclarations"][0]
+        if "parametersJsonSchema" in decl:
+            return httpx.Response(400, json={"error": "unsupported"})
+        return httpx.Response(200, json={
+            "candidates": [{"content": {"parts": [{"functionCall": {"name": "t", "args": {"ok": 2}}}]}}],
+            "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 40, "thoughtsTokenCount": 60}})
+
+    _mock_http(monkeypatch, handler)
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    tool = {"name": "t", "input_schema": {"type": "object", "properties": {"w": {"type": ["string", "null"]}}}}
+    out, stats = asyncio.run(call_structured("gemini/gemini-3.5-flash-lite", system="S", tool=tool, content="hi",
+                                             max_tokens=10))
+    assert out == {"ok": 2} and stats["output_tokens"] == 100
+    schema = bodies[1]["tools"][0]["functionDeclarations"][0]["parameters"]
+    assert schema["properties"]["w"] == {"type": "string", "nullable": True}
+    assert bodies[1]["toolConfig"]["functionCallingConfig"]["mode"] == "ANY"
+
+
+def test_d1_storage_backend(monkeypatch):
+    """The D1 store sends plain SQL to Cloudflare's REST API; simulate D1 with an in-memory SQLite."""
+    import asyncio
+    import json as _json
+    import sqlite3
+
+    import httpx
+
+    from app.entitlements import Usage
+
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    calls = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        calls.append((str(req.url), req.headers["authorization"]))
+        cur = db.execute(body["sql"], body["params"])
+        cols = [c[0] for c in cur.description] if cur.description else []
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        return httpx.Response(200, json={"success": True, "result": [{"results": rows, "success": True}]})
+
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acc")
+    monkeypatch.setenv("CF_D1_DATABASE_ID", "db1")
+    monkeypatch.setenv("CF_API_TOKEN", "tok")
+
+    async def go():
+        u = Usage()
+        u._http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        assert u.backend == "d1"
+        got = [await u.take("a", "recommend_day", 2) for _ in range(3)]
+        await u.give_back("a", "recommend_day")
+        left = await u.left("a", "recommend_day", 2)
+        await u.count_event("recommend", "free")
+        stats = await u.event_stats(7)
+        return got, left, stats
+
+    got, left, stats = asyncio.run(go())
+    assert got == [True, True, False] and left == 1
+    assert stats[0]["name"] == "recommend" and stats[0]["count"] == 1
+    assert calls[0] == ("https://api.cloudflare.com/client/v4/accounts/acc/d1/database/db1/query", "Bearer tok")
+
+
+def test_ip_is_hashed_before_storage(monkeypatch):
+    import app.main as m
+
+    monkeypatch.setitem(m.IP_FREE_DAILY, "recommend_day", 5)
+    client.post("/v1/recommend", json={"text": "iyiyim"}, headers={"X-Install-Id": "hash1", "True-Client-IP": "192.0.2.55"})
+    rows = m.usage()._db.execute("SELECT user FROM usage WHERE user LIKE 'ip:%'").fetchall()
+    assert rows and all("192.0.2.55" not in r[0] for r in rows)

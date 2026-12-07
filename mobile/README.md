@@ -18,7 +18,7 @@ Nasıl hissettiğini yazarsın; Sensea bunu bir duygu karışımına, bir renk h
 - **Premium:** Kombinin gerçekçi AI fotoğrafı (ayda 30) ve sınırsız öneri.
 - **Premium Plus:**
   - Gardırop sekmesinde kıyafetlerini fotoğraflarsın; Sensea tür ve rengini tanır.
-  - Fotoğrafın arka planı otomatik temizlenir (fal.ai BiRefNet); parça flat-lay'de çizimler gibi tahtaya yerleşir.
+  - Fotoğrafın arka planı sunucuda otomatik temizlenir (fal.ai FeyNobg, görsel başına ~0,001 $); Expo Go dahil her yerde çalışır. Parça flat-lay'de çizimler gibi tahtaya yerleşir.
   - Kombinler senin parçalarından kurulur; uzun süredir giymediklerin öne çıkar, son 2 günde giydiklerin geri planda kalır.
   - Her parçanın kaç kez giyildiği görünür, "Bir süredir giymediklerin" satırı ve "Bununla kombin oluştur" butonu o parçayı içeren iki kombin hazırlar.
   - AI fotoğraflar kendi kıyafetlerinle üretilir (ayda 100).

@@ -61,10 +61,15 @@ export function DyeLoader() {
   const still = useReducedMotion();
   const steps = [t.loadStep1, t.loadStep2, t.loadStep3];
   const [step, setStep] = useState(0);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setStep((s) => Math.min(s + 1, steps.length - 1)), 1800);
-    return () => clearInterval(id);
+    const late = setTimeout(() => setSlow(true), 9000); // usually a sleeping server waking up
+    return () => {
+      clearInterval(id);
+      clearTimeout(late);
+    };
   }, [steps.length]);
 
   return (
@@ -87,6 +92,11 @@ export function DyeLoader() {
           <View key={i} style={[styles.dot, { backgroundColor: i <= step ? C.brandSoft : C.line }]} />
         ))}
       </View>
+      {slow && (
+        <Txt v="small" color={C.textDim} style={{ marginTop: S.lg, textAlign: 'center' }}>
+          {t.slowServer}
+        </Txt>
+      )}
     </Animated.View>
   );
 }

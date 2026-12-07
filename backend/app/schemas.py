@@ -167,6 +167,7 @@ class RenderResponse(BaseModel):
 class TagRequest(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)
     locale: Locale = "tr"
+    remove_bg: bool = True  # False skips background removal (e.g. if a client already has a cutout)
 
 
 class TagResponse(BaseModel):
