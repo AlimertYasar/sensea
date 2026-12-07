@@ -45,7 +45,7 @@ interface State {
   /** the evening question was answered (or skipped) for this entry */
   markAsked: (id: string) => void;
   setShareId: (id: string, outfitIndex: number, shareId: string, withPhoto?: boolean) => void;
-  replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem) => void;
+  replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem, text?: { why?: string | null; tip?: string | null }) => void;
   clearHistory: () => void;
   addWardrobeItem: (w: WardrobeItem) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
@@ -135,12 +135,19 @@ export const useStore = create<State>()(
           ),
         })),
       markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
-      replaceItem: (id, oi, ii, item) =>
+      replaceItem: (id, oi, ii, item, text) =>
         set((s) => ({
           entries: s.entries.map((e) => {
             if (e.id !== id) return e;
             const outfits = e.rec.outfits.map((o, i) =>
-              i === oi ? { ...o, items: o.items.map((it, j) => (j === ii ? item : it)) } : o,
+              i === oi
+                ? {
+                    ...o,
+                    items: o.items.map((it, j) => (j === ii ? item : it)),
+                    why: text?.why || o.why,
+                    tip: text?.tip || o.tip,
+                  }
+                : o,
             );
             const renders = { ...(e.renders ?? {}) };
             delete renders[oi]; // the photo no longer matches the outfit

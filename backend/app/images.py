@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import os
 
 import httpx
@@ -29,8 +30,11 @@ FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
 FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
 # FeyNobg costs about $0.001 per image (Dec 2026); BiRefNet can be chosen with SENSEA_BG_MODEL.
 FAL_BG_MODEL = os.getenv("SENSEA_BG_MODEL", "fal-ai/feynobg")
-# product shots of single pieces: a fast, cheap text-to-image model is enough on a white background
-FAL_PIECE_MODEL = os.getenv("SENSEA_PIECE_MODEL", "fal-ai/flux/schnell")
+# product shots of single pieces: FLUX.2 [turbo] follows prompts far better than schnell for about
+# $0.008 a shot; schnell is the fallback
+FAL_PIECE_MODEL = os.getenv("SENSEA_PIECE_MODEL", "fal-ai/flux-2/turbo")
+FAL_PIECE_FALLBACK = "fal-ai/flux/schnell"
+log = logging.getLogger("sensea.images")
 
 # Settings carried over from the original Sensea image prompts, softened where needed.
 SCENES = {
@@ -80,7 +84,8 @@ async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspec
 
 
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool) -> str:
-    pieces = "; ".join(f"{i.name} in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})" for i in outfit.items)
+    pieces = "; ".join(f"{_garment(i.type)} ({i.name}) in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
+                       for i in outfit.items)
     ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
     # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
     return (
@@ -92,14 +97,27 @@ def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool) -> st
     )
 
 
-def piece_prompt(name: str, color_hex: str, fit: str) -> str:
+def _garment(type_: str) -> str:
+    """Catalogue slug -> plain English garment name (image models follow English best)."""
+    return type_.replace("_", " ").strip() or "garment"
+
+
+def piece_prompt(type_: str, color_hex: str, fit: str) -> str:
     who = {"menswear": "men's ", "womenswear": "women's "}.get(fit, "")
+    thing = _garment(type_)
     return (
-        f"Studio product photograph of a single {who}{name} in {name_for(color_hex, 'en').lower()} ({color_hex}), "
-        "laid flat and neatly arranged, centered, the whole garment visible, on a pure white background, "
-        "soft even light with a faint natural shadow, high-end fashion e-shop packshot, realistic fabric texture. "
-        "Only this one item, no person, no mannequin, no text, no logos, no watermark."
+        f"Product photo of exactly one {who}{thing}, colour {name_for(color_hex, 'en').lower()} ({color_hex}). "
+        f"The {thing} is the only object, centered, fully visible, neatly laid flat (shoes shown as a pair from the side). "
+        "Seamless pure white #FFFFFF background filling the whole frame, soft even studio light, faint shadow, "
+        "high-end fashion e-shop packshot, realistic material texture. "
+        "No other clothing, no person, no mannequin, no text, no logos, no watermark."
     )
+
+
+def _whiten(im: Image.Image) -> Image.Image:
+    """Push the near-white backdrop to pure white so it blends into the white gallery page."""
+    mask = im.convert("L").point(lambda v: 255 if v >= 232 else 0)
+    return Image.composite(Image.new("RGB", im.size, "#FFFFFF"), im, mask)
 
 
 def _jpeg(data: bytes, size: int) -> str:
@@ -112,31 +130,37 @@ def _jpeg(data: bytes, size: int) -> str:
 
 
 def _shrink(data: bytes, size: int = 640) -> str:
-    """A product shot is shown as one gallery page, so it can be smaller."""
-    return _jpeg(data, size)
+    """A product shot is shown as one gallery page, so it can be smaller (and gets a pure white backdrop)."""
+    buf = io.BytesIO()
+    _whiten(Image.open(io.BytesIO(data)).convert("RGB")).save(buf, "PNG")
+    return _jpeg(buf.getvalue(), size)
 
 
-async def render_piece(client: httpx.AsyncClient, name: str, color_hex: str, fit: str) -> str | None:
+async def render_piece(client: httpx.AsyncClient, name: str, type_: str, color_hex: str, fit: str) -> str | None:
+    prompt = piece_prompt(type_, color_hex, fit)
     if GEMINI_KEY:
         try:
-            return _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, piece_prompt(name, color_hex, fit), "1:1"))
-        except Exception:
+            return _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
+        except Exception as exc:
+            log.warning("piece shot failed on gemini: %s", type(exc).__name__)
             return None
     if not FAL_KEY:
         return demo_piece(name, color_hex)
-    body = {"prompt": piece_prompt(name, color_hex, fit), "image_size": "square_hd", "num_images": 1,
+    body = {"prompt": prompt, "image_size": "square_hd", "num_images": 1,
             "output_format": "jpeg", "sync_mode": True, "enable_safety_checker": True}
-    try:
-        r = await client.post(f"https://fal.run/{FAL_PIECE_MODEL}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
-        r.raise_for_status()
-        url = r.json()["images"][0]["url"]
-        if url.startswith("data:"):
-            return _shrink(base64.b64decode(url.split(",", 1)[1]))
-        img = await client.get(url)
-        img.raise_for_status()
-        return _shrink(img.content)
-    except Exception:
-        return None  # a missing piece shot just isn't shown
+    for model in dict.fromkeys([FAL_PIECE_MODEL, FAL_PIECE_FALLBACK]):
+        try:
+            r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
+            r.raise_for_status()
+            url = r.json()["images"][0]["url"]
+            if url.startswith("data:"):
+                return _shrink(base64.b64decode(url.split(",", 1)[1]))
+            img = await client.get(url)
+            img.raise_for_status()
+            return _shrink(img.content)
+        except Exception as exc:
+            log.warning("piece shot failed on %s: %s", model, type(exc).__name__)
+    return None  # a missing piece shot just isn't shown
 
 
 async def render_pieces(outfit: Outfit, fit: str, skip: set[str]) -> list[str | None]:
@@ -144,7 +168,7 @@ async def render_pieces(outfit: Outfit, fit: str, skip: set[str]) -> list[str | 
     import asyncio
 
     async with httpx.AsyncClient(timeout=90) as client:
-        jobs = [render_piece(client, i.name, i.color_hex, fit) if not (i.wardrobe_id and i.wardrobe_id in skip)
+        jobs = [render_piece(client, i.name, i.type, i.color_hex, fit) if not (i.wardrobe_id and i.wardrobe_id in skip)
                 else asyncio.sleep(0, result=None) for i in outfit.items]
         return list(await asyncio.gather(*jobs))
 

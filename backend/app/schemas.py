@@ -220,3 +220,6 @@ class SwapRequest(BaseModel):
 
 class SwapResponse(BaseModel):
     item: OutfitItem
+    # the outfit's explanation and tip rewritten for the new piece (None: keep the old ones)
+    why: Optional[str] = None
+    tip: Optional[str] = None
