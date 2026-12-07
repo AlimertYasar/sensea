@@ -400,3 +400,36 @@ async def swap_with_llm(req) -> dict:
     lines.append(f"Variation seed: {req.seed}")
     raw, _ = await call_tool(model=MODEL, system=None, tool=SWAP_TOOL, max_tokens=600, content="\n".join(lines))
     return raw
+
+
+# ---------------------------------------------------------------- quality check of a piece photo
+CHECK_TOOL = {
+    "name": "check_piece",
+    "description": "Judge a generated product photo.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "ok": {"type": "boolean", "description": "true only if ALL rules hold"},
+            "problem": {"type": "string", "description": "short reason when not ok"},
+        },
+        "required": ["ok"],
+    },
+}
+
+
+async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
+    """Claude looks at a piece shot before the user sees it: exactly the requested item, nothing else, no defects."""
+    head, data = image_uri.split(",", 1)
+    mime = head[5:].split(";")[0] or "image/jpeg"
+    rules = (
+        f"This should be a shop product photo of ONE {garment} (colour roughly {color_name}) on a plain white background.\n"
+        "Rules: 1) it clearly shows that garment type; 2) no other clothing, shoes or accessories anywhere in the image; "
+        "3) no person, mannequin or body parts; 4) no deformed, duplicated, merged or overlapping items "
+        "(a shoe photo must show a single, well-formed shoe); 5) no text or logos. Answer ok=true only if all rules hold."
+    )
+    r, _ = await call_tool(
+        model=VISION_MODEL, system=None, tool=CHECK_TOOL, max_tokens=120,
+        content=[{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}},
+                 {"type": "text", "text": rules}],
+    )
+    return bool(r.get("ok"))
