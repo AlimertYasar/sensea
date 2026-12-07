@@ -63,6 +63,7 @@ export default function AddPiece() {
     try {
       const small = await resizeToBase64(res.assets[0].uri, 768, 0.8);
       setPhoto(small);
+      // The server tags the piece and removes the background in one call.
       const tag = await tagGarment(small.base64, locale, installId);
       setType(tag.type);
       setName(tag.name);

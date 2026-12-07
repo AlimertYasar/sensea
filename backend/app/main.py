@@ -232,6 +232,10 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     return RenderResponse(image=image, provider=provider, remaining=usage().left(user, "render_month", limit))
 
 
+async def _none() -> None:
+    return None
+
+
 @app.post("/v1/wardrobe/tag", response_model=TagResponse)
 async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Header(default=None),
               x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
@@ -241,7 +245,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
     if not usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
     # Background removal runs alongside tagging and is kept even if the AI tagger fails.
-    cut_task = asyncio.create_task(images.remove_background(req.image_b64))
+    cut_task = asyncio.create_task(images.remove_background(req.image_b64) if req.remove_bg else _none())
     res: TagResponse | None = None
     if llm_enabled():
         try:

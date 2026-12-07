@@ -41,8 +41,13 @@ export default function Home() {
   const clearAnchor = () => router.setParams({ anchor: undefined });
 
   useEffect(() => {
-    if (useWeather) getWeather(false).then(setWeather);
-    else setWeather(null);
+    // The chip is hidden while useWeather is off, so stale data never shows; just refresh when it's on.
+    if (!useWeather) return;
+    let live = true;
+    getWeather(false).then((w) => live && setWeather(w));
+    return () => {
+      live = false;
+    };
   }, [useWeather]);
 
   const addFeeling = (k: EmotionKey) => {

@@ -20,6 +20,9 @@ import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs } from '@/lib/prefs';
 import { wardrobePayload } from '@/lib/wear';
 
+/** A fresh seed per swap so repeated taps give different alternatives. */
+const newSeed = () => Math.floor(Math.random() * 1e6);
+
 export default function Result() {
   const C = useColors();
   const styles = useStyles();
@@ -150,7 +153,7 @@ export default function Result() {
           ...(useMine
             ? { wardrobe: wardrobePayload(w, entries, outfit.items.flatMap((i) => (i.wardrobe_id ? [i.wardrobe_id] : []))) }
             : {}),
-          seed: Math.floor(Math.random() * 1e6),
+          seed: newSeed(),
         },
         installId,
       );
