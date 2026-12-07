@@ -1,52 +1,70 @@
-import Feather from "@expo/vector-icons/Feather";
-import Constants from "expo-constants";
-import { router } from "expo-router";
-import { useState } from "react";
-import {
-  Alert,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import Feather from '@expo/vector-icons/Feather';
+import Constants from 'expo-constants';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { AccountCard } from "@/components/AccountCard";
-import { Garment } from "@/components/garments";
-import { StylePicker } from "@/components/StylePicker";
-import { Button, Screen, Segmented, Toggle, TopBar, Txt } from "@/components/ui";
-import { FITS, GARMENT_SLOTS } from "@/lib/catalog";
-import { useT } from "@/lib/i18n";
-import { track } from "@/lib/monitoring";
-import { FAMILIES, FAMILY_SWATCH } from "@/lib/prefs";
-import { manageUrl, purchasesAvailable } from "@/lib/purchases";
-import { useStore } from "@/lib/store";
-import { F, R, S, makeStyles, readableOn, useColors } from "@/lib/theme";
-import type { Locale } from "@/lib/types";
-import { ensurePermission } from "@/lib/notifications";
-import { getWeather } from "@/lib/weather";
+import { Row, Section } from '@/components/settings';
+import { Screen, Segmented, Toggle, TopBar, Txt } from '@/components/ui';
+import { EMOTION_COLOR } from '@/lib/catalog';
+import { fmt, useLocale, useT } from '@/lib/i18n';
+import { manageUrl, purchasesAvailable } from '@/lib/purchases';
+import { useSession } from '@/lib/session';
+import { useStore } from '@/lib/store';
+import { F, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
+import type { EmotionKey, Locale } from '@/lib/types';
+import { getWeather } from '@/lib/weather';
+
+const DAY = 86400000;
 
 export default function Profile() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const locale = useLocale();
   const profile = useStore((s) => s.profile);
   const setProfile = useStore((s) => s.setProfile);
   const clearHistory = useStore((s) => s.clearHistory);
-  const count = useStore((s) => s.entries.length);
+  const entries = useStore((s) => s.entries);
   const tier = useStore((s) => s.tier);
-  const [name, setName] = useState(profile.name);
-  const [notifMsg, setNotifMsg] = useState<string | null>(null);
+  const account = useSession((s) => s.account);
+  const [open, setOpen] = useState<null | 'language' | 'appearance'>(null);
 
-  const toggleAvoid = (key: "avoidColors" | "avoidTypes", v: string) => {
-    const cur = profile[key];
-    setProfile({
-      [key]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v],
-    });
-    track("prefs_changed");
-  };
+  // Colour signature: one line per day for the last 30 days, in that day's main feeling.
+  const signature = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const start = today.getTime() - 29 * DAY;
+    const days: (EmotionKey | null)[] = Array(30).fill(null);
+    const counts = new Map<EmotionKey, number>();
+    let n = 0;
+    for (const e of entries) {
+      if (e.createdAt < start) continue;
+      n++;
+      counts.set(e.rec.dominant, (counts.get(e.rec.dominant) ?? 0) + 1);
+      const i = Math.floor((e.createdAt - start) / DAY);
+      if (i >= 0 && i < 30 && !days[i]) days[i] = e.rec.dominant; // entries are newest first
+    }
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    return { days, n, top };
+  }, [entries]);
+
+  const name = profile.name || account?.name || '';
+  const initial = (name || account?.email || 'S').trim().charAt(0).toLocaleUpperCase(locale);
+  const avatarColor = signature.top ? EMOTION_COLOR[signature.top] : C.surfaceHigh;
+
+  const styleSummary = `${profile.styles.map((s) => t.style[s]).join(', ')} · ${t.fit[profile.fit]}`;
+  const avoidN = profile.avoidColors.length + profile.avoidTypes.length;
+  const avoidSummary = avoidN
+    ? fmt(t.avoidCount, { c: profile.avoidColors.length, p: profile.avoidTypes.length })
+    : t.avoidNone;
+  const reminderSummary = profile.reminderOn
+    ? `${String(profile.reminderHour).padStart(2, '0')}:${String(profile.reminderMinute).padStart(2, '0')}`
+    : profile.weeklyOn
+      ? t.reminderWeekly
+      : t.remindersOff;
+  const langLabel = profile.locale === 'tr' ? 'Türkçe' : profile.locale === 'en' ? 'English' : t.auto;
+  const themeLabel = { dark: t.themeDark, light: t.themeLight, system: t.themeSystem }[profile.appearance];
 
   const toggleWeather = async (on: boolean) => {
     if (!on) return setProfile({ useWeather: false });
@@ -54,333 +72,143 @@ export default function Profile() {
     setProfile({ useWeather: !!w });
   };
 
-  const toggleReminder = async (
-    key: "reminderOn" | "weeklyOn",
-    on: boolean,
-  ) => {
-    setNotifMsg(null);
-    if (!on) return setProfile({ [key]: false });
-    if (Platform.OS === "web") return setNotifMsg(t.notifWeb);
-    const ok = await ensurePermission();
-    if (!ok) return setNotifMsg(t.notifDenied);
-    setProfile({ [key]: true });
-    track("reminder_on");
-  };
-
-  const stepTime = (delta: number) => {
-    const total =
-      (profile.reminderHour * 60 + profile.reminderMinute + delta + 1440) %
-      1440;
-    setProfile({
-      reminderHour: Math.floor(total / 60),
-      reminderMinute: total % 60,
-    });
-  };
-  const hhmm = `${String(profile.reminderHour).padStart(2, "0")}:${String(profile.reminderMinute).padStart(2, "0")}`;
-
   const confirmClear = () => {
-    if (Platform.OS === "web") {
+    if (Platform.OS === 'web') {
       if (globalThis.confirm?.(t.clearConfirm)) clearHistory();
       return;
     }
     Alert.alert(t.clearHistory, t.clearConfirm, [
-      { text: t.cancel, style: "cancel" },
-      { text: t.delete, style: "destructive", onPress: clearHistory },
+      { text: t.cancel, style: 'cancel' },
+      { text: t.delete, style: 'destructive', onPress: clearHistory },
     ]);
   };
 
   return (
     <Screen>
       <TopBar />
-      <Txt v="h1" style={{ marginTop: S.xs }} accessibilityRole="header">
-        {t.profileTitle}
-      </Txt>
 
-      <View style={styles.sub}>
-        <View style={{ flex: 1 }}>
-          <Txt v="tiny" color={C.textDim}>
-            {t.subscription}
-          </Txt>
-          <Txt v="h3">{t.tierName[tier]}</Txt>
+      {/* Who you are */}
+      <View style={styles.identity}>
+        <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
+          <Txt style={[styles.avatarText, { color: signature.top ? readableOn(avatarColor) : C.text }]}>{initial}</Txt>
         </View>
-        {tier === "free" ? (
-          <Button
-            label={t.upgrade}
-            onPress={() => router.push("/paywall")}
-            style={{ minHeight: 44, paddingHorizontal: 18 }}
-          />
-        ) : (
-          <Button
-            label={t.manage}
-            kind="ghost"
-            onPress={() =>
-              purchasesAvailable
-                ? Linking.openURL(manageUrl!)
-                : router.push("/paywall")
-            }
-            style={{ minHeight: 44, paddingHorizontal: 18 }}
-          />
-        )}
-      </View>
-
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.accountTitle}
-      </Txt>
-      <AccountCard />
-
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.yourName}
-      </Txt>
-      <TextInput
-        value={name}
-        onChangeText={setName}
-        onEndEditing={() => setProfile({ name: name.trim() })}
-        onBlur={() => setProfile({ name: name.trim() })}
-        placeholder={t.namePlaceholder}
-        placeholderTextColor={C.textFaint}
-        maxLength={30}
-        style={styles.input}
-        accessibilityLabel={t.yourName}
-      />
-
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.yourStyle}
-      </Txt>
-      <Txt v="small" color={C.textDim} style={{ marginBottom: S.md }}>
-        {t.yourStyleHint}
-      </Txt>
-      <StylePicker
-        value={profile.styles}
-        onChange={(styles) => setProfile({ styles })}
-      />
-
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.yourFit}
-      </Txt>
-      <Segmented
-        options={FITS.map((f) => ({ key: f, label: t.fit[f] }))}
-        value={profile.fit}
-        onChange={(fit) => setProfile({ fit })}
-      />
-
-      <Txt v="h3" style={{ marginTop: S.xxl }}>
-        {t.avoidTitle}
-      </Txt>
-      <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
-        {t.avoidHint}
-      </Txt>
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.avoidColors}
-      </Txt>
-      <View style={styles.avoidWrap}>
-        {FAMILIES.map((f) => {
-          const on = profile.avoidColors.includes(f);
-          return (
-            <Pressable
-              key={f}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={t.colorNames[f]}
-              onPress={() => toggleAvoid("avoidColors", f)}
-              style={[styles.avoidChip, on && styles.avoidOn]}
-            >
-              <View
-                style={[styles.avoidDot, { backgroundColor: FAMILY_SWATCH[f] }]}
-              >
-                {on && (
-                  <Feather
-                    name="slash"
-                    size={14}
-                    color={readableOn(FAMILY_SWATCH[f])}
-                  />
-                )}
-              </View>
-              <Txt v="tiny" color={on ? C.text : C.textDim}>
-                {t.colorNames[f]}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </View>
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.avoidTypes}
-      </Txt>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-      >
-        {Object.keys(GARMENT_SLOTS).map((g) => {
-          const on = profile.avoidTypes.includes(g);
-          return (
-            <Pressable
-              key={g}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={t.garment[g]}
-              onPress={() => toggleAvoid("avoidTypes", g)}
-              style={[styles.typeChip, on && styles.avoidOn]}
-            >
-              <View style={{ opacity: on ? 0.35 : 1 }}>
-                <Garment
-                  type={g}
-                  color={C.scheme === "light" ? "#C9B79C" : "#B3A2CB"}
-                  size={36}
-                />
-              </View>
-              {on && (
-                <Feather
-                  name="slash"
-                  size={18}
-                  color={C.danger}
-                  style={styles.typeSlash}
-                />
-              )}
-              <Txt v="tiny" color={on ? C.text : C.textDim} numberOfLines={1}>
-                {t.garment[g]}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.language}
-      </Txt>
-      <Segmented<"auto" | Locale>
-        options={[
-          { key: "auto", label: t.auto },
-          { key: "tr", label: "Türkçe" },
-          { key: "en", label: "English" },
-        ]}
-        value={profile.locale ?? "auto"}
-        onChange={(k) => setProfile({ locale: k === "auto" ? null : k })}
-      />
-
-      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-        {t.appearance}
-      </Txt>
-      <Segmented<"dark" | "light" | "system">
-        options={[
-          { key: "dark", label: t.themeDark },
-          { key: "light", label: t.themeLight },
-          { key: "system", label: t.themeSystem },
-        ]}
-        value={profile.appearance}
-        onChange={(appearance) => setProfile({ appearance })}
-      />
-
-      {/* Reminders are scheduled on the phone; the website can't do that (yet), so it doesn't offer them. */}
-      {Platform.OS !== "web" && (
-        <>
-          <Txt v="h3" style={{ marginTop: S.xxl }}>
-            {t.remindersTitle}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt v="h2" numberOfLines={1} accessibilityRole="header">
+            {name || t.profileTitle}
           </Txt>
-          <View style={styles.card}>
-            <View style={styles.cardRow}>
-              <View style={{ flex: 1 }}>
-                <Txt v="bodySemi">{t.reminderMorning}</Txt>
-                <Txt v="small" color={C.textDim}>
-                  {t.reminderMorningHint}
-                </Txt>
-              </View>
-              <Toggle value={profile.reminderOn} onChange={(v) => toggleReminder("reminderOn", v)} label={t.reminderMorning} />
-            </View>
-            {profile.reminderOn && (
-              <View style={styles.timeRow}>
-                <Txt v="smallSemi" color={C.textDim} style={{ flex: 1 }}>
-                  {t.reminderTime}
-                </Txt>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="-15"
-                  onPress={() => stepTime(-15)}
-                  style={styles.stepBtn}
-                >
-                  <Feather name="minus" size={18} color={C.text} />
-                </Pressable>
-                <Txt
-                  v="h3"
-                  style={styles.time}
-                  accessibilityLiveRegion="polite"
-                >
-                  {hhmm}
-                </Txt>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="+15"
-                  onPress={() => stepTime(15)}
-                  style={styles.stepBtn}
-                >
-                  <Feather name="plus" size={18} color={C.text} />
-                </Pressable>
-              </View>
-            )}
-            <View style={styles.divider} />
-            <View style={styles.cardRow}>
-              <View style={{ flex: 1 }}>
-                <Txt v="bodySemi">{t.reminderWeekly}</Txt>
-                <Txt v="small" color={C.textDim}>
-                  {t.reminderWeeklyHint}
-                </Txt>
-              </View>
-              <Toggle value={profile.weeklyOn} onChange={(v) => toggleReminder("weeklyOn", v)} label={t.reminderWeekly} />
-            </View>
-          </View>
-          {notifMsg && (
-            <Txt
-              v="small"
-              color={C.textDim}
-              style={{ marginTop: S.sm }}
-              accessibilityLiveRegion="polite"
-            >
-              {notifMsg}
+          {!!account?.email && (
+            <Txt v="small" color={C.textDim} numberOfLines={1}>
+              {account.email}
             </Txt>
           )}
-        </>
-      )}
-
-      <View style={styles.switchRow}>
-        <View style={{ flex: 1 }}>
-          <Txt v="bodySemi">{t.useWeather}</Txt>
-          <Txt v="small" color={C.textDim}>
-            {t.useWeatherHint}
-          </Txt>
         </View>
-        <Toggle value={profile.useWeather} onChange={toggleWeather} label={t.useWeather} />
-      </View>
-
-      <View style={styles.links}>
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push("/privacy")}
-          style={styles.link}
-        >
-          <Feather name="shield" size={18} color={C.textDim} />
-          <Txt v="bodySemi" style={{ flex: 1 }}>
-            {t.privacy}
-          </Txt>
-          <Feather name="chevron-right" size={18} color={C.textFaint} />
-        </Pressable>
         <Pressable
           accessibilityRole="button"
-          disabled={!count}
-          onPress={confirmClear}
-          style={[styles.link, !count && { opacity: 0.4 }]}
-        >
-          <Feather name="trash-2" size={18} color={C.danger} />
-          <Txt v="bodySemi" color={C.danger} style={{ flex: 1 }}>
-            {t.clearHistory}
+          onPress={() => router.push('/paywall')}
+          style={[styles.tier, tier !== 'free' && styles.tierOn]}>
+          <Txt v="tiny" style={{ fontFamily: F.bodySemi }} color={tier !== 'free' ? C.onBrand : C.text}>
+            {t.tierName[tier]}
           </Txt>
         </Pressable>
       </View>
 
-      <Txt
-        v="tiny"
-        color={C.textFaint}
-        style={{ marginTop: S.xl, textAlign: "center" }}
-      >
-        Sensea {t.version} {Constants.expoConfig?.version ?? ""}
+      {/* Colour signature */}
+      <Pressable accessibilityRole="button" onPress={() => router.push('/journal')} style={styles.signature}>
+        <Txt v="smallSemi">{t.signatureTitle}</Txt>
+        <View style={styles.strip}>
+          {signature.days.map((k, i) => (
+            <View key={i} style={[styles.bar, k ? { backgroundColor: EMOTION_COLOR[k] } : styles.barEmpty]} />
+          ))}
+        </View>
+        <Txt v="small" color={C.textDim}>
+          {signature.n && signature.top
+            ? fmt(t.signatureLine, { emotion: t.emotion[signature.top].toLocaleLowerCase(locale), n: signature.n })
+            : t.signatureEmpty}
+        </Txt>
+      </Pressable>
+
+      <Section title={t.secStyle}>
+        <Row icon="feather" label={t.styleAndFit} value={styleSummary} onPress={() => router.push('/settings/style')} />
+        <Row icon="slash" label={t.avoidRow} value={avoidSummary} onPress={() => router.push('/settings/avoid')} />
+      </Section>
+
+      <Section title={t.secPrefs}>
+        <Row
+          icon="cloud"
+          label={t.useWeather}
+          hint={t.weatherShort}
+          right={<Toggle value={profile.useWeather} onChange={toggleWeather} label={t.useWeather} />}
+        />
+        {Platform.OS !== 'web' && (
+          <Row icon="bell" label={t.remindersTitle} value={reminderSummary} onPress={() => router.push('/settings/reminders')} />
+        )}
+        <Row
+          icon="globe"
+          label={t.language}
+          value={langLabel}
+          chevron={false}
+          right={<Feather name={open === 'language' ? 'chevron-up' : 'chevron-down'} size={18} color={C.textFaint} />}
+          onPress={() => setOpen(open === 'language' ? null : 'language')}
+        />
+        {open === 'language' && (
+          <View style={styles.inline}>
+            <Segmented<'auto' | Locale>
+              options={[
+                { key: 'auto', label: t.auto },
+                { key: 'tr', label: 'Türkçe' },
+                { key: 'en', label: 'English' },
+              ]}
+              value={profile.locale ?? 'auto'}
+              onChange={(k) => {
+                setProfile({ locale: k === 'auto' ? null : k });
+                setOpen(null);
+              }}
+            />
+          </View>
+        )}
+        <Row
+          icon="sun"
+          label={t.appearance}
+          value={themeLabel}
+          chevron={false}
+          right={<Feather name={open === 'appearance' ? 'chevron-up' : 'chevron-down'} size={18} color={C.textFaint} />}
+          onPress={() => setOpen(open === 'appearance' ? null : 'appearance')}
+        />
+        {open === 'appearance' && (
+          <View style={styles.inline}>
+            <Segmented<'dark' | 'light' | 'system'>
+              options={[
+                { key: 'system', label: t.themeSystem },
+                { key: 'light', label: t.themeLight },
+                { key: 'dark', label: t.themeDark },
+              ]}
+              value={profile.appearance}
+              onChange={(appearance) => {
+                setProfile({ appearance });
+                setOpen(null);
+              }}
+            />
+          </View>
+        )}
+      </Section>
+
+      <Section title={t.secAccount}>
+        <Row icon="user" label={t.accountScreenTitle} value={account?.email ?? ''} onPress={() => router.push('/settings/account')} />
+        <Row
+          icon="star"
+          label={t.subscription}
+          value={t.tierName[tier]}
+          onPress={() => (tier !== 'free' && purchasesAvailable ? Linking.openURL(manageUrl!) : router.push('/paywall'))}
+        />
+      </Section>
+
+      <Section title={t.secMore}>
+        <Row icon="shield" label={t.privacy} onPress={() => router.push('/privacy')} />
+        <Row icon="trash-2" label={t.clearHistory} danger chevron={false} disabled={!entries.length} onPress={confirmClear} />
+      </Section>
+
+      <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.xl, textAlign: 'center' }}>
+        Sensea {t.version} {Constants.expoConfig?.version ?? ''}
       </Txt>
     </Screen>
   );
@@ -388,102 +216,21 @@ export default function Profile() {
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    label: { marginTop: S.xl, marginBottom: S.sm },
-    avoidWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    avoidChip: {
-      width: 70,
-      alignItems: "center",
-      gap: 6,
-      paddingVertical: 8,
-      borderRadius: 14,
-      borderWidth: 1.5,
-      borderColor: "transparent",
-    },
-    avoidOn: { borderColor: C.danger, backgroundColor: C.surface },
-    avoidDot: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
+    identity: { flexDirection: 'row', alignItems: 'center', gap: S.lg, marginTop: S.sm },
+    avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+    avatarText: { fontFamily: F.display, fontSize: 26, lineHeight: 30 },
+    tier: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: R.chip,
       borderWidth: 1,
       borderColor: C.line,
-      alignItems: "center",
-      justifyContent: "center",
     },
-    typeChip: {
-      width: 76,
-      alignItems: "center",
-      gap: 4,
-      paddingVertical: 8,
-      borderRadius: 14,
-      backgroundColor: C.surface,
-      borderWidth: 1.5,
-      borderColor: C.surface,
-    },
-    typeSlash: { position: "absolute", top: 16 },
-    sub: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: S.md,
-      marginTop: S.xl,
-      padding: S.lg,
-      borderRadius: R.card,
-      backgroundColor: C.surface,
-    },
-    input: {
-      height: 52,
-      paddingHorizontal: 16,
-      borderRadius: R.input,
-      backgroundColor: C.surface,
-      color: C.text,
-      fontFamily: F.body,
-      fontSize: 16,
-    },
-    card: {
-      marginTop: S.md,
-      borderRadius: R.card,
-      backgroundColor: C.surface,
-      paddingHorizontal: S.lg,
-    },
-    cardRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: S.lg,
-      paddingVertical: S.lg,
-    },
-    timeRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingBottom: S.lg,
-    },
-    stepBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: C.surfaceHigh,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    time: { minWidth: 72, textAlign: "center", fontVariant: ["tabular-nums"] },
-    divider: { height: 1, backgroundColor: C.line },
-    switchRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: S.lg,
-      marginTop: S.xxl,
-    },
-    links: {
-      marginTop: S.xxl,
-      borderRadius: R.card,
-      backgroundColor: C.surface,
-      overflow: "hidden",
-    },
-    link: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 16,
-      minHeight: 56,
-    },
+    tierOn: { backgroundColor: C.brand, borderColor: C.brand },
+    signature: { marginTop: S.xl, gap: S.sm },
+    strip: { flexDirection: 'row', gap: 2, height: 44 },
+    bar: { flex: 1, borderRadius: 2 },
+    barEmpty: { backgroundColor: C.surfaceHigh },
+    inline: { paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.line },
   }),
 );
