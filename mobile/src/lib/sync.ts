@@ -1,0 +1,322 @@
+// Keeps this device and the signed-in account in step: mood journal entries, wardrobe pieces (with a small
+// photo), and the profile. Every item has a modification time; the newest write wins on the server and here.
+//
+// - Local changes are noticed by watching the store, marked "dirty" and pushed a few seconds later.
+// - Remote changes are pulled on sign-in, when the app comes to the foreground and after each push.
+// - Deletions are sent as tombstones (value null) so they reach the other devices too.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { AppState, Platform } from 'react-native';
+
+import { syncPull, syncPush, type SyncItem } from './api';
+import { savePng, saveJpeg } from './media';
+import { getToken, useSession } from './session';
+import { useStore, type Profile } from './store';
+import type { Entry, WardrobeItem } from './types';
+
+interface Meta {
+  owner: string | null; // account id this device last synced with
+  rev: number; // server revision pulled so far
+  mtimes: Record<string, number>;
+  dirty: string[];
+}
+
+const META_KEY = 'sensea.sync';
+let meta: Meta = { owner: null, rev: 0, mtimes: {}, dirty: [] };
+let applying = false; // true while remote changes are written into the store (don't echo them back)
+let timer: ReturnType<typeof setTimeout> | null = null;
+let running: Promise<void> | null = null;
+let again = false;
+let started = false;
+
+export const useSyncStatus = (() => {
+  // tiny observable for the profile screen ("Senkronize edildi · 12:04")
+  let state = { busy: false, last: 0, error: false };
+  const subs = new Set<() => void>();
+  return {
+    get: () => state,
+    set(p: Partial<typeof state>) {
+      state = { ...state, ...p };
+      subs.forEach((f) => f());
+    },
+    subscribe(f: () => void) {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+  };
+})();
+
+async function saveMeta() {
+  try {
+    await AsyncStorage.setItem(META_KEY, JSON.stringify(meta));
+  } catch {}
+}
+
+function mark(k: string, mtime = Date.now()) {
+  meta.mtimes[k] = mtime;
+  if (!meta.dirty.includes(k)) meta.dirty.push(k);
+}
+
+function schedule(ms = 2500) {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => void syncNow(), ms);
+}
+
+// ---------------------------------------------------------------- what gets stored remotely
+const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn'];
+
+function profilePayload(p: Profile) {
+  const out: Partial<Profile> = { ...p };
+  for (const k of LOCAL_ONLY_PROFILE) delete out[k]; // reminders are per phone
+  return out;
+}
+
+function entryPayload(e: Entry) {
+  const { renders: _renders, ...rest } = e; // rendered photos are big local files; they stay on the phone
+  return rest;
+}
+
+function wardrobePayload(w: WardrobeItem) {
+  const { photoUri: _p, cutoutUri: _c, ...rest } = w;
+  return rest;
+}
+
+async function thumb(uri: string, png: boolean): Promise<string | null> {
+  try {
+    const ref = await ImageManipulator.manipulate(uri).resize({ width: 360 }).renderAsync();
+    const out = await ref.saveAsync({ base64: true, compress: 0.72, format: png ? SaveFormat.PNG : SaveFormat.JPEG });
+    return out.base64 ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function payloadFor(k: string): Promise<unknown | null | undefined> {
+  const s = useStore.getState();
+  if (k === 'profile') return profilePayload(s.profile);
+  const id = k.slice(2);
+  if (k.startsWith('e:')) {
+    const e = s.entries.find((x) => x.id === id);
+    return e ? entryPayload(e) : null;
+  }
+  if (k.startsWith('w:')) {
+    const w = s.wardrobe.find((x) => x.id === id);
+    return w ? wardrobePayload(w) : null;
+  }
+  if (k.startsWith('p:')) {
+    const w = s.wardrobe.find((x) => x.id === id);
+    if (!w) return null;
+    const photo = w.photoUri ? await thumb(w.photoUri, false) : null;
+    const cutout = w.cutoutUri ? await thumb(w.cutoutUri, true) : null;
+    if (!photo && !cutout) return undefined; // couldn't read the file now; try again later
+    return { photo, cutout };
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------- noticing local changes
+function watch() {
+  useStore.subscribe((next, prev) => {
+    if (applying || !next.hydrated || !prev.hydrated) return;
+    let changed = false;
+    if (next.profile !== prev.profile) {
+      mark('profile');
+      changed = true;
+    }
+    if (next.entries !== prev.entries) {
+      const before = new Map(prev.entries.map((e) => [e.id, e]));
+      for (const e of next.entries) {
+        if (before.get(e.id) !== e) {
+          mark(`e:${e.id}`);
+          changed = true;
+        }
+        before.delete(e.id);
+      }
+      for (const id of before.keys()) {
+        mark(`e:${id}`);
+        changed = true;
+      }
+    }
+    if (next.wardrobe !== prev.wardrobe) {
+      const before = new Map(prev.wardrobe.map((w) => [w.id, w]));
+      for (const w of next.wardrobe) {
+        const old = before.get(w.id);
+        if (old !== w) {
+          mark(`w:${w.id}`);
+          if (!old || old.photoUri !== w.photoUri || old.cutoutUri !== w.cutoutUri) mark(`p:${w.id}`);
+          changed = true;
+        }
+        before.delete(w.id);
+      }
+      for (const id of before.keys()) {
+        mark(`w:${id}`);
+        mark(`p:${id}`);
+        changed = true;
+      }
+    }
+    if (changed) {
+      void saveMeta();
+      if (getToken()) schedule();
+    }
+  });
+}
+
+// ---------------------------------------------------------------- applying remote changes
+function applyRemote(items: SyncItem[]) {
+  const s = useStore.getState();
+  let profile = s.profile;
+  let entries = s.entries;
+  let wardrobe = s.wardrobe;
+  const photos: Record<string, { photo?: string | null; cutout?: string | null }> = {};
+
+  for (const it of items) {
+    const local = meta.mtimes[it.k] ?? 0;
+    if (meta.dirty.includes(it.k) && local > it.mtime) continue; // ours is newer; it will be pushed
+    meta.mtimes[it.k] = it.mtime;
+    meta.dirty = meta.dirty.filter((k) => k !== it.k);
+    const id = it.k.slice(2);
+    if (it.k === 'profile' && it.v) {
+      const keep: Partial<Profile> = {};
+      for (const k of LOCAL_ONLY_PROFILE) (keep as any)[k] = profile[k];
+      profile = { ...profile, ...(it.v as Partial<Profile>), ...keep, onboarded: true };
+    } else if (it.k.startsWith('e:')) {
+      const rest = entries.filter((e) => e.id !== id);
+      if (it.v) {
+        const old = entries.find((e) => e.id === id);
+        rest.push({ ...(it.v as Entry), renders: old?.renders });
+      }
+      entries = rest;
+    } else if (it.k.startsWith('w:')) {
+      const old = wardrobe.find((w) => w.id === id);
+      const rest = wardrobe.filter((w) => w.id !== id);
+      if (it.v) rest.push({ ...(it.v as WardrobeItem), photoUri: old?.photoUri ?? '', cutoutUri: old?.cutoutUri });
+      wardrobe = rest;
+    } else if (it.k.startsWith('p:') && it.v) {
+      photos[id] = it.v as { photo?: string | null; cutout?: string | null };
+    }
+  }
+
+  // write photos to files on the phone (inline on the website)
+  wardrobe = wardrobe.map((w) => {
+    const p = photos[w.id];
+    if (!p) return w;
+    try {
+      return {
+        ...w,
+        photoUri: p.photo ? saveJpeg('wardrobe', w.id, p.photo) : w.photoUri,
+        cutoutUri: p.cutout ? savePng('wardrobe', w.id, p.cutout) : w.cutoutUri,
+      };
+    } catch {
+      return w;
+    }
+  });
+
+  entries = entries.sort((a, b) => b.createdAt - a.createdAt).slice(0, 300);
+  wardrobe = wardrobe.sort((a, b) => b.createdAt - a.createdAt);
+  applying = true;
+  try {
+    useStore.setState({ profile, entries, wardrobe });
+  } finally {
+    applying = false;
+  }
+}
+
+// ---------------------------------------------------------------- the sync round
+async function round() {
+  const account = useSession.getState().account;
+  if (!getToken() || !account) return;
+
+  if (meta.owner !== account.id) {
+    // First sync of this account on this device: what's already on the account wins; anything only this
+    // device has (e.g. the answers from the welcome steps) is uploaded.
+    const s = useStore.getState();
+    meta = { owner: account.id, rev: 0, mtimes: {}, dirty: [] };
+    mark('profile', 1);
+    s.entries.forEach((e) => mark(`e:${e.id}`, 1));
+    s.wardrobe.forEach((w) => {
+      mark(`w:${w.id}`, 1);
+      mark(`p:${w.id}`, 1);
+    });
+  }
+
+  // pull
+  for (let page = 0; page < 20; page++) {
+    const res = await syncPull(meta.rev);
+    if (res.items.length) applyRemote(res.items);
+    meta.rev = Math.max(meta.rev, res.rev);
+    if (!res.more) break;
+  }
+  await saveMeta();
+
+  // push, a few at a time (photos are bigger)
+  const keys = [...meta.dirty];
+  while (keys.length) {
+    const batch: SyncItem[] = [];
+    const sent: string[] = [];
+    let photos = 0;
+    while (keys.length && batch.length < 40 && photos < 3) {
+      const k = keys.shift()!;
+      const v = await payloadFor(k);
+      if (v === undefined) continue;
+      if (k.startsWith('p:') && v) photos++;
+      batch.push({ k, v, mtime: meta.mtimes[k] ?? Date.now() });
+      sent.push(k);
+    }
+    if (!batch.length) break;
+    await syncPush(batch);
+    meta.dirty = meta.dirty.filter((k) => !sent.includes(k) || (meta.mtimes[k] ?? 0) > (batch.find((b) => b.k === k)?.mtime ?? 0));
+    await saveMeta();
+  }
+}
+
+/** Run a sync now (or right after the one in progress). Safe to call often. */
+export function syncNow(): Promise<void> {
+  if (!getToken()) return Promise.resolve();
+  if (running) {
+    again = true;
+    return running;
+  }
+  useSyncStatus.set({ busy: true });
+  running = (async () => {
+    try {
+      do {
+        again = false;
+        await round();
+      } while (again);
+      useSyncStatus.set({ busy: false, last: Date.now(), error: false });
+    } catch {
+      useSyncStatus.set({ busy: false, error: true });
+      schedule(30000); // offline or server asleep: try again later
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
+
+/** Call once at start-up, after the store and the session are loaded. */
+export async function startSync() {
+  if (started) return;
+  started = true;
+  try {
+    const raw = await AsyncStorage.getItem(META_KEY);
+    if (raw) meta = { ...meta, ...JSON.parse(raw) };
+  } catch {}
+  watch();
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active') void syncNow();
+  });
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void syncNow();
+    });
+  }
+  void syncNow();
+}
+
+/** Forget this device's sync state (on sign-out / account deletion). */
+export async function resetSync() {
+  if (timer) clearTimeout(timer);
+  meta = { owner: null, rev: 0, mtimes: {}, dirty: [] };
+  await saveMeta();
+}

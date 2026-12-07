@@ -7,6 +7,7 @@ os.environ["SENSEA_IP_DAILY"] = "100000"
 os.environ["SENSEA_IP_SWAPS"] = "100000"
 os.environ["SENSEA_IP_RATE_LIMIT"] = "100000"
 os.environ["SENSEA_DEV_TIERS"] = "1"
+os.environ["SENSEA_REQUIRE_AUTH"] = "0"  # the AI tests below call without signing in; test_accounts covers sign-in
 import tempfile  # noqa: E402
 
 os.environ["SENSEA_DB"] = os.path.join(tempfile.mkdtemp(), "usage.db")
