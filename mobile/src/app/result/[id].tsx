@@ -359,7 +359,7 @@ export default function Result() {
       <View style={[styles.cols, (narrow || photoMode) && { flexDirection: 'column' }]}>
         {!photoMode && (
           <View style={narrow ? undefined : { flex: 1.1 }}>
-            <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
+            <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} fill={!narrow} />
           </View>
         )}
         <View style={narrow && !photoMode ? { marginTop: S.lg } : { flex: 1 }}>

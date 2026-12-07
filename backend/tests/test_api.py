@@ -244,7 +244,7 @@ def test_render_prompt_mentions_pieces_and_refs():
 
     o = Outfit(**_outfit())
     p = build_prompt(o, "menswear", "sad", with_refs=True)
-    assert o.items[0].name in p and "reference photos" in p and "a young adult man" in p and "studio" in p
+    assert o.items[0].type.replace("_", " ") in p and "reference photos" in p and "a young adult man" in p and "studio" in p
     from app.images import piece_prompt
     pp = piece_prompt("leather_belt", "#4A4540", "menswear", "accessory")
     assert "white #FFFFFF background" in pp and "one men's leather belt" in pp and "No shoes" in pp
@@ -820,8 +820,9 @@ def test_piece_check_redraws_then_drops(monkeypatch):
     monkeypatch.setattr(images, "FAL_KEY", "x")
     calls = {"n": 0}
 
-    async def fake_fal(client, prompt, seed):
+    async def fake_fal(client, prompt, seed, strong=False):
         calls["n"] += 1
+        calls["strong"] = strong
         return f"data:image/jpeg;base64,{seed}"
 
     monkeypatch.setattr(images, "_fal_piece", fake_fal)
@@ -839,6 +840,9 @@ def test_piece_check_redraws_then_drops(monkeypatch):
 
     calls["n"] = 0
     assert asyncio.run(images.render_piece(None, item, "menswear", never)) is None and calls["n"] == 3
+    assert calls["strong"] is True  # the last try used the stronger model
+    pp = images.piece_prompt("trousers", "#3E342E", "menswear", "bottom", "Pleated wool trousers")
+    assert "pleated wool trousers" in pp
 
 
 def test_swap_returns_rewritten_why_and_tip(monkeypatch):
