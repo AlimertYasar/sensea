@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { useSession } from './session';
 import type { Entry, Fit, Locale, OutfitItem, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -83,7 +84,12 @@ export const useStore = create<State>()(
           else if (p.style) next.styles = [p.style];
           return { profile: next };
         }),
-      setTier: (tier) => set({ tier }),
+      setTier: (tier) => {
+        // a tier granted to the account by hand wins over a lower store subscription
+        const granted = useSession.getState().account?.granted_tier;
+        const rank = { free: 0, premium: 1, plus: 2 } as const;
+        set({ tier: granted && rank[granted] > rank[tier] ? granted : tier });
+      },
       addEntry: (e) => set((s) => ({ entries: [e, ...s.entries].slice(0, MAX_ENTRIES) })),
       toggleFavorite: (id, idx) =>
         set((s) => ({

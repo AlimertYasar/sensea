@@ -161,3 +161,13 @@ def test_auth_config():
 def test_account_deletion_page():
     r = client.get("/account-deletion")
     assert r.status_code == 200 and "Hesabı sil" in r.text and "Delete account" in r.text
+
+
+def test_granted_tier_unlocks_premium():
+    import asyncio
+    _, reg = _register()
+    h = _auth(reg["token"])
+    assert client.get("/v1/me", headers=h).json()["tier"] == "free"
+    asyncio.run(main.accounts().q("UPDATE users SET granted_tier='plus' WHERE id=?", (reg["user"]["id"],)))
+    assert client.get("/v1/me", headers=h).json()["tier"] == "plus"
+    assert client.get("/v1/account", headers=h).json()["granted_tier"] == "plus"

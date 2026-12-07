@@ -2,8 +2,8 @@ import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { deleteMyAccount, signOut } from '@/lib/account';
-import { ApiError, changePassword, getAccount } from '@/lib/api';
+import { deleteMyAccount, refreshAccount, signOut } from '@/lib/account';
+import { ApiError, changePassword } from '@/lib/api';
 import { useLocale, useT } from '@/lib/i18n';
 import { updateAccount, useSession } from '@/lib/session';
 import { syncNow, useSyncStatus } from '@/lib/sync';
@@ -37,9 +37,7 @@ export function AccountCard() {
 
   useEffect(() => {
     // refresh the account (e.g. a sign-in method added on another device)
-    getAccount()
-      .then(updateAccount)
-      .catch(() => {});
+    refreshAccount();
   }, []);
 
   if (!account) return null;
