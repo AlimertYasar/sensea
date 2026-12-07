@@ -299,13 +299,20 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     if not await usage().take(user, "render_month", limit):
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
     refs = req.refs if tier == "plus" else None
+    # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
+    own = {r.wardrobe_id for r in refs or []}
+    pieces_job = asyncio.create_task(images.render_pieces(req.outfit, req.fit, own)) if req.pieces else None
     try:
         image, provider = await images.render(req.outfit, req.fit, req.dominant, refs)
     except Exception as exc:
+        if pieces_job:
+            pieces_job.cancel()
         await usage().give_back(user, "render_month")
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
-    return RenderResponse(image=image, provider=provider, remaining=await usage().left(user, "render_month", limit))
+    pieces = await pieces_job if pieces_job else []
+    return RenderResponse(image=image, provider=provider, pieces=pieces,
+                          remaining=await usage().left(user, "render_month", limit))
 
 
 async def _none() -> None:

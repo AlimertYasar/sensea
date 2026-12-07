@@ -72,7 +72,7 @@ function profilePayload(p: Profile) {
 }
 
 function entryPayload(e: Entry) {
-  const { renders: _renders, ...rest } = e; // rendered photos are big local files; they stay on the phone
+  const { renders: _renders, pieces: _pieces, ...rest } = e; // rendered photos are big local files; they stay on the phone
   return rest;
 }
 
@@ -183,7 +183,7 @@ function applyRemote(items: SyncItem[]) {
       const rest = entries.filter((e) => e.id !== id);
       if (it.v) {
         const old = entries.find((e) => e.id === id);
-        rest.push({ ...(it.v as Entry), renders: old?.renders });
+        rest.push({ ...(it.v as Entry), renders: old?.renders, pieces: old?.pieces });
       }
       entries = rest;
     } else if (it.k.startsWith('w:')) {
