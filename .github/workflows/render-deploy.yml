@@ -37,12 +37,12 @@ jobs:
           HOOK: ${{ secrets.RENDER_HOOK_WEB }}
         run: |
           if [ -z "$HOOK" ]; then echo "::warning::RENDER_HOOK_WEB secret is not set"; exit 0; fi
-          curl -fsS -X POST "$HOOK" > /dev/null && echo "website deploy started"
+          for i in 1 2 3 4 5; do curl -fsS -X POST "$HOOK" > /dev/null && { echo "website deploy started"; exit 0; }; echo "retrying in 20s"; sleep 20; done; exit 1
 
       - name: Deploy API
-        if: steps.changed.outputs.api == 'true'
+        if: always() && steps.changed.outputs.api == 'true'
         env:
           HOOK: ${{ secrets.RENDER_HOOK_API }}
         run: |
           if [ -z "$HOOK" ]; then echo "::warning::RENDER_HOOK_API secret is not set"; exit 0; fi
-          curl -fsS -X POST "$HOOK" > /dev/null && echo "API deploy started"
+          for i in 1 2 3 4 5; do curl -fsS -X POST "$HOOK" > /dev/null && { echo "API deploy started"; exit 0; }; echo "retrying in 20s"; sleep 20; done; exit 1

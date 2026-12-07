@@ -1,6 +1,7 @@
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { useT } from '@/lib/i18n';
@@ -15,9 +16,14 @@ interface Page {
   hex?: string;
 }
 
+/** Model photo + each piece. Missing pieces = the photo was made before piece shots existed. */
+export function hasPieces(pieces?: (string | null)[]) {
+  return !!pieces?.some(Boolean);
+}
+
 /**
  * Shop-style gallery: the outfit on a model first, then each piece on a clean white background.
- * Swipe sideways to move between them.
+ * Swipe sideways (or tap the arrows); pages ease in with a slight zoom and fade.
  */
 export function LookGallery({
   model,
@@ -35,6 +41,8 @@ export function LookGallery({
   const t = useT();
   const [w, setW] = useState(0);
   const [page, setPage] = useState(0);
+  const [x] = useState(() => new Animated.Value(0));
+  const scroller = useRef<any>(null);
 
   const pages: Page[] = [{ key: 'model', uri: model, kind: 'model' }];
   outfit.items.forEach((it, i) => {
@@ -42,55 +50,89 @@ export function LookGallery({
     if (uri) pages.push({ key: `p${i}`, uri, kind: 'piece', name: it.name, hex: it.color_hex });
   });
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (w) setPage(Math.round(e.nativeEvent.contentOffset.x / w));
+  const go = (to: number) => {
+    const n = Math.max(0, Math.min(pages.length - 1, to));
+    scroller.current?.scrollTo({ x: n * w, animated: true });
+    setPage(n);
   };
 
   return (
     <View>
       <View style={styles.frame} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {w > 0 && (
-          <ScrollView
+          <Animated.ScrollView
+            ref={scroller}
             horizontal
             pagingEnabled
+            decelerationRate="fast"
             showsHorizontalScrollIndicator={false}
-            onScroll={onScroll}
-            scrollEventThrottle={32}
+            scrollEventThrottle={16}
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
+              useNativeDriver: Platform.OS !== 'web',
+              listener: (e: any) => setPage(Math.round(e.nativeEvent.contentOffset.x / w)),
+            })}
             accessibilityLabel={t.galleryHint}>
-            {pages.map((p) => (
-              <View key={p.key} style={[{ width: w }, styles.page, p.kind === 'piece' && styles.white]}>
-                <Image
-                  source={{ uri: p.uri }}
-                  style={p.kind === 'model' ? StyleSheet.absoluteFill : styles.pieceImg}
-                  contentFit={p.kind === 'model' ? 'cover' : 'contain'}
-                  accessibilityLabel={p.name ?? outfit.title}
-                />
-                {p.kind === 'piece' && (
-                  <View style={styles.caption}>
-                    <View style={[styles.swatch, { backgroundColor: p.hex }]} />
-                    <Txt v="smallSemi" color="#141414" numberOfLines={1} style={{ flex: 1 }}>
-                      {p.name}
-                    </Txt>
-                  </View>
-                )}
-              </View>
-            ))}
-          </ScrollView>
+            {pages.map((p, i) => {
+              const range = [(i - 1) * w, i * w, (i + 1) * w];
+              const scale = x.interpolate({ inputRange: range, outputRange: [0.92, 1, 0.92], extrapolate: 'clamp' });
+              const opacity = x.interpolate({ inputRange: range, outputRange: [0.5, 1, 0.5], extrapolate: 'clamp' });
+              return (
+                <View key={p.key} style={[{ width: w }, styles.page, p.kind === 'piece' && styles.white]}>
+                  <Animated.View style={[p.kind === 'model' ? StyleSheet.absoluteFill : styles.pieceBox, { opacity, transform: [{ scale }] }]}>
+                    <Image
+                      source={{ uri: p.uri }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit={p.kind === 'model' ? 'cover' : 'contain'}
+                      transition={200}
+                      accessibilityLabel={p.name ?? outfit.title}
+                    />
+                  </Animated.View>
+                  {p.kind === 'piece' && (
+                    <View style={styles.caption}>
+                      <View style={[styles.swatch, { backgroundColor: p.hex }]} />
+                      <Txt v="smallSemi" color="#141414" numberOfLines={1} style={{ flex: 1 }}>
+                        {p.name}
+                      </Txt>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </Animated.ScrollView>
         )}
         {pages.length > 1 && (
-          <View style={styles.count}>
-            <Txt v="tiny" color="#141414">
-              {page + 1} / {pages.length}
-            </Txt>
-          </View>
+          <>
+            <View style={styles.count}>
+              <Txt v="tiny" color="#141414">
+                {page + 1} / {pages.length}
+              </Txt>
+            </View>
+            {page > 0 && (
+              <Pressable accessibilityRole="button" accessibilityLabel="‹" onPress={() => go(page - 1)} style={[styles.arrow, { left: S.sm }]} hitSlop={8}>
+                <Feather name="chevron-left" size={20} color="#141414" />
+              </Pressable>
+            )}
+            {page < pages.length - 1 && (
+              <Pressable accessibilityRole="button" accessibilityLabel="›" onPress={() => go(page + 1)} style={[styles.arrow, { right: S.sm }]} hitSlop={8}>
+                <Feather name="chevron-right" size={20} color="#141414" />
+              </Pressable>
+            )}
+          </>
         )}
       </View>
       {pages.length > 1 && (
         <View style={styles.dots}>
           {pages.map((p, i) => (
-            <View key={p.key} style={[styles.dot, i === page && { backgroundColor: C.text, width: 16 }]} />
+            <Pressable key={p.key} onPress={() => go(i)} hitSlop={6}>
+              <View style={[styles.dot, i === page && { backgroundColor: C.text, width: 16 }]} />
+            </Pressable>
           ))}
         </View>
+      )}
+      {pages.length > 1 && page === 0 && (
+        <Txt v="tiny" color={C.textFaint} style={{ textAlign: 'center', marginTop: 6 }}>
+          {t.galleryHint}
+        </Txt>
       )}
     </View>
   );
@@ -99,12 +141,25 @@ export function LookGallery({
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     frame: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, overflow: 'hidden', backgroundColor: C.board },
-    page: { height: '100%', alignItems: 'center', justifyContent: 'center' },
+    page: { height: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     white: { backgroundColor: '#FFFFFF' },
-    pieceImg: { width: '82%', height: '72%' },
+    pieceBox: { width: '82%', height: '72%' },
     caption: { position: 'absolute', left: S.lg, right: S.lg, bottom: S.lg, flexDirection: 'row', alignItems: 'center', gap: S.sm },
     swatch: { width: 14, height: 14, borderRadius: 7, borderWidth: StyleSheet.hairlineWidth, borderColor: '#00000033' },
-    count: { position: 'absolute', top: S.md, right: S.md, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#FFFFFFD9' },
+    count: { position: 'absolute', top: S.md, right: S.md, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#FFFFFFE6', borderWidth: 1, borderColor: '#0000001A' },
+    arrow: {
+      position: 'absolute',
+      top: '50%',
+      marginTop: -18,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: '#FFFFFFE6',
+      borderWidth: 1,
+      borderColor: '#0000001A',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: S.md },
     dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.line },
   }),
