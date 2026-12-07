@@ -13,6 +13,17 @@ from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, 
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
 SLOT_ORDER = {"outer": 0, "top": 1, "one_piece": 1, "bottom": 2, "shoes": 3, "accessory": 4}
+# Names models use for garments we draw under another type (seen in the eval: overshirt, trench).
+TYPE_ALIASES = {
+    "overshirt": "jacket", "shacket": "jacket", "bomber": "jacket", "denim jacket": "jacket", "vest": "jacket",
+    "trench": "coat", "trenchcoat": "coat", "trench coat": "coat", "parka": "puffer", "overcoat": "coat",
+    "sweater": "knit", "jumper": "knit", "pullover": "knit", "turtleneck": "knit", "sweatshirt": "hoodie",
+    "tee": "tshirt", "t-shirt": "tshirt", "top": "tank", "camisole": "tank",
+    "pants": "trousers", "chinos": "trousers", "slacks": "trousers", "culottes": "trousers", "leggings": "joggers",
+    "sweatpants": "joggers", "denim": "jeans", "sneaker": "sneakers", "trainers": "sneakers", "boot": "boots",
+    "ankle boots": "boots", "loafer": "loafers", "flats": "loafers", "mules": "loafers", "heel": "heels",
+    "tote": "bag", "backpack": "bag", "handbag": "bag", "glasses": "sunglasses", "hat": "cap", "bracelet": "watch",
+}
 MENSWEAR_BLOCK = {"dress", "skirt", "heels", "blouse", "necklace"}
 
 
@@ -69,6 +80,7 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             name, hx, cname = owned.name, owned.color_hex, owned.color_name or owned.name
         else:
             gtype = str(it.get("type", "")).strip().lower()
+            gtype = TYPE_ALIASES.get(gtype, gtype)
             if gtype not in GARMENTS:
                 continue
             if gtype in avoid_t:
@@ -95,6 +107,18 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
     if "one_piece" in has and ("top" in has or "bottom" in has):
         items = [i for i in items if i.slot != "one_piece"]
         has.discard("one_piece")
+    if "one_piece" not in has and ("top" in has) != ("bottom" in has) and len(items) >= 2:
+        # One half is missing: complete it with a quiet basic in a palette neutral instead of dropping the outfit.
+        missing = "bottom" if "top" in has else "top"
+        gtype = "trousers" if missing == "bottom" else "tshirt"
+        if gtype in avoid_t:
+            gtype = next((t for t, s in GARMENTS.items() if s == missing and t not in avoid_t), gtype)
+        neutrals = [h for h in options[3:] or options] or ["#1C1C22"]
+        hx = avoid_safe(neutrals[-1] if missing == "bottom" else neutrals[0], avoid_c, options)
+        label = {"trousers": ("Düz pantolon", "Straight trousers"), "tshirt": ("Basic tişört", "Basic T-shirt")}
+        nm = label.get(gtype, (gtype, gtype))[0 if req.locale == "tr" else 1]
+        items.append(OutfitItem(slot=missing, type=gtype, name=nm, color_hex=hx, color_name=name_for(hx, req.locale)))
+        has.add(missing)
     if "one_piece" not in has and not ("top" in has and "bottom" in has):
         return None
     if "shoes" not in has:
@@ -105,12 +129,18 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
         items.append(OutfitItem(slot="shoes", type=shoe, name=name, color_hex=hx, color_name=name_for(hx, req.locale)))
 
     items.sort(key=lambda i: SLOT_ORDER[i.slot])
+    tr = req.locale == "tr"
     return Outfit(
         title=_clip(raw.get("title"), 40) or "Sensea",
         vibe=_clip(raw.get("vibe"), 60),
         items=items[:7],
-        why=_clip(raw.get("why"), 280),
-        tip=_clip(raw.get("tip"), 180),
+        # The model sometimes leaves these empty (eval: ~1 in 4 outfits); never show a blank section.
+        why=_clip(raw.get("why"), 280) or (
+            "Renkler bugünkü ruh hâlinin paletinden; parçalar stiline ve gününe göre seçildi." if tr
+            else "The colours come from today's mood palette; the pieces follow your style and your day."),
+        tip=_clip(raw.get("tip"), 180) or (
+            "Paletin vurgu rengini tek bir parçada kullan, gerisini sade tut." if tr
+            else "Keep the palette's accent colour to one piece and let the rest stay quiet."),
     )
 
 
