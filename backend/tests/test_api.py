@@ -730,3 +730,16 @@ def test_finalize_accepts_outfits_returned_as_json_string():
     raw = {"emotions": {"calm": 1}, "intensity": 0.4, "mood_summary": "ok", "outfits": _json.dumps([outfit])}
     rec = finalize(raw, req, source="ai", rec_id="x")
     assert len(rec.outfits) == 1 and len(rec.outfits[0].items) == 3
+
+
+def test_colour_names_match_what_you_see():
+    from app.color_science import lower_first, name_fits, name_for
+
+    assert name_for("#2A2117", "tr") == "Espresso"  # not "Koyu turuncu"
+    assert name_for("#5A3E2B", "tr") == "Koyu kahve"
+    assert name_for("#EEE8E0", "tr") == "Kırık beyaz"  # not "Açık turuncu"
+    assert name_for("#1C2540", "en") == "Navy"
+    assert not name_fits("Lacivert", "#E9A23B")
+    assert name_fits("Bal kehribarı", "#E9A23B")
+    assert name_fits("Espresso", "#3B2A20")
+    assert lower_first("Işık mavi", "tr") == "ışık mavi"
