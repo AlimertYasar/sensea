@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { MoodSwatch } from '@/components/MoodSwatch';
 import { PrivacyContent } from '@/components/PrivacyContent';
+import { WelcomeDemo } from '@/components/WelcomeDemo';
 import { StylePicker } from '@/components/StylePicker';
 import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { FITS } from '@/lib/catalog';
@@ -15,13 +15,6 @@ import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Fit, Style } from '@/lib/types';
 import { getWeather } from '@/lib/weather';
-
-const DEMO = [
-  { key: 'excited' as const, score: 0.42 },
-  { key: 'calm' as const, score: 0.3 },
-  { key: 'happy' as const, score: 0.18 },
-  { key: 'confident' as const, score: 0.1 },
-];
 
 const STEPS = 4;
 
@@ -75,8 +68,7 @@ export default function Onboarding() {
     if (!ok) setNote(t.notifDenied);
   };
 
-  // Small phones (iPhone SE) get a shorter swatch so the text and button fit without scrolling.
-  const swatchH = Math.max(150, Math.min(280, Math.round(height * 0.28)));
+  const compact = height < 720; // iPhone SE and other short screens
   const last = step === STEPS - 1;
 
   const footer = (
@@ -109,13 +101,13 @@ export default function Onboarding() {
 
       {step === 0 && (
         <Animated.View entering={FadeIn.duration(500)}>
-          <MoodSwatch emotions={DEMO} seed="sensea-welcome" height={swatchH} animate style={{ marginTop: S.lg }} />
-          <Txt v="hero" style={styles.hero}>
+          <Txt v="hero" style={[styles.hero, compact && { fontSize: 34, lineHeight: 38 }]}>
             {t.obTitle1}
           </Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }}>
+          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
             {t.obBody1}
           </Txt>
+          <WelcomeDemo compact={compact} />
           <Txt v="smallSemi" color={C.textFaint} style={styles.howTitle}>
             {t.obHowTitle.toLocaleUpperCase()}
           </Txt>
@@ -254,7 +246,7 @@ const useStyles = makeStyles((C) =>
     dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.line },
     dotDone: { backgroundColor: C.brandSoft, opacity: 0.45 },
     dotOn: { opacity: 1 },
-    hero: { marginTop: S.xl, fontSize: 40, lineHeight: 44 },
+    hero: { marginTop: S.lg, fontSize: 40, lineHeight: 44 },
     howTitle: { marginTop: S.xl, marginBottom: S.md, letterSpacing: 1.2 },
     howRow: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start' },
     howNum: {
