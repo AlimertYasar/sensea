@@ -702,3 +702,31 @@ def test_ip_is_hashed_before_storage(monkeypatch):
     client.post("/v1/recommend", json={"text": "iyiyim"}, headers={"X-Install-Id": "hash1", "True-Client-IP": "192.0.2.55"})
     rows = m.usage()._db.execute("SELECT user FROM usage WHERE user LIKE 'ip:%'").fetchall()
     assert rows and all("192.0.2.55" not in r[0] for r in rows)
+
+
+def test_finalize_completes_outfits_and_fills_text():
+    req = RecommendRequest(text="meh", locale="tr")
+    item = lambda t, s: {"slot": s, "type": t, "name": t, "color_hex": "#445566", "color_name": "c"}  # noqa: E731
+    raw = {"emotions": {"tired": 1}, "intensity": 0.3, "mood_summary": "ok", "outfits": [
+        # alias types + missing bottom + empty why/tip (all seen in the Dec 2026 eval)
+        {"title": "A", "vibe": "v", "why": "", "tip": "", "items": [
+            item("overshirt", "outer"), item("tee", "top"), item("trainers", "shoes")]},
+    ]}
+    rec = finalize(raw, req, source="ai", rec_id="x")
+    o = rec.outfits[0]
+    types = {i.type for i in o.items}
+    assert {"jacket", "tshirt", "sneakers", "trousers"} <= types
+    assert o.why and o.tip
+
+
+def test_finalize_accepts_outfits_returned_as_json_string():
+    import json as _json
+
+    req = RecommendRequest(text="iyiyim", locale="tr")
+    outfit = {"title": "A", "vibe": "v", "why": "neden bu kombin", "tip": "kollari kivir", "items": [
+        {"slot": "top", "type": "shirt", "name": "Gomlek", "color_hex": "#445566", "color_name": "c"},
+        {"slot": "bottom", "type": "trousers", "name": "Pantolon", "color_hex": "#223344", "color_name": "c"},
+        {"slot": "shoes", "type": "loafers", "name": "Loafer", "color_hex": "#111111", "color_name": "c"}]}
+    raw = {"emotions": {"calm": 1}, "intensity": 0.4, "mood_summary": "ok", "outfits": _json.dumps([outfit])}
+    rec = finalize(raw, req, source="ai", rec_id="x")
+    assert len(rec.outfits) == 1 and len(rec.outfits[0].items) == 3
