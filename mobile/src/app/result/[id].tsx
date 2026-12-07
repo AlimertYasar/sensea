@@ -165,7 +165,7 @@ export default function Result() {
         },
         installId,
       );
-      replaceItem(entry.id, idx, itemIndex, r.item);
+      replaceItem(entry.id, idx, itemIndex, r.item, { why: r.why, tip: r.tip });
       track('swap');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';

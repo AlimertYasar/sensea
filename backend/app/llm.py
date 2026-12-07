@@ -359,8 +359,17 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
 # ---------------------------------------------------------------- swap a single piece
 SWAP_TOOL = {
     "name": "swap_piece",
-    "description": "Return one replacement piece for the outfit.",
-    "input_schema": _ITEM_SCHEMA,
+    "description": "Return one replacement piece for the outfit, plus the outfit's updated explanation and tip.",
+    "input_schema": {
+        **_ITEM_SCHEMA,
+        "properties": {
+            **_ITEM_SCHEMA["properties"],
+            "why": {"type": "string", "description": "1-2 sentences: why the outfit WITH the new piece suits the mood "
+                                                     "(mention the new piece and the colours actually in the outfit)"},
+            "tip": {"type": "string", "description": "one short styling tip for the outfit with the new piece"},
+        },
+        "required": [*_ITEM_SCHEMA.get("required", []), "why", "tip"],
+    },
 }
 
 
@@ -376,6 +385,7 @@ async def swap_with_llm(req) -> dict:
         f"Suggest ONE different piece for the same slot ({target.slot}); types allowed: {', '.join(allowed)}.",
         f"Use a colour from this palette or a wearable neutral: {', '.join(p.hex for p in req.palette)}.",
         "It must clearly differ from the replaced piece (type or colour) and work with the rest of the outfit.",
+        f"Then rewrite the outfit's 'why' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]
     if req.weather:
         lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")
@@ -388,5 +398,5 @@ async def swap_with_llm(req) -> dict:
             [{"id": w.id, "type": w.type, "name": w.name, "color": w.color_hex, "days_since_worn": w.days_since_worn}
              for w in owned], ensure_ascii=False))
     lines.append(f"Variation seed: {req.seed}")
-    raw, _ = await call_tool(model=MODEL, system=None, tool=SWAP_TOOL, max_tokens=300, content="\n".join(lines))
+    raw, _ = await call_tool(model=MODEL, system=None, tool=SWAP_TOOL, max_tokens=600, content="\n".join(lines))
     return raw

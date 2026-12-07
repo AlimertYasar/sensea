@@ -275,9 +275,14 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     if tier != "plus":
         req.wardrobe = None
     item = None
+    why = tip = None
     if llm_enabled():
         try:
-            item = validate_swap(await swap_with_llm(req), req)
+            raw = await swap_with_llm(req)
+            item = validate_swap(raw, req)
+            if item:
+                why = (str(raw.get("why") or "").strip()[:400]) or None
+                tip = (str(raw.get("tip") or "").strip()[:240]) or None
         except Exception as exc:
             log.warning("swap LLM failed: %s", type(exc).__name__)
     for attempt in range(4):  # fallback, retrying with new seeds until it yields a valid, different piece
@@ -288,7 +293,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     if not item:
         await _give_back_daily(user, ip, tier, "swap_day")
         raise HTTPException(status_code=422, detail="NO_ALTERNATIVE")
-    return SwapResponse(item=item)
+    return SwapResponse(item=item, why=why, tip=tip)
 
 
 @app.post("/v1/render", response_model=RenderResponse)
