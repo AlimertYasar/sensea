@@ -1,11 +1,11 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
-import { Button, Screen, Txt } from '@/components/ui';
+import { Button, Screen, Toggle, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -92,13 +92,7 @@ export default function Wardrobe() {
           <Txt v="bodySemi" style={{ flex: 1 }}>
             {t.useMyWardrobe}
           </Txt>
-          <Switch
-            value={useWardrobe}
-            onValueChange={(v) => setProfile({ useWardrobe: v })}
-            trackColor={{ true: C.brand, false: C.surfaceHigh }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel={t.useMyWardrobe}
-          />
+          <Toggle value={useWardrobe} onChange={(v) => setProfile({ useWardrobe: v })} label={t.useMyWardrobe} />
         </View>
       )}
 

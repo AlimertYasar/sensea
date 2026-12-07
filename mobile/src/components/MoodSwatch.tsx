@@ -69,10 +69,6 @@ export function MoodSwatch({ emotions, seed, height = 220, radius = 30, style, a
               <Stop offset="1" stopColor={b.color} stopOpacity={0} />
             </RadialGradient>
           ))}
-          <Pattern id={`${id}weave`} width={1.2} height={1.2} patternUnits="userSpaceOnUse">
-            <Line x1={0} y1={0.3} x2={1.2} y2={0.3} stroke="#FFFFFF" strokeOpacity={0.06} strokeWidth={0.2} />
-            <Line x1={0.9} y1={0} x2={0.9} y2={1.2} stroke="#000000" strokeOpacity={0.07} strokeWidth={0.2} />
-          </Pattern>
           <LinearGradient id={`${id}sheen`} x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.14} />
             <Stop offset="0.45" stopColor="#FFFFFF" stopOpacity={0} />
@@ -86,7 +82,16 @@ export function MoodSwatch({ emotions, seed, height = 220, radius = 30, style, a
             <Rect key={b.key} x={0} y={0} width={100} height={100} fill={`url(#${id}g${blobs.length - 1 - i})`} />
           ))}
         <Rect x={0} y={0} width={100} height={100} fill={`url(#${id}sheen)`} />
-        <Rect x={0} y={0} width={100} height={100} fill={`url(#${id}weave)`} />
+      </Svg>
+      {/* woven texture in real pixels, so it stays a fine thread at any size instead of a stretched grid */}
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id={`${id}weave`} width={3} height={3} patternUnits="userSpaceOnUse">
+            <Line x1={0} y1={0.5} x2={3} y2={0.5} stroke="#FFFFFF" strokeOpacity={0.035} strokeWidth={1} />
+            <Line x1={2.5} y1={0} x2={2.5} y2={3} stroke="#000000" strokeOpacity={0.035} strokeWidth={1} />
+          </Pattern>
+        </Defs>
+        <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${id}weave)`} />
       </Svg>
       {children}
     </Wrap>

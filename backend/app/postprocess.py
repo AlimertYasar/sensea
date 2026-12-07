@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 
 from .catalog import EMOTIONS, GARMENTS
-from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_for
+from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
 SLOT_ORDER = {"outer": 0, "top": 1, "one_piece": 1, "bottom": 2, "shoes": 3, "accessory": 4}
@@ -91,6 +91,8 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             name = _clip(it.get("name") or gtype, 48)
             hx = _hex(it.get("color_hex")) or fallback_colour.hex
             cname = _clip(it.get("color_name") or "", 24) or fallback_colour.name
+            if not name_fits(cname, hx):  # the name says one colour, the swatch shows another
+                cname = name_for(hx, req.locale)
             safe = avoid_safe(hx, avoid_c, options)
             if safe != hx:  # user never wears this colour family: swap to the closest allowed tone
                 hx, cname = safe, name_for(safe, req.locale)
@@ -252,6 +254,8 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     name = _clip(raw.get("name"), 48)
     safe = avoid_safe(hx, avoid_c, [p.hex for p in req.palette])
     cname = _clip(raw.get("color_name"), 24) if safe == hx else name_for(safe, req.locale)
+    if cname and not name_fits(cname, safe):
+        cname = name_for(safe, req.locale)
     same = name.lower() == target.name.lower() and safe == target.color_hex.upper()
     if not name or same:
         return None

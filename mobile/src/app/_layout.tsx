@@ -1,14 +1,11 @@
-import {
-  BricolageGrotesque_500Medium,
-  BricolageGrotesque_700Bold,
-  BricolageGrotesque_800ExtraBold,
-} from "@expo-google-fonts/bricolage-grotesque";
-import {
-  Figtree_400Regular,
-  Figtree_500Medium,
-  Figtree_600SemiBold,
-  Figtree_700Bold,
-} from "@expo-google-fonts/figtree";
+// per-weight imports so only the 7 weights we use end up in the build
+import { BricolageGrotesque_500Medium } from "@expo-google-fonts/bricolage-grotesque/500Medium";
+import { BricolageGrotesque_700Bold } from "@expo-google-fonts/bricolage-grotesque/700Bold";
+import { BricolageGrotesque_800ExtraBold } from "@expo-google-fonts/bricolage-grotesque/800ExtraBold";
+import { Figtree_400Regular } from "@expo-google-fonts/figtree/400Regular";
+import { Figtree_500Medium } from "@expo-google-fonts/figtree/500Medium";
+import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
+import { Figtree_700Bold } from "@expo-google-fonts/figtree/700Bold";
 import { useFonts } from "expo-font";
 import {
   DarkTheme,
@@ -111,11 +108,11 @@ function RootLayout() {
         >
           <Stack.Protected guard={onboarded}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
             <Stack.Screen
               name="result/[id]"
               options={{ animation: "slide_from_bottom" }}
             />
-            <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
             <Stack.Screen name="paywall" options={{ presentation: "modal" }} />
             <Stack.Screen
               name="wardrobe/add"
@@ -125,6 +122,7 @@ function RootLayout() {
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />
           </Stack.Protected>
+
         </Stack>
       </WebFrame>
     </ThemeProvider>
