@@ -744,3 +744,14 @@ def test_colour_names_match_what_you_see():
     assert name_fits("Bal kehribarı", "#E9A23B")
     assert name_fits("Espresso", "#3B2A20")
     assert lower_first("Işık mavi", "tr") == "ışık mavi"
+
+
+def test_single_feeling_is_not_watered_down():
+    from app.postprocess import normalise_emotions
+
+    got = dict(normalise_emotions({"happy": 0.8, "excited": 0.1, "calm": 0.1}))
+    assert got["happy"] == 1.0 and got["excited"] == 0.0
+    # real mixed feelings stay mixed
+    mixed = dict(normalise_emotions({"tired": 0.5, "excited": 0.4, "calm": 0.1}))
+    assert mixed["tired"] > 0.5 and mixed["excited"] > 0.4 and mixed["calm"] == 0.0
+    assert abs(sum(mixed.values()) - 1) < 0.01
