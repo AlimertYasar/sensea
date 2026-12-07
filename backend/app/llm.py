@@ -409,12 +409,35 @@ CHECK_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "ok": {"type": "boolean", "description": "true only if ALL rules hold"},
+            "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"],
+                        "description": "ok: all good; minor: small differences only (shade, fabric look, small "
+                                       "details); wrong: breaks a hard rule"},
             "problem": {"type": "string", "description": "short reason when not ok"},
         },
-        "required": ["ok"],
+        "required": ["verdict"],
     },
 }
+
+DESCRIBE_TOOL = {
+    "name": "describe_pieces",
+    "description": "English product descriptions of outfit pieces, in the same order.",
+    "input_schema": {
+        "type": "object",
+        "properties": {"pieces": {"type": "array", "items": {"type": "string"},
+                                  "description": "2-6 word English description per piece, keeping cut and "
+                                                 "material details, without colour (e.g. 'pleated wool trousers')"}},
+        "required": ["pieces"],
+    },
+}
+
+
+async def describe_pieces(items) -> list[str] | None:
+    """Translate piece names (often Turkish) into short English garment descriptions for the image models."""
+    lines = "\n".join(f"{n + 1}. {i.name} (type: {i.type})" for n, i in enumerate(items))
+    r, _ = await call_tool(model=MODEL, system=None, tool=DESCRIBE_TOOL, max_tokens=300,
+                           content=f"Describe each clothing piece in English, same order:\n{lines}")
+    out = [str(x).strip()[:60] for x in r.get("pieces", [])]
+    return out if len(out) == len(items) and all(out) else None
 
 
 async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
@@ -423,13 +446,14 @@ async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
     mime = head[5:].split(";")[0] or "image/jpeg"
     rules = (
         f"This should be a shop product photo of ONE {garment} (colour roughly {color_name}) on a plain white background.\n"
-        "Rules: 1) it clearly shows that garment type; 2) no other clothing, shoes or accessories anywhere in the image; "
-        "3) no person, mannequin or body parts; 4) no deformed, duplicated, merged or overlapping items "
-        "(a shoe photo must show a single, well-formed shoe); 5) no text or logos. Answer ok=true only if all rules hold."
+        "Hard rules (any broken = wrong): 1) it is clearly that kind of garment; 2) no OTHER clothing, shoes or "
+        "accessories anywhere in the image; 3) no person, mannequin or body parts; 4) nothing deformed, duplicated, "
+        "merged or overlapping (a shoe photo shows one well-formed shoe); 5) no readable text or big logos.\n"
+        "A slightly different shade, fabric look or small detail is only 'minor', not 'wrong'."
     )
     r, _ = await call_tool(
         model=VISION_MODEL, system=None, tool=CHECK_TOOL, max_tokens=120,
         content=[{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}},
                  {"type": "text", "text": rules}],
     )
-    return bool(r.get("ok"))
+    return str(r.get("verdict", "ok")) != "wrong"

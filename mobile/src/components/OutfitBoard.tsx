@@ -44,24 +44,34 @@ export function OutfitBoard({
   outfit,
   photos = {},
   cutouts = {},
+  fill = false,
 }: {
   outfit: Outfit;
   photos?: Record<string, string>;
   cutouts?: Record<string, string>;
+  /** take the height of the parent (e.g. to line up with the pieces list) and centre the lay-out in it */
+  fill?: boolean;
 }) {
   const styles = useStyles();
-  const [w, setW] = useState(0);
-  const h = w * 1.08;
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  // the composition is drawn in a u x 1.08u area, centred in the board
+  const u = fill ? Math.min(box.w, box.h / 1.08) : box.w;
+  const w = u;
+  const h = u * 1.08;
+  const offX = (box.w - w) / 2;
+  const offY = fill ? (box.h - h) / 2 : 0;
   return (
-    <View style={[styles.board, { height: h || 340 }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View
+      style={[styles.board, fill ? { flex: 1, minHeight: 220 } : { height: h || 340 }]}
+      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {w > 0 &&
         layout(outfit.items).map(({ item, spot }) => (
           <View
             key={`${item.slot}-${item.type}-${item.color_hex}`}
             style={{
               position: 'absolute',
-              left: spot.left * w,
-              top: spot.top * h,
+              left: offX + spot.left * w,
+              top: offY + spot.top * h,
               transform: [{ rotate: `${spot.rot}deg` }],
             }}>
             {item.wardrobe_id && cutouts[item.wardrobe_id] ? (
