@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <!-- viewport-fit=cover lets the app draw under the iPhone notch / home indicator; safe areas are handled in the app -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="Nasıl hissettiğini yaz; renk–duygu araştırmalarına dayanan bir paletle sana kombin önerelim." />
+    <meta name="theme-color" content="#191022" />
+    <meta name="color-scheme" content="dark light" />
+
+    <!-- Installable web app (Add to Home Screen) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Sensea" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Link previews (WhatsApp, iMessage, X…) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Sensea" />
+    <meta property="og:description" content="Duygularına göre renk ve kombin önerisi." />
+    <meta property="og:image" content="/icons/icon-512.png" />
+
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #191022; /* no white flash before the app paints */
+      }
+      body {
+        overflow: hidden;
+        overscroll-behavior: none; /* no rubber-band pull of the whole page on iOS */
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+      /* iOS Safari zooms into inputs smaller than 16px; keep them at least 16px */
+      input,
+      textarea,
+      select {
+        font-size: max(16px, 1em) !important;
+      }
+      @media (prefers-color-scheme: light) {
+        html,
+        body {
+          background: #f7f3fa;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>Sensea'yı kullanmak için JavaScript'i aç. / Please enable JavaScript to use Sensea.</noscript>
+    <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+      }
+    </script>
+  </body>
+</html>
