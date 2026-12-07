@@ -14,6 +14,8 @@ export interface Account {
   has_password: boolean;
   /** a tier given to this account by hand (owner, testers, gifts); the higher of this and the store subscription applies */
   granted_tier?: 'premium' | 'plus' | null;
+  /** pays on the website (Stripe) */
+  web_billing?: boolean;
 }
 
 interface SessionState {
@@ -23,6 +25,8 @@ interface SessionState {
   /** How the sign-in screen opens: after the welcome steps (sign up) or from "I already have an account". */
   authMode: 'signup' | 'login';
   skippedWelcome: boolean;
+  /** invite code from a shared link (?ref=CODE) or typed at sign-up */
+  invite: string | null;
 }
 
 const KEY = 'sensea.session';
@@ -34,6 +38,7 @@ export const useSession = create<SessionState>(() => ({
   account: null,
   authMode: 'signup',
   skippedWelcome: false,
+  invite: null,
 }));
 
 export const getToken = () => useSession.getState().token;
@@ -83,4 +88,20 @@ export async function updateAccount(account: Account) {
 export async function clearSession() {
   useSession.setState({ token: null, account: null });
   await write(null);
+}
+
+/** Website: remember an invite code from the link (?ref=CODE) until sign-up. */
+export async function captureInvite() {
+  try {
+    let code: string | null = null;
+    if (web && typeof window !== 'undefined') {
+      code = new URLSearchParams(window.location.search).get('ref');
+      if (code) {
+        await AsyncStorage.setItem('sensea.invite', code);
+        window.history.replaceState(null, '', window.location.pathname); // tidy the address bar
+      }
+    }
+    code ??= await AsyncStorage.getItem('sensea.invite');
+    if (code) useSession.setState({ invite: code.trim().toUpperCase().slice(0, 12) });
+  } catch {}
 }

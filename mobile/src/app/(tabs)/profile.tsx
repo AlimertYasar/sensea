@@ -127,6 +127,10 @@ export default function Profile() {
         </Txt>
       </Pressable>
 
+      <Section>
+        <Row icon="gift" label={t.inviteRow} onPress={() => router.push('/settings/invite')} />
+      </Section>
+
       <Section title={t.secStyle}>
         <Row icon="feather" label={t.styleAndFit} value={styleSummary} onPress={() => router.push('/settings/style')} />
         <Row icon="slash" label={t.avoidRow} value={avoidSummary} onPress={() => router.push('/settings/avoid')} />
@@ -198,7 +202,7 @@ export default function Profile() {
           icon="star"
           label={t.subscription}
           value={t.tierName[tier]}
-          onPress={() => (tier !== 'free' && purchasesAvailable ? Linking.openURL(manageUrl!) : router.push('/paywall'))}
+          onPress={() => (tier !== 'free' && purchasesAvailable && !account?.web_billing ? Linking.openURL(manageUrl!) : router.push('/paywall'))}
         />
       </Section>
 

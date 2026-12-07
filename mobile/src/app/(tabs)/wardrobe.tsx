@@ -5,13 +5,14 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
-import { Button, Screen, Toggle, TopBar, Txt } from '@/components/ui';
+import { Button, Screen, TopBar, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Slot } from '@/lib/types';
 import { wardrobeReady } from '@/lib/useGenerate';
-import { daysSince, forgotten, wearStats } from '@/lib/wear';
+import { FAMILY_SWATCH } from '@/lib/prefs';
+import { type WardrobeAnalysis, analyzeWardrobe, daysSince, forgotten, wearStats } from '@/lib/wear';
 
 const ORDER: Slot[] = ['top', 'outer', 'bottom', 'one_piece', 'shoes', 'accessory'];
 
@@ -50,17 +51,60 @@ function Locked() {
   );
 }
 
+function Analysis({ a }: { a: WardrobeAnalysis }) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const total = a.colours.reduce((x, c) => x + c.n, 0) || 1;
+  return (
+    <View style={styles.analysis}>
+      <Txt v="h3">{t.analysisTitle}</Txt>
+      <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.md }}>
+        {t.analysisColours}
+      </Txt>
+      <View style={styles.colourBar}>
+        {a.colours.map((c) => (
+          <View key={c.family} style={{ flex: c.n, backgroundColor: FAMILY_SWATCH[c.family] }} />
+        ))}
+      </View>
+      <View style={styles.legend}>
+        {a.colours.slice(0, 6).map((c) => (
+          <View key={c.family} style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: FAMILY_SWATCH[c.family] }]} />
+            <Txt v="tiny" color={C.textDim}>
+              {t.colorNames[c.family]} {Math.round((c.n / total) * 100)}%
+            </Txt>
+          </View>
+        ))}
+      </View>
+      <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
+        {fmt(t.analysisNeutral, { n: Math.round(a.neutralShare * 100) })}
+        {a.unused > 0 && !a.tips.includes('unused') ? ' ' + fmt(t.analysisUnused, { n: a.unused }) : ''}
+      </Txt>
+      <View style={{ marginTop: S.md, gap: S.sm }}>
+        {(a.tips.length ? a.tips : ['good']).map((k) => (
+          <View key={k} style={styles.tip}>
+            <Feather name={k === 'good' ? 'check' : 'arrow-right'} size={14} color={C.text} style={{ marginTop: 3 }} />
+            <Txt v="body" style={{ flex: 1 }}>
+              {k === 'good' ? t.analysisGood : t.analysisTips[k]}
+            </Txt>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function Wardrobe() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   const tier = useStore((s) => s.tier);
   const items = useStore((s) => s.wardrobe);
-  const useWardrobe = useStore((s) => s.profile.useWardrobe);
-  const setProfile = useStore((s) => s.setProfile);
   const entries = useStore((s) => s.entries);
   const stats = useMemo(() => wearStats(entries), [entries]);
   const comeback = useMemo(() => forgotten(items, stats).slice(0, 8), [items, stats]);
+  const analysis = useMemo(() => analyzeWardrobe(items, stats), [items, stats]);
 
   if (tier !== 'plus') return <Locked />;
 
@@ -85,18 +129,11 @@ export default function Wardrobe() {
           accessibilityLabel={t.addPiece}
           onPress={() => router.push('/wardrobe/add')}
           style={({ pressed }) => [styles.add, pressed && { opacity: 0.8 }]}>
-          <Feather name="plus" size={22} color="#fff" />
+          <Feather name="plus" size={22} color={C.onBrand} />
         </Pressable>
       </View>
 
-      {items.length > 0 && (
-        <View style={styles.toggle}>
-          <Txt v="bodySemi" style={{ flex: 1 }}>
-            {t.useMyWardrobe}
-          </Txt>
-          <Toggle value={useWardrobe} onChange={(v) => setProfile({ useWardrobe: v })} label={t.useMyWardrobe} />
-        </View>
-      )}
+      {wardrobeReady(items) && <Analysis a={analysis} />}
 
       {items.length === 0 || !wardrobeReady(items) ? (
         <View style={styles.empty}>
@@ -177,6 +214,12 @@ export default function Wardrobe() {
 }
 
 const useStyles = makeStyles((C) => StyleSheet.create({
+  analysis: { marginTop: S.lg, padding: S.lg, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  colourBar: { flexDirection: 'row', height: 12, borderRadius: 4, overflow: 'hidden', marginTop: S.sm, gap: 2 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: S.sm },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendDot: { width: 10, height: 10, borderRadius: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  tip: { flexDirection: 'row', gap: S.sm },
   head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xs },
   add: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
   toggle: {

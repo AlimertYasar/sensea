@@ -194,6 +194,15 @@ export default function Journal() {
           <Txt v="h3" style={{ flex: 1, textTransform: 'capitalize' }}>
             {month.title}
           </Txt>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/report', params: { m: String(monthOff) } })}
+            hitSlop={8}
+            style={{ marginRight: S.sm }}>
+            <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+              {t.reportLink}
+            </Txt>
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="‹" hitSlop={10} onPress={() => setMonthOff(monthOff - 1)} style={styles.navBtn}>
             <Feather name="chevron-left" size={22} color={C.text} />
           </Pressable>

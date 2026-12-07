@@ -30,7 +30,7 @@ services:
         sync: false
       - key: SENSEA_CONTACT_EMAIL
         sync: false
-      - key: SENSEA_ADMIN_KEY    # for /v1/stats
+      - key: SENSEA_ADMIN_KEY    # opens the usage dashboard at /admin
         generateValue: true
       - key: SENSEA_APP_KEY      # the website and the apps send this; generated once, copied to the site below
         generateValue: true
@@ -47,6 +47,17 @@ services:
       # Password reset emails (resend.com). Without it, "Forgot password" is hidden.
       - key: RESEND_API_KEY
         sync: false
+      # Web subscriptions (Stripe). Until all four are set, the website shows "coming soon".
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_PREMIUM
+        sync: false
+      - key: STRIPE_PRICE_PLUS
+        sync: false
+      - key: SENSEA_WEB_URL
+        value: https://sensea-web.onrender.com
       - key: SENSEA_MAIL_FROM
         sync: false
 

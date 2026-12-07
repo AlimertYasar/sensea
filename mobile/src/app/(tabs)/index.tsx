@@ -12,9 +12,10 @@ import { MoodSwatch } from '@/components/MoodSwatch';
 import { Button, Chip, Screen, tap, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS, OCCASIONS, STYLES } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
-import type { EmotionKey, Occasion, Style, Weather } from '@/lib/types';
+import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
 import { useGenerate, wardrobeReady } from '@/lib/useGenerate';
 import { getWeather } from '@/lib/weather';
 
@@ -26,7 +27,8 @@ export default function Home() {
   const t = useT();
   const locale = useLocale();
   const name = useStore((s) => s.profile.name);
-  const [open, setOpen] = useState<null | 'occasion' | 'style'>(null);
+  const [open, setOpen] = useState<null | 'occasion' | 'style' | 'mode'>(null);
+  const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const small = useWindowDimensions().width < 380; // iPhone SE / mini
   const useWeather = useStore((s) => s.profile.useWeather);
   const last = useStore((s) => s.entries[0]);
@@ -38,10 +40,22 @@ export default function Home() {
   const { generate, loading, error, errorCode, setError } = useGenerate();
   const tier = useStore((s) => s.tier);
   const wardrobe = useStore((s) => s.wardrobe);
-  const useWardrobe = useStore((s) => s.profile.useWardrobe);
   const setProfile = useStore((s) => s.setProfile);
   const canUseWardrobe = tier === 'plus' && wardrobeReady(wardrobe);
-  const { anchor } = useLocalSearchParams<{ anchor?: string }>();
+  // what this account may pick; a saved choice it can no longer use falls back to drawings
+  const modeOk = (m: OutfitMode) => m === 'drawing' || (m === 'real' && tier !== 'free') || (m === 'wardrobe' && canUseWardrobe);
+  const mode: OutfitMode = modeOk(savedMode) ? savedMode : 'drawing';
+  const pickMode = (m: OutfitMode) => {
+    setOpen(null);
+    if (modeOk(m)) return setProfile({ outfitMode: m });
+    if (m === 'wardrobe' && tier === 'plus') return router.push('/wardrobe'); // add a few pieces first
+    router.push('/paywall');
+  };
+  const { anchor, focus, ask } = useLocalSearchParams<{ anchor?: string; focus?: string; ask?: string }>();
+  const setFeedback = useStore((s) => s.setFeedback);
+  const setWorn = useStore((s) => s.setWorn);
+  const markAsked = useStore((s) => s.markAsked);
+  const [thanks, setThanks] = useState(false);
   const anchorItem = tier === 'plus' ? wardrobe.find((w) => w.id === anchor) : undefined;
   const clearAnchor = () => router.setParams({ anchor: undefined });
 
@@ -66,17 +80,37 @@ export default function Home() {
   };
 
   const submit = async () => {
-    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined);
+    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode);
     if (id) {
       setText('');
       if (anchorItem) clearAnchor();
-      router.push({ pathname: '/result/[id]', params: { id } });
+      router.push({ pathname: '/result/[id]', params: { id, ...(mode !== 'drawing' || anchorItem ? { auto: '1' } : {}) } });
     }
   };
 
   const today = new Date().toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const initial = (name || 'S').trim().charAt(0).toLocaleUpperCase(locale);
+
+  // Evening question: today's outfit, after 17:00 (or when opened from the evening reminder)
+  const now = new Date();
+  const isToday = !!last && new Date(last.createdAt).toDateString() === now.toDateString();
+  const askEntry =
+    isToday && last && !last.asked && last.worn == null && !last.feedback?.[last.favorite ?? 0] && (now.getHours() >= 17 || ask === '1')
+      ? last
+      : null;
+  const answer = (v: 'good' | 'ok' | 'bad' | 'skip') => {
+    if (!askEntry) return;
+    const idx = askEntry.favorite ?? 0;
+    if (v !== 'skip') setWorn(askEntry.id, idx);
+    if (v === 'good') setFeedback(askEntry.id, idx, 'like');
+    if (v === 'bad') setFeedback(askEntry.id, idx, 'dislike');
+    markAsked(askEntry.id);
+    if (v !== 'skip') {
+      track(v === 'bad' ? 'outfit_dislike' : 'outfit_worn');
+      setThanks(true);
+    }
+  };
   const styleText = todayStyle ? t.style[todayStyle] : `${t.myStyle} (${myStyles.map((st) => t.style[st]).join(' + ')})`;
 
   return (
@@ -128,6 +162,26 @@ export default function Home() {
         </View>
       </View>
 
+      {askEntry && (
+        <View style={styles.ask}>
+          <Txt v="bodySemi">{t.askTitle}</Txt>
+          <Txt v="small" color={C.textDim} numberOfLines={1}>
+            {askEntry.rec.outfits[askEntry.favorite ?? 0]?.title} · {t.askHint}
+          </Txt>
+          <View style={styles.askRow}>
+            <Chip label={t.askGood} onPress={() => answer('good')} />
+            <Chip label={t.askOk} onPress={() => answer('ok')} />
+            <Chip label={t.askBad} onPress={() => answer('bad')} />
+            <Chip label={t.askNotWorn} onPress={() => answer('skip')} />
+          </View>
+        </View>
+      )}
+      {thanks && !askEntry && (
+        <Txt v="small" color={C.textDim} style={{ marginTop: S.md }} accessibilityLiveRegion="polite">
+          {t.askThanks}
+        </Txt>
+      )}
+
       <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl }}>
         {name ? fmt(t.helloName, { name }) : t.hello} · {today}
       </Txt>
@@ -165,6 +219,7 @@ export default function Home() {
           }}
           placeholder={t.placeholder}
           placeholderTextColor={C.textFaint}
+          autoFocus={focus === '1'}
           multiline
           maxLength={MAX}
           style={styles.input}
@@ -188,6 +243,41 @@ export default function Home() {
           </Txt>
         </View>
       )}
+
+      <SelectRow
+        label={t.modeLabel}
+        value={t.mode[mode]}
+        open={open === 'mode'}
+        onToggle={() => setOpen(open === 'mode' ? null : 'mode')}>
+        {(['drawing', 'real', 'wardrobe'] as OutfitMode[]).map((m) => {
+          const lock = m === 'real' && tier === 'free' ? t.modeLocked : m === 'wardrobe' && tier !== 'plus' ? t.modeLockedPlus : null;
+          return (
+            <Pressable
+              key={m}
+              accessibilityRole="button"
+              accessibilityState={{ selected: mode === m }}
+              onPress={() => pickMode(m)}
+              style={({ pressed }) => [styles.modeOpt, mode === m && styles.modeOn, pressed && { opacity: 0.7 }]}>
+              <View style={{ flex: 1 }}>
+                <Txt v="bodySemi" color={mode === m ? C.onBrand : C.text}>
+                  {t.mode[m]}
+                </Txt>
+                <Txt v="small" color={mode === m ? C.onBrand : C.textDim}>
+                  {t.modeHint[m]}
+                </Txt>
+              </View>
+              {lock ? (
+                <View style={styles.lock}>
+                  <Feather name="lock" size={12} color={C.text} />
+                  <Txt v="tiny">{lock}</Txt>
+                </View>
+              ) : mode === m ? (
+                <Feather name="check" size={18} color={C.onBrand} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </SelectRow>
 
       <SelectRow
         label={t.occasionLabel}
@@ -243,16 +333,6 @@ export default function Home() {
           <Chip key={k} plus label={t.emotion[k]} onPress={() => addFeeling(k)} />
         ))}
       </ScrollView>
-
-      {canUseWardrobe && (
-        <View style={{ marginTop: S.md, flexDirection: 'row' }}>
-          <Chip
-            label={t.useMyWardrobe}
-            selected={useWardrobe}
-            onPress={() => setProfile({ useWardrobe: !useWardrobe })}
-          />
-        </View>
-      )}
 
       {error && (
         <View style={styles.error} accessibilityLiveRegion="polite">
@@ -388,8 +468,23 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   },
   selectWrap: { borderTopWidth: 1, borderTopColor: C.line },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: S.md },
+  modeOpt: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: S.md,
+    padding: S.md,
+    borderRadius: R.input,
+    borderWidth: 1,
+    borderColor: C.line,
+    backgroundColor: C.surface,
+  },
+  modeOn: { backgroundColor: C.brand, borderColor: C.brand },
+  lock: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: C.surfaceHigh },
   quick: { marginTop: S.sm, marginRight: -S.gutter, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
+  ask: { marginTop: S.lg, padding: S.lg, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, gap: 4 },
+  askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: S.md },
   last: {
     marginTop: S.xl,
     flexDirection: 'row',

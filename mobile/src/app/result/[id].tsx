@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { OutfitBoard } from '@/components/OutfitBoard';
@@ -27,7 +27,7 @@ export default function Result() {
   const t = useT();
   const locale = useLocale();
   const pct = (v: number) => (locale === 'tr' ? `%${Math.round(v * 100)}` : `${Math.round(v * 100)}%`);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, auto } = useLocalSearchParams<{ id: string; auto?: string }>();
   const entry = useStore((s) => s.entries.find((e) => e.id === id));
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const setFeedback = useStore((s) => s.setFeedback);
@@ -59,6 +59,8 @@ export default function Result() {
   useEffect(() => {
     track('result_view');
   }, []);
+
+  const [showDraw, setShowDraw] = useState(false);
 
   if (!entry) {
     return (
@@ -108,7 +110,7 @@ export default function Result() {
     setRenderMsg(null);
     try {
       let refs: { wardrobe_id: string; image_b64: string }[] | undefined;
-      if (tier === 'plus') {
+      if (tier === 'plus' && (entry.mode === 'wardrobe' || rec.uses_wardrobe)) {
         const owned = outfit.items.filter((i) => i.wardrobe_id && photos[i.wardrobe_id]).slice(0, 4);
         refs = await Promise.all(
           owned.map(async (i) => ({
@@ -131,6 +133,8 @@ export default function Result() {
       setRendering(false);
     }
   };
+
+  const photoMode = !!entry.mode && entry.mode !== 'drawing' && !showDraw;
 
   const swap = async (itemIndex: number) => {
     tap();
@@ -307,11 +311,47 @@ export default function Result() {
         )}
       </View>
 
-      <View style={[styles.cols, narrow && { flexDirection: 'column' }]}>
-        <View style={narrow ? undefined : { flex: 1.1 }}>
-          <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
+      {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit */}
+      {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={doRender} />}
+      {photoMode && (
+        <View style={{ marginBottom: S.lg }}>
+          {renderUri ? (
+            <Image source={{ uri: renderUri }} style={styles.photo} contentFit="cover" accessibilityLabel={outfit.title} />
+          ) : rendering ? (
+            <View style={[styles.photo, styles.photoWait]}>
+              <ActivityIndicator color={C.text} />
+              <Txt v="small" color={C.textDim} style={{ textAlign: 'center', maxWidth: 240 }}>
+                {t.rendering}
+              </Txt>
+            </View>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={doRender} style={[styles.photo, styles.photoWait]}>
+              <Feather name="aperture" size={24} color={C.text} />
+              <Txt v="bodySemi">{t.renderCta}</Txt>
+            </Pressable>
+          )}
+          {renderMsg && (
+            <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
+              {renderMsg}
+            </Txt>
+          )}
         </View>
-        <View style={narrow ? { marginTop: S.lg } : { flex: 1 }}>
+      )}
+      {entry.mode && entry.mode !== 'drawing' && (
+        <Pressable accessibilityRole="button" onPress={() => setShowDraw(!showDraw)} style={{ alignSelf: 'flex-start', marginBottom: S.md }} hitSlop={8}>
+          <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+            {showDraw ? t.showPhoto : t.showDrawing}
+          </Txt>
+        </Pressable>
+      )}
+
+      <View style={[styles.cols, (narrow || photoMode) && { flexDirection: 'column' }]}>
+        {!photoMode && (
+          <View style={narrow ? undefined : { flex: 1.1 }}>
+            <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
+          </View>
+        )}
+        <View style={narrow && !photoMode ? { marginTop: S.lg } : { flex: 1 }}>
           <Txt v="smallSemi" style={{ marginBottom: 4 }}>
             {t.piecesTitle}
           </Txt>
@@ -387,7 +427,7 @@ export default function Result() {
         </Txt>
       )}
 
-      {renderUri ? (
+      {photoMode ? null : renderUri ? (
         <Image source={{ uri: renderUri }} style={styles.render} contentFit="cover" accessibilityLabel={outfit.title} />
       ) : (
         <Pressable
@@ -411,7 +451,7 @@ export default function Result() {
           )}
         </Pressable>
       )}
-      {renderMsg && (
+      {renderMsg && !photoMode && (
         <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
           {renderMsg}
         </Txt>
@@ -427,6 +467,15 @@ export default function Result() {
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
     </Screen>
   );
+}
+
+/** Calls `run` once when it first appears. */
+function RunOnce({ run }: { run: () => void }) {
+  const first = useRef(run);
+  useEffect(() => {
+    first.current();
+  }, []);
+  return null;
 }
 
 const useStyles = makeStyles((C) =>
@@ -477,6 +526,8 @@ const useStyles = makeStyles((C) =>
     noteRule: { width: 1, backgroundColor: C.line },
     noteRuleH: { height: 1, backgroundColor: C.line },
     actions: { flexDirection: 'row', gap: S.sm, marginTop: S.xl },
+    photo: { width: '100%', aspectRatio: 0.8, borderRadius: R.board, backgroundColor: C.board },
+    photoWait: { alignItems: 'center', justifyContent: 'center', gap: S.md, borderWidth: 1, borderColor: C.line, borderStyle: 'dashed' },
     render: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, marginTop: S.md, backgroundColor: C.surface },
     renderCta: {
       marginTop: S.md,

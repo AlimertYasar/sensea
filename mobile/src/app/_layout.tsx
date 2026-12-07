@@ -21,7 +21,7 @@ import { listenForTaps, syncReminders } from "@/lib/notifications";
 import { initPurchases, purchasesLogIn } from "@/lib/purchases";
 import { WebFrame } from "@/components/WebFrame";
 import { useStore } from "@/lib/store";
-import { loadSession, useSession } from "@/lib/session";
+import { captureInvite, loadSession, useSession } from "@/lib/session";
 import { startSync } from "@/lib/sync";
 import { refreshAccount } from "@/lib/account";
 import { useColors } from "@/lib/theme";
@@ -50,6 +50,7 @@ function RootLayout() {
   const signedIn = useSession((s) => !!s.token);
   useEffect(() => {
     loadSession();
+    captureInvite();
   }, []);
   useEffect(() => {
     if (hydrated && sessionReady) startSync();
@@ -81,6 +82,7 @@ function RootLayout() {
   const reminderHour = useStore((s) => s.profile.reminderHour);
   const reminderMinute = useStore((s) => s.profile.reminderMinute);
   const weeklyOn = useStore((s) => s.profile.weeklyOn);
+  const eveningOn = useStore((s) => s.profile.eveningOn ?? false);
   useEffect(() => {
     if (!hydrated) return;
     syncReminders({
@@ -88,9 +90,10 @@ function RootLayout() {
       reminderHour,
       reminderMinute,
       weeklyOn,
+      eveningOn,
       locale,
     });
-  }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, locale]);
+  }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, eveningOn, locale]);
 
   useEffect(() => {
     if (!ready || !onboarded || !signedIn) return;

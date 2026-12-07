@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
-import type { Entry, Fit, Locale, OutfitItem, Style, Tier, WardrobeItem } from './types';
+import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
   name: string;
@@ -13,13 +13,16 @@ export interface Profile {
   locale: Locale | null; // null = follow device
   useWeather: boolean;
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
+  /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
+  outfitMode: OutfitMode;
   appearance: 'dark' | 'light' | 'system';
   avoidColors: string[]; // colour families never to suggest
   avoidTypes: string[]; // garment types never to suggest
   reminderOn: boolean; // daily "how do you feel?" notification
   reminderHour: number;
   reminderMinute: number;
-  weeklyOn: boolean; // Sunday evening weekly summary notification
+  weeklyOn: boolean;
+  eveningOn: boolean; // evening "how was today's outfit?" reminder // Sunday evening weekly summary notification
   onboarded: boolean;
 }
 
@@ -37,6 +40,8 @@ interface State {
   setRender: (id: string, outfitIndex: number, uri: string) => void;
   setFeedback: (id: string, outfitIndex: number, v: 'like' | 'dislike' | null) => void;
   setWorn: (id: string, outfitIndex: number) => void;
+  /** the evening question was answered (or skipped) for this entry */
+  markAsked: (id: string) => void;
   replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem) => void;
   clearHistory: () => void;
   addWardrobeItem: (w: WardrobeItem) => void;
@@ -58,6 +63,7 @@ export const DEFAULT_PROFILE: Profile = {
   locale: null,
   useWeather: false,
   useWardrobe: true,
+  outfitMode: 'drawing',
   appearance: 'system',
   avoidColors: [],
   avoidTypes: [],
@@ -65,6 +71,7 @@ export const DEFAULT_PROFILE: Profile = {
   reminderHour: 8,
   reminderMinute: 0,
   weeklyOn: false,
+  eveningOn: false,
   onboarded: false,
 };
 
@@ -111,6 +118,7 @@ export const useStore = create<State>()(
         })),
       setWorn: (id, idx) =>
         set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx } : e)) })),
+      markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
       replaceItem: (id, oi, ii, item) =>
         set((s) => ({
           entries: s.entries.map((e) => {
@@ -148,6 +156,7 @@ export const useStore = create<State>()(
         tier: persisted?.tier ?? 'free',
         profile: {
           useWardrobe: true,
+          outfitMode: 'drawing',
           appearance: 'system',
           avoidColors: [],
           avoidTypes: [],

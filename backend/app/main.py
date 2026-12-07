@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import hashlib
+import hmac
 import logging
 import os
 import time
@@ -13,7 +15,8 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import images
-from .accounts import Accounts, AuthError, public_config, verify_apple, verify_google
+from . import admin, billing
+from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
 from .entitlements import LIMITS, Usage, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
@@ -195,7 +198,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     if acct:
         user = f"u:{acct['id']}"
         _burst(user)
-        return user, best_tier(await resolve_tier(acct["id"], x_dev_tier), acct.get("granted_tier")), ip
+        return user, best_tier(await resolve_tier(acct["id"], x_dev_tier), Accounts.server_tier(acct)), ip
     if REQUIRE_AUTH and not optional:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
@@ -253,6 +256,8 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
 
     if any(c in tr_lower(req.text) for c in CRISIS):
         rec.wellbeing_concern = True
+    if user.startswith("u:"):
+        await _qualify(user[2:])  # an invited friend made their first outfit (one quick query)
     return rec
 
 
@@ -307,6 +312,13 @@ async def _none() -> None:
     return None
 
 
+async def _qualify(user_id: str) -> None:
+    try:
+        await accounts().qualify(user_id)
+    except Exception as exc:  # never fail an outfit because of invite bookkeeping
+        log.warning("invite qualify failed: %s", type(exc).__name__)
+
+
 @app.post("/v1/wardrobe/tag", response_model=TagResponse)
 async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Header(default=None),
               x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
@@ -344,7 +356,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
 EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
-    "prefs_changed", "error", "signup", "login", "account_deleted",
+    "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 
@@ -362,6 +374,18 @@ async def event(ev: EventIn, request: Request, x_sensea_key: str | None = Header
         await usage().count_event(ev.name, tier)
 
 
+@app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+def admin_page():
+    return admin.PAGE
+
+
+@app.get("/admin/api/stats", include_in_schema=False)
+async def admin_stats(x_admin_key: str | None = Header(default=None)):
+    if not ADMIN_KEY or not x_admin_key or not hmac.compare_digest(x_admin_key, ADMIN_KEY):
+        raise HTTPException(status_code=404)
+    return await admin.stats(accounts().q)
+
+
 @app.get("/v1/stats")
 async def stats(days: int = 30, x_admin_key: str | None = Header(default=None)):
     if not ADMIN_KEY or x_admin_key != ADMIN_KEY:
@@ -374,6 +398,7 @@ class RegisterIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
     name: str = Field(default="", max_length=40)
+    invite: str | None = Field(default=None, max_length=12)
 
 
 class LoginIn(BaseModel):
@@ -385,6 +410,7 @@ class ProviderIn(BaseModel):
     id_token: str = Field(max_length=8000)
     nonce: str | None = Field(default=None, max_length=200)
     name: str | None = Field(default=None, max_length=40)
+    invite: str | None = Field(default=None, max_length=12)
 
 
 class ForgotIn(BaseModel):
@@ -439,6 +465,7 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     u = await accounts().register(body.email, body.password, body.name)
+    await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created=True)
 
 
@@ -456,6 +483,8 @@ async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | N
     _auth_guard(request, x_sensea_key)
     info = await asyncio.to_thread(verify_google, body.id_token)
     u, created = await accounts().social("google", info, body.name)
+    if created:
+        await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
 
 
@@ -464,6 +493,8 @@ async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | No
     _auth_guard(request, x_sensea_key)
     info = await asyncio.to_thread(verify_apple, body.id_token, body.nonce)
     u, created = await accounts().social("apple", info, body.name)
+    if created:
+        await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
 
 
@@ -562,6 +593,67 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Children</h2><p>Sensea is not directed at children under 13.</p>
 <h2>Contact</h2><p>CONTACT_EMAIL</p>
 </body></html>"""
+
+
+# ================================================================ invites
+@app.get("/v1/invite")
+async def invite(request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    code = await accounts().invite_code(u["id"])
+    stats = await accounts().invite_stats(u["id"])
+    return {"code": code, "link": f"{billing.WEB_URL}/?ref={code}", **stats,
+            "goals": [{"need": n, "tier": t, "days": d} for n, t, d in INVITE_REWARDS]}
+
+
+# ================================================================ web subscriptions (Stripe)
+class CheckoutIn(BaseModel):
+    plan: str = Field(pattern="^(premium|plus)$")
+
+
+@app.post("/v1/billing/checkout")
+async def billing_checkout(body: CheckoutIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    if not billing.enabled():
+        raise HTTPException(status_code=503, detail="BILLING_OFF")
+    try:
+        return {"url": await billing.checkout_url(u["id"], u.get("email"), u.get("stripe_customer"), body.plan)}
+    except billing.BillingError as exc:
+        log.warning("stripe checkout failed: %s", str(exc)[:120])
+        raise HTTPException(status_code=502, detail="BILLING_FAILED") from exc
+
+
+@app.post("/v1/billing/portal")
+async def billing_portal(request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    if not billing.enabled() or not u.get("stripe_customer"):
+        raise HTTPException(status_code=404, detail="NO_WEB_SUBSCRIPTION")
+    try:
+        return {"url": await billing.portal_url(u["stripe_customer"])}
+    except billing.BillingError as exc:
+        raise HTTPException(status_code=502, detail="BILLING_FAILED") from exc
+
+
+@app.post("/v1/billing/webhook", status_code=204)
+async def billing_webhook(request: Request):
+    payload = await request.body()
+    if not billing.verify(payload, request.headers.get("stripe-signature")):
+        raise HTTPException(status_code=400, detail="BAD_SIGNATURE")
+    event = json.loads(payload)
+    obj = (event.get("data") or {}).get("object") or {}
+    kind = event.get("type", "")
+    if kind == "checkout.session.completed":
+        user = obj.get("client_reference_id") or (obj.get("metadata") or {}).get("user")
+        if user and obj.get("customer"):
+            await accounts().set_stripe(user, customer=obj["customer"])
+    elif kind.startswith("customer.subscription."):
+        user, tier, until, active = billing.subscription_state(obj)
+        if user:
+            if obj.get("customer"):
+                await accounts().set_stripe(user, customer=obj["customer"])
+            if active and tier and kind != "customer.subscription.deleted":
+                await accounts().set_stripe(user, tier=tier, until=until)
+            else:
+                await accounts().set_stripe(user, clear=True)
 
 
 DELETE_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
