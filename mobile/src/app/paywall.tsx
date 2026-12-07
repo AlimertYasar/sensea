@@ -4,7 +4,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { MoodSwatch } from '@/components/MoodSwatch';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
 import { API_URL } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -14,12 +13,6 @@ import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 
 const EULA = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
-const HERO = [
-  { key: 'happy' as const, score: 0.4 },
-  { key: 'confident' as const, score: 0.35 },
-  { key: 'calm' as const, score: 0.25 },
-];
-
 export default function Paywall() {
   const C = useColors();
   const styles = useStyles();
@@ -113,10 +106,9 @@ export default function Paywall() {
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <IconButton icon="x" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <IconButton icon="x" label={t.close} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
-      <MoodSwatch emotions={HERO} seed="sensea-premium" height={120} radius={26} />
-      <Txt v="h1" style={{ marginTop: S.xl }} accessibilityRole="header">
+      <Txt v="h1" style={{ marginTop: S.md }} accessibilityRole="header">
         {t.paywallTitle}
       </Txt>
       <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
