@@ -23,6 +23,7 @@ import { WebFrame } from "@/components/WebFrame";
 import { useStore } from "@/lib/store";
 import { loadSession, useSession } from "@/lib/session";
 import { startSync } from "@/lib/sync";
+import { refreshAccount } from "@/lib/account";
 import { useColors } from "@/lib/theme";
 import { warmUpApi } from "@/lib/web";
 
@@ -53,6 +54,9 @@ function RootLayout() {
   useEffect(() => {
     if (hydrated && sessionReady) startSync();
   }, [hydrated, sessionReady]);
+  useEffect(() => {
+    if (hydrated && signedIn) refreshAccount(); // picks up a tier granted to the account
+  }, [hydrated, signedIn]);
   const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated && sessionReady;
 
   const installId = useStore((s) => s.installId);

@@ -155,6 +155,10 @@ class Accounts:
         if not self._ready:
             for stmt in SCHEMA:
                 await self.db._q(stmt)
+            try:  # added later: a tier given by hand (the owner's own account, testers, gifts)
+                await self.db._q("ALTER TABLE users ADD COLUMN granted_tier TEXT")
+            except Exception:
+                pass  # already there
             self._ready = True
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
@@ -166,7 +170,7 @@ class Accounts:
     def public(u: dict) -> dict:
         return {"id": u["id"], "email": u.get("email"), "name": u.get("name") or "",
                 "providers": [p for p in (u.get("providers") or "").split(",") if p],
-                "has_password": bool(u.get("pw"))}
+                "has_password": bool(u.get("pw")), "granted_tier": u.get("granted_tier") or None}
 
     async def user(self, user_id: str) -> dict | None:
         rows = await self.q("SELECT * FROM users WHERE id=?", (user_id,))
