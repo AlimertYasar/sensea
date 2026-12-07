@@ -30,7 +30,7 @@ export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
-  | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED';
+  | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED';
 
 export class ApiError extends Error {
   constructor(public code: ApiErrorCode) {
@@ -176,13 +176,13 @@ export interface AuthReply {
 
 export const authConfig = () =>
   call<{ google: boolean; apple: boolean; reset: boolean; billing: boolean }>('/v1/auth/config', '');
-export const register = (email: string, password: string, name: string, invite?: string | null) =>
-  call<AuthReply>('/v1/auth/register', '', { email, password, name, invite: invite || undefined });
+export const register = (email: string, password: string, name: string, invite?: string | null, consent = false) =>
+  call<AuthReply>('/v1/auth/register', '', { email, password, name, invite: invite || undefined, consent });
 export const login = (email: string, password: string) => call<AuthReply>('/v1/auth/login', '', { email, password });
-export const loginGoogle = (id_token: string, name?: string, invite?: string | null) =>
-  call<AuthReply>('/v1/auth/google', '', { id_token, name, invite: invite || undefined });
-export const loginApple = (id_token: string, nonce?: string, name?: string, invite?: string | null) =>
-  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name, invite: invite || undefined });
+export const loginGoogle = (id_token: string, name?: string, invite?: string | null, consent = false) =>
+  call<AuthReply>('/v1/auth/google', '', { id_token, name, invite: invite || undefined, consent });
+export const loginApple = (id_token: string, nonce?: string, name?: string, invite?: string | null, consent = false) =>
+  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name, invite: invite || undefined, consent });
 export const forgotPassword = (email: string, locale: Locale) => call<void>('/v1/auth/forgot', '', { email, locale });
 export const resetPassword = (email: string, code: string, password: string) =>
   call<AuthReply>('/v1/auth/reset', '', { email, code, password });
@@ -213,3 +213,18 @@ export interface InviteInfo {
 export const getInvite = () => call<InviteInfo>('/v1/invite', '');
 export const billingCheckout = (plan: 'premium' | 'plus') => call<{ url: string }>('/v1/billing/checkout', '', { plan });
 export const billingPortal = () => call<{ url: string }>('/v1/billing/portal', '', {});
+
+// ---------------------------------------------------------------- KVKK consent
+export const giveConsent = () => call<{ account: Account }>('/v1/account/consent', '', {});
+
+// ---------------------------------------------------------------- ask friends
+export interface SharePayload {
+  title: string;
+  emotion: string;
+  color: string;
+  items: { name: string; color_hex: string }[];
+  name: string;
+  locale: Locale;
+}
+export const createShare = (p: SharePayload) => call<{ id: string; url: string }>('/v1/share', '', p);
+export const shareVotes = (id: string) => call<{ up: number; down: number }>(`/v1/share/${encodeURIComponent(id)}`, '');

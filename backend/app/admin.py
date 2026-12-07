@@ -132,7 +132,7 @@ function chart(series){const W=1000,H=180,P=24,max=Math.max(1,...series.map(s=>M
  '<div class="legend"><span><i style="background:var(--ln)"></i>Kombin</span><span><i style="background:#3F49D8"></i>Aktif kullanıcı</span><span><i style="background:#EF7433"></i>Yeni kayıt</span></div>'}
 function render(d){$('#f').style.display='none';$('#when').textContent='Son güncelleme: '+new Date(d.generated*1000).toLocaleString('tr-TR');
  const k=(label,v,sub)=>'<div class="k"><span>'+label+'</span><b>'+n(v)+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>';
- const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor'};
+ const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan'};
  $('#out').innerHTML='<div class="grid">'+k('Toplam kullanıcı',d.users,'+'+n(d.new_7d)+' son 7 gün')+k('Bugün aktif',d.dau)+k('Haftalık aktif',d.wau)+k('Aylık aktif',d.mau,n(d.returning_30d)+' kişi 2+ gün geldi')+
  k('Bugün kombin',d.outfits_today)+k('30 günde kombin',d.outfits_30d)+k('Premium',d.tiers.premium)+k('Premium Plus',d.tiers.plus,n(d.web_subscribers)+' web aboneliği')+'</div>'+
  '<h2>Son 30 gün</h2><div class="card">'+chart(d.series)+'</div>'+
@@ -140,3 +140,85 @@ function render(d){$('#f').style.display='none';$('#when').textContent='Son gün
  d.invites.top.map(t=>'<tr><td class="muted">'+t.who+'</td><td>'+t.qualified+' / '+t.invited+'</td></tr>').join('')+'</table></div></div>'+
  '<div><h2>Son 7 günde olaylar</h2><div class="card"><table>'+(d.events_7d.length?d.events_7d.map(e=>'<tr><td>'+(names[e.name]||e.name)+'</td><td>'+n(e.n)+'</td></tr>').join(''):'<tr><td class="muted">Henüz yok</td><td></td></tr>')+'</table></div></div></div>'}
 </script></main></body></html>"""
+
+
+# ---------------------------------------------------------------- public "ask friends" page
+SHARE_TEXT = {
+    "tr": {"ask": "{name} bugün {emotion} hissediyor ve bu kombini düşünüyor. Sence nasıl?",
+           "ask_anon": "Bugünün ruh hali: {emotion}. Bu kombin sence nasıl?",
+           "up": "Giysin", "down": "Bence olmamış", "thanks": "Oyun iletildi, teşekkürler.",
+           "votes": "{n} oy", "cta": "Sen de hislerine göre kombin al", "cta_btn": "Sensea'yı dene",
+           "gone": "Bu kombin artık oylamada değil.", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır."},
+    "en": {"ask": "{name} is feeling {emotion} today and thinking about this outfit. What do you think?",
+           "ask_anon": "Today's mood: {emotion}. What do you think of this outfit?",
+           "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you.",
+           "votes": "{n} votes", "cta": "Get outfits for how you feel", "cta_btn": "Try Sensea",
+           "gone": "This outfit is no longer up for votes.", "gone_hint": "Shared outfits are removed after 30 days."},
+}
+
+
+def _readable(hex_: str) -> str:
+    h = hex_.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return "#141414" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 else "#FFFFFF"
+
+
+def share_page(sh: dict | None, web_url: str) -> str:
+    from html import escape as e
+    loc = (sh or {}).get("locale", "tr") if (sh or {}).get("locale") in SHARE_TEXT else "tr"
+    t = SHARE_TEXT[loc]
+    head = ('<!doctype html><html lang="LANG"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+            '<title>Sensea</title><meta name="robots" content="noindex">'
+            '<link rel="preconnect" href="https://fonts.googleapis.com">'
+            '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">'
+            '<style>'
+            ':root{--bg:#F5F2ED;--s:#FBFAF7;--l:#E2DDD4;--t:#141414;--d:#6B665E;--b:#1A1A1A;--ob:#FFF}'
+            '@media(prefers-color-scheme:dark){:root{--bg:#111;--s:#1A1A1A;--l:#2A2A2A;--t:#F3F1EC;--d:#A09A90;--b:#F3F1EC;--ob:#111}}'
+            '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:Geist,system-ui,sans-serif;'
+            'min-height:100dvh;display:flex;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 20px 32px}'
+            'main{width:100%;max-width:440px}.brand{font-weight:600;letter-spacing:-.3px;text-align:center;margin-bottom:20px}'
+            '.hero{border-radius:16px;padding:22px}.hero small{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}'
+            '.hero h1{font-size:28px;line-height:1.1;letter-spacing:-.8px;margin:10px 0 0}'
+            '.card{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:6px 18px;margin-top:14px}'
+            '.it{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--l)}.it:first-child{border:0}'
+            '.sw{width:28px;height:28px;border-radius:8px;border:1px solid var(--l);flex:none}'
+            'p.q{color:var(--d);line-height:1.5;margin:18px 2px}'
+            '.btns{display:flex;gap:10px}button,a.btn{flex:1;font:600 16px Geist,system-ui;border-radius:12px;padding:15px;'
+            'border:1px solid var(--l);background:var(--s);color:var(--t);cursor:pointer;text-align:center;text-decoration:none}'
+            'button.up,a.btn{background:var(--b);color:var(--ob);border-color:var(--b)}'
+            '.res{display:none}.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:14px 0 8px}'
+            '.bar i{display:block}.row{display:flex;justify-content:space-between;color:var(--d);font-size:14px}'
+            '.cta{margin-top:28px;padding-top:22px;border-top:1px solid var(--l);text-align:center}'
+            '.cta p{color:var(--d);margin:0 0 12px}a.btn{display:block}'
+            '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
+    if not sh:
+        return head + (f'<div class="card" style="padding:22px"><b>{e(t["gone"])}</b><p class="q" style="margin-bottom:0">'
+                       f'{e(t["gone_hint"])}</p></div><div class="cta"><a class="btn" href="{e(web_url)}">'
+                       f'{e(t["cta_btn"])}</a></div></main></body></html>')
+    color = sh.get("color") or "#999999"
+    items = "".join(f'<div class="it"><span class="sw" style="background:{e(i["color_hex"])}"></span>{e(i["name"])}</div>'
+                    for i in sh.get("items", []))
+    emo = e(sh.get("emotion", "").lower() if loc == "en" else sh.get("emotion", "").lower())
+    q = (t["ask"].format(name=e(sh["name"]), emotion=emo) if sh.get("name") else t["ask_anon"].format(emotion=emo))
+    link = f'{web_url}/?ref={sh.get("ref", "")}'
+    sid = e(sh["id"])
+    return head + f'''
+<div class="hero" style="background:{e(color)};color:{_readable(color)}"><small>{e(sh.get("emotion", ""))}</small>
+<h1>{e(sh.get("title", ""))}</h1></div>
+<div class="card">{items}</div>
+<p class="q">{q}</p>
+<div class="btns" id="ask"><button class="up" onclick="vote('up')">👍 {e(t["up"])}</button>
+<button onclick="vote('down')">👎 {e(t["down"])}</button></div>
+<div class="res" id="res"><b>{e(t["thanks"])}</b><div class="bar"><i id="bu" style="background:var(--b)"></i>
+<i id="bd" style="background:var(--l)"></i></div><div class="row"><span id="nu"></span><span id="nd"></span></div></div>
+<div class="cta"><p>{e(t["cta"])}</p><a class="btn" href="{e(link)}">{e(t["cta_btn"])}</a></div>
+</main><script>
+const K="sensea-vote-{sid}";
+function show(r){{document.getElementById("ask").style.display="none";document.getElementById("res").style.display="block";
+const n=r.up+r.down||1;document.getElementById("bu").style.flex=r.up||0.001;document.getElementById("bd").style.flex=r.down||0.001;
+document.getElementById("nu").textContent="👍 "+r.up;document.getElementById("nd").textContent="👎 "+r.down;}}
+async function vote(v){{try{{const r=await fetch("/s/{sid}/vote",{{method:"POST",headers:{{"Content-Type":"application/json"}},
+body:JSON.stringify({{v}})}});const j=await r.json();try{{localStorage.setItem(K,"1")}}catch(e){{}}show(j);}}catch(e){{}}}}
+try{{if(localStorage.getItem(K))fetch("/v1/share/{sid}").then(r=>r.json()).then(show)}}catch(e){{}}
+</script></body></html>'''

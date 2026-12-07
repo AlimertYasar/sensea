@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { OutfitBoard } from '@/components/OutfitBoard';
+import { AskFriends } from '@/components/AskFriends';
 import { ShareSheet } from '@/components/ShareCard';
 import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
@@ -426,6 +427,7 @@ export default function Result() {
           {t.feedbackThanks}
         </Txt>
       )}
+      <AskFriends entry={entry} outfit={outfit} index={idx} />
 
       {photoMode ? null : renderUri ? (
         <Image source={{ uri: renderUri }} style={styles.render} contentFit="cover" accessibilityLabel={outfit.title} />

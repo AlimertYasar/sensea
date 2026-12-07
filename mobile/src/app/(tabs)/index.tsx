@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { ConsentCard } from '@/components/ConsentCard';
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodSwatch } from '@/components/MoodSwatch';
@@ -16,6 +17,7 @@ import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
+import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate, wardrobeReady } from '@/lib/useGenerate';
 import { getWeather } from '@/lib/weather';
 
@@ -161,6 +163,8 @@ export default function Home() {
           </Pressable>
         </View>
       </View>
+
+      <ConsentCard />
 
       {askEntry && (
         <View style={styles.ask}>
@@ -364,9 +368,40 @@ export default function Home() {
         </Pressable>
       )}
 
+      {last && <ChallengesRow />}
+
       {/* ask to install only once they've seen what Sensea does */}
       {last && <InstallHint />}
     </Screen>
+  );
+}
+
+/** "Haftanın görevleri · 1/3" with three small progress dots. */
+function ChallengesRow() {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const w = useChallenges();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push('/challenges')}
+      style={({ pressed }) => [styles.last, { marginTop: S.sm }, pressed && { opacity: 0.85 }]}>
+      <View style={styles.dots}>
+        {w.list.map((c) => (
+          <View key={c.key} style={[styles.dot, c.done && { backgroundColor: C.brand, borderColor: C.brand }]} />
+        ))}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Txt v="tiny" color={C.textFaint}>
+          {t.challengesRow} · {w.done}/3
+        </Txt>
+        <Txt v="smallSemi" numberOfLines={1}>
+          {t.challenge[(w.list.find((c) => !c.done) ?? w.list[0]).key]}
+        </Txt>
+      </View>
+      <Feather name="chevron-right" size={20} color={C.textFaint} />
+    </Pressable>
   );
 }
 
@@ -483,6 +518,8 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   lock: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: C.surfaceHigh },
   quick: { marginTop: S.sm, marginRight: -S.gutter, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
+  dots: { width: 52, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: C.textFaint },
   ask: { marginTop: S.lg, padding: S.lg, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, gap: 4 },
   askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: S.md },
   last: {

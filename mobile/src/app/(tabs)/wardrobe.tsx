@@ -91,6 +91,12 @@ function Analysis({ a }: { a: WardrobeAnalysis }) {
           </View>
         ))}
       </View>
+      <Pressable accessibilityRole="button" onPress={() => router.push('/capsule')} style={styles.capsuleLink} hitSlop={6}>
+        <Txt v="bodySemi" style={{ flex: 1 }}>
+          {t.capsuleLink}
+        </Txt>
+        <Feather name="chevron-right" size={18} color={C.textDim} />
+      </Pressable>
     </View>
   );
 }
@@ -220,6 +226,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendDot: { width: 10, height: 10, borderRadius: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   tip: { flexDirection: 'row', gap: S.sm },
+  capsuleLink: { flexDirection: 'row', alignItems: 'center', marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xs },
   add: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
   toggle: {

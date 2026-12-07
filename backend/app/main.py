@@ -357,6 +357,7 @@ EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
+    "ask_friends", "challenge_done", "capsule_view",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 
@@ -399,6 +400,7 @@ class RegisterIn(BaseModel):
     password: str = Field(max_length=200)
     name: str = Field(default="", max_length=40)
     invite: str | None = Field(default=None, max_length=12)
+    consent: bool = False  # KVKK explicit consent ticked
 
 
 class LoginIn(BaseModel):
@@ -411,6 +413,7 @@ class ProviderIn(BaseModel):
     nonce: str | None = Field(default=None, max_length=200)
     name: str | None = Field(default=None, max_length=40)
     invite: str | None = Field(default=None, max_length=12)
+    consent: bool = False
 
 
 class ForgotIn(BaseModel):
@@ -464,7 +467,7 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
     ip = _auth_guard(request, x_sensea_key)
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u = await accounts().register(body.email, body.password, body.name)
+    u = await accounts().register(body.email, body.password, body.name, body.consent)
     await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created=True)
 
@@ -482,7 +485,7 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
 async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
     info = await asyncio.to_thread(verify_google, body.id_token)
-    u, created = await accounts().social("google", info, body.name)
+    u, created = await accounts().social("google", info, body.name, body.consent)
     if created:
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
@@ -492,7 +495,7 @@ async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | N
 async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
     info = await asyncio.to_thread(verify_apple, body.id_token, body.nonce)
-    u, created = await accounts().social("apple", info, body.name)
+    u, created = await accounts().social("apple", info, body.name, body.consent)
     if created:
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
@@ -563,11 +566,53 @@ async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = H
     return {"stored": stored}
 
 
+PUBLIC_API_URL = os.getenv("SENSEA_API_URL", "https://sensea-api.onrender.com").rstrip("/")
+
+KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sensea KVKK Aydınlatma Metni</title>
+<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#141414;background:#F5F2ED}h1{font-size:28px}h2{font-size:18px;margin-top:28px}li{margin:4px 0}</style></head><body>
+<h1>KVKK Aydınlatma Metni</h1>
+<p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") madde 10 uyarınca, Sensea uygulamasını kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
+<h2>1. Veri sorumlusu</h2><p>Sensea, Alimert Yaşar tarafından geliştirilen bir uygulamadır. Veri sorumlusu Alimert Yaşar'dır. İletişim: CONTACT_EMAIL</p>
+<h2>2. İşlenen veriler</h2><ul>
+<li><b>Kimlik ve iletişim:</b> adın, e-posta adresin, Google/Apple ile girdiysen o hesabın kimlik numarası.</li>
+<li><b>Hesap güvenliği:</b> şifrenin geri çevrilemez özeti, oturum anahtarının özeti, şifre sıfırlama kodları.</li>
+<li><b>Uygulama içeriği:</b> nasıl hissettiğine dair yazdığın metinler, bu metinlerden çıkarılan duygu dağılımı, önerilen kombinler, beğeni/giydim işaretlerin, stil tercihlerin, gardırop parçaların ve fotoğrafları.</li>
+<li><b>Hava durumu:</b> izin verirsen sıcaklık ve hava tipi (konumun sunucumuza gönderilmez).</li>
+<li><b>Abonelik:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz).</li>
+<li><b>Teknik kayıtlar:</b> IP adresinin tuzlanmış özeti ile günlük kullanım sayaçları, anonim olay sayıları, çökme raporları.</li>
+<li><b>Paylaşılan kombinler:</b> arkadaşlarına oy için paylaştığın kombinin adı, parçaları ve ilk adın; 30 gün sonra silinir.</li>
+</ul>
+<p>Yazdığın metinler ruh haline dair bilgi içerebilir. Sensea bir sağlık uygulaması değildir; bu bilgiler teşhis için değil, yalnızca kıyafet önerisi için kullanılır. Lütfen metinlerine sağlık bilgisi yazmamaya özen göster.</p>
+<h2>3. İşleme amaçları</h2><ul>
+<li>Hesabını oluşturmak, girişini ve hesap güvenliğini sağlamak,</li>
+<li>Hislerine ve tercihlerine uygun kombin önerisi ve görsel üretmek,</li>
+<li>Günlüğünü, gardırobunu ve tercihlerini cihazların arasında senkronlamak ve yedeklemek,</li>
+<li>Aboneliğini ve davet ödüllerini yönetmek,</li>
+<li>Kötüye kullanımı önlemek, kullanım sınırlarını uygulamak, hataları gidermek ve uygulamayı geliştirmek.</li>
+</ul>
+<h2>4. Toplama yöntemi ve hukuki sebepler</h2><p>Veriler, uygulamaya ve web sitesine girdiğin bilgilerle elektronik ortamda toplanır. Hukuki sebepler: bir sözleşmenin kurulması ve ifası için gerekli olması (KVKK m.5/2-c), hukuki yükümlülüklerin yerine getirilmesi (m.5/2-ç), temel hak ve özgürlüklerine zarar vermemek kaydıyla meşru menfaat (m.5/2-f) ve yurt dışına aktarım ile duygu analizi için açık rızan (m.5/1, m.9).</p>
+<h2>5. Aktarım (yurt içi ve yurt dışı)</h2><p>Hizmeti sunabilmek için verilerin, yalnızca gereken kadarıyla, aşağıdaki hizmet sağlayıcılarla paylaşılır. Bu sağlayıcıların sunucuları Türkiye dışındadır (ağırlıklı olarak ABD ve AB):</p><ul>
+<li><b>Render</b> (uygulama sunucusu) ve <b>Cloudflare</b> (veritabanı, D1): hesap ve senkron verileri,</li>
+<li><b>Anthropic</b> (Claude API): kombin önerisi için yazdığın metin ve tercihler, gardırop fotoğrafının tanınması,</li>
+<li><b>fal.ai</b>: gerçekçi görsel üretimi ve fotoğraf arka planının temizlenmesi,</li>
+<li><b>Resend</b>: şifre sıfırlama e-postaları,</li>
+<li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
+<li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
+</ul><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. Açık rızanı uygulamada kayıt olurken verirsin; rıza vermeden hesap oluşturulamaz, çünkü hizmet bu sağlayıcılar olmadan sunulamaz. Rızanı istediğin zaman hesabını silerek geri alabilirsin.</p>
+<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, paylaşılan kombinler 30 gün sonra kendiliğinden silinir.</p>
+<h2>7. Hakların (KVKK m.11)</h2><p>Verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğradıysan zararın giderilmesini talep etme hakların vardır.</p>
+<p>Başvurularını hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Hesabını ve tüm verilerini uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
+<p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>
+</body></html>"""
+
+
 PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sensea Gizlilik Politikası / Privacy Policy</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body>
 <h1>Sensea Gizlilik Politikası</h1>
-<p>Sensea'yı kullanmak için bir hesap oluşturursun.</p>
+<p>Sensea'yı kullanmak için bir hesap oluşturursun. KVKK kapsamındaki bilgilendirme için <a href="/kvkk">KVKK Aydınlatma Metni</a>'ne bak.</p>
+<h2>Arkadaşına sor</h2><p>Bir kombini arkadaşlarına oylatmak için paylaştığında kombinin adı, parçaları, duygu etiketi ve ilk adın, bağlantıya sahip herkesin görebileceği bir sayfada 30 gün tutulur. Oy verenlerden hesap istenmez; aynı kişinin tekrar oy vermesini önlemek için IP adresinin tuzlanmış özeti günlük sayaçla tutulur.</p>
 <h2>Hesap</h2><p>Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin scrypt ile üretilmiş geri çevrilemez özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur. Şifrenin kendisi saklanmaz. Google veya Apple ile girişte bu şirketler bize yalnızca adını ve e-posta adresini iletir. Oturumun, cihazında saklanan rastgele bir anahtarla sürer; sunucuda bu anahtarın yalnızca özeti tutulur. Şifre sıfırlama kodları Resend aracılığıyla e-postana gönderilir.</p>
 <h2>Senkron ve yedek</h2><p>Duygu günlüğün (yazdığın metinler ve önerilen kombinler dahil), gardırop parçaların ve bu parçaların küçültülmüş fotoğrafları ile tercihlerin, tüm cihazlarında görünsün ve kaybolmasın diye hesabınla birlikte Cloudflare D1 veritabanında saklanır. Oluşturulan gerçekçi görseller ve hatırlatma ayarları yalnızca cihazında kalır.</p>
 <h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
@@ -593,6 +638,76 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Children</h2><p>Sensea is not directed at children under 13.</p>
 <h2>Contact</h2><p>CONTACT_EMAIL</p>
 </body></html>"""
+
+
+# ================================================================ KVKK consent
+@app.post("/v1/account/consent")
+async def give_consent(request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    await accounts().give_consent(u["id"])
+    return {"account": Accounts.public(await accounts().user(u["id"]) or u)}
+
+
+@app.get("/kvkk", response_class=HTMLResponse)
+def kvkk():
+    return KVKK_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+
+
+# ================================================================ ask friends (shared outfits)
+class ShareItem(BaseModel):
+    name: str = Field(max_length=60)
+    color_hex: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class ShareIn(BaseModel):
+    title: str = Field(max_length=60)
+    emotion: str = Field(max_length=30)  # label, already translated
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # the emotion's colour
+    items: list[ShareItem] = Field(min_length=1, max_length=8)
+    name: str = Field(default="", max_length=40)  # first name shown to friends
+    locale: str = Field(default="tr", pattern="^(tr|en)$")
+
+
+class VoteIn(BaseModel):
+    v: str = Field(pattern="^(up|down)$")
+
+
+@app.post("/v1/share")
+async def create_share(body: ShareIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    if not await usage().take(f"u:{u['id']}", "share_day", 20):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    ref = await accounts().invite_code(u["id"])
+    sid = await accounts().create_share(u["id"], {**body.model_dump(), "name": body.name.split(" ")[0], "ref": ref})
+    return {"id": sid, "url": f"{PUBLIC_API_URL}/s/{sid}"}
+
+
+@app.get("/v1/share/{sid}")
+async def share_votes(sid: str):
+    sh = await accounts().share(sid[:20])
+    if not sh:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return {"up": sh["up"], "down": sh["down"]}
+
+
+@app.post("/s/{sid}/vote")
+async def share_vote(sid: str, body: VoteIn, request: Request):
+    sh = await accounts().share(sid[:20])
+    if not sh:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    ip = client_ip(request) or "anon"
+    _burst(f"vote:{ip}", 30)
+    voter = hashlib.sha256(f"{sid}:{ip}".encode()).hexdigest()[:24]
+    if await usage().take(f"vote:{voter}", "vote_day", 1):  # one vote per person per day
+        await accounts().vote(sh["id"], body.v == "up")
+        sh = await accounts().share(sh["id"]) or sh
+    return {"up": sh["up"], "down": sh["down"]}
+
+
+@app.get("/s/{sid}", response_class=HTMLResponse)
+async def share_page(sid: str):
+    sh = await accounts().share(sid[:20])
+    return HTMLResponse(admin.share_page(sh, billing.WEB_URL), status_code=200 if sh else 404)
 
 
 # ================================================================ invites

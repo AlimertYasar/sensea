@@ -68,6 +68,7 @@ export interface Entry {
   worn?: number | null; // index of the outfit the user actually wore
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
   asked?: boolean; // the evening "how was it?" question was answered or skipped
+  shares?: Record<number, string>; // outfit index -> id of the "ask friends" vote page
 }
 
 export interface WardrobeItem {

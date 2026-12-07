@@ -60,13 +60,19 @@ ADDED_COLUMNS = [
     "stripe_customer TEXT",
     "stripe_tier TEXT",  # web subscription (Stripe)
     "stripe_until INTEGER",
+    "consent_at INTEGER",  # when the KVKK explicit consent was given (NULL = not yet)
 ]
 LATER_SCHEMA = [
     "CREATE UNIQUE INDEX IF NOT EXISTS users_ref ON users (ref_code)",
     # invitee is unique: an account can be invited once. qualified = made their first outfit.
     "CREATE TABLE IF NOT EXISTS referrals (invitee TEXT PRIMARY KEY, inviter TEXT, created INTEGER, qualified INTEGER)",
     "CREATE INDEX IF NOT EXISTS referrals_inviter ON referrals (inviter)",
+    # an outfit shared for friends to vote on (no sign-in needed to vote)
+    "CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT, created INTEGER, payload TEXT, "
+    "up INTEGER DEFAULT 0, down INTEGER DEFAULT 0)",
+    "CREATE INDEX IF NOT EXISTS shares_user ON shares (user_id)",
 ]
+SHARE_DAYS = 30
 
 # Invite rewards: (qualified invites, tier, days or None for no end)
 INVITE_REWARDS = [(3, "premium", 30), (20, "plus", None)]
@@ -208,7 +214,7 @@ class Accounts:
         return {"id": u["id"], "email": u.get("email"), "name": u.get("name") or "",
                 "providers": [p for p in (u.get("providers") or "").split(",") if p],
                 "has_password": bool(u.get("pw")), "granted_tier": Accounts.server_tier(u),
-                "web_billing": bool(u.get("stripe_customer"))}
+                "web_billing": bool(u.get("stripe_customer")), "consent": bool(u.get("consent_at"))}
 
     async def user(self, user_id: str) -> dict | None:
         rows = await self.q("SELECT * FROM users WHERE id=?", (user_id,))
@@ -222,14 +228,14 @@ class Accounts:
         uid = "u_" + secrets.token_urlsafe(12)
         if email:
             rows = await self.q(
-                "INSERT INTO users (id, email, pw, name, created, providers) VALUES (?, ?, ?, ?, ?, ?) "
+                "INSERT INTO users (id, email, pw, name, created, providers, consent_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(email) DO NOTHING RETURNING id",
-                (uid, email, pw or "", name[:40], _now(), provider))
+                (uid, email, pw or "", name[:40], _now(), provider, _now()))
             if not rows:
                 raise AuthError("EMAIL_TAKEN", 409)
         else:
-            await self.q("INSERT INTO users (id, email, pw, name, created, providers) VALUES (?, NULL, ?, ?, ?, ?)",
-                         (uid, pw or "", name[:40], _now(), provider))
+            await self.q("INSERT INTO users (id, email, pw, name, created, providers, consent_at) "
+                         "VALUES (?, NULL, ?, ?, ?, ?, ?)", (uid, pw or "", name[:40], _now(), provider, _now()))
         return (await self.user(uid))  # type: ignore[return-value]
 
     async def _add_provider(self, u: dict, provider: str) -> dict:
@@ -240,7 +246,9 @@ class Accounts:
             u = {**u, "providers": ",".join(have)}
         return u
 
-    async def register(self, email: str, pw: str, name: str) -> dict:
+    async def register(self, email: str, pw: str, name: str, consent: bool = False) -> dict:
+        if not consent:
+            raise AuthError("CONSENT_REQUIRED", 400)
         email, pw = valid_email(email), valid_password(pw)
         return await self._create(email, hash_password(pw), (name or "").strip(), "password")
 
@@ -251,7 +259,8 @@ class Accounts:
             raise AuthError("LOGIN_FAILED", 401)
         return u  # type: ignore[return-value]
 
-    async def social(self, provider: str, info: dict, name: str | None = None) -> tuple[dict, bool]:
+    async def social(self, provider: str, info: dict, name: str | None = None,
+                     consent: bool = False) -> tuple[dict, bool]:
         """Sign in with a verified provider identity; links to an existing account with the same verified email."""
         rows = await self.q("SELECT user_id FROM identities WHERE provider=? AND subject=?", (provider, info["sub"]))
         if rows:
@@ -263,6 +272,8 @@ class Accounts:
         if u:
             u = await self._add_provider(u, provider)
         else:
+            if not consent:  # a new account needs the explicit consent first
+                raise AuthError("CONSENT_REQUIRED", 400)
             u = await self._create(info.get("email"), None, (name or info.get("name") or "").strip(), provider)
             created = True
         await self.q("INSERT OR REPLACE INTO identities (provider, subject, user_id) VALUES (?, ?, ?)",
@@ -278,9 +289,32 @@ class Accounts:
         if u:
             await self._add_provider(u, "password")
 
+    async def give_consent(self, user_id: str) -> None:
+        await self.q("UPDATE users SET consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), user_id))
+
+    # -- shared outfits (friends vote without signing in)
+    async def create_share(self, user_id: str, payload: dict) -> str:
+        sid = secrets.token_urlsafe(8)
+        await self.q("DELETE FROM shares WHERE created<?", (_now() - SHARE_DAYS * 86400,))
+        await self.q("INSERT INTO shares (id, user_id, created, payload, up, down) VALUES (?, ?, ?, ?, 0, 0)",
+                     (sid, user_id, _now(), json.dumps(payload, ensure_ascii=False)))
+        return sid
+
+    async def share(self, sid: str) -> dict | None:
+        rows = await self.q("SELECT * FROM shares WHERE id=? AND created>=?", (sid, _now() - SHARE_DAYS * 86400))
+        if not rows:
+            return None
+        r = rows[0]
+        return {"id": r["id"], "user_id": r["user_id"], "created": r["created"], "up": r["up"] or 0,
+                "down": r["down"] or 0, **json.loads(r["payload"] or "{}")}
+
+    async def vote(self, sid: str, up: bool) -> None:
+        col = "up" if up else "down"
+        await self.q(f"UPDATE shares SET {col}=COALESCE({col},0)+1 WHERE id=?", (sid,))
+
     async def delete_user(self, user_id: str) -> None:
         for sql in ("DELETE FROM user_data WHERE user_id=?", "DELETE FROM sessions WHERE user_id=?",
-                    "DELETE FROM referrals WHERE invitee=?",
+                    "DELETE FROM referrals WHERE invitee=?", "DELETE FROM shares WHERE user_id=?",
                     "DELETE FROM identities WHERE user_id=?", "DELETE FROM users WHERE id=?"):
             await self.q(sql, (user_id,))
 

@@ -16,6 +16,8 @@ export interface Account {
   granted_tier?: 'premium' | 'plus' | null;
   /** pays on the website (Stripe) */
   web_billing?: boolean;
+  /** KVKK explicit consent given */
+  consent?: boolean;
 }
 
 interface SessionState {
