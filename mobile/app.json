@@ -23,7 +23,7 @@
       "package": "com.alimertyasar.sensea",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#191022",
+        "backgroundColor": "#141414",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -66,7 +66,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#191022",
+          "backgroundColor": "#141414",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
@@ -76,7 +76,7 @@
       [
         "expo-notifications",
         {
-          "color": "#7F13EC",
+          "color": "#E9A23B",
           "icon": "./assets/images/android-icon-monochrome.png"
         }
       ]
