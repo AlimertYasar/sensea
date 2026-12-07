@@ -10,6 +10,7 @@ import { ShareSheet } from '@/components/ShareCard';
 import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
+import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
@@ -85,6 +86,7 @@ export default function Result() {
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
   const renderUri = entry.renders?.[idx];
+  const text = splitLeak(outfit.why ?? '', outfit.tip);
 
   const giveFeedback = (v: 'like' | 'dislike') => {
     tap();
@@ -405,16 +407,16 @@ export default function Result() {
         <View style={{ flex: 1 }}>
           <Txt v="bodySemi">{t.why}</Txt>
           <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
-            {outfit.why}
+            {text.why}
           </Txt>
         </View>
-        {!!outfit.tip && (
+        {!!text.tip && (
           <>
             <View style={narrow ? styles.noteRuleH : styles.noteRule} />
             <View style={{ flex: 1 }}>
               <Txt v="bodySemi">{t.tip}</Txt>
               <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
-                {outfit.tip}
+                {text.tip}
               </Txt>
             </View>
           </>

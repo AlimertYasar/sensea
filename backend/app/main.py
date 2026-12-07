@@ -24,7 +24,7 @@ from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
 from .llm import check_piece, swap_with_llm
-from .postprocess import validate_swap
+from .postprocess import split_leak, validate_swap
 from .schemas import (MeResponse, Recommendation, RecommendRequest, RenderRequest, RenderResponse, SwapRequest,
                       SwapResponse, TagRequest, TagResponse)
 
@@ -281,8 +281,8 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
             raw = await swap_with_llm(req)
             item = validate_swap(raw, req)
             if item:
-                why = (str(raw.get("why") or "").strip()[:400]) or None
-                tip = (str(raw.get("tip") or "").strip()[:240]) or None
+                w, t = split_leak(raw.get("why"), raw.get("tip"))
+                why, tip = (w[:400] or None), (t[:240] or None)
         except Exception as exc:
             log.warning("swap LLM failed: %s", type(exc).__name__)
     for attempt in range(4):  # fallback, retrying with new seeds until it yields a valid, different piece

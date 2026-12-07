@@ -858,3 +858,16 @@ def test_swap_returns_rewritten_why_and_tip(monkeypatch):
     assert r.status_code == 200, r.text
     j = r.json()
     assert j["why"].startswith("Lacivert örgü") and j["tip"] == "Kollarını hafifçe kıvır."
+
+
+def test_leaked_tool_markup_is_cleaned():
+    from app.postprocess import clean_text, split_leak
+    why = ('Yumuşak camel tonundaki Oxford gömlek sakin bir görünüm yaratır.</why>\n'
+           '<parameter name="tip">Gömleğin üst düğmesini açık bırak.</tip')
+    w, t = split_leak(why, "")
+    assert w == "Yumuşak camel tonundaki Oxford gömlek sakin bir görünüm yaratır."
+    assert t == "Gömleğin üst düğmesini açık bırak."
+    assert clean_text("Kolları kıvır.</parameter>") == "Kolları kıvır."
+    # a real tip is kept, the leak is just removed from why
+    w2, t2 = split_leak(why, "Ayrı ipucu.")
+    assert t2 == "Ayrı ipucu." and "<" not in w2
