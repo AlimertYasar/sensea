@@ -1,7 +1,7 @@
 // In-app subscriptions via RevenueCat (wraps Apple App Store + Google Play billing).
 // Digital subscriptions MUST go through the stores' billing on both platforms.
 //
-// Setup (see YAYIN_REHBERI.md): create products in App Store Connect / Play Console,
+// Setup: create products in App Store Connect / Play Console,
 // add them to RevenueCat with entitlements "premium" and "plus", then set
 // EXPO_PUBLIC_RC_IOS_KEY / EXPO_PUBLIC_RC_ANDROID_KEY.
 // Purchases don't work in Expo Go or on web; use a development build.
