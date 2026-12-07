@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useT } from '@/lib/i18n';
 import { F, useColors } from '@/lib/theme';
@@ -8,13 +9,14 @@ import { F, useColors } from '@/lib/theme';
 export default function TabsLayout() {
   const C = useColors();
   const t = useT();
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: C.text,
         tabBarInactiveTintColor: C.textFaint,
-        tabBarStyle: { backgroundColor: C.bg, borderTopColor: C.line, ...(Platform.OS === 'web' ? { height: 64 } : null) },
+        tabBarStyle: { backgroundColor: C.bg, borderTopColor: C.line, ...(Platform.OS === 'web' ? { height: 64 + insets.bottom, paddingBottom: insets.bottom } : null) },
         tabBarLabelStyle: { fontFamily: F.bodySemi, fontSize: 12 },
         sceneStyle: { backgroundColor: C.bg },
       }}>

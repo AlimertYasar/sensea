@@ -39,7 +39,13 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "Sensea",
+      "shortName": "Sensea",
+      "lang": "tr",
+      "themeColor": "#191022",
+      "backgroundColor": "#191022",
+      "description": "Nasıl hissettiğini yaz; renk–duygu araştırmalarına dayanan bir paletle sana kombin önerelim."
     },
     "plugins": [
       "expo-router",

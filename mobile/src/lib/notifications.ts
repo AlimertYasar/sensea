@@ -68,6 +68,8 @@ export async function syncReminders(s: ReminderSettings) {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('reminders', {
         name: s.locale === 'tr' ? 'Hatırlatmalar' : 'Reminders',
+        // AndroidImportance is re-exported with `export *`, which eslint-plugin-import can't follow (tsc can).
+        // eslint-disable-next-line import/namespace
         importance: Notifications.AndroidImportance.DEFAULT,
       });
     }

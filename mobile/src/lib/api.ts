@@ -17,7 +17,9 @@ import type {
 // Set EXPO_PUBLIC_API_URL in .env (see .env.example). For the Android emulator with
 // a local backend use http://10.0.2.2:8000, for a real phone use your PC's LAN IP.
 const DEFAULT_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_URL).replace(/\/$/, '');
+const RAW_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_URL).replace(/\/$/, '');
+// Render's blueprint passes just the host name (sensea-api.onrender.com): add https:// when no scheme is given.
+export const API_URL = /^https?:\/\//.test(RAW_URL) ? RAW_URL : `https://${RAW_URL}`;
 const APP_KEY = process.env.EXPO_PUBLIC_APP_KEY;
 // Development only: lets you test Premium/Plus before store products exist.
 // Works only if the backend runs with SENSEA_DEV_TIERS=1. Never set this in production builds.
@@ -98,7 +100,7 @@ export interface RecommendInput {
 }
 
 export const recommend = (input: RecommendInput, installId: string) =>
-  call<Recommendation>('/v1/recommend', installId, input);
+  call<Recommendation>('/v1/recommend', installId, input, 90000); // room for a sleeping server to wake up
 
 export interface RenderInput {
   outfit: Outfit;
@@ -122,8 +124,8 @@ export interface TagResult {
   cutout?: string | null; // PNG data URI with the background removed
 }
 
-export const tagGarment = (image_b64: string, locale: Locale, installId: string) =>
-  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale }, 60000);
+export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true) =>
+  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg }, 60000);
 
 export interface SwapInput {
   outfit: Outfit;
@@ -142,7 +144,7 @@ export interface SwapInput {
 }
 
 export const swapPiece = (input: SwapInput, installId: string) =>
-  call<{ item: OutfitItem }>('/v1/swap', installId, input, 30000);
+  call<{ item: OutfitItem }>('/v1/swap', installId, input, 60000);
 
 export const getMe = (installId: string) =>
   call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number }>('/v1/me', installId);

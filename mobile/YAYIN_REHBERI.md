@@ -14,7 +14,7 @@
 
 ## 1. Backend'i yayına al
 
-`backend/README.md` dosyasındaki adımları izle. Sonunda iki şeyin olmalı:
+Kökteki [`WEB_YAYIN.md`](../WEB_YAYIN.md) adımlarını izle (Render Blueprint, API ile web sitesini birlikte kurar). Sonunda iki şeyin olmalı:
 
 - API adresi, örneğin `https://sensea-api.onrender.com`
 - Gizlilik politikası adresi: `https://sensea-api.onrender.com/privacy`. Mağazalar bu URL'yi zorunlu istiyor.
@@ -39,6 +39,25 @@ npx eas-cli@latest env:create --name EXPO_PUBLIC_APP_KEY --value "RENDER'DAKI_DE
 `eas.json`'daki `"environment": "production"` / `"preview"` satırları derlemenin bu değeri almasını sağlar. Yerel geliştirmede aynı değeri `mobile/.env` içine `EXPO_PUBLIC_APP_KEY=` olarak yazman yeterli.
 
 Paket adı `com.alimertyasar.sensea` olarak ayarlandı. Eski `com.example.emotionapp` Play Store'da kabul edilmez. Paket adını yayından sonra değiştiremezsin, o yüzden şimdi karar ver.
+
+## 2.1 Expo Go yerine development build
+
+Expo Go yalnızca Expo'nun kendi modüllerini çalıştırır. Abonelikler (RevenueCat) ve bazı bildirim özellikleri **development build** ister. Bir kez kurulur, sonra Expo Go gibi kullanılır: `npx expo start` ile açtığın QR kodu bu uygulamayla okutursun. Native kod değişmedikçe yeniden build almak gerekmez.
+
+**iPhone** (Apple Developer Program üyeliği gerekir, App Store için zaten lazım):
+```powershell
+npx eas-cli@latest device:create                     # iPhone'unu kaydet (telefonda açılan profili yükle)
+npx eas-cli@latest build -p ios --profile development
+```
+Build bitince EAS'in verdiği bağlantıyı iPhone'da aç ve uygulamayı kur. iOS 16 ve üstünde Ayarlar → Gizlilik ve Güvenlik → **Geliştirici Modu**'nu açman gerekir.
+
+**Android:**
+```powershell
+npx eas-cli@latest build -p android --profile development
+```
+Çıkan APK'yı telefona kur.
+
+Sonra her zamanki gibi `npx expo start` (ya da `Sensea-Baslat.bat`) ve QR kodu development build ile okut.
 
 ## 3. Android → Google Play
 
@@ -186,5 +205,6 @@ Mağaza tarafındaki adımlar:
 - [ ] `/privacy` sayfasındaki e-posta senin (`SENSEA_CONTACT_EMAIL`).
 - [ ] Android: 12 test kullanıcısı × 14 gün tamamlandı.
 - [ ] Mağaza metinleri `store/listing.md` dosyasından kopyalandı.
+- [ ] Gardıroba fotoğraf eklendi; arka plan temizlendi (`FAL_KEY` canlı sunucuda tanımlı).
 - [ ] Gerçek telefonda sabah hatırlatması ve haftalık özet bildirimi denendi (Expo Go'da Android'de bildirimler sınırlı; development build ile dene).
 - [ ] Ekran görüntüleri alındı. Bunun için gerçek cihazda, AI açıkken birkaç güzel örnek hazırla.
