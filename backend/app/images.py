@@ -34,6 +34,8 @@ FAL_BG_MODEL = os.getenv("SENSEA_BG_MODEL", "fal-ai/feynobg")
 # $0.008 a shot; schnell is the fallback
 FAL_PIECE_MODEL = os.getenv("SENSEA_PIECE_MODEL", "fal-ai/flux-2/turbo")
 FAL_PIECE_FALLBACK = "fal-ai/flux/schnell"
+# last attempt when the fast shots don't pass the check: the stronger model (~3 cents)
+FAL_PIECE_STRONG = os.getenv("SENSEA_PIECE_STRONG_MODEL", "fal-ai/flux-2-pro")
 log = logging.getLogger("sensea.images")
 
 # Settings carried over from the original Sensea image prompts, softened where needed.
@@ -83,9 +85,10 @@ async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspec
     raise RuntimeError("no image in Gemini response")
 
 
-def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool) -> str:
-    pieces = "; ".join(f"{_garment(i.type)} ({i.name}) in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
-                       for i in outfit.items)
+def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs: list[str] | None = None) -> str:
+    descs = descs or [_garment(i.type) for i in outfit.items]
+    pieces = "; ".join(f"{d} in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
+                       for d, i in zip(descs, outfit.items))
     ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
     # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
     return (
@@ -106,9 +109,9 @@ SHOE_WORDS = ("shoe", "sneaker", "loafer", "boot", "sandal", "heel", "flat", "mu
               "slipper", "espadrille", "brogue", "pump")
 
 
-def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "") -> str:
+def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "", desc: str | None = None) -> str:
     who = {"menswear": "men's ", "womenswear": "women's "}.get(fit, "")
-    thing = _garment(type_)
+    thing = (desc or _garment(type_)).lower()
     shoe = slot == "shoes" or any(w in thing for w in SHOE_WORDS)
     colour = f"colour {name_for(color_hex, 'en').lower()} ({color_hex})"
     if shoe:
@@ -148,11 +151,12 @@ def _shrink(data: bytes, size: int = 640) -> str:
     return _jpeg(buf.getvalue(), size)
 
 
-async def _fal_piece(client: httpx.AsyncClient, prompt: str, seed: int) -> str:
+async def _fal_piece(client: httpx.AsyncClient, prompt: str, seed: int, strong: bool = False) -> str:
     body = {"prompt": prompt, "image_size": "square_hd", "num_images": 1, "seed": seed,
             "output_format": "jpeg", "sync_mode": True, "enable_safety_checker": True}
     last: Exception | None = None
-    for model in dict.fromkeys([FAL_PIECE_MODEL, FAL_PIECE_FALLBACK]):
+    models = [FAL_PIECE_STRONG, FAL_PIECE_MODEL] if strong else [FAL_PIECE_MODEL, FAL_PIECE_FALLBACK]
+    for model in dict.fromkeys(models):
         try:
             r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
             r.raise_for_status()
@@ -168,18 +172,20 @@ async def _fal_piece(client: httpx.AsyncClient, prompt: str, seed: int) -> str:
     raise last or RuntimeError("no piece model")
 
 
-async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tries: int = 3) -> str | None:
-    """One piece shot. With `check` (a vision model), wrong or broken shots are redrawn; after `tries`
-    failed attempts the piece is left out instead of showing a wrong picture."""
+async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tries: int = 3,
+                       desc: str | None = None) -> str | None:
+    """One piece shot. With `check` (a vision model), wrong or broken shots are redrawn (the last try with the
+    stronger model); only if every try is wrong is the piece left out instead of showing a wrong picture."""
     if not (GEMINI_KEY or FAL_KEY):
         return demo_piece(item.name, item.color_hex)
-    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot)
+    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, desc)
     for attempt in range(tries):
         try:
             if GEMINI_KEY:
                 shot = _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
             else:
-                shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919)
+                last = check is not None and attempt == tries - 1
+                shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919, strong=last)
         except Exception:
             return None
         if check is None:
@@ -194,13 +200,15 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
     return None
 
 
-async def render_pieces(outfit: Outfit, fit: str, skip: set[str], check=None) -> list[str | None]:
+async def render_pieces(outfit: Outfit, fit: str, skip: set[str], check=None,
+                        descs: list[str] | None = None) -> list[str | None]:
     """A product shot for every piece except the ones shown from the user's own wardrobe photos."""
     import asyncio
 
     async with httpx.AsyncClient(timeout=90) as client:
-        jobs = [render_piece(client, i, fit, check) if not (i.wardrobe_id and i.wardrobe_id in skip)
-                else asyncio.sleep(0, result=None) for i in outfit.items]
+        descs = descs or [None] * len(outfit.items)
+        jobs = [render_piece(client, i, fit, check, desc=d) if not (i.wardrobe_id and i.wardrobe_id in skip)
+                else asyncio.sleep(0, result=None) for i, d in zip(outfit.items, descs)]
         return list(await asyncio.gather(*jobs))
 
 
@@ -214,9 +222,10 @@ def demo_piece(name: str, color_hex: str) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] | None) -> tuple[str, str]:
+async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] | None,
+                 descs: list[str] | None = None) -> tuple[str, str]:
     """Returns (data URI, provider name)."""
-    prompt = build_prompt(outfit, fit, dominant, bool(refs))
+    prompt = build_prompt(outfit, fit, dominant, bool(refs), descs)
     if GEMINI_KEY:
         uris = [x.image_b64 if x.image_b64.startswith("data:") else f"data:image/jpeg;base64,{x.image_b64}"
                 for x in refs or []]

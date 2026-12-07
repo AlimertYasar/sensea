@@ -23,7 +23,7 @@ from .entitlements import LIMITS, Usage, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
-from .llm import check_piece, swap_with_llm
+from .llm import check_piece, describe_pieces, swap_with_llm
 from .postprocess import split_leak, validate_swap
 from .schemas import (MeResponse, Recommendation, RecommendRequest, RenderRequest, RenderResponse, SwapRequest,
                       SwapResponse, TagRequest, TagResponse)
@@ -309,9 +309,16 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
     own = {r.wardrobe_id for r in refs or []}
     check = check_piece if llm_enabled() else None  # Claude checks each piece shot before it is shown
-    pieces_job = asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check)) if req.pieces else None
+    descs = None
+    if llm_enabled() and images.render_enabled():  # English descriptions keep details like "pleated" in the photos
+        try:
+            descs = await describe_pieces(req.outfit.items)
+        except Exception as exc:
+            log.warning("describe pieces failed: %s", type(exc).__name__)
+    pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs))
+                  if req.pieces else None)
     try:
-        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs)
+        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, descs)
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()
