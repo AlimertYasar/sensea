@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -12,6 +13,7 @@ import {
   authConfig,
   forgotPassword,
   login,
+  API_URL,
   loginApple,
   loginGoogle,
   register,
@@ -72,6 +74,7 @@ export default function Auth() {
   const [google, setGoogle] = useState(googleAvailable());
   const [canReset, setCanReset] = useState(true);
   const [privacy, setPrivacy] = useState(false);
+  const [agree, setAgree] = useState(false);
   const pwRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -103,7 +106,7 @@ export default function Auth() {
     setError(null);
     setBusy('email');
     try {
-      if (mode === 'signup') await signedIn(await register(email.trim(), password, name.trim(), invite), name.trim());
+      if (mode === 'signup') await signedIn(await register(email.trim(), password, name.trim(), invite, agree), name.trim());
       else if (mode === 'login') await signedIn(await login(email.trim(), password));
       else if (mode === 'forgot') {
         await forgotPassword(email.trim(), locale);
@@ -120,17 +123,25 @@ export default function Auth() {
   const provider = async (which: 'google' | 'apple') => {
     if (busy) return;
     setError(null);
+    if (mode === 'signup' && !agree) {
+      setError(t.consentNeeded);
+      return;
+    }
     setBusy(which);
     try {
       const res = which === 'google' ? await signInWithGoogle() : await signInWithApple();
       if (!res) return; // cancelled
       const reply =
         which === 'google'
-          ? await loginGoogle(res.idToken, res.name || name.trim() || undefined, invite)
-          : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined, invite);
+          ? await loginGoogle(res.idToken, res.name || name.trim() || undefined, invite, agree)
+          : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined, invite, agree);
       await signedIn(reply, res.name);
     } catch (e) {
-      fail(e);
+      // a new account from "log in": it needs the consent box, which is on the sign-up form
+      if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') {
+        setMode('signup');
+        setError(t.consentNeeded);
+      } else fail(e);
     } finally {
       setBusy(null);
     }
@@ -145,7 +156,8 @@ export default function Auth() {
   const ready =
     email.includes('@') &&
     (mode === 'forgot' || password.length >= 8) &&
-    (mode !== 'reset' || code.trim().length === 6);
+    (mode !== 'reset' || code.trim().length === 6) &&
+    (mode !== 'signup' || agree);
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -340,7 +352,28 @@ export default function Auth() {
         </View>
       )}
 
-      <Button label={cta} onPress={submit} loading={busy === 'email'} disabled={!ready || !!busy} style={{ marginTop: S.xl }} />
+      {signup && (
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: agree }}
+          onPress={() => setAgree((v) => !v)}
+          hitSlop={4}
+          style={styles.consent}>
+          <View style={[styles.box, agree && styles.boxOn]}>{agree && <Feather name="check" size={14} color={C.onBrand} />}</View>
+          <Txt v="small" color={C.textDim} style={{ flex: 1 }}>
+            <Txt
+              v="smallSemi"
+              color={C.text}
+              style={{ textDecorationLine: 'underline' }}
+              onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/kvkk`)}>
+              {t.consentLink}
+            </Txt>
+            {t.consentText}
+          </Txt>
+        </Pressable>
+      )}
+
+      <Button label={cta} onPress={submit} loading={busy === 'email'} disabled={!ready || !!busy} style={{ marginTop: signup ? S.lg : S.xl }} />
 
       {mode === 'login' && canReset && (
         <Pressable accessibilityRole="button" onPress={() => go('forgot')} style={styles.link} hitSlop={6}>
@@ -384,12 +417,14 @@ export default function Auth() {
         )}
       </View>
 
-      <Pressable accessibilityRole="link" onPress={() => setPrivacy(true)} style={styles.legal}>
-        <Feather name="lock" size={14} color={C.textFaint} style={{ marginTop: 2 }} />
-        <Txt v="small" color={C.textFaint} style={{ flex: 1 }}>
-          {t.authLegal}
-        </Txt>
-      </Pressable>
+      {!signup && (
+        <Pressable accessibilityRole="link" onPress={() => setPrivacy(true)} style={styles.legal}>
+          <Feather name="lock" size={14} color={C.textFaint} style={{ marginTop: 2 }} />
+          <Txt v="small" color={C.textFaint} style={{ flex: 1 }}>
+            {t.authLegal}
+          </Txt>
+        </Pressable>
+      )}
 
       <Modal visible={privacy} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPrivacy(false)}>
         <PrivacyContent onClose={() => setPrivacy(false)} />
@@ -419,6 +454,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
+    consent: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start', marginTop: S.lg },
+    box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: C.textFaint, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+    boxOn: { backgroundColor: C.brand, borderColor: C.brand },
     back: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', marginTop: S.md },
     provider: {
       minHeight: 54,
