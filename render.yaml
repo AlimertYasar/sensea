@@ -20,7 +20,9 @@ services:
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
-      - key: FAL_KEY
+      - key: GEMINI_API_KEY      # Google Gemini (Nano Banana): realistic photos + piece shots
+        sync: false
+      - key: FAL_KEY             # optional: fal.ai renders and wardrobe background removal
         sync: false
       - key: CF_ACCOUNT_ID       # Cloudflare D1 (quotas + anonymous stats)
         sync: false

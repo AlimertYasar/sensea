@@ -44,7 +44,7 @@ interface State {
   setWorn: (id: string, outfitIndex: number) => void;
   /** the evening question was answered (or skipped) for this entry */
   markAsked: (id: string) => void;
-  setShareId: (id: string, outfitIndex: number, shareId: string) => void;
+  setShareId: (id: string, outfitIndex: number, shareId: string, withPhoto?: boolean) => void;
   replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem) => void;
   clearHistory: () => void;
   addWardrobeItem: (w: WardrobeItem) => void;
@@ -126,8 +126,14 @@ export const useStore = create<State>()(
         })),
       setWorn: (id, idx) =>
         set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx } : e)) })),
-      setShareId: (id, idx, sid) =>
-        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, shares: { ...(e.shares ?? {}), [idx]: sid } } : e)) })),
+      setShareId: (id, idx, sid, withPhoto) =>
+        set((s) => ({
+          entries: s.entries.map((e) =>
+            e.id === id
+              ? { ...e, shares: { ...(e.shares ?? {}), [idx]: sid }, sharePhoto: { ...(e.sharePhoto ?? {}), [idx]: !!withPhoto } }
+              : e,
+          ),
+        })),
       markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
       replaceItem: (id, oi, ii, item) =>
         set((s) => ({

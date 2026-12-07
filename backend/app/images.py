@@ -19,6 +19,12 @@ from .color_science import name_for
 from .schemas import Outfit, RenderRef, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
+# Google Gemini image models (Nano Banana). When GEMINI_API_KEY is set they are used for renders;
+# fal.ai stays available as the other option (and for wardrobe background removal).
+GEMINI_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("SENSEA_GEMINI_MODEL", "gemini-nano-banana-2.1")
+GEMINI_PIECE_MODEL = os.getenv("SENSEA_GEMINI_PIECE_MODEL", "gemini-3.1-flash-lite-image")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
 FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
 # FeyNobg costs about $0.001 per image (Dec 2026); BiRefNet can be chosen with SENSEA_BG_MODEL.
@@ -46,7 +52,31 @@ PERSON = {
 
 
 def render_enabled() -> bool:
-    return bool(FAL_KEY)
+    return bool(GEMINI_KEY or FAL_KEY)
+
+
+def provider() -> str:
+    return "gemini" if GEMINI_KEY else "fal" if FAL_KEY else "demo"
+
+
+async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspect: str,
+                       refs: list[str] | None = None) -> bytes:
+    """One image from a Gemini (Nano Banana) model; refs are data URIs of reference photos."""
+    parts: list[dict] = [{"text": prompt}]
+    for uri in refs or []:
+        head, data = uri.split(",", 1) if uri.startswith("data:") else ("data:image/jpeg;base64", uri)
+        parts.append({"inline_data": {"mime_type": head[5:].split(";")[0] or "image/jpeg", "data": data}})
+    body = {"contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": aspect}}}
+    r = await client.post(GEMINI_URL.format(model=model), json=body,
+                          headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"})
+    r.raise_for_status()
+    for cand in r.json().get("candidates", []):
+        for part in cand.get("content", {}).get("parts", []):
+            blob = part.get("inline_data") or part.get("inlineData")
+            if blob and blob.get("data"):
+                return base64.b64decode(blob["data"])
+    raise RuntimeError("no image in Gemini response")
 
 
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool) -> str:
@@ -72,16 +102,26 @@ def piece_prompt(name: str, color_hex: str, fit: str) -> str:
     )
 
 
-def _shrink(data: bytes, size: int = 640) -> str:
-    """Re-encode a product shot small (it is shown as a thumbnail-sized gallery page)."""
+def _jpeg(data: bytes, size: int) -> str:
+    """Re-encode as a reasonably small JPEG data URI (renders are stored on the phone)."""
     im = Image.open(io.BytesIO(data)).convert("RGB")
     im.thumbnail((size, size))
     buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=82)
+    im.save(buf, "JPEG", quality=84)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def _shrink(data: bytes, size: int = 640) -> str:
+    """A product shot is shown as one gallery page, so it can be smaller."""
+    return _jpeg(data, size)
+
+
 async def render_piece(client: httpx.AsyncClient, name: str, color_hex: str, fit: str) -> str | None:
+    if GEMINI_KEY:
+        try:
+            return _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, piece_prompt(name, color_hex, fit), "1:1"))
+        except Exception:
+            return None
     if not FAL_KEY:
         return demo_piece(name, color_hex)
     body = {"prompt": piece_prompt(name, color_hex, fit), "image_size": "square_hd", "num_images": 1,
@@ -122,6 +162,12 @@ def demo_piece(name: str, color_hex: str) -> str:
 async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] | None) -> tuple[str, str]:
     """Returns (data URI, provider name)."""
     prompt = build_prompt(outfit, fit, dominant, bool(refs))
+    if GEMINI_KEY:
+        uris = [x.image_b64 if x.image_b64.startswith("data:") else f"data:image/jpeg;base64,{x.image_b64}"
+                for x in refs or []]
+        async with httpx.AsyncClient(timeout=120) as client:
+            data = await gemini_image(client, GEMINI_MODEL, prompt, "3:4", uris)
+        return _jpeg(data, 1024), "gemini"
     if not FAL_KEY:
         return demo_image(outfit, dominant), "demo"
     body: dict = {

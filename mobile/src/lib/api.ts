@@ -227,6 +227,7 @@ export interface SharePayload {
   items: { name: string; color_hex: string }[];
   name: string;
   locale: Locale;
+  image?: string; // model photo as a JPEG data URI
 }
 export const createShare = (p: SharePayload) => call<{ id: string; url: string }>('/v1/share', '', p);
 export const shareVotes = (id: string) => call<{ up: number; down: number }>(`/v1/share/${encodeURIComponent(id)}`, '');
