@@ -148,12 +148,12 @@ SHARE_TEXT = {
            "ask_anon": "Bugünün ruh hali: {emotion}. Bu kombin sence nasıl?",
            "up": "Giysin", "down": "Bence olmamış", "thanks": "Oyun iletildi, teşekkürler.",
            "votes": "{n} oy", "cta": "Sen de hislerine göre kombin al", "cta_btn": "Sensea'yı dene",
-           "gone": "Bu kombin artık oylamada değil.", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır."},
+           "gone": "Bu kombin artık oylamada değil.", "mood": "Bugünün ruh hali", "og_title": "Bu kombin sence nasıl?", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır."},
     "en": {"ask": "{name} is feeling {emotion} today and thinking about this outfit. What do you think?",
            "ask_anon": "Today's mood: {emotion}. What do you think of this outfit?",
            "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you.",
            "votes": "{n} votes", "cta": "Get outfits for how you feel", "cta_btn": "Try Sensea",
-           "gone": "This outfit is no longer up for votes.", "gone_hint": "Shared outfits are removed after 30 days."},
+           "gone": "This outfit is no longer up for votes.", "mood": "Today's mood", "og_title": "What do you think of this outfit?", "gone_hint": "Shared outfits are removed after 30 days."},
 }
 
 
@@ -195,7 +195,7 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
             '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
     og = ""
     if sh:
-        og = (f'<meta property="og:title" content="{e(sh.get("title", ""))} · Sensea">'
+        og = (f'<meta property="og:title" content="{e(t["og_title"])}">'
               f'<meta property="og:description" content="{e(t["ask_anon"].format(emotion=sh.get("emotion", "").lower()))}">')
         if sh.get("image"):
             og += (f'<meta property="og:image" content="{e(api_url)}/s/{e(sh["id"])}/img.jpg">'
@@ -213,10 +213,10 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
     q = (t["ask"].format(name=e(sh["name"]), emotion=emo) if sh.get("name") else t["ask_anon"].format(emotion=emo))
     link = f'{web_url}/?ref={sh.get("ref", "")}'
     sid = e(sh["id"])
-    photo = (f'<img class="photo" src="/s/{sid}/img.jpg" alt="{e(sh.get("title", ""))}">' if sh.get("image") else "")
+    photo = (f'<img class="photo" src="/s/{sid}/img.jpg" alt="">' if sh.get("image") else "")
     return head + f'''{photo}
-<div class="hero" style="background:{e(color)};color:{_readable(color)}"><small>{e(sh.get("emotion", ""))}</small>
-<h1>{e(sh.get("title", ""))}</h1></div>
+<div class="hero" style="background:{e(color)};color:{_readable(color)}"><small>{e(t["mood"])}</small>
+<h1>{e(sh.get("emotion", ""))}</h1></div>
 <div class="card">{items}</div>
 <p class="q">{q}</p>
 <div class="btns" id="ask"><button class="up" onclick="vote('up')">👍 {e(t["up"])}</button>

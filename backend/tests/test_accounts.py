@@ -291,7 +291,7 @@ def test_share_outfit_and_vote():
     assert r.status_code == 200, r.text
     sid = r.json()["id"]
     page = client.get(f"/s/{sid}").text
-    assert "Uyumlu Ton" in page and "Ali bugün sakin" in page and "Veli" not in page and "?ref=" in page
+    assert "Uyumlu Ton" not in page and "Sakin" in page and "Ali bugün sakin" in page and "Veli" not in page and "?ref=" in page
     assert client.post(f"/s/{sid}/vote", json={"v": "up"}).json() == {"up": 1, "down": 0}
     # the same person can't vote twice the same day
     assert client.post(f"/s/{sid}/vote", json={"v": "down"}).json() == {"up": 1, "down": 0}

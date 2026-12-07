@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { LookGallery } from '@/components/LookGallery';
+import { hasPieces, LookGallery } from '@/components/LookGallery';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
 import { ShareSheet } from '@/components/ShareCard';
@@ -337,7 +337,7 @@ export default function Result() {
               {renderMsg}
             </Txt>
           )}
-          {renderUri && !rendering && !entry.pieces?.[idx] && (
+          {renderUri && !rendering && !hasPieces(entry.pieces?.[idx]) && (
             <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8} style={{ marginTop: S.sm, alignSelf: 'flex-start' }}>
               <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
                 {t.renderAgain}
@@ -440,7 +440,7 @@ export default function Result() {
       {photoMode ? null : renderUri && !rendering ? (
         <View style={{ marginTop: S.lg }}>
           <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} />
-          {!entry.pieces?.[idx] && (
+          {!hasPieces(entry.pieces?.[idx]) && (
             <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8} style={{ marginTop: S.sm, alignSelf: 'flex-start' }}>
               <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
                 {t.renderAgain}
