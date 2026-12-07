@@ -226,6 +226,16 @@ def test_render_requires_premium_and_counts_quota():
     assert j["image"].startswith("data:image/jpeg;base64,") and j["provider"] == "demo"
     me = client.get("/v1/me", headers=h).json()
     assert me["tier"] == "premium" and me["renders_left"] == j["remaining"]
+    assert j["pieces"] == []
+
+
+def test_render_with_piece_shots_costs_one_render():
+    h = {"X-Install-Id": "r3", "X-Dev-Tier": "premium"}
+    o = _outfit()
+    r = client.post("/v1/render", json={"outfit": o, "fit": "menswear", "pieces": True}, headers=h).json()
+    assert len(r["pieces"]) == len(o["items"]) and all(p.startswith("data:image/jpeg;base64,") for p in r["pieces"])
+    r2 = client.post("/v1/render", json={"outfit": o, "fit": "menswear"}, headers=h).json()
+    assert r2["remaining"] == r["remaining"] - 1
 
 
 def test_render_prompt_mentions_pieces_and_refs():
@@ -234,7 +244,10 @@ def test_render_prompt_mentions_pieces_and_refs():
 
     o = Outfit(**_outfit())
     p = build_prompt(o, "menswear", "sad", with_refs=True)
-    assert o.items[0].name in p and "reference photos" in p and "a young adult man" in p
+    assert o.items[0].name in p and "reference photos" in p and "a young adult man" in p and "studio" in p
+    from app.images import piece_prompt
+    pp = piece_prompt("Kanvas sneaker", "#EEEEEE", "menswear")
+    assert "white background" in pp and "men's Kanvas sneaker" in pp
 
 
 def _png_b64(color):

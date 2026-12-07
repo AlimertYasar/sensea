@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { LookGallery } from '@/components/LookGallery';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
 import { ShareSheet } from '@/components/ShareCard';
@@ -121,8 +122,9 @@ export default function Result() {
         );
         if (!refs.length) refs = undefined;
       }
-      const r = await renderOutfit({ outfit, fit, dominant: rec.dominant, locale, refs }, installId);
-      setRender(entry.id, idx, saveJpeg('renders', `${entry.id}-${idx}`, r.image));
+      const r = await renderOutfit({ outfit, fit, dominant: rec.dominant, locale, refs, pieces: true }, installId);
+      const shots = (r.pieces ?? []).map((p, i) => (p ? saveJpeg('renders', `${entry.id}-${idx}-p${i}`, p) : null));
+      setRender(entry.id, idx, saveJpeg('renders', `${entry.id}-${idx}`, r.image), shots);
       setRenderMsg(fmt(t.renderLeft, { n: r.remaining }));
       track('render');
     } catch (e) {
@@ -316,8 +318,8 @@ export default function Result() {
       {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={doRender} />}
       {photoMode && (
         <View style={{ marginBottom: S.lg }}>
-          {renderUri ? (
-            <Image source={{ uri: renderUri }} style={styles.photo} contentFit="cover" accessibilityLabel={outfit.title} />
+          {renderUri && !rendering ? (
+            <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} />
           ) : rendering ? (
             <View style={[styles.photo, styles.photoWait]}>
               <ActivityIndicator color={C.text} />
@@ -335,6 +337,13 @@ export default function Result() {
             <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
               {renderMsg}
             </Txt>
+          )}
+          {renderUri && !rendering && !entry.pieces?.[idx] && (
+            <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8} style={{ marginTop: S.sm, alignSelf: 'flex-start' }}>
+              <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+                {t.renderAgain}
+              </Txt>
+            </Pressable>
           )}
         </View>
       )}
@@ -528,7 +537,7 @@ const useStyles = makeStyles((C) =>
     noteRule: { width: 1, backgroundColor: C.line },
     noteRuleH: { height: 1, backgroundColor: C.line },
     actions: { flexDirection: 'row', gap: S.sm, marginTop: S.xl },
-    photo: { width: '100%', aspectRatio: 0.8, borderRadius: R.board, backgroundColor: C.board },
+    photo: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, backgroundColor: C.board },
     photoWait: { alignItems: 'center', justifyContent: 'center', gap: S.md, borderWidth: 1, borderColor: C.line, borderStyle: 'dashed' },
     render: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, marginTop: S.md, backgroundColor: C.surface },
     renderCta: {

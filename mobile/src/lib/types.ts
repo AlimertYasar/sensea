@@ -64,6 +64,7 @@ export interface Entry {
   rec: Recommendation;
   favorite: number | null; // index of favourited outfit
   renders?: Record<number, string>; // outfit index -> local image uri (Premium)
+  pieces?: Record<number, (string | null)[]>; // outfit index -> product shot uri per item (null = own wardrobe photo)
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)

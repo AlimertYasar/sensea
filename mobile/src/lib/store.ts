@@ -39,7 +39,7 @@ interface State {
   setTier: (t: Tier) => void;
   addEntry: (e: Entry) => void;
   toggleFavorite: (id: string, outfitIndex: number) => void;
-  setRender: (id: string, outfitIndex: number, uri: string) => void;
+  setRender: (id: string, outfitIndex: number, uri: string, pieces?: (string | null)[]) => void;
   setFeedback: (id: string, outfitIndex: number, v: 'like' | 'dislike' | null) => void;
   setWorn: (id: string, outfitIndex: number) => void;
   /** the evening question was answered (or skipped) for this entry */
@@ -106,9 +106,13 @@ export const useStore = create<State>()(
         set((s) => ({
           entries: s.entries.map((e) => (e.id === id ? { ...e, favorite: e.favorite === idx ? null : idx } : e)),
         })),
-      setRender: (id, idx, uri) =>
+      setRender: (id, idx, uri, pieces) =>
         set((s) => ({
-          entries: s.entries.map((e) => (e.id === id ? { ...e, renders: { ...(e.renders ?? {}), [idx]: uri } } : e)),
+          entries: s.entries.map((e) =>
+            e.id === id
+              ? { ...e, renders: { ...(e.renders ?? {}), [idx]: uri }, pieces: pieces ? { ...(e.pieces ?? {}), [idx]: pieces } : e.pieces }
+              : e,
+          ),
         })),
       setFeedback: (id, idx, v) =>
         set((s) => ({
@@ -134,7 +138,9 @@ export const useStore = create<State>()(
             );
             const renders = { ...(e.renders ?? {}) };
             delete renders[oi]; // the photo no longer matches the outfit
-            return { ...e, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders };
+            const pieces = { ...(e.pieces ?? {}) };
+            delete pieces[oi];
+            return { ...e, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces };
           }),
         })),
       clearHistory: () => set({ entries: [] }),

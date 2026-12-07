@@ -23,6 +23,8 @@ FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
 FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
 # FeyNobg costs about $0.001 per image (Dec 2026); BiRefNet can be chosen with SENSEA_BG_MODEL.
 FAL_BG_MODEL = os.getenv("SENSEA_BG_MODEL", "fal-ai/feynobg")
+# product shots of single pieces: a fast, cheap text-to-image model is enough on a white background
+FAL_PIECE_MODEL = os.getenv("SENSEA_PIECE_MODEL", "fal-ai/flux/schnell")
 
 # Settings carried over from the original Sensea image prompts, softened where needed.
 SCENES = {
@@ -50,12 +52,71 @@ def render_enabled() -> bool:
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool) -> str:
     pieces = "; ".join(f"{i.name} in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})" for i in outfit.items)
     ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
+    # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
     return (
-        f"Editorial full-body fashion photograph of {PERSON.get(fit, PERSON['unisex'])} wearing: {pieces}.{ref} "
-        f"Setting: {SCENES.get(dominant, SCENES['calm'])}. Natural relaxed pose, head-to-toe framing, "
-        "35mm lens, realistic fabric texture and skin, shallow depth of field, magazine quality. "
+        f"Full-body e-commerce fashion lookbook photograph of {PERSON.get(fit, PERSON['unisex'])} model wearing: "
+        f"{pieces}.{ref} Plain seamless light warm-grey studio backdrop, soft even studio lighting, "
+        "natural relaxed standing pose, head-to-toe framing with space above the head and below the feet, "
+        "sharp focus, realistic fabric texture and skin, premium fashion brand catalogue style. "
         "No text, no logos, no watermark."
     )
+
+
+def piece_prompt(name: str, color_hex: str, fit: str) -> str:
+    who = {"menswear": "men's ", "womenswear": "women's "}.get(fit, "")
+    return (
+        f"Studio product photograph of a single {who}{name} in {name_for(color_hex, 'en').lower()} ({color_hex}), "
+        "laid flat and neatly arranged, centered, the whole garment visible, on a pure white background, "
+        "soft even light with a faint natural shadow, high-end fashion e-shop packshot, realistic fabric texture. "
+        "Only this one item, no person, no mannequin, no text, no logos, no watermark."
+    )
+
+
+def _shrink(data: bytes, size: int = 640) -> str:
+    """Re-encode a product shot small (it is shown as a thumbnail-sized gallery page)."""
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    im.thumbnail((size, size))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=82)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+async def render_piece(client: httpx.AsyncClient, name: str, color_hex: str, fit: str) -> str | None:
+    if not FAL_KEY:
+        return demo_piece(name, color_hex)
+    body = {"prompt": piece_prompt(name, color_hex, fit), "image_size": "square_hd", "num_images": 1,
+            "output_format": "jpeg", "sync_mode": True, "enable_safety_checker": True}
+    try:
+        r = await client.post(f"https://fal.run/{FAL_PIECE_MODEL}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
+        r.raise_for_status()
+        url = r.json()["images"][0]["url"]
+        if url.startswith("data:"):
+            return _shrink(base64.b64decode(url.split(",", 1)[1]))
+        img = await client.get(url)
+        img.raise_for_status()
+        return _shrink(img.content)
+    except Exception:
+        return None  # a missing piece shot just isn't shown
+
+
+async def render_pieces(outfit: Outfit, fit: str, skip: set[str]) -> list[str | None]:
+    """A product shot for every piece except the ones shown from the user's own wardrobe photos."""
+    import asyncio
+
+    async with httpx.AsyncClient(timeout=90) as client:
+        jobs = [render_piece(client, i.name, i.color_hex, fit) if not (i.wardrobe_id and i.wardrobe_id in skip)
+                else asyncio.sleep(0, result=None) for i in outfit.items]
+        return list(await asyncio.gather(*jobs))
+
+
+def demo_piece(name: str, color_hex: str) -> str:
+    im = Image.new("RGB", (512, 512), "#FFFFFF")
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([96, 96, 416, 416], radius=40, fill=color_hex)
+    d.text((24, 470), f"DEMO - {name}"[:60], fill="#555555")
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=82)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] | None) -> tuple[str, str]:

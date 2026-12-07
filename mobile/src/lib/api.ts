@@ -126,10 +126,12 @@ export interface RenderInput {
   dominant: string;
   locale: Locale;
   refs?: { wardrobe_id: string; image_b64: string }[];
+  /** also make a white-background product shot of each piece */
+  pieces?: boolean;
 }
 
 export const renderOutfit = (input: RenderInput, installId: string) =>
-  call<{ image: string; provider: string; remaining: number }>('/v1/render', installId, input, 150000);
+  call<{ image: string; provider: string; remaining: number; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
 
 export interface TagResult {
   slot: Slot;
