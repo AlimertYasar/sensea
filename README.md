@@ -10,7 +10,7 @@ Sensea, nasıl hissettiğini yazdığında duygularını okuyan ve renk–duygu 
 |---|---|
 | [`mobile/`](mobile) | iOS + Android uygulaması: Expo (React Native), TypeScript, expo-router |
 | [`backend/`](backend) | API: FastAPI, Claude ile duygu analizi ve kombin, fal.ai ile gerçekçi görseller |
-| `render.yaml` | Web sitesi ve API'nin Render'a yayınlanması (Blueprint) · adımlar: [`WEB_YAYIN.md`](WEB_YAYIN.md) |
+| `render.yaml` | Web sitesi ve API'nin Render'a yayınlanması (Blueprint) |
 | `Sensea-Baslat.bat` | Windows'ta backend ve Expo'yu tek tıkla başlatır |
 
 ## Özellikler
@@ -41,13 +41,13 @@ npm install
 copy .env.example .env
 ```
 
-Sonra `Sensea-Baslat.bat` dosyasını çalıştır ve telefondaki Expo Go ile QR kodu okut. Ayrıntılar: [`mobile/README.md`](mobile/README.md), [`backend/README.md`](backend/README.md), yayın adımları: [`mobile/YAYIN_REHBERI.md`](mobile/YAYIN_REHBERI.md).
+Sonra `Sensea-Baslat.bat` dosyasını çalıştır ve telefondaki Expo Go ile QR kodu okut. Ayrıntılar: [`mobile/README.md`](mobile/README.md), [`backend/README.md`](backend/README.md).
 
 > API anahtarları ve token'lar `.env` dosyalarında ya da ortam değişkenlerinde durur; repoya hiçbir zaman girmez.
 
 ## Web sitesi
 
-Uygulama aynı kodla web sitesi olarak da çalışır: iPhone'da Safari → Paylaş → **Ana Ekrana Ekle** ile uygulama gibi açılır. Render + Cloudflare D1 ile yayınlama adımları: [`WEB_YAYIN.md`](WEB_YAYIN.md).
+Uygulama aynı kodla web sitesi olarak da çalışır: iPhone'da Safari → Paylaş → **Ana Ekrana Ekle** ile uygulama gibi açılır.
 
 ## Eski sürüm
 
