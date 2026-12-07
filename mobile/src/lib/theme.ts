@@ -2,67 +2,73 @@ import { useColorScheme } from 'react-native';
 
 import { useStore } from './store';
 
-// Sensea design tokens.
-// Dark plum night base (kept from v1 for brand continuity), a chalk-lilac "board"
-// that outfits are laid on, and emotion colours as the only loud colours.
+// Sensea design tokens (v3).
+// Warm paper base, near-black ink, no brand colour of its own: the only loud colours
+// come from the user's feelings and outfits. Flat surfaces, thin lines, a little warmth.
 
 export type Palette = {
   scheme: 'dark' | 'light';
   bg: string;
-  surface: string;
-  surfaceHigh: string;
+  surface: string; // inputs, sheets
+  surfaceHigh: string; // pressed / selected fills
   line: string;
   text: string;
   textDim: string;
   textFaint: string;
-  brand: string;
-  brandSoft: string;
+  brand: string; // primary action fill (ink)
+  onBrand: string; // text on the primary action
+  brandSoft: string; // links and small accents
   board: string; // surface outfits are laid on
   paper: string; // photo frames on the board
   boardInk: string;
+  glow: string; // soft warm light in the corner of the home screen
   danger: string;
 };
 
 // All text colours pass WCAG AA (>= 4.5:1) on bg and surface.
-export const DARK: Palette = {
-  scheme: 'dark',
-  bg: '#191022',
-  surface: '#231630',
-  surfaceHigh: '#2E1F3E',
-  line: '#3B2A4F',
-  text: '#F4EFFA',
-  textDim: '#B3A2CB',
-  textFaint: '#9C8BB3',
-  brand: '#7F13EC',
-  brandSoft: '#A774FF',
-  board: '#2B1E3A',
-  paper: '#3B2C4D',
-  boardInk: '#2A1B38',
-  danger: '#FF8A8E',
-};
-
 export const LIGHT: Palette = {
   scheme: 'light',
-  bg: '#F7F3FA',
-  surface: '#FFFFFF',
-  surfaceHigh: '#EFE8F6',
-  line: '#E2D8EC',
-  text: '#1D1427',
-  textDim: '#5B4B6E',
-  textFaint: '#6F5F82',
-  brand: '#7F13EC',
-  brandSoft: '#6A10C7',
-  board: '#FFFFFF',
+  bg: '#F5F2ED',
+  surface: '#FBFAF7',
+  surfaceHigh: '#ECE8E1',
+  line: '#E2DDD4',
+  text: '#141414',
+  textDim: '#57534D',
+  textFaint: '#6E6A63',
+  brand: '#1A1A1A',
+  onBrand: '#FFFFFF',
+  brandSoft: '#141414',
+  board: '#EFEBE4',
   paper: '#FFFFFF',
-  boardInk: '#2A1B38',
+  boardInk: '#2A2622',
+  glow: '#F7C9A8',
   danger: '#B42318',
+};
+
+export const DARK: Palette = {
+  scheme: 'dark',
+  bg: '#111111',
+  surface: '#1A1A1A',
+  surfaceHigh: '#262626',
+  line: '#2E2E2E',
+  text: '#F3F1EC',
+  textDim: '#B1ADA6',
+  textFaint: '#97938C',
+  brand: '#F3F1EC',
+  onBrand: '#111111',
+  brandSoft: '#F3F1EC',
+  board: '#1C1C1C',
+  paper: '#2A2A2A',
+  boardInk: '#2A2622',
+  glow: '#5A3A2A',
+  danger: '#FF8A80',
 };
 
 /** Current palette, following Profile > Appearance (dark | light | system). */
 export function useColors(): Palette {
   const pref = useStore((s) => s.profile.appearance);
   const system = useColorScheme();
-  const scheme = pref === 'system' ? (system === 'light' ? 'light' : 'dark') : pref;
+  const scheme = pref === 'system' ? (system === 'dark' ? 'dark' : 'light') : pref;
   return scheme === 'light' ? LIGHT : DARK;
 }
 
@@ -81,29 +87,30 @@ export function makeStyles<T>(fn: (c: Palette) => T) {
 }
 
 export const F = {
-  display: 'BricolageGrotesque_800ExtraBold',
-  displayBold: 'BricolageGrotesque_700Bold',
-  displayMed: 'BricolageGrotesque_500Medium',
-  body: 'Figtree_400Regular',
-  bodyMed: 'Figtree_500Medium',
-  bodySemi: 'Figtree_600SemiBold',
-  bodyBold: 'Figtree_700Bold',
+  display: 'Geist_700Bold',
+  displayBold: 'Geist_600SemiBold',
+  displayMed: 'Geist_500Medium',
+  body: 'Geist_400Regular',
+  bodyMed: 'Geist_500Medium',
+  bodySemi: 'Geist_600SemiBold',
+  bodyBold: 'Geist_700Bold',
 } as const;
 
-// Type scale (roughly 1.25 ratio from 15)
+// Type scale
 export const T = {
-  hero: { fontFamily: F.display, fontSize: 36, lineHeight: 40, letterSpacing: -0.8 },
-  h1: { fontFamily: F.display, fontSize: 29, lineHeight: 33, letterSpacing: -0.5 },
-  h2: { fontFamily: F.displayBold, fontSize: 22, lineHeight: 27, letterSpacing: -0.2 },
-  h3: { fontFamily: F.displayBold, fontSize: 18, lineHeight: 23 },
+  hero: { fontFamily: F.display, fontSize: 42, lineHeight: 44, letterSpacing: -1.4 },
+  h1: { fontFamily: F.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.9 },
+  h2: { fontFamily: F.displayBold, fontSize: 22, lineHeight: 27, letterSpacing: -0.4 },
+  h3: { fontFamily: F.displayBold, fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
   body: { fontFamily: F.body, fontSize: 16, lineHeight: 24 },
   bodySemi: { fontFamily: F.bodySemi, fontSize: 16, lineHeight: 24 },
   small: { fontFamily: F.body, fontSize: 14, lineHeight: 20 },
   smallSemi: { fontFamily: F.bodySemi, fontSize: 14, lineHeight: 20 },
   tiny: { fontFamily: F.bodyMed, fontSize: 12, lineHeight: 16 },
+  label: { fontFamily: F.bodySemi, fontSize: 11, lineHeight: 14, letterSpacing: 1.1 },
 } as const;
 
-export const R = { chip: 999, input: 18, card: 22, board: 26, swatch: 30 } as const;
+export const R = { chip: 999, button: 12, input: 14, card: 16, board: 16, swatch: 0 } as const;
 
 export const S = { gutter: 20, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 36 } as const;
 
@@ -130,6 +137,6 @@ export function luminance(hex: string) {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
-export const readableOn = (hex: string) => (luminance(hex) > 0.45 ? '#1A1222' : '#FFFFFF');
+export const readableOn = (hex: string) => (luminance(hex) > 0.42 ? '#141414' : '#FFFFFF');
 export const withAlpha = (hex: string, a: number) =>
   `${hex}${Math.round(a * 255).toString(16).padStart(2, '0')}`;
