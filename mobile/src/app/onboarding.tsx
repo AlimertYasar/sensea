@@ -8,7 +8,7 @@ import { WelcomeDemo } from '@/components/WelcomeDemo';
 import { StylePicker } from '@/components/StylePicker';
 import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { FITS } from '@/lib/catalog';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { ensurePermission } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
@@ -22,6 +22,7 @@ export default function Onboarding() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const locale = useLocale();
   const { height } = useWindowDimensions();
   const setProfile = useStore((s) => s.setProfile);
   const saved = useStore((s) => s.profile);
@@ -93,10 +94,28 @@ export default function Onboarding() {
 
   return (
     <Screen edges={['top', 'bottom']} footer={footer}>
-      <View style={styles.dots} accessibilityLabel={`${step + 1}/${STEPS}`}>
+      <View style={styles.topRow}>
+        <View style={[styles.dots, { flex: 1 }]} accessibilityLabel={`${step + 1}/${STEPS}`}>
         {Array.from({ length: STEPS }, (_, i) => (
           <View key={i} style={[styles.dot, i <= step && styles.dotDone, i === step && styles.dotOn]} />
         ))}
+        </View>
+        <View style={styles.lang} accessibilityRole="tablist">
+          {(['tr', 'en'] as const).map((l) => (
+            <Pressable
+              key={l}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: locale === l }}
+              accessibilityLabel={l === 'tr' ? 'Türkçe' : 'English'}
+              hitSlop={6}
+              onPress={() => setProfile({ locale: l })}
+              style={[styles.langItem, locale === l && styles.langOn]}>
+              <Txt v="smallSemi" color={locale === l ? C.text : C.textFaint}>
+                {l.toUpperCase()}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
       </View>
 
       {step === 0 && (
@@ -242,7 +261,11 @@ export default function Onboarding() {
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    dots: { flexDirection: 'row', gap: 6, marginTop: S.lg },
+    topRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
+    dots: { flexDirection: 'row', gap: 6 },
+    lang: { flexDirection: 'row', backgroundColor: C.surface, borderRadius: R.chip, padding: 3 },
+    langItem: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.chip },
+    langOn: { backgroundColor: C.surfaceHigh },
     dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.line },
     dotDone: { backgroundColor: C.brandSoft, opacity: 0.45 },
     dotOn: { opacity: 1 },
