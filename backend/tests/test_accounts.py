@@ -301,3 +301,19 @@ def test_share_outfit_and_vote():
     bad = {**body, "title": "<script>x</script>"}
     sid2 = client.post("/v1/share", json=bad, headers=h).json()["id"]
     assert "<script>x" not in client.get(f"/s/{sid2}").text
+
+
+def test_share_with_photo_has_image_and_link_preview():
+    import base64, io
+    from PIL import Image
+    _, reg = _register()
+    buf = io.BytesIO(); Image.new("RGB", (768, 1024), "#C08040").save(buf, "JPEG")
+    body = {"title": "Sakin Ofis", "emotion": "Yorgun", "color": "#A3A1B0", "name": "Ali",
+            "items": [{"name": "Kazak", "color_hex": "#C08040"}],
+            "image": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}
+    sid = client.post("/v1/share", json=body, headers=_auth(reg["token"])).json()["id"]
+    page = client.get(f"/s/{sid}").text
+    assert f"/s/{sid}/img.jpg" in page and 'og:image' in page
+    img = client.get(f"/s/{sid}/img.jpg")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(img.content)).size == (720, 960)

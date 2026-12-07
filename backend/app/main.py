@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import base64
 import json
 import hashlib
 import hmac
@@ -11,7 +13,7 @@ from collections import defaultdict, deque
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import images
@@ -214,7 +216,7 @@ def health():
         "status": "ok",
         "engine": "ai" if llm_enabled() else "fallback",
         "model": MODEL if llm_enabled() else None,
-        "renders": "fal" if images.render_enabled() else "demo",
+        "renders": images.provider(),
         "storage": usage().backend,
     }
 
@@ -602,7 +604,8 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <h2>5. Aktarım (yurt içi ve yurt dışı)</h2><p>Hizmeti sunabilmek için verilerin, yalnızca gereken kadarıyla, aşağıdaki hizmet sağlayıcılarla paylaşılır. Bu sağlayıcıların sunucuları Türkiye dışındadır (ağırlıklı olarak ABD ve AB):</p><ul>
 <li><b>Render</b> (uygulama sunucusu) ve <b>Cloudflare</b> (veritabanı, D1): hesap ve senkron verileri,</li>
 <li><b>Anthropic</b> (Claude API): kombin önerisi için yazdığın metin ve tercihler, gardırop fotoğrafının tanınması,</li>
-<li><b>fal.ai</b>: gerçekçi görsel üretimi ve fotoğraf arka planının temizlenmesi,</li>
+<li><b>Google</b> (Gemini API): gerçekçi model ve parça fotoğraflarının üretimi,</li>
+<li><b>fal.ai</b>: görsel üretimi ve gardırop fotoğrafı arka planının temizlenmesi,</li>
 <li><b>Resend</b>: şifre sıfırlama e-postaları,</li>
 <li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
 <li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
@@ -673,6 +676,7 @@ class ShareIn(BaseModel):
     items: list[ShareItem] = Field(min_length=1, max_length=8)
     name: str = Field(default="", max_length=40)  # first name shown to friends
     locale: str = Field(default="tr", pattern="^(tr|en)$")
+    image: str | None = Field(default=None, max_length=600_000)  # the model photo (JPEG data URI), optional
 
 
 class VoteIn(BaseModel):
@@ -685,7 +689,9 @@ async def create_share(body: ShareIn, request: Request, x_sensea_key: str | None
     if not await usage().take(f"u:{u['id']}", "share_day", 20):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     ref = await accounts().invite_code(u["id"])
-    sid = await accounts().create_share(u["id"], {**body.model_dump(), "name": body.name.split(" ")[0], "ref": ref})
+    data = body.model_dump()
+    data["image"] = _small_jpeg(body.image) if body.image else None
+    sid = await accounts().create_share(u["id"], {**data, "name": body.name.split(" ")[0], "ref": ref})
     return {"id": sid, "url": f"{PUBLIC_API_URL}/s/{sid}"}
 
 
@@ -714,7 +720,30 @@ async def share_vote(sid: str, body: VoteIn, request: Request):
 @app.get("/s/{sid}", response_class=HTMLResponse)
 async def share_page(sid: str):
     sh = await accounts().share(sid[:20])
-    return HTMLResponse(admin.share_page(sh, billing.WEB_URL), status_code=200 if sh else 404)
+    return HTMLResponse(admin.share_page(sh, billing.WEB_URL, PUBLIC_API_URL), status_code=200 if sh else 404)
+
+
+@app.get("/s/{sid}/img.jpg")
+async def share_image(sid: str):
+    sh = await accounts().share(sid[:20])
+    if not sh or not sh.get("image"):
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return Response(content=base64.b64decode(sh["image"]), media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
+def _small_jpeg(uri: str) -> str | None:
+    """Re-encode the shared photo small (it is stored for 30 days and shown on a phone screen)."""
+    try:
+        from PIL import Image
+        raw = base64.b64decode(uri.split(",", 1)[1] if uri.startswith("data:") else uri)
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        im.thumbnail((720, 960))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=80)
+        return base64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return None  # not an image: share without it
 
 
 # ================================================================ invites

@@ -1,5 +1,4 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -436,10 +435,19 @@ export default function Result() {
           {t.feedbackThanks}
         </Txt>
       )}
-      <AskFriends entry={entry} outfit={outfit} index={idx} />
+      <AskFriends entry={entry} outfit={outfit} index={idx} photo={renderUri} />
 
-      {photoMode ? null : renderUri ? (
-        <Image source={{ uri: renderUri }} style={styles.render} contentFit="cover" accessibilityLabel={outfit.title} />
+      {photoMode ? null : renderUri && !rendering ? (
+        <View style={{ marginTop: S.lg }}>
+          <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} />
+          {!entry.pieces?.[idx] && (
+            <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8} style={{ marginTop: S.sm, alignSelf: 'flex-start' }}>
+              <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+                {t.renderAgain}
+              </Txt>
+            </Pressable>
+          )}
+        </View>
       ) : (
         <Pressable
           accessibilityRole="button"

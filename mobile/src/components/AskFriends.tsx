@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, View } from 
 import { Txt } from '@/components/ui';
 import { API_URL, createShare, shareVotes } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
+import { resizeToBase64 } from '@/lib/media';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
@@ -12,7 +13,7 @@ import { R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Entry, Outfit } from '@/lib/types';
 
 /** "Ask your friends": a link where friends vote 👍/👎 on this outfit without signing in. */
-export function AskFriends({ entry, outfit, index }: { entry: Entry; outfit: Outfit; index: number }) {
+export function AskFriends({ entry, outfit, index, photo }: { entry: Entry; outfit: Outfit; index: number; photo?: string }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
@@ -54,8 +55,16 @@ export function AskFriends({ entry, outfit, index }: { entry: Entry; outfit: Out
     setMsg(null);
     try {
       let id = sid;
-      if (!id) {
+      // a new link when there is none yet, or when a photo was made after the last one
+      if (!id || (photo && !entry.sharePhoto?.[index])) {
+        let image: string | undefined;
+        if (photo) {
+          try {
+            image = `data:image/jpeg;base64,${(await resizeToBase64(photo, 720, 0.8)).base64}`;
+          } catch {}
+        }
         const r = await createShare({
+          image,
           title: outfit.title,
           emotion: t.emotion[entry.rec.dominant],
           color: EMOTION_COLOR[entry.rec.dominant],
@@ -64,7 +73,7 @@ export function AskFriends({ entry, outfit, index }: { entry: Entry; outfit: Out
           locale,
         });
         id = r.id;
-        setShareId(entry.id, index, id);
+        setShareId(entry.id, index, id, !!image);
       }
       track('ask_friends');
       await send(`${API_URL}/s/${id}`);

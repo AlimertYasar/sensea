@@ -163,13 +163,13 @@ def _readable(hex_: str) -> str:
     return "#141414" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 else "#FFFFFF"
 
 
-def share_page(sh: dict | None, web_url: str) -> str:
+def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
     from html import escape as e
     loc = (sh or {}).get("locale", "tr") if (sh or {}).get("locale") in SHARE_TEXT else "tr"
     t = SHARE_TEXT[loc]
     head = ('<!doctype html><html lang="LANG"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            '<title>Sensea</title><meta name="robots" content="noindex">'
+            '<title>Sensea</title><meta name="robots" content="noindex">OGTAGS'
             '<link rel="preconnect" href="https://fonts.googleapis.com">'
             '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">'
             '<style>'
@@ -191,7 +191,17 @@ def share_page(sh: dict | None, web_url: str) -> str:
             '.bar i{display:block}.row{display:flex;justify-content:space-between;color:var(--d);font-size:14px}'
             '.cta{margin-top:28px;padding-top:22px;border-top:1px solid var(--l);text-align:center}'
             '.cta p{color:var(--d);margin:0 0 12px}a.btn{display:block}'
+            '.photo{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px;margin-bottom:14px;background:var(--l)}'
             '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
+    og = ""
+    if sh:
+        og = (f'<meta property="og:title" content="{e(sh.get("title", ""))} · Sensea">'
+              f'<meta property="og:description" content="{e(t["ask_anon"].format(emotion=sh.get("emotion", "").lower()))}">')
+        if sh.get("image"):
+            og += (f'<meta property="og:image" content="{e(api_url)}/s/{e(sh["id"])}/img.jpg">'
+                   '<meta property="og:image:width" content="720"><meta property="og:image:height" content="960">'
+                   '<meta name="twitter:card" content="summary_large_image">')
+    head = head.replace("OGTAGS", og)
     if not sh:
         return head + (f'<div class="card" style="padding:22px"><b>{e(t["gone"])}</b><p class="q" style="margin-bottom:0">'
                        f'{e(t["gone_hint"])}</p></div><div class="cta"><a class="btn" href="{e(web_url)}">'
@@ -203,7 +213,8 @@ def share_page(sh: dict | None, web_url: str) -> str:
     q = (t["ask"].format(name=e(sh["name"]), emotion=emo) if sh.get("name") else t["ask_anon"].format(emotion=emo))
     link = f'{web_url}/?ref={sh.get("ref", "")}'
     sid = e(sh["id"])
-    return head + f'''
+    photo = (f'<img class="photo" src="/s/{sid}/img.jpg" alt="{e(sh.get("title", ""))}">' if sh.get("image") else "")
+    return head + f'''{photo}
 <div class="hero" style="background:{e(color)};color:{_readable(color)}"><small>{e(sh.get("emotion", ""))}</small>
 <h1>{e(sh.get("title", ""))}</h1></div>
 <div class="card">{items}</div>
