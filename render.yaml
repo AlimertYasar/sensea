@@ -60,6 +60,11 @@ services:
           name: sensea-api
           type: web
           envVarKey: SENSEA_APP_KEY
+      - key: EXPO_PUBLIC_CONTACT_EMAIL # shown in the app's privacy screen
+        fromService:
+          name: sensea-api
+          type: web
+          envVarKey: SENSEA_CONTACT_EMAIL
       - key: NODE_VERSION
         value: "22"
     routes:

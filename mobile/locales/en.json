@@ -1,0 +1,6 @@
+{
+  "CFBundleDisplayName": "Sensea",
+  "NSLocationWhenInUseUsageDescription": "Sensea uses your approximate location only to check the local weather for outfit suggestions.",
+  "NSCameraUsageDescription": "Sensea uses the camera so you can photograph clothes for your wardrobe.",
+  "NSPhotoLibraryUsageDescription": "Sensea lets you choose photos of your clothes to add to your wardrobe."
+}

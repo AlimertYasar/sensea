@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -9,14 +9,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
 } from "react-native";
 
 import { Garment } from "@/components/garments";
 import { StylePicker } from "@/components/StylePicker";
-import { Button, Screen, Segmented, Txt } from "@/components/ui";
+import { Button, Screen, Segmented, Toggle, Txt } from "@/components/ui";
 import { FITS, GARMENT_SLOTS } from "@/lib/catalog";
 import { useT } from "@/lib/i18n";
 import { track } from "@/lib/monitoring";
@@ -278,13 +277,7 @@ export default function Profile() {
                   {t.reminderMorningHint}
                 </Txt>
               </View>
-              <Switch
-                value={profile.reminderOn}
-                onValueChange={(v) => toggleReminder("reminderOn", v)}
-                trackColor={{ true: C.brand, false: C.surfaceHigh }}
-                thumbColor="#FFFFFF"
-                accessibilityLabel={t.reminderMorning}
-              />
+              <Toggle value={profile.reminderOn} onChange={(v) => toggleReminder("reminderOn", v)} label={t.reminderMorning} />
             </View>
             {profile.reminderOn && (
               <View style={styles.timeRow}>
@@ -324,13 +317,7 @@ export default function Profile() {
                   {t.reminderWeeklyHint}
                 </Txt>
               </View>
-              <Switch
-                value={profile.weeklyOn}
-                onValueChange={(v) => toggleReminder("weeklyOn", v)}
-                trackColor={{ true: C.brand, false: C.surfaceHigh }}
-                thumbColor="#FFFFFF"
-                accessibilityLabel={t.reminderWeekly}
-              />
+              <Toggle value={profile.weeklyOn} onChange={(v) => toggleReminder("weeklyOn", v)} label={t.reminderWeekly} />
             </View>
           </View>
           {notifMsg && (
@@ -353,13 +340,7 @@ export default function Profile() {
             {t.useWeatherHint}
           </Txt>
         </View>
-        <Switch
-          value={profile.useWeather}
-          onValueChange={toggleWeather}
-          trackColor={{ true: C.brand, false: C.surfaceHigh }}
-          thumbColor="#FFFFFF"
-          accessibilityLabel={t.useWeather}
-        />
+        <Toggle value={profile.useWeather} onChange={toggleWeather} label={t.useWeather} />
       </View>
 
       <View style={styles.links}>

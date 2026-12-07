@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -102,7 +102,8 @@ export default function Home() {
         {t.homeHint}
       </Txt>
 
-      <InstallHint />
+      {/* ask to install only once they've seen what Sensea does */}
+      {last && <InstallHint />}
 
       {anchorItem && (
         <View style={styles.anchor}>

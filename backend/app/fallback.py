@@ -147,7 +147,7 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
         "bottom": [("jeans", "Straight-leg jeans", "Düz kesim jean", ""), ("trousers", "Chino trousers", "Chino pantolon", ""),
                    ("shorts", "Linen shorts", "Keten şort", "hot"), ("skirt", "Denim midi skirt", "Kot midi etek", "f")],
         "one_piece": [("dress", "Cotton midi dress", "Pamuklu midi elbise", "f")],
-        "outer": [("jacket", "Denim jacket", "Kot ceket", ""), ("cardigan", "Chunky cardigan", "Kalın örgü hırka", ""),
+        "outer": [("jacket", "Trucker jacket", "Kısa ceket", ""), ("cardigan", "Chunky cardigan", "Kalın örgü hırka", ""),
                   ("coat", "Wool coat", "Yün kaban", "cold")],
         "shoes": [("sneakers", "Canvas sneakers", "Kanvas sneaker", ""), ("boots", "Suede ankle boots", "Süet bot", "cold"),
                   ("sandals", "Leather sandals", "Deri sandalet", "hot")],
@@ -358,13 +358,17 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
     add("accessory", pal[2], optional="accessory" not in anchors)
 
     t = TEXT[lang]
+    from .color_science import lower_first
     c1 = items[0]["color_name"]
     c2 = items[1]["color_name"] if len(items) > 1 else pal[1].name
+    if lang == "tr":  # mid-sentence in Turkish; English starts the sentence with c1
+        c1 = lower_first(c1, "tr")
+    c2 = lower_first(c2, lang)
     return {
         "title": t["titles"][idx],
         "vibe": t["vibes"][idx],
         "items": items,
-        "why": t["why"].format(emo=t["emo"][emo].lower() if lang == "en" else t["emo"][emo], c1=c1, c2=c2.lower(), style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix)),
+        "why": t["why"].format(emo=t["emo"][emo].lower() if lang == "en" else t["emo"][emo], c1=c1, c2=c2, style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix)),
         "tip": rng.choice(t["tips"]),
     }
 
