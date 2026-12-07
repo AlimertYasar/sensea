@@ -839,3 +839,22 @@ def test_piece_check_redraws_then_drops(monkeypatch):
 
     calls["n"] = 0
     assert asyncio.run(images.render_piece(None, item, "menswear", never)) is None and calls["n"] == 3
+
+
+def test_swap_returns_rewritten_why_and_tip(monkeypatch):
+    from app import main as m
+    o = _outfit()
+
+    async def fake_llm(req):
+        t = req.outfit.items[req.index]
+        alt = "#1F2A44" if t.color_hex.upper() != "#1F2A44" else "#F4F2EE"
+        return {"slot": t.slot, "type": t.type, "name": "Lacivert örgü", "color_hex": alt, "color_name": "Lacivert",
+                "why": "Lacivert örgü yorgun günde sakinlik veriyor.", "tip": "Kollarını hafifçe kıvır."}
+
+    monkeypatch.setattr(m, "llm_enabled", lambda: True)
+    monkeypatch.setattr(m, "swap_with_llm", fake_llm)
+    body = {"outfit": o, "index": 0, "dominant": "tired", "palette": [{"hex": "#1F2A44", "name": "x"}]}
+    r = client.post("/v1/swap", json=body, headers={"X-Install-Id": "sw-why", "X-Dev-Tier": "premium"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["why"].startswith("Lacivert örgü") and j["tip"] == "Kollarını hafifçe kıvır."
