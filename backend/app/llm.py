@@ -20,7 +20,7 @@ from .schemas import Recommendation, RecommendRequest, TagResponse
 MODEL = os.getenv("SENSEA_MODEL", "claude-haiku-5-5")
 VISION_MODEL = os.getenv("SENSEA_VISION_MODEL", MODEL)
 TIMEOUT_S = float(os.getenv("SENSEA_LLM_TIMEOUT", "30"))
-PROMPT_VERSION = os.getenv("SENSEA_PROMPT", "v1")  # v1 = original, v2 = tuned with the eval set (see evals/)
+PROMPT_VERSION = os.getenv("SENSEA_PROMPT", "v2")  # v2 won the Dec 2026 eval (see evals/); v1 kept for comparison
 EFFORT = os.getenv("SENSEA_EFFORT", "")  # optional thinking effort: low | medium | high (model default if empty)
 
 _client: AsyncAnthropic | None = None
@@ -95,8 +95,10 @@ _OUTFIT_SCHEMA = {
         "title": {"type": "string", "description": "2-4 word name for the look."},
         "vibe": {"type": "string", "description": "3-6 words describing the feeling of the look."},
         "items": {"type": "array", "items": _ITEM_SCHEMA, "minItems": 4, "maxItems": 6},
-        "why": {"type": "string", "description": "1-2 sentences: why these colours and pieces fit this mood."},
-        "tip": {"type": "string", "description": "One concrete styling tip, max 1 sentence."},
+        "why": {"type": "string", "minLength": 20,
+                "description": "1-2 sentences for THIS outfit: why these colours and pieces fit this mood. Never empty."},
+        "tip": {"type": "string", "minLength": 12,
+                "description": "One concrete styling tip for THIS outfit, max 1 sentence. Never empty."},
     },
     "required": ["title", "vibe", "items", "why", "tip"],
 }
@@ -225,8 +227,16 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Occasion ({", ".join(OCCASIONS)}): work = polished, nothing too casual; sport = activewear and sneakers;
   date / night_out = one statement piece; travel = comfortable layers and easy shoes; everyday = relaxed but put together.
 - The two outfits must feel different: change at least 3 pieces (type or colour), not just the colours of the same items.
+  Do not fall back on jeans + white sneakers for both; vary silhouettes (trousers, skirt, dress, layers, shoes).
+- If the occasion is "everyday" but the text names an event, dress for that event: interview, presentation,
+  meeting, exam, office -> work; party, concert, club -> night_out; date, dinner -> date; gym, run, match -> sport;
+  trip, flight -> travel. Interviews and presentations need a polished look (blazer/shirt/trousers/loafers).
 - Names are specific and concrete, with fabric or cut ("Keten oversize gömlek", "Wide-leg wool trousers"),
-  never generic ("Shirt", "Pants"). Colour names are real, evocative and short ("Adaçayı yeşili", "Dusty rose").
+  never generic ("Shirt", "Pants"). Do NOT put a colour word in the name: the colour lives only in
+  color_name, and color_name must describe color_hex truthfully (a #2F2C23 piece is not "navy").
+  Colour names are real, evocative and short ("Adaçayı yeşili", "Dusty rose").
+- Weather, occasion and fit rules apply to BOTH outfits. Fabric sense: no linen, shorts or sandals under 15C;
+  no wool, heavy denim, suede or boots over 28C; closed shoes in rain.
 
 WARDROBE MODE (only when a <wardrobe> list is given):
 - Build both outfits from the user's own pieces, referencing them by "wardrobe_id" and copying their type/slot/colour.
@@ -237,11 +247,17 @@ WARDROBE MODE (only when a <wardrobe> list is given):
   avoid pieces worn in the last 2 days.
 
 WRITING (in the requested language, natural and native-sounding; Turkish with correct characters ç ğ ı İ ö ş ü):
-- mood_summary: one warm sentence that mirrors their own words and situation, second person, max 22 words.
+- mood_summary: one warm sentence that mirrors their own words and situation, addressed to them in the second
+  person ("you" / "sen"), never in the first person, max 22 words.
   No advice, no therapy talk, no clichés like "It's okay to feel this way" or "Unutma ki...".
 - why: 1-2 sentences linking THIS feeling to THESE colours and pieces (e.g. soft desaturated tones for tiredness).
-  No citations, no study names.
-- tip: one concrete styling action (tuck, roll, layer, accessorise), not a life tip.
+  Write it for EACH outfit; never leave it empty. No citations, no study names.
+  Mention only pieces that are in that outfit's items.
+- tip: one concrete styling action (tuck, roll, layer, accessorise) that fits the pieces of THAT outfit,
+  not a life tip. Write it for EACH outfit; never leave it empty. It must use a piece from that outfit
+  (never tell them to roll the sleeves of a coat in the cold or drape a cardigan they are wearing).
+- Write every user-facing word in the requested language: never use English words like "in tune", "lift",
+  "excited" or palette labels in Turkish text.
 Never diagnose, never give medical advice. Always answer by calling the submit_recommendation tool."""
 
 
