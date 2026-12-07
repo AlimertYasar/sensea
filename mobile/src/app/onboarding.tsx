@@ -1,16 +1,20 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { MoodSwatch } from '@/components/MoodSwatch';
+import { PrivacyContent } from '@/components/PrivacyContent';
 import { StylePicker } from '@/components/StylePicker';
-import { Button, Screen, Segmented, Txt } from '@/components/ui';
+import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { FITS } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
+import { ensurePermission } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Fit, Style } from '@/lib/types';
+import { getWeather } from '@/lib/weather';
 
 const DEMO = [
   { key: 'excited' as const, score: 0.42 },
@@ -19,43 +23,122 @@ const DEMO = [
   { key: 'confident' as const, score: 0.1 },
 ];
 
+const STEPS = 4;
+
 export default function Onboarding() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const { height } = useWindowDimensions();
   const setProfile = useStore((s) => s.setProfile);
+  const saved = useStore((s) => s.profile);
   const [step, setStep] = useState(0);
-  const [styles_, setStyles] = useState<Style[]>(['casual']);
-  const [fit, setFit] = useState<Fit>('unisex');
-  const [name, setName] = useState('');
+  const [styles_, setStyles] = useState<Style[]>(saved.styles?.length ? saved.styles : ['casual']);
+  const [fit, setFit] = useState<Fit>(saved.fit ?? 'unisex');
+  const [name, setName] = useState(saved.name ?? '');
+  const [weather, setWeather] = useState(saved.useWeather);
+  const [reminder, setReminder] = useState(saved.reminderOn);
+  const [note, setNote] = useState<string | null>(null);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+
+  const go = (n: number) => {
+    setNote(null);
+    setStep(n);
+  };
 
   const finish = () => {
     track('onboarding_done');
-    setProfile({ styles: styles_, fit, name: name.trim(), onboarded: true });
+    setProfile({
+      styles: styles_,
+      style: styles_[0],
+      fit,
+      name: name.trim(),
+      useWeather: weather,
+      reminderOn: reminder,
+      onboarded: true,
+    });
   };
 
+  const toggleWeather = async (on: boolean) => {
+    setNote(null);
+    if (!on) return setWeather(false);
+    const w = await getWeather(true);
+    setWeather(!!w);
+    if (!w) setNote(t.weatherDenied);
+  };
+
+  const toggleReminder = async (on: boolean) => {
+    setNote(null);
+    if (!on) return setReminder(false);
+    const ok = await ensurePermission();
+    setReminder(ok);
+    if (!ok) setNote(t.notifDenied);
+  };
+
+  // Small phones (iPhone SE) get a shorter swatch so the text and button fit without scrolling.
+  const swatchH = Math.max(150, Math.min(280, Math.round(height * 0.28)));
+  const last = step === STEPS - 1;
+
+  const footer = (
+    <View style={styles.footerRow}>
+      {step > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.back}
+          onPress={() => go(step - 1)}
+          hitSlop={8}
+          style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
+          <Feather name="arrow-left" size={20} color={C.text} />
+        </Pressable>
+      )}
+      <Button
+        label={last ? t.start : t.next}
+        onPress={() => (last ? finish() : go(step + 1))}
+        style={{ flex: 1 }}
+      />
+    </View>
+  );
+
   return (
-    <Screen edges={['top', 'bottom']} contentStyle={{ flexGrow: 1 }}>
-      <View style={styles.dots} accessibilityLabel={`${step + 1}/3`}>
-        {[0, 1, 2].map((i) => (
-          <View key={i} style={[styles.dot, i === step && styles.dotOn]} />
+    <Screen edges={['top', 'bottom']} footer={footer}>
+      <View style={styles.dots} accessibilityLabel={`${step + 1}/${STEPS}`}>
+        {Array.from({ length: STEPS }, (_, i) => (
+          <View key={i} style={[styles.dot, i <= step && styles.dotDone, i === step && styles.dotOn]} />
         ))}
       </View>
 
       {step === 0 && (
-        <Animated.View entering={FadeIn.duration(500)} style={{ flex: 1 }}>
-          <MoodSwatch emotions={DEMO} seed="sensea-welcome" height={300} animate style={{ marginTop: S.xl }} />
-          <Txt v="hero" style={{ marginTop: S.xxl, fontSize: 42, lineHeight: 44 }}>
+        <Animated.View entering={FadeIn.duration(500)}>
+          <MoodSwatch emotions={DEMO} seed="sensea-welcome" height={swatchH} animate style={{ marginTop: S.lg }} />
+          <Txt v="hero" style={styles.hero}>
             {t.obTitle1}
           </Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.md }}>
+          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }}>
             {t.obBody1}
           </Txt>
+          <Txt v="smallSemi" color={C.textFaint} style={styles.howTitle}>
+            {t.obHowTitle.toLocaleUpperCase()}
+          </Txt>
+          <View style={{ gap: S.md }}>
+            {t.obHow.map(([title, body], i) => (
+              <View key={title} style={styles.howRow}>
+                <View style={styles.howNum}>
+                  <Txt v="smallSemi">{i + 1}</Txt>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Txt v="bodySemi">{title}</Txt>
+                  <Txt v="small" color={C.textDim}>
+                    {body}
+                  </Txt>
+                </View>
+              </View>
+            ))}
+          </View>
         </Animated.View>
       )}
 
       {step === 1 && (
-        <Animated.View entering={FadeIn.duration(350)} style={{ flex: 1 }}>
+        <Animated.View entering={FadeIn.duration(350)}>
           <Txt v="h1" style={{ marginTop: S.xl }}>
             {t.obTitle2}
           </Txt>
@@ -67,7 +150,7 @@ export default function Onboarding() {
       )}
 
       {step === 2 && (
-        <Animated.View entering={FadeIn.duration(350)} style={{ flex: 1 }}>
+        <Animated.View entering={FadeIn.duration(350)}>
           <Txt v="h1" style={{ marginTop: S.xl }}>
             {t.obTitle3}
           </Txt>
@@ -84,36 +167,128 @@ export default function Onboarding() {
             placeholder={t.namePlaceholder}
             placeholderTextColor={C.textFaint}
             maxLength={30}
+            autoCapitalize="words"
+            autoComplete="given-name"
+            textContentType="givenName"
             style={styles.input}
-            returnKeyType="done"
-            onSubmitEditing={finish}
+            returnKeyType="next"
+            onSubmitEditing={() => go(3)}
+            accessibilityLabel={t.yourName}
           />
-          <Txt v="small" color={C.textFaint} style={{ marginTop: S.xl }}>
-            {t.privacyNote}
-          </Txt>
         </Animated.View>
       )}
 
-      <Button
-        label={step < 2 ? t.next : t.start}
-        onPress={() => (step < 2 ? setStep(step + 1) : finish())}
-        style={{ marginTop: S.xxl }}
-      />
+      {step === 3 && (
+        <Animated.View entering={FadeIn.duration(350)}>
+          <Txt v="h1" style={{ marginTop: S.xl }}>
+            {name.trim() ? `${t.obNameHello.replace('{name}', name.trim())}. ` : ''}
+            {t.obTitle4}
+          </Txt>
+          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
+            {t.obBody4}
+          </Txt>
+
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <Feather name="cloud" size={20} color={C.textDim} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Txt v="bodySemi">{t.useWeather}</Txt>
+                <Txt v="small" color={C.textDim}>
+                  {t.useWeatherHint}
+                </Txt>
+              </View>
+              <Toggle value={weather} onChange={toggleWeather} label={t.useWeather} />
+            </View>
+            {Platform.OS !== 'web' && (
+              <>
+                <View style={styles.divider} />
+                <View style={styles.row}>
+                  <Feather name="bell" size={20} color={C.textDim} style={{ marginTop: 2 }} />
+                  <View style={{ flex: 1 }}>
+                    <Txt v="bodySemi">{t.reminderMorning}</Txt>
+                    <Txt v="small" color={C.textDim}>
+                      {t.reminderMorningHint}
+                    </Txt>
+                  </View>
+                  <Toggle value={reminder} onChange={toggleReminder} label={t.reminderMorning} />
+                </View>
+              </>
+            )}
+          </View>
+          {note && (
+            <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+              {note}
+            </Txt>
+          )}
+
+          <View style={styles.privacy}>
+            <Feather name="lock" size={16} color={C.textFaint} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt v="small" color={C.textDim}>
+                {t.privacyNote}
+              </Txt>
+              <Pressable accessibilityRole="link" onPress={() => setShowPrivacy(true)} hitSlop={6}>
+                <Txt v="smallSemi" color={C.brandSoft} style={{ textDecorationLine: 'underline' }}>
+                  {t.obPrivacyLink}
+                </Txt>
+              </Pressable>
+            </View>
+          </View>
+        </Animated.View>
+      )}
+
+      <Modal
+        visible={showPrivacy}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowPrivacy(false)}>
+        <PrivacyContent onClose={() => setShowPrivacy(false)} />
+      </Modal>
     </Screen>
   );
 }
 
-const useStyles = makeStyles((C) => StyleSheet.create({
-  dots: { flexDirection: 'row', gap: 6, marginTop: S.lg },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.line },
-  dotOn: { width: 24, backgroundColor: C.brandSoft },
-  input: {
-    height: 52,
-    paddingHorizontal: 16,
-    borderRadius: R.input,
-    backgroundColor: C.surface,
-    color: C.text,
-    fontFamily: F.body,
-    fontSize: 16,
-  },
-}));
+const useStyles = makeStyles((C) =>
+  StyleSheet.create({
+    dots: { flexDirection: 'row', gap: 6, marginTop: S.lg },
+    dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.line },
+    dotDone: { backgroundColor: C.brandSoft, opacity: 0.45 },
+    dotOn: { opacity: 1 },
+    hero: { marginTop: S.xl, fontSize: 40, lineHeight: 44 },
+    howTitle: { marginTop: S.xl, marginBottom: S.md, letterSpacing: 1.2 },
+    howRow: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start' },
+    howNum: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: C.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 1,
+    },
+    input: {
+      height: 52,
+      paddingHorizontal: 16,
+      borderRadius: R.input,
+      backgroundColor: C.surface,
+      color: C.text,
+      fontFamily: F.body,
+      fontSize: 16,
+    },
+    card: { backgroundColor: C.surface, borderRadius: R.card, padding: S.lg },
+    row: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start' },
+    divider: { height: 1, backgroundColor: C.line, marginVertical: S.lg },
+    privacy: { flexDirection: 'row', gap: 10, marginTop: S.xl },
+    footerRow: { flexDirection: 'row', gap: S.sm, alignItems: 'center' },
+    back: {
+      width: 56,
+      height: 56,
+      borderRadius: R.chip,
+      borderWidth: 1.5,
+      borderColor: C.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  }),
+);

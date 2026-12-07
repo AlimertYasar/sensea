@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -361,9 +361,9 @@ export default function Result() {
       </Txt>
       <View style={styles.palette}>
         {palette.map((p) => (
-          <View key={p.hex} style={{ flex: 1, gap: 6 }}>
+          <View key={p.hex} style={{ flex: 1, minWidth: 0, gap: 6 }} accessible accessibilityLabel={p.name}>
             <View style={[styles.chipColor, { backgroundColor: p.hex }]} />
-            <Txt v="tiny" color={C.textDim} numberOfLines={2}>
+            <Txt v="tiny" color={C.textDim} style={styles.paletteName}>
               {p.name}
             </Txt>
           </View>
@@ -420,7 +420,8 @@ const useStyles = makeStyles((C) =>
     mixRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     track: { flex: 1, height: 10, borderRadius: 5, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
     fill: { height: '100%', borderRadius: 5 },
-    palette: { flexDirection: 'row', gap: 10 },
+    palette: { flexDirection: 'row', gap: 8 },
+    paletteName: { fontSize: 11, lineHeight: 14 },
     chipColor: { height: 56, borderRadius: 14, borderWidth: 1, borderColor: C.line },
     outfitHead: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg, marginBottom: S.md },
     feedback: { flexDirection: 'row', gap: 8, marginTop: S.md },

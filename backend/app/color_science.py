@@ -125,34 +125,78 @@ HUE_NAMES = [  # (upper bound, en, tr)
 
 
 def name_for(hx: str, locale: str) -> str:
+    """A short, honest colour name for a hex (what a shop label would say)."""
     h, l, s = hex_to_hls(hx)
     tr = locale == "tr"
-    if s < 0.12 or (l > 0.93) or (l < 0.1):
-        warm = 15 <= h <= 70 and s >= 0.05
+    c = s * (1 - abs(2 * l - 1))  # chroma: how much colour there really is
+    warm = 15 <= h <= 70
+
+    def n(t: str, e: str) -> str:
+        return t if tr else e
+
+    if c < 0.09 or l > 0.94 or l < 0.08:  # greys, whites, blacks
+        warm = warm and s >= 0.05
         if l > 0.9:
-            return "Kırık beyaz" if tr else "Off-white"
+            return n("Kırık beyaz", "Off-white")
         if l > 0.75:
-            return ("Yulaf" if tr else "Oat") if warm else ("Sis grisi" if tr else "Mist grey")
+            return n("Yulaf", "Oat") if warm else n("Sis grisi", "Mist grey")
         if l > 0.5:
-            return ("Kum beji" if tr else "Sand") if warm else ("Taş grisi" if tr else "Stone grey")
+            return n("Kum beji", "Sand") if warm else n("Taş grisi", "Stone grey")
         if l > 0.28:
-            return ("Vizon" if tr else "Taupe") if warm else ("Arduvaz" if tr else "Slate")
-        if l > 0.14:
-            return ("Espresso" if tr else "Espresso") if warm else ("Antrasit" if tr else "Charcoal")
-        return "Mürekkep siyahı" if tr else "Ink black"
-    base = next(n for n in HUE_NAMES if h < n[0])
+            return n("Vizon", "Taupe") if warm else n("Arduvaz", "Slate")
+        if l > 0.11:
+            return n("Espresso", "Espresso") if warm else n("Antrasit", "Charcoal")
+        return n("Mürekkep siyahı", "Ink black")
+    if l > 0.82 and c < 0.3:  # pale tints read as off-whites, not as the hue
+        if warm:
+            return n("Krem", "Cream")
+        if h >= 300 or h < 15:
+            return n("Pudra", "Blush")
+        if 160 <= h < 260:
+            return n("Buz mavisi", "Ice blue")
+        return n("Kırık beyaz", "Off-white")
+    if l < 0.3:  # deep tones have their own everyday names
+        if 10 <= h < 50:
+            return n("Koyu kahve", "Dark brown")
+        if 50 <= h < 100:
+            return n("Zeytin", "Olive")
+        if 190 <= h < 255:
+            return n("Lacivert", "Navy")
+        if h >= 325 or h < 10:
+            return n("Bordo", "Burgundy")
+        if 100 <= h < 190:
+            return n("Koyu yeşil", "Forest green")
+    if 12 <= h < 50 and l < 0.45 and s < 0.65:
+        return n("Kahverengi", "Brown")
+    if 20 <= h < 55 and s < 0.5 and l >= 0.45:
+        return n("Bej", "Beige") if l > 0.66 else n("Deve tüyü", "Camel")
+    if 50 <= h < 90 and l < 0.42:
+        return n("Haki", "Khaki")
+    base = next(x for x in HUE_NAMES if h < x[0])
     word = base[2] if tr else base[1]
-    if l > 0.78:
-        mod = "Açık" if tr else "Pale"
-    elif l < 0.3:
-        mod = "Koyu" if tr else "Deep"
+    if l > 0.74:
+        mod = n("Açık", "Pale")
+    elif l < 0.34:
+        mod = n("Koyu", "Deep")
     elif s < 0.35:
-        mod = "Tozlu" if tr else "Dusty"
+        mod = n("Tozlu", "Dusty")
     elif s > 0.7:
-        mod = "Canlı" if tr else "Vivid"
+        mod = n("Canlı", "Vivid")
     else:
-        mod = "Yumuşak" if tr else "Soft"
+        mod = n("Yumuşak", "Soft")
     return f"{mod} {word}"
+
+
+def lower_first(text: str, locale: str) -> str:
+    """Lower-case the first letter for use mid-sentence (Turkish-aware: I -> ı, İ -> i)."""
+    if not text:
+        return text
+    first = text[0]
+    if locale == "tr":
+        first = {"I": "ı", "İ": "i"}.get(first, first.lower())
+    else:
+        first = first.lower()
+    return first + text[1:]
 
 
 def _sat(arousal: float) -> float:
@@ -283,3 +327,33 @@ def avoid_safe(hx: str, avoid: set[str], options: list[str]) -> str:
         return hx
     allowed = [o for o in options + NEUTRAL_FALLBACKS if family_of(o) not in avoid]
     return min(allowed, key=lambda o: color_distance(o, hx)) if allowed else hx
+
+
+# Colour words an AI-written name may use, mapped to our families.
+_NAME_WORDS = {
+    "red": ["kırmızı", "red", "kızıl", "crimson", "scarlet", "bordo", "burgundy", "vişne", "wine", "şarap"],
+    "pink": ["pembe", "pink", "pudra", "blush", "fuşya", "fuchsia", "gül", "rose"],
+    "orange": ["turuncu", "orange", "mercan", "coral", "kiremit", "terracotta", "pas", "rust", "tarçın"],
+    "yellow": ["sarı", "yellow", "hardal", "mustard", "limon", "lemon", "kehribar", "amber", "altın", "gold"],
+    "green": ["yeşil", "green", "zeytin", "olive", "haki", "khaki", "nane", "mint", "adaçayı", "sage", "yosun"],
+    "blue": ["mavi", "blue", "camgöbeği", "teal", "turkuaz", "turquoise", "çivit", "indigo", "denim", "kot"],
+    "navy": ["lacivert", "navy"],
+    "purple": ["mor", "purple", "lila", "lilac", "lavanta", "lavender", "eflatun", "violet", "orkide", "orchid", "patlıcan"],
+}
+# Families that sit next to each other: a name from either reads fine.
+_NEAR = {
+    "red": {"pink", "orange", "brown", "purple"}, "pink": {"red", "purple", "white", "beige"},
+    "orange": {"red", "yellow", "brown", "beige"}, "yellow": {"orange", "green", "beige", "brown"},
+    "green": {"yellow", "blue", "brown", "grey"}, "blue": {"navy", "purple", "green", "grey"},
+    "navy": {"blue", "black", "purple"}, "purple": {"blue", "pink", "red", "navy"},
+}
+
+
+def name_fits(name: str, hx: str) -> bool:
+    """False when a colour name clearly says another colour than the hex shows (e.g. 'Lacivert' for an orange)."""
+    low = name.lower().replace("I", "ı")
+    said = {fam for fam, words in _NAME_WORDS.items() if any(w in low for w in words)}
+    if not said:
+        return True  # poetic or neutral names ("Espresso", "Taş") are fine
+    real = family_of(hx)
+    return any(f == real or real in _NEAR.get(f, set()) for f in said)

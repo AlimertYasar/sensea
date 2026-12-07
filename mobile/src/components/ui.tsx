@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import React from 'react';
 import {
@@ -214,6 +214,45 @@ export function IconButton({
       }}
       style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }]}>
       <Feather name={icon} size={20} color={color ?? C.text} />
+    </Pressable>
+  );
+}
+
+/** On/off switch that looks the same on iOS, Android and the web. */
+export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+  const C = useColors();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      hitSlop={10}
+      onPress={() => {
+        tap();
+        onChange(!value);
+      }}
+      style={{
+        width: 52,
+        height: 32,
+        borderRadius: 16,
+        padding: 3,
+        backgroundColor: value ? C.brand : C.scheme === 'light' ? '#C9BCD8' : '#4B3A61',
+        justifyContent: 'center',
+      }}>
+      <View
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: 13,
+          backgroundColor: '#FFFFFF',
+          transform: [{ translateX: value ? 20 : 0 }],
+          shadowColor: '#000',
+          shadowOpacity: 0.2,
+          shadowRadius: 2,
+          shadowOffset: { width: 0, height: 1 },
+          elevation: 2,
+        }}
+      />
     </Pressable>
   );
 }

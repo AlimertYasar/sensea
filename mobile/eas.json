@@ -18,22 +18,16 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://YOUR-API.onrender.com",
-        "EXPO_PUBLIC_RC_IOS_KEY": "appl_XXXX",
-        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_XXXX",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
-        "EXPO_PUBLIC_SENTRY_DSN": ""
+        "EXPO_PUBLIC_API_URL": "https://sensea-api.onrender.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
       "environment": "preview"
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://YOUR-API.onrender.com",
-        "EXPO_PUBLIC_RC_IOS_KEY": "appl_XXXX",
-        "EXPO_PUBLIC_RC_ANDROID_KEY": "goog_XXXX",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
-        "EXPO_PUBLIC_SENTRY_DSN": ""
+        "EXPO_PUBLIC_API_URL": "https://sensea-api.onrender.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
       "environment": "production"
     }

@@ -36,6 +36,12 @@ npx eas-cli@latest init          # app.json'a projectId ekler
 npx eas-cli@latest env:create --name EXPO_PUBLIC_APP_KEY --value "RENDER'DAKI_DEGER" --environment preview --environment production --visibility sensitive
 ```
 
+Gizlilik ekranında iletişim e-postasının görünmesi için aynısını `EXPO_PUBLIC_CONTACT_EMAIL` ile de yap (sitede Render bunu `SENSEA_CONTACT_EMAIL`'den otomatik alır):
+
+```bash
+npx eas-cli@latest env:create --name EXPO_PUBLIC_CONTACT_EMAIL --value "senin@mailin.com" --environment preview --environment production --visibility plaintext
+```
+
 `eas.json`'daki `"environment": "production"` / `"preview"` satırları derlemenin bu değeri almasını sağlar. Yerel geliştirmede aynı değeri `mobile/.env` içine `EXPO_PUBLIC_APP_KEY=` olarak yazman yeterli.
 
 Paket adı `com.alimertyasar.sensea` olarak ayarlandı. Eski `com.example.emotionapp` Play Store'da kabul edilmez. Paket adını yayından sonra değiştiremezsin, o yüzden şimdi karar ver.
@@ -102,7 +108,7 @@ Veri güvenliği formu için önerilen cevaplar:
 4. **App Privacy** bölümü: "User Content – Other" (yazılan metin). Kullanıcıya bağlı değil, takip için kullanılmıyor.
 5. **İnceleme notu.** Şunu yazabilirsin:
    > No login required. Type how you feel on the Today tab (e.g. "tired but excited for tonight") and tap "Create my outfit". The app returns an AI-generated mood reading and two outfit suggestions. It is a style assistant, not a health app.
-6. **Ekran görüntüleri:** 6.9" iPhone boyutunda (1320×2868) en az 3 tane. Android için en az 2 ekran görüntüsü yeterli.
+6. **Ekran görüntüleri:** `store/screenshots/` içinde 5 tane hazır (1290×2796; App Store'un 6.9" iPhone alanı ve Google Play kabul eder). Play tanıtım görseli: `store/play-feature-graphic.png` (1024×500).
 
 Apple'ın en sık reddettiği nedenler ve uygulamanın durumu:
 
