@@ -6,6 +6,7 @@ services:
     name: sensea-api
     runtime: docker
     region: frankfurt        # closest Render region to Turkey
+    autoDeployTrigger: commit
     rootDir: backend         # monorepo: the API lives in /backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -42,6 +43,7 @@ services:
   - type: web
     name: sensea-web
     runtime: static
+    autoDeployTrigger: commit
     rootDir: mobile
     buildCommand: npm ci && npx expo export --platform web --output-dir dist
     staticPublishPath: dist
