@@ -23,7 +23,7 @@ from .entitlements import LIMITS, Usage, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
-from .llm import swap_with_llm
+from .llm import check_piece, swap_with_llm
 from .postprocess import validate_swap
 from .schemas import (MeResponse, Recommendation, RecommendRequest, RenderRequest, RenderResponse, SwapRequest,
                       SwapResponse, TagRequest, TagResponse)
@@ -308,7 +308,8 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     refs = req.refs if tier == "plus" else None
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
     own = {r.wardrobe_id for r in refs or []}
-    pieces_job = asyncio.create_task(images.render_pieces(req.outfit, req.fit, own)) if req.pieces else None
+    check = check_piece if llm_enabled() else None  # Claude checks each piece shot before it is shown
+    pieces_job = asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check)) if req.pieces else None
     try:
         image, provider = await images.render(req.outfit, req.fit, req.dominant, refs)
     except Exception as exc:

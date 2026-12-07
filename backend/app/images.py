@@ -102,15 +102,27 @@ def _garment(type_: str) -> str:
     return type_.replace("_", " ").strip() or "garment"
 
 
-def piece_prompt(type_: str, color_hex: str, fit: str) -> str:
+SHOE_WORDS = ("shoe", "sneaker", "loafer", "boot", "sandal", "heel", "flat", "mule", "oxford", "derby", "trainer",
+              "slipper", "espadrille", "brogue", "pump")
+
+
+def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "") -> str:
     who = {"menswear": "men's ", "womenswear": "women's "}.get(fit, "")
     thing = _garment(type_)
+    shoe = slot == "shoes" or any(w in thing for w in SHOE_WORDS)
+    colour = f"colour {name_for(color_hex, 'en').lower()} ({color_hex})"
+    if shoe:
+        subject = (f"a single {who}{thing} (just ONE shoe, not a pair), {colour}, shown in clean side profile, "
+                   "toe pointing left, the whole shoe in frame")
+        exclude = "No second shoe, no clothing"
+    else:
+        subject = f"one {who}{thing}, {colour}, laid perfectly flat and symmetrical, seen straight from above, fully in frame"
+        exclude = "No shoes, no accessories, no other garments"
     return (
-        f"Product photo of exactly one {who}{thing}, colour {name_for(color_hex, 'en').lower()} ({color_hex}). "
-        f"The {thing} is the only object, centered, fully visible, neatly laid flat (shoes shown as a pair from the side). "
-        "Seamless pure white #FFFFFF background filling the whole frame, soft even studio light, faint shadow, "
-        "high-end fashion e-shop packshot, realistic material texture. "
-        "No other clothing, no person, no mannequin, no text, no logos, no watermark."
+        f"E-commerce product photo of {subject}. It is the only object in the image, centered with generous margins. "
+        "Seamless pure white #FFFFFF background filling the whole frame, soft even studio light, faint soft shadow, "
+        f"premium fashion e-shop packshot, realistic material texture. {exclude}, no person, no mannequin, "
+        "no hanger, no text, no logos, no watermark."
     )
 
 
@@ -136,18 +148,10 @@ def _shrink(data: bytes, size: int = 640) -> str:
     return _jpeg(buf.getvalue(), size)
 
 
-async def render_piece(client: httpx.AsyncClient, name: str, type_: str, color_hex: str, fit: str) -> str | None:
-    prompt = piece_prompt(type_, color_hex, fit)
-    if GEMINI_KEY:
-        try:
-            return _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
-        except Exception as exc:
-            log.warning("piece shot failed on gemini: %s", type(exc).__name__)
-            return None
-    if not FAL_KEY:
-        return demo_piece(name, color_hex)
-    body = {"prompt": prompt, "image_size": "square_hd", "num_images": 1,
+async def _fal_piece(client: httpx.AsyncClient, prompt: str, seed: int) -> str:
+    body = {"prompt": prompt, "image_size": "square_hd", "num_images": 1, "seed": seed,
             "output_format": "jpeg", "sync_mode": True, "enable_safety_checker": True}
+    last: Exception | None = None
     for model in dict.fromkeys([FAL_PIECE_MODEL, FAL_PIECE_FALLBACK]):
         try:
             r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
@@ -159,16 +163,43 @@ async def render_piece(client: httpx.AsyncClient, name: str, type_: str, color_h
             img.raise_for_status()
             return _shrink(img.content)
         except Exception as exc:
+            last = exc
             log.warning("piece shot failed on %s: %s", model, type(exc).__name__)
-    return None  # a missing piece shot just isn't shown
+    raise last or RuntimeError("no piece model")
 
 
-async def render_pieces(outfit: Outfit, fit: str, skip: set[str]) -> list[str | None]:
+async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tries: int = 3) -> str | None:
+    """One piece shot. With `check` (a vision model), wrong or broken shots are redrawn; after `tries`
+    failed attempts the piece is left out instead of showing a wrong picture."""
+    if not (GEMINI_KEY or FAL_KEY):
+        return demo_piece(item.name, item.color_hex)
+    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot)
+    for attempt in range(tries):
+        try:
+            if GEMINI_KEY:
+                shot = _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
+            else:
+                shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919)
+        except Exception:
+            return None
+        if check is None:
+            return shot
+        try:
+            if await check(shot, _garment(item.type), name_for(item.color_hex, "en").lower()):
+                return shot
+            log.info("piece shot rejected by check (%s, attempt %d)", item.type, attempt + 1)
+        except Exception as exc:  # the check itself failed: don't block the photo on it
+            log.warning("piece check failed: %s", type(exc).__name__)
+            return shot
+    return None
+
+
+async def render_pieces(outfit: Outfit, fit: str, skip: set[str], check=None) -> list[str | None]:
     """A product shot for every piece except the ones shown from the user's own wardrobe photos."""
     import asyncio
 
     async with httpx.AsyncClient(timeout=90) as client:
-        jobs = [render_piece(client, i.name, i.type, i.color_hex, fit) if not (i.wardrobe_id and i.wardrobe_id in skip)
+        jobs = [render_piece(client, i, fit, check) if not (i.wardrobe_id and i.wardrobe_id in skip)
                 else asyncio.sleep(0, result=None) for i in outfit.items]
         return list(await asyncio.gather(*jobs))
 
