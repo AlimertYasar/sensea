@@ -7,7 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>%WEB_TITLE%</title>
     <meta name="description" content="Nasıl hissettiğini yaz; renk–duygu araştırmalarına dayanan bir paletle sana kombin önerelim." />
-    <meta name="theme-color" content="#191022" />
+    <meta name="theme-color" content="#F5F2ED" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="dark light" />
 
     <!-- Installable web app (Add to Home Screen) -->
@@ -31,7 +32,24 @@
       body {
         height: 100%;
         margin: 0;
-        background: #191022; /* no white flash before the app paints */
+        background: #F5F2ED; /* no flash before the app paints */
+      }
+      /* Pin the page to the screen. iOS Safari otherwise scrolls the whole document up when the
+         keyboard opens and doesn't always scroll it back, which shifts the app under the status bar. */
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #111111;
+        }
+      }
+      /* our inputs draw their own border; the browser's focus ring would double it */
+      input:focus,
+      textarea:focus {
+        outline: none;
+      }
+      body {
+        position: fixed;
+        inset: 0;
       }
       body {
         overflow: hidden;
@@ -41,9 +59,26 @@
         -webkit-font-smoothing: antialiased;
       }
       #root {
-        display: flex;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
         height: 100%;
-        flex: 1;
+        display: flex;
+      }
+      /* Home-screen app on iPhone: the page box comes out one status bar short of the screen;
+         100vh is the full screen there (no browser bars). */
+      @media all and (display-mode: standalone) {
+        html {
+          height: 100vh;
+        }
+        body {
+          bottom: auto;
+          height: 100vh;
+        }
+        #root {
+          height: 100vh;
+        }
       }
       /* iOS Safari zooms into inputs smaller than 16px; keep them at least 16px */
       input,
@@ -51,13 +86,89 @@
       select {
         font-size: max(16px, 1em) !important;
       }
-      @media (prefers-color-scheme: light) {
-        html,
-        body {
-          background: #f7f3fa;
-        }
-      }
     </style>
+    <script>
+      // Older iPhones (iOS < 16) lack a few newer JS functions the app's libraries use; add them so the page doesn't stop.
+      (function () {
+        var A = Array.prototype;
+        function def(o, k, f) { if (!o[k]) try { Object.defineProperty(o, k, { value: f, writable: true, configurable: true }); } catch (e) {} }
+        def(A, 'at', function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; });
+        def(A, 'findLast', function (f, t) { for (var i = this.length - 1; i >= 0; i--) if (f.call(t, this[i], i, this)) return this[i]; });
+        def(A, 'findLastIndex', function (f, t) { for (var i = this.length - 1; i >= 0; i--) if (f.call(t, this[i], i, this)) return i; return -1; });
+        def(A, 'toSpliced', function () { var c = this.slice(); c.splice.apply(c, arguments); return c; });
+        def(A, 'toSorted', function (f) { return this.slice().sort(f); });
+        def(A, 'toReversed', function () { return this.slice().reverse(); });
+        def(A, 'with', function (i, v) { var c = this.slice(); c[i < 0 ? c.length + i : i] = v; return c; });
+        def(String.prototype, 'at', function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this.charAt(i); });
+        def(String.prototype, 'replaceAll', function (a, b) { return typeof a === 'string' ? this.split(a).join(b) : this.replace(a, b); });
+        def(Object, 'hasOwn', function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); });
+        if (!window.structuredClone) window.structuredClone = function (v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); };
+      })();
+
+      // Home-screen app on iPhone: make the app exactly as tall as the screen (iOS can report it short).
+      (function () {
+        if (!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches))) return;
+        function fit() {
+          var root = document.getElementById('root');
+          if (!root || !window.screen) return;
+          var portrait = window.innerHeight >= window.innerWidth;
+          var full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+          var h = Math.max(window.innerHeight, full) + 'px';
+          // the page, the body (which clips what's inside it) and the app all get the full screen height
+          document.documentElement.style.height = h;
+          document.body.style.bottom = 'auto';
+          document.body.style.height = h;
+          root.style.height = h;
+        }
+        fit();
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+        document.addEventListener('DOMContentLoaded', fit);
+      })();
+
+      // When the keyboard closes, put the page back where it belongs (iOS sometimes leaves it scrolled up).
+      (function () {
+        function reset() {
+          var el = document.activeElement;
+          if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+          if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+          }
+        }
+        document.addEventListener('focusout', function () { setTimeout(reset, 60); });
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { setTimeout(reset, 60); });
+        window.addEventListener('orientationchange', function () { setTimeout(reset, 300); });
+      })();
+
+      // If the app can't start, show why (and a reload button) instead of an empty page.
+      (function () {
+        var errors = [];
+        function show() {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0 || document.getElementById('boot-fail')) return;
+          var tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0;
+          var box = document.createElement('div');
+          box.id = 'boot-fail';
+          box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px;font:16px/1.5 -apple-system,system-ui,sans-serif;color:#141414;background:#F5F2ED';
+          box.innerHTML =
+            '<b style="font-size:22px">' + (tr ? 'Sensea açılamadı' : 'Sensea could not start') + '</b>' +
+            '<span style="color:#57534D">' + (tr ? 'Sayfayı yenilemeyi dene. Sorun sürerse bu yazının ekran görüntüsünü gönder.' : 'Try reloading. If it keeps happening, send a screenshot of this text.') + '</span>' +
+            '<code style="font-size:12px;color:#6E6A63;word-break:break-word"></code>' +
+            '<button style="margin-top:8px;height:52px;border:0;border-radius:12px;background:#1A1A1A;color:#fff;font-size:16px;font-weight:600">' + (tr ? 'Yenile' : 'Reload') + '</button>';
+          box.querySelector('code').textContent = (errors.join(' | ') || 'timeout') + ' · ' + navigator.userAgent;
+          box.querySelector('button').onclick = function () {
+            if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (x) { x.unregister(); }); location.reload(); });
+            else location.reload();
+          };
+          document.body.appendChild(box);
+        }
+        window.addEventListener('error', function (e) { errors.push(String(e.message || e.error || e.type)); setTimeout(show, 1500); }, true);
+        window.addEventListener('unhandledrejection', function (e) { errors.push(String(e.reason && e.reason.message || e.reason)); });
+        window.addEventListener('load', function () { setTimeout(show, 12000); });
+      })();
+    </script>
   </head>
 
   <body>

@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { ApiError, type ApiErrorCode, recommend } from './api';
 import { useLocale, useT } from './i18n';
 import { useStore } from './store';
-import type { Entry, Occasion, Style, WardrobeItem } from './types';
+import type { Entry, Occasion, OutfitMode, Style, WardrobeItem } from './types';
 import { reportError, track } from './monitoring';
 import { buildPrefs } from './prefs';
 import { getWeather } from './weather';
@@ -24,6 +24,7 @@ export function useGenerate() {
     occasion: Occasion,
     styleOverride?: Style | null,
     anchorIds?: string[],
+    mode: OutfitMode = 'drawing',
   ): Promise<string | null> {
     const { profile, installId, addEntry, tier, wardrobe, entries } = useStore.getState();
     const clean = text.trim();
@@ -37,7 +38,7 @@ export function useGenerate() {
     try {
       const weather = profile.useWeather ? await getWeather(false) : null;
       const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
-      const sendWardrobe = tier === 'plus' && (anchors.length > 0 || (profile.useWardrobe && wardrobeReady(wardrobe)));
+      const sendWardrobe = tier === 'plus' && (anchors.length > 0 || (mode === 'wardrobe' && wardrobeReady(wardrobe)));
       const rec = await recommend(
         {
           text: clean,
@@ -62,6 +63,7 @@ export function useGenerate() {
         weather: weather ?? undefined,
         rec,
         favorite: null,
+        mode,
       };
       addEntry(entry);
       track(anchors.length ? 'anchor_outfit' : 'recommend');

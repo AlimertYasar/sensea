@@ -4,9 +4,9 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { MoodSwatch } from '@/components/MoodSwatch';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
-import { API_URL } from '@/lib/api';
+import { API_URL, ApiError, authConfig, billingCheckout, billingPortal } from '@/lib/api';
+import { useSession } from '@/lib/session';
 import { useT } from '@/lib/i18n';
 import { reportError, track } from '@/lib/monitoring';
 import { buy, getPlans, type Plan, purchasesAvailable, restore } from '@/lib/purchases';
@@ -14,12 +14,6 @@ import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 
 const EULA = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
-const HERO = [
-  { key: 'happy' as const, score: 0.4 },
-  { key: 'confident' as const, score: 0.35 },
-  { key: 'calm' as const, score: 0.25 },
-];
-
 export default function Paywall() {
   const C = useColors();
   const styles = useStyles();
@@ -30,10 +24,31 @@ export default function Paywall() {
   const [busy, setBusy] = useState<string | null>(null);
   const [selected, setSelected] = useState<'premium' | 'plus'>(focus === 'plus' ? 'plus' : 'premium');
 
+  const [webBilling, setWebBilling] = useState(false);
+  const paysOnWeb = useSession((s) => !!s.account?.web_billing);
+
   useEffect(() => {
     track('paywall_view');
     getPlans().then(setPlans).catch(() => setPlans([]));
+    if (Platform.OS === 'web') {
+      authConfig()
+        .then((c) => setWebBilling(c.billing))
+        .catch(() => {});
+    }
   }, []);
+
+  // Website: Stripe Checkout / customer portal in the same tab
+  const webCheckout = async () => {
+    setBusy('web');
+    track('purchase_start');
+    try {
+      const { url } = paysOnWeb && tier !== 'free' ? await billingPortal() : await billingCheckout(selected);
+      window.location.assign(url);
+    } catch (e) {
+      notify(e instanceof ApiError && e.code === 'network' ? t.errNetwork : t.errGeneric);
+      setBusy(null);
+    }
+  };
 
   const notify = (msg: string) => (Platform.OS === 'web' ? globalThis.alert?.(msg) : Alert.alert('Sensea', msg));
 
@@ -113,10 +128,9 @@ export default function Paywall() {
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <IconButton icon="x" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <IconButton icon="x" label={t.close} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
-      <MoodSwatch emotions={HERO} seed="sensea-premium" height={120} radius={26} />
-      <Txt v="h1" style={{ marginTop: S.xl }} accessibilityRole="header">
+      <Txt v="h1" style={{ marginTop: S.md }} accessibilityRole="header">
         {t.paywallTitle}
       </Txt>
       <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
@@ -126,10 +140,25 @@ export default function Paywall() {
       <View style={{ gap: S.md, marginTop: S.xl }}>{(['premium', 'plus'] as const).map(card)}</View>
 
       {plans === null && purchasesAvailable && <ActivityIndicator color={C.text} style={{ marginTop: S.xl }} />}
-      {!purchasesAvailable && (
-        <Txt v="small" color={C.textDim} style={{ marginTop: S.xl }}>
-          {Platform.OS === 'web' ? t.webSubsSoon : t.storeUnavailable}
-        </Txt>
+      {Platform.OS === 'web' && webBilling ? (
+        <>
+          <Button
+            label={paysOnWeb && tier !== 'free' ? t.manage : `${selected === 'plus' ? t.plus : t.premium} · ${t.webPay}`}
+            onPress={webCheckout}
+            loading={busy === 'web'}
+            disabled={!paysOnWeb && tier === selected}
+            style={{ marginTop: S.xl }}
+          />
+          <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.md }}>
+            {t.webPayNote}
+          </Txt>
+        </>
+      ) : (
+        !purchasesAvailable && (
+          <Txt v="small" color={C.textDim} style={{ marginTop: S.xl }}>
+            {Platform.OS === 'web' ? t.webSubsSoon : t.storeUnavailable}
+          </Txt>
+        )
       )}
 
       {Platform.OS !== 'web' && (

@@ -52,6 +52,8 @@ export interface Recommendation {
   wellbeing_concern: boolean;
 }
 
+export type OutfitMode = 'drawing' | 'real' | 'wardrobe';
+
 export interface Entry {
   id: string;
   createdAt: number;
@@ -64,6 +66,9 @@ export interface Entry {
   renders?: Record<number, string>; // outfit index -> local image uri (Premium)
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
+  mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
+  asked?: boolean; // the evening "how was it?" question was answered or skipped
+  shares?: Record<number, string>; // outfit index -> id of the "ask friends" vote page
 }
 
 export interface WardrobeItem {
