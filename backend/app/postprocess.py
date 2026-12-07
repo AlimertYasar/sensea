@@ -8,6 +8,8 @@ here deterministically (never by the LLM), so citations can't be hallucinated.
 
 from __future__ import annotations
 
+import re
+
 import json
 
 from .catalog import EMOTIONS, GARMENTS
@@ -29,8 +31,31 @@ TYPE_ALIASES = {
 MENSWEAR_BLOCK = {"dress", "skirt", "heels", "blouse", "necklace"}
 
 
+_MARKUP = re.compile(r"</?\s*(?:parameter|antml:[a-z_]+|invoke|function_calls|why|tip|vibe|title|name)\b[^>]*>?",
+                     re.IGNORECASE)
+
+
+def clean_text(s: object) -> str:
+    """Drop tool-call markup a model sometimes leaks into a text field (e.g. '</why> <parameter name="tip">')."""
+    t = _MARKUP.sub(" ", str(s or ""))
+    t = re.sub(r"\s+", " ", t).strip()
+    return t.strip('"').strip()
+
+
+def split_leak(why: object, tip: object) -> tuple[str, str]:
+    """If the tip ended up inside 'why' (leaked markup), take it out and use it as the tip."""
+    w, t = str(why or ""), str(tip or "")
+    m = re.search(r"</\s*why\s*>|<\s*parameter[^>]*name=[\"']?tip", w, re.IGNORECASE)
+    if m:
+        rest = re.sub(r"^[^<>]{0,30}>", "", w[m.end():])  # the rest of a '<parameter name="tip">' tag
+        w = w[: m.start()]
+        if not clean_text(t):
+            t = rest
+    return clean_text(w), clean_text(t)
+
+
 def _clip(s: object, n: int) -> str:
-    s = str(s or "").strip()
+    s = clean_text(s)
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
 
@@ -142,6 +167,8 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
 
     items.sort(key=lambda i: SLOT_ORDER[i.slot])
     tr = req.locale == "tr"
+    raw = {**raw}
+    raw["why"], raw["tip"] = split_leak(raw.get("why"), raw.get("tip"))
     return Outfit(
         title=_clip(raw.get("title"), 40) or "Sensea",
         vibe=_clip(raw.get("vibe"), 60),
