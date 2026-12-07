@@ -13,6 +13,7 @@ import type {
   Warmth,
   Weather,
 } from './types';
+import { clearSession, getToken, type Account } from './session';
 
 // Set EXPO_PUBLIC_API_URL in .env (see .env.example). For the Android emulator with
 // a local backend use http://10.0.2.2:8000, for a real phone use your PC's LAN IP.
@@ -25,7 +26,11 @@ const APP_KEY = process.env.EXPO_PUBLIC_APP_KEY;
 // Works only if the backend runs with SENSEA_DEV_TIERS=1. Never set this in production builds.
 export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
-export type ApiErrorCode = 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server';
+export type ApiErrorCode =
+  | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth'
+  // sign-in errors (from the server's detail codes)
+  | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
+  | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED';
 
 export class ApiError extends Error {
   constructor(public code: ApiErrorCode) {
@@ -33,7 +38,13 @@ export class ApiError extends Error {
   }
 }
 
+const AUTH_CODES = new Set([
+  'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
+  'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
+]);
+
 async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000): Promise<T> {
+  const token = getToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
@@ -43,6 +54,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
       headers: {
         'Content-Type': 'application/json',
         'X-Install-Id': installId,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(APP_KEY ? { 'X-Sensea-Key': APP_KEY } : {}),
         ...(DEV_TIER ? { 'X-Dev-Tier': DEV_TIER } : {}),
       },
@@ -54,11 +66,17 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   } finally {
     clearTimeout(timer);
   }
+  if (res.status === 204) return undefined as T;
   if (res.ok) return (await res.json()) as T;
   let detail = '';
   try {
     detail = (await res.json()).detail ?? '';
   } catch {}
+  if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode);
+  if (res.status === 401 && detail === 'AUTH_REQUIRED') {
+    if (token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)
+    throw new ApiError('auth');
+  }
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : detail.endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
   if (res.status === 422) throw new ApiError(detail === 'NOT_A_GARMENT' ? 'not_garment' : 'invalid');
@@ -148,3 +166,36 @@ export const swapPiece = (input: SwapInput, installId: string) =>
 
 export const getMe = (installId: string) =>
   call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number }>('/v1/me', installId);
+
+// ---------------------------------------------------------------- accounts
+export interface AuthReply {
+  token: string;
+  user: Account;
+  created: boolean;
+}
+
+export const authConfig = () => call<{ google: boolean; apple: boolean; reset: boolean }>('/v1/auth/config', '');
+export const register = (email: string, password: string, name: string) =>
+  call<AuthReply>('/v1/auth/register', '', { email, password, name });
+export const login = (email: string, password: string) => call<AuthReply>('/v1/auth/login', '', { email, password });
+export const loginGoogle = (id_token: string, name?: string) => call<AuthReply>('/v1/auth/google', '', { id_token, name });
+export const loginApple = (id_token: string, nonce?: string, name?: string) =>
+  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name });
+export const forgotPassword = (email: string, locale: Locale) => call<void>('/v1/auth/forgot', '', { email, locale });
+export const resetPassword = (email: string, code: string, password: string) =>
+  call<AuthReply>('/v1/auth/reset', '', { email, code, password });
+export const logoutRemote = () => call<void>('/v1/auth/logout', '', {});
+export const getAccount = () => call<Account>('/v1/account', '');
+export const renameAccount = (name: string) => call<Account>('/v1/account', '', { name });
+export const changePassword = (password: string, current?: string) =>
+  call<void>('/v1/account/password', '', { password, current });
+export const deleteAccount = () => call<void>('/v1/account/delete', '', {});
+
+export interface SyncItem {
+  k: string;
+  v: unknown | null;
+  mtime: number;
+}
+export const syncPull = (since: number) =>
+  call<{ items: SyncItem[]; rev: number; more: boolean }>(`/v1/sync?since=${since}`, '', undefined, 30000);
+export const syncPush = (items: SyncItem[]) => call<{ stored: number }>('/v1/sync', '', { items }, 30000);

@@ -41,33 +41,37 @@ interface State {
   addWardrobeItem: (w: WardrobeItem) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
+  /** After signing out: forget this account's data on this device (it stays in the account). */
+  wipeAccountData: () => void;
 }
 
 const MAX_ENTRIES = 300;
 
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
+export const DEFAULT_PROFILE: Profile = {
+  name: '',
+  style: 'casual',
+  styles: ['casual'],
+  fit: 'unisex',
+  locale: null,
+  useWeather: false,
+  useWardrobe: true,
+  appearance: 'dark',
+  avoidColors: [],
+  avoidTypes: [],
+  reminderOn: false,
+  reminderHour: 8,
+  reminderMinute: 0,
+  weeklyOn: false,
+  onboarded: false,
+};
+
 export const useStore = create<State>()(
   persist(
     (set) => ({
       installId: randomId(),
-      profile: {
-        name: '',
-        style: 'casual',
-        styles: ['casual'],
-        fit: 'unisex',
-        locale: null,
-        useWeather: false,
-        useWardrobe: true,
-        appearance: 'dark',
-        avoidColors: [],
-        avoidTypes: [],
-        reminderOn: false,
-        reminderHour: 8,
-        reminderMinute: 0,
-        weeklyOn: false,
-        onboarded: false,
-      },
+      profile: DEFAULT_PROFILE,
       entries: [],
       wardrobe: [],
       tier: 'free',
@@ -118,6 +122,14 @@ export const useStore = create<State>()(
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
       removeWardrobeItem: (id) => set((s) => ({ wardrobe: s.wardrobe.filter((w) => w.id !== id) })),
+      wipeAccountData: () =>
+        set((s) => ({
+          entries: [],
+          wardrobe: [],
+          tier: 'free',
+          // keep this phone's language and look, and don't show the welcome steps again
+          profile: { ...DEFAULT_PROFILE, locale: s.profile.locale, appearance: s.profile.appearance, onboarded: true },
+        })),
     }),
     {
       name: 'sensea-v2',

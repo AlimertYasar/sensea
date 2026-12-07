@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 
+import { AccountCard } from "@/components/AccountCard";
 import { Garment } from "@/components/garments";
 import { StylePicker } from "@/components/StylePicker";
 import { Button, Screen, Segmented, Toggle, Txt } from "@/components/ui";
@@ -120,6 +121,11 @@ export default function Profile() {
           />
         )}
       </View>
+
+      <Txt v="smallSemi" color={C.textDim} style={styles.label}>
+        {t.accountTitle}
+      </Txt>
+      <AccountCard />
 
       <Txt v="smallSemi" color={C.textDim} style={styles.label}>
         {t.yourName}

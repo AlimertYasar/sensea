@@ -31,3 +31,6 @@ export async function restore(): Promise<Tier> {
 }
 
 export const manageUrl = 'https://play.google.com/store/account/subscriptions';
+
+export async function purchasesLogIn(_accountId: string) {}
+export async function purchasesLogOut() {}
