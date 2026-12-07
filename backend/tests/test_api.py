@@ -246,8 +246,10 @@ def test_render_prompt_mentions_pieces_and_refs():
     p = build_prompt(o, "menswear", "sad", with_refs=True)
     assert o.items[0].name in p and "reference photos" in p and "a young adult man" in p and "studio" in p
     from app.images import piece_prompt
-    pp = piece_prompt("leather_belt", "#4A4540", "menswear")
-    assert "white #FFFFFF background" in pp and "one men's leather belt" in pp
+    pp = piece_prompt("leather_belt", "#4A4540", "menswear", "accessory")
+    assert "white #FFFFFF background" in pp and "one men's leather belt" in pp and "No shoes" in pp
+    sp = piece_prompt("loafers", "#E8E2D6", "menswear", "shoes")
+    assert "single men's loafers (just ONE shoe" in sp and "No second shoe" in sp
     from app.images import _whiten
     from PIL import Image
     im = Image.new("RGB", (8, 8), (240, 238, 236)); im.putpixel((0, 0), (80, 60, 40))
@@ -809,3 +811,31 @@ def test_render_with_gemini(monkeypatch):
     assert all(hd["x-goog-api-key"] == "test-key" for _, _, hd in seen)
     body = next(b for u, b, _ in seen if "nano-banana" in u)
     assert body["generationConfig"]["imageConfig"]["aspectRatio"] == "3:4"
+
+
+def test_piece_check_redraws_then_drops(monkeypatch):
+    import asyncio
+    from app import images
+    from app.schemas import OutfitItem
+    monkeypatch.setattr(images, "FAL_KEY", "x")
+    calls = {"n": 0}
+
+    async def fake_fal(client, prompt, seed):
+        calls["n"] += 1
+        return f"data:image/jpeg;base64,{seed}"
+
+    monkeypatch.setattr(images, "_fal_piece", fake_fal)
+    item = OutfitItem(slot="shoes", type="loafers", name="Süet loafer", color_hex="#E8E2D6", color_name="Yulaf")
+    verdicts = iter([False, True])
+
+    async def check(uri, garment, color):
+        return next(verdicts)
+
+    shot = asyncio.run(images.render_piece(None, item, "menswear", check))
+    assert shot and calls["n"] == 2  # the first (bad) shot was redrawn
+
+    async def never(uri, garment, color):
+        return False
+
+    calls["n"] = 0
+    assert asyncio.run(images.render_piece(None, item, "menswear", never)) is None and calls["n"] == 3
