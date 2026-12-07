@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 import os
 import uuid
@@ -17,6 +18,7 @@ from .images import tag_locally
 from .postprocess import _hex, finalize
 from .schemas import Recommendation, RecommendRequest, TagResponse
 
+log = logging.getLogger("sensea.llm")
 MODEL = os.getenv("SENSEA_MODEL", "claude-haiku-5-5")
 VISION_MODEL = os.getenv("SENSEA_VISION_MODEL", MODEL)
 TIMEOUT_S = float(os.getenv("SENSEA_LLM_TIMEOUT", "30"))
@@ -448,12 +450,18 @@ async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
         f"This should be a shop product photo of ONE {garment} (colour roughly {color_name}) on a plain white background.\n"
         "Hard rules (any broken = wrong): 1) it is clearly that kind of garment; 2) no OTHER clothing, shoes or "
         "accessories anywhere in the image; 3) no person, mannequin or body parts; 4) nothing deformed, duplicated, "
-        "merged or overlapping (a shoe photo shows one well-formed shoe); 5) no readable text or big logos.\n"
-        "A slightly different shade, fabric look or small detail is only 'minor', not 'wrong'."
+        "merged or overlapping (a shoe photo shows one well-formed shoe); 5) no large printed text, watermark or "
+        "big logo across the image.\n"
+        "These are fine and NOT a problem: a small sewn-in neck or waist label, buttons, stitching, a hanger loop, "
+        "a soft shadow, a slightly different shade, fabric look or small detail ('minor' at most). "
+        "Only answer 'wrong' when a hard rule is clearly broken."
     )
     r, _ = await call_tool(
         model=VISION_MODEL, system=None, tool=CHECK_TOOL, max_tokens=120,
         content=[{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}},
                  {"type": "text", "text": rules}],
     )
-    return str(r.get("verdict", "ok")) != "wrong"
+    if str(r.get("verdict", "ok")) == "wrong":
+        log.info("piece shot rejected (%s): %s", garment, str(r.get("problem", ""))[:160])
+        return False
+    return True

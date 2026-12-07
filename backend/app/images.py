@@ -119,7 +119,8 @@ def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "", desc: str
                    "toe pointing left, the whole shoe in frame")
         exclude = "No second shoe, no clothing"
     else:
-        subject = f"one {who}{thing}, {colour}, laid perfectly flat and symmetrical, seen straight from above, fully in frame"
+        subject = (f"one {who}{thing}, {colour}, laid perfectly flat and symmetrical, seen straight from above, "
+                   "fully in frame, no brand label")
         exclude = "No shoes, no accessories, no other garments"
     return (
         f"E-commerce product photo of {subject}. It is the only object in the image, centered with generous margins. "
