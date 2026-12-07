@@ -79,7 +79,14 @@ export default function Journal() {
   const list = filter === 'fav' ? entries.filter((e) => e.favorite !== null) : entries;
   const fmtDate = (ts: number) => new Date(ts).toLocaleDateString(lc, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const open = (e: Entry) => router.push({ pathname: '/result/[id]', params: { id: e.id } });
-  const top = week.mix[0];
+  // strongest feeling of the week = the day-colour seen most often (ties: the larger share)
+  const top = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { entry } of weekDays) if (entry) counts.set(entry.rec.dominant, (counts.get(entry.rec.dominant) ?? 0) + 1);
+    const share = (k: string) => week.mix.find((m) => m.key === k)?.share ?? 0;
+    const best = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || share(b) - share(a))[0];
+    return best ? week.mix.find((m) => m.key === best) ?? week.mix[0] : week.mix[0];
+  }, [weekDays, week.mix]);
 
   return (
     <Screen>
