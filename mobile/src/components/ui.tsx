@@ -1,5 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useT } from '@/lib/i18n';
 import { R, S, T, makeStyles, useColors } from '@/lib/theme';
 
 export function tap() {
@@ -105,16 +107,16 @@ export function Button({
       style={({ pressed }) => [
         styles.btn,
         primary ? styles.btnPrimary : styles.btnGhost,
-        (disabled || loading) && { opacity: 0.6 },
+        (disabled || loading) && { opacity: 0.45 },
         pressed && { transform: [{ scale: 0.98 }] },
         style,
       ]}>
       {loading ? (
-        <ActivityIndicator color={primary ? '#fff' : C.text} />
+        <ActivityIndicator color={primary ? C.onBrand : C.text} />
       ) : icon ? (
-        <Feather name={icon} size={18} color={primary ? '#fff' : C.text} />
+        <Feather name={icon} size={18} color={primary ? C.onBrand : C.text} />
       ) : null}
-      <Txt v="bodySemi" color={primary ? '#FFFFFF' : C.text}>
+      <Txt v="bodySemi" color={primary ? C.onBrand : C.text}>
         {label}
       </Txt>
     </Pressable>
@@ -126,11 +128,14 @@ export function Chip({
   selected,
   onPress,
   dot,
+  plus,
 }: {
   label: string;
   selected?: boolean;
   onPress: () => void;
   dot?: string;
+  /** "+ Heyecanlı": adds something rather than selecting it */
+  plus?: boolean;
 }) {
   const C = useColors();
   const styles = useStyles();
@@ -147,8 +152,9 @@ export function Chip({
         selected && styles.chipOn,
         pressed && { opacity: 0.8 },
       ]}>
+      {plus && <Feather name="plus" size={15} color={C.text} />}
       {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
-      <Txt v="smallSemi" color={selected ? C.text : C.textDim}>
+      <Txt v="smallSemi" color={selected ? C.onBrand : C.text}>
         {label}
       </Txt>
     </Pressable>
@@ -180,7 +186,7 @@ export function Segmented<K extends string>({
               onChange(o.key);
             }}
             style={[styles.segItem, on && styles.segOn]}>
-            <Txt v="smallSemi" color={on ? C.text : C.textDim} numberOfLines={1}>
+            <Txt v="smallSemi" color={on ? C.onBrand : C.text} numberOfLines={1}>
               {o.label}
             </Txt>
           </Pressable>
@@ -213,8 +219,49 @@ export function IconButton({
         onPress();
       }}
       style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }]}>
-      <Feather name={icon} size={20} color={color ?? C.text} />
+      <Feather name={icon} size={22} color={color ?? C.text} />
     </Pressable>
+  );
+}
+
+/** Back chevron + optional title and right-side actions, for screens opened from Bugün. */
+export function TopBar({
+  title,
+  right,
+  onBack,
+  backIcon = 'chevron-left',
+}: {
+  title?: string;
+  right?: React.ReactNode;
+  onBack?: () => void;
+  backIcon?: keyof typeof Feather.glyphMap;
+}) {
+  const C = useColors();
+  const t = useT();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, marginTop: S.xs, marginLeft: -10 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.back}
+        hitSlop={10}
+        onPress={() => {
+          tap();
+          if (onBack) onBack();
+          else if (router.canGoBack()) router.back();
+          else router.replace('/');
+        }}
+        style={({ pressed }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>
+        <Feather name={backIcon} size={26} color={C.text} />
+      </Pressable>
+      <View style={{ flex: 1 }}>
+        {title ? (
+          <Txt v="bodySemi" numberOfLines={1}>
+            {title}
+          </Txt>
+        ) : null}
+      </View>
+      {right ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{right}</View> : null}
+    </View>
   );
 }
 
@@ -236,7 +283,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
         height: 32,
         borderRadius: 16,
         padding: 3,
-        backgroundColor: value ? C.brand : C.scheme === 'light' ? '#C9BCD8' : '#4B3A61',
+        backgroundColor: value ? C.brand : C.scheme === 'light' ? '#CFC9BF' : '#444444',
         justifyContent: 'center',
       }}>
       <View
@@ -244,7 +291,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
           width: 26,
           height: 26,
           borderRadius: 13,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: value ? C.onBrand : '#FFFFFF',
           transform: [{ translateX: value ? 20 : 0 }],
           shadowColor: '#000',
           shadowOpacity: 0.2,
@@ -272,7 +319,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   content: { paddingHorizontal: S.gutter, paddingBottom: 48, width: '100%', maxWidth: 640, alignSelf: 'center' },
   btn: {
     minHeight: 56,
-    borderRadius: R.chip,
+    borderRadius: R.button,
     paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
@@ -280,29 +327,28 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     gap: 10,
   },
   btnPrimary: { backgroundColor: C.brand },
-  btnGhost: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.line },
+  btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     paddingHorizontal: 14,
-    minHeight: 38,
+    minHeight: 40,
     borderRadius: R.chip,
     backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: C.surface,
+    borderColor: C.line,
   },
-  chipOn: { borderColor: C.brandSoft, backgroundColor: C.surfaceHigh },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  seg: { flexDirection: 'row', backgroundColor: C.surface, borderRadius: R.chip, padding: 4 },
-  segItem: { flex: 1, minHeight: 40, borderRadius: R.chip, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segOn: { backgroundColor: C.surfaceHigh },
+  chipOn: { borderColor: C.brand, backgroundColor: C.brand },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  seg: { flexDirection: 'row', borderRadius: 10, padding: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  segItem: { flex: 1, minHeight: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segOn: { backgroundColor: C.brand },
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: C.surface,
   },
 }));

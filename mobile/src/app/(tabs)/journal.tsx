@@ -1,16 +1,18 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
 import { MoodSwatch } from '@/components/MoodSwatch';
-import { WeekCard } from '@/components/WeekCard';
-import { Screen, Segmented, Txt } from '@/components/ui';
+import { Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
+import { summarizeWeek } from '@/lib/insights';
+import { track } from '@/lib/monitoring';
+import { FAMILY_SWATCH } from '@/lib/prefs';
 import { useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors } from '@/lib/theme';
+import { F, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
 import type { Entry } from '@/lib/types';
 
 const DAY = 86400000;
@@ -24,69 +26,209 @@ export default function Journal() {
   const styles = useStyles();
   const t = useT();
   const locale = useLocale();
+  const lc = locale === 'tr' ? 'tr-TR' : 'en-GB';
   const entries = useStore((s) => s.entries);
   const [filter, setFilter] = useState<'all' | 'fav'>('all');
+  const [weekOff, setWeekOff] = useState(0);
+  const [weekOpen, setWeekOpen] = useState(false);
+  const [monthOff, setMonthOff] = useState(0);
+  const pct = (v: number) => (locale === 'tr' ? `%${Math.round(v * 100)}` : `${Math.round(v * 100)}%`);
 
-  // 5-week calendar, Monday-first, ending with the current week
-  const weeks = useMemo(() => {
-    const byDay = new Map<string, Entry>();
-    for (const e of entries) if (!byDay.has(dayKey(e.createdAt))) byDay.set(dayKey(e.createdAt), e); // newest wins
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const mondayOffset = (now.getDay() + 6) % 7;
-    const start = now.getTime() - (mondayOffset + 28) * DAY;
-    return Array.from({ length: 5 }, (_, w) =>
-      Array.from({ length: 7 }, (_, d) => {
-        const ts = start + (w * 7 + d) * DAY;
-        return { ts, entry: byDay.get(dayKey(ts)), future: ts > now.getTime() };
-      }),
-    );
+  useEffect(() => {
+    track('weekly_view');
+  }, []);
+
+  // newest reading of each day
+  const byDay = useMemo(() => {
+    const m = new Map<string, Entry>();
+    for (const e of entries) if (!m.has(dayKey(e.createdAt))) m.set(dayKey(e.createdAt), e);
+    return m;
   }, [entries]);
+
+  const week = useMemo(() => summarizeWeek(entries, weekOff), [entries, weekOff]);
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => ({ ts: week.start + i * DAY, entry: byDay.get(dayKey(week.start + i * DAY)) })),
+    [week.start, byDay],
+  );
 
   const weekdayNames = useMemo(() => {
     const base = new Date(2024, 0, 1); // a Monday
-    return Array.from({ length: 7 }, (_, i) =>
-      new Date(base.getTime() + i * DAY).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { weekday: 'narrow' }),
-    );
-  }, [locale]);
+    return Array.from({ length: 7 }, (_, i) => new Date(base.getTime() + i * DAY).toLocaleDateString(lc, { weekday: 'narrow' }));
+  }, [lc]);
+
+  // month grid, Monday-first
+  const month = useMemo(() => {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth() + monthOff, 1);
+    const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const lead = (first.getDay() + 6) % 7;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const cells: ({ day: number; ts: number; entry?: Entry; today: boolean; future: boolean } | null)[] = [];
+    for (let i = 0; i < lead; i++) cells.push(null);
+    for (let d = 1; d <= daysIn; d++) {
+      const ts = new Date(first.getFullYear(), first.getMonth(), d).getTime();
+      cells.push({ day: d, ts, entry: byDay.get(dayKey(ts)), today: ts === today.getTime(), future: ts > today.getTime() });
+    }
+    while (cells.length % 7) cells.push(null);
+    const rows = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+    return { title: first.toLocaleDateString(lc, { month: 'long', year: 'numeric' }), rows };
+  }, [monthOff, byDay, lc]);
 
   const list = filter === 'fav' ? entries.filter((e) => e.favorite !== null) : entries;
-  const fmtDate = (ts: number) =>
-    new Date(ts).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const fmtDate = (ts: number) => new Date(ts).toLocaleDateString(lc, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const open = (e: Entry) => router.push({ pathname: '/result/[id]', params: { id: e.id } });
+  const top = week.mix[0];
 
   return (
     <Screen>
-      <Txt v="h1" style={{ marginTop: S.xl }} accessibilityRole="header">
-        {t.journalTitle}
-      </Txt>
-      <Txt v="small" color={C.textDim} style={{ marginTop: 6 }}>
-        {t.journalHint}
-      </Txt>
+      <TopBar />
+      <View style={styles.titleRow}>
+        <Txt v="h1" accessibilityRole="header" style={{ flex: 1 }}>
+          {t.tabJournal}
+        </Txt>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: weekOpen }}
+          onPress={() => {
+            tap();
+            setWeekOpen(!weekOpen);
+          }}
+          hitSlop={8}
+          style={styles.weekPick}>
+          <Txt v="body">{weekOff === 0 ? t.thisWeek : t.lastWeek}</Txt>
+          <Feather name={weekOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.text} />
+        </Pressable>
+      </View>
+      {weekOpen && (
+        <View style={{ marginBottom: S.md }}>
+          <Segmented
+            options={[
+              { key: '0', label: t.thisWeek },
+              { key: '1', label: t.lastWeek },
+            ]}
+            value={String(weekOff) as '0' | '1'}
+            onChange={(k) => {
+              setWeekOff(Number(k));
+              setWeekOpen(false);
+            }}
+          />
+        </View>
+      )}
 
-      {entries.length > 0 && <WeekCard entries={entries} />}
+      <View style={styles.section}>
+        <Txt v="h3">{t.weekColors}</Txt>
+        <View style={styles.weekRow}>
+          {weekDays.map(({ ts, entry }, i) => (
+            <Pressable
+              key={ts}
+              disabled={!entry}
+              onPress={() => entry && open(entry)}
+              style={{ flex: 1, alignItems: 'center', gap: 8 }}
+              accessibilityLabel={entry ? `${weekdayNames[i]} ${t.emotion[entry.rec.dominant]}` : weekdayNames[i]}>
+              <View style={[styles.dayBlock, entry ? { backgroundColor: EMOTION_COLOR[entry.rec.dominant] } : styles.dayEmpty]} />
+              <Txt v="tiny" color={C.textDim}>
+                {weekdayNames[i]}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
+      </View>
 
-      <View style={styles.calendar}>
-        <View style={styles.week}>
+      <View style={styles.section}>
+        <Txt v="h3">{t.weekSummary}</Txt>
+        {week.readings === 0 ? (
+          <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
+            {t.weekEmpty}
+          </Txt>
+        ) : (
+          <>
+            <View style={styles.summary}>
+              <View style={{ flex: 1.4 }}>
+                <Txt v="small" color={C.textDim}>
+                  {t.dominantFeeling}
+                </Txt>
+                <Txt v="h2" style={{ marginTop: 2 }}>
+                  {top ? t.emotion[top.key] : '—'}
+                </Txt>
+                {top && (
+                  <Txt v="body" color={C.textDim}>
+                    {pct(top.share)}
+                  </Txt>
+                )}
+              </View>
+              <View style={styles.vRule} />
+              <View style={{ flex: 1 }}>
+                <Txt v="small" color={C.textDim}>
+                  {t.readingsCount}
+                </Txt>
+                <Txt v="h2" style={{ marginTop: 2, fontFamily: F.display }}>
+                  {week.readings}
+                </Txt>
+              </View>
+            </View>
+            <Txt v="small" color={C.textDim} style={{ marginTop: S.lg, marginBottom: S.sm }}>
+              {t.weekPalette}
+            </Txt>
+            <View style={styles.weekPalette}>
+              {(week.colors.length ? week.colors.map((f) => FAMILY_SWATCH[f]) : week.mix.slice(0, 5).map((m) => EMOTION_COLOR[m.key])).map(
+                (hex, i) => (
+                  <View key={`${hex}-${i}`} style={{ flex: 1, backgroundColor: hex }} />
+                ),
+              )}
+            </View>
+          </>
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.monthHead}>
+          <Txt v="h3" style={{ flex: 1, textTransform: 'capitalize' }}>
+            {month.title}
+          </Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="‹" hitSlop={10} onPress={() => setMonthOff(monthOff - 1)} style={styles.navBtn}>
+            <Feather name="chevron-left" size={22} color={C.text} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="›"
+            hitSlop={10}
+            disabled={monthOff >= 0}
+            onPress={() => setMonthOff(monthOff + 1)}
+            style={[styles.navBtn, monthOff >= 0 && { opacity: 0.3 }]}>
+            <Feather name="chevron-right" size={22} color={C.text} />
+          </Pressable>
+        </View>
+        <View style={styles.calRow}>
           {weekdayNames.map((n, i) => (
-            <Txt key={i} v="tiny" color={C.textFaint} style={styles.wd}>
+            <Txt key={i} v="small" color={C.textDim} style={styles.wd}>
               {n}
             </Txt>
           ))}
         </View>
-        {weeks.map((week, wi) => (
-          <View key={wi} style={styles.week}>
-            {week.map(({ ts, entry, future }) => (
-              <Pressable
-                key={ts}
-                disabled={!entry}
-                onPress={() => entry && router.push({ pathname: '/result/[id]', params: { id: entry.id } })}
-                accessibilityLabel={entry ? `${new Date(ts).toLocaleDateString()} ${t.emotion[entry.rec.dominant]}` : undefined}
-                style={[
-                  styles.cell,
-                  entry ? { backgroundColor: EMOTION_COLOR[entry.rec.dominant] } : future ? styles.cellFuture : styles.cellEmpty,
-                ]}
-              />
-            ))}
+        {month.rows.map((row, ri) => (
+          <View key={ri} style={styles.calRow}>
+            {row.map((c, ci) =>
+              c ? (
+                <Pressable
+                  key={ci}
+                  disabled={!c.entry}
+                  onPress={() => c.entry && open(c.entry)}
+                  accessibilityLabel={c.entry ? `${c.day} ${t.emotion[c.entry.rec.dominant]}` : String(c.day)}
+                  style={[
+                    styles.cell,
+                    c.entry ? { backgroundColor: EMOTION_COLOR[c.entry.rec.dominant] } : c.future ? styles.cellFuture : styles.cellEmpty,
+                    c.today && styles.cellToday,
+                  ]}>
+                  <Txt v="smallSemi" color={c.entry ? readableOn(EMOTION_COLOR[c.entry.rec.dominant]) : c.future ? C.textFaint : C.textDim}>
+                    {c.day}
+                  </Txt>
+                </Pressable>
+              ) : (
+                <View key={ci} style={[styles.cell, { backgroundColor: 'transparent' }]} />
+              ),
+            )}
           </View>
         ))}
       </View>
@@ -110,31 +252,28 @@ export default function Journal() {
           </Txt>
         </View>
       ) : (
-        <View style={{ marginTop: S.lg, gap: S.md }}>
+        <View style={{ marginTop: S.md }}>
           {list.map((e) => {
             const o = e.rec.outfits[e.favorite ?? 0] ?? e.rec.outfits[0];
             const hero = o.items.find((i) => i.slot === 'top' || i.slot === 'one_piece') ?? o.items[0];
             return (
-              <Pressable
-                key={e.id}
-                onPress={() => router.push({ pathname: '/result/[id]', params: { id: e.id } })}
-                style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}>
-                <MoodSwatch emotions={e.rec.emotions} seed={e.id} height={72} radius={16} style={{ width: 56 }} />
+              <Pressable key={e.id} onPress={() => open(e)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
+                <MoodSwatch emotions={e.rec.emotions} height={56} radius={6} style={{ width: 44 }} />
                 <View style={{ flex: 1 }}>
                   <Txt v="tiny" color={C.textFaint}>
                     {fmtDate(e.createdAt)}
                   </Txt>
                   <Txt v="bodySemi" numberOfLines={1}>
-                    {t.emotion[e.rec.dominant]}, {o.title}
+                    {t.emotion[e.rec.dominant]} · {o.title}
                   </Txt>
                   <Txt v="small" color={C.textDim} numberOfLines={1}>
                     “{e.text}”
                   </Txt>
                 </View>
+                {e.favorite !== null && <Feather name="heart" size={14} color="#E5487A" />}
                 <View style={styles.thumb}>
-                  <Garment type={hero.type} color={hero.color_hex} size={48} />
+                  <Garment type={hero.type} color={hero.color_hex} size={40} />
                 </View>
-                {e.favorite !== null && <Feather name="heart" size={14} color="#FF7A9A" style={styles.heart} />}
               </Pressable>
             );
           })}
@@ -144,15 +283,27 @@ export default function Journal() {
   );
 }
 
-const useStyles = makeStyles((C) => StyleSheet.create({
-  calendar: { marginTop: S.xl, gap: 8, padding: S.lg, borderRadius: R.card, backgroundColor: C.surface },
-  week: { flexDirection: 'row', gap: 8 },
-  wd: { flex: 1, textAlign: 'center' },
-  cell: { flex: 1, aspectRatio: 1, borderRadius: 10 },
-  cellEmpty: { backgroundColor: C.surfaceHigh },
-  cellFuture: { borderWidth: 1, borderColor: C.line, borderStyle: 'dashed' },
-  empty: { alignItems: 'center', gap: S.md, paddingVertical: 48, paddingHorizontal: S.xl },
-  row: { flexDirection: 'row', alignItems: 'center', gap: S.md, padding: 10, borderRadius: R.card, backgroundColor: C.surface },
-  thumb: { width: 60, height: 60, borderRadius: 14, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center' },
-  heart: { position: 'absolute', top: 10, right: 10 },
-}));
+const useStyles = makeStyles((C) =>
+  StyleSheet.create({
+    titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: S.md },
+    weekPick: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    section: { paddingVertical: S.lg, borderTopWidth: 1, borderTopColor: C.line },
+    weekRow: { flexDirection: 'row', gap: 6, marginTop: S.md },
+    dayBlock: { width: '100%', height: 84, borderRadius: 6 },
+    dayEmpty: { backgroundColor: C.surfaceHigh },
+    summary: { flexDirection: 'row', gap: S.lg, marginTop: S.md },
+    vRule: { width: 1, backgroundColor: C.line },
+    weekPalette: { flexDirection: 'row', height: 26, borderRadius: 4, overflow: 'hidden', maxWidth: 320 },
+    monthHead: { flexDirection: 'row', alignItems: 'center', marginBottom: S.sm },
+    navBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    calRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
+    wd: { flex: 1, textAlign: 'center' },
+    cell: { flex: 1, aspectRatio: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+    cellEmpty: { backgroundColor: C.surfaceHigh },
+    cellFuture: { borderWidth: 1, borderColor: C.line },
+    cellToday: { borderWidth: 2, borderColor: C.text },
+    empty: { alignItems: 'center', gap: S.md, paddingVertical: 48, paddingHorizontal: S.xl },
+    row: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
+    thumb: { width: 52, height: 52, borderRadius: R.input, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center' },
+  }),
+);

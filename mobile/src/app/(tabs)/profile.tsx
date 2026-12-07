@@ -16,7 +16,7 @@ import {
 import { AccountCard } from "@/components/AccountCard";
 import { Garment } from "@/components/garments";
 import { StylePicker } from "@/components/StylePicker";
-import { Button, Screen, Segmented, Toggle, Txt } from "@/components/ui";
+import { Button, Screen, Segmented, Toggle, TopBar, Txt } from "@/components/ui";
 import { FITS, GARMENT_SLOTS } from "@/lib/catalog";
 import { useT } from "@/lib/i18n";
 import { track } from "@/lib/monitoring";
@@ -91,7 +91,8 @@ export default function Profile() {
 
   return (
     <Screen>
-      <Txt v="h1" style={{ marginTop: S.xl }} accessibilityRole="header">
+      <TopBar />
+      <Txt v="h1" style={{ marginTop: S.xs }} accessibilityRole="header">
         {t.profileTitle}
       </Txt>
 

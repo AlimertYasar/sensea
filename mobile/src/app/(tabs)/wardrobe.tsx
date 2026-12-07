@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
-import { Button, Screen, Toggle, Txt } from '@/components/ui';
+import { Button, Screen, Toggle, TopBar, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -27,7 +27,8 @@ function Locked() {
   ];
   return (
     <Screen>
-      <Txt v="h1" style={{ marginTop: S.xl }} accessibilityRole="header">
+      <TopBar />
+      <Txt v="h1" style={{ marginTop: S.xs }} accessibilityRole="header">
         {t.lockedTitle}
       </Txt>
       <View style={styles.lockedBoard}>
@@ -69,6 +70,7 @@ export default function Wardrobe() {
 
   return (
     <Screen>
+      <TopBar />
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <Txt v="h1" accessibilityRole="header">
@@ -175,7 +177,7 @@ export default function Wardrobe() {
 }
 
 const useStyles = makeStyles((C) => StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xl },
+  head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xs },
   add: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
   toggle: {
     flexDirection: 'row',
