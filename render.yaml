@@ -1,5 +1,5 @@
 # Render Blueprint: the website and the API, both from this repo.
-# Render → New → Blueprint → pick this repository. See mobile/YAYIN_REHBERI.md ("Web sitesi").
+# Render → New → Blueprint → pick this repository.
 services:
   # ---------------------------------------------------------------- API (FastAPI)
   - type: web
