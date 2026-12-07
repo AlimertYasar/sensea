@@ -155,12 +155,15 @@ class RenderRequest(BaseModel):
     dominant: EmotionKey = "calm"
     locale: Locale = "tr"
     refs: Optional[list[RenderRef]] = Field(default=None, max_length=4)
+    pieces: bool = False  # also make a clean product shot of each piece (shop-style gallery)
 
 
 class RenderResponse(BaseModel):
     image: str  # data:image/jpeg;base64,...
     provider: str
     remaining: int
+    # one product shot per outfit item (same order); None where the user's own wardrobe photo is used
+    pieces: list[Optional[str]] = []
 
 
 # ---- premium plus: wardrobe tagging -----------------------------------------------
