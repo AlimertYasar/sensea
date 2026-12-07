@@ -521,10 +521,15 @@ const en: Dict = {
 const DICTS: Record<Locale, Dict> = { tr, en };
 
 export function deviceLocale(): Locale {
-  const code = getLocales()[0]?.languageCode ?? 'en';
-  return code === 'tr' ? 'tr' : 'en';
+  // Turkish if the phone lists Turkish anywhere, its region is Turkey, or it is on Turkey's time zone
+  // (many phones in Turkey run in English); otherwise English.
+  const locales = getLocales();
+  if (locales.some((l) => l.languageCode === 'tr' || l.regionCode === 'TR')) return 'tr';
+  try {
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Istanbul') return 'tr';
+  } catch {}
+  return 'en';
 }
-
 export function useLocale(): Locale {
   const pref = useStore((s) => s.profile.locale);
   return pref ?? deviceLocale();
