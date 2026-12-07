@@ -1,0 +1,210 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, Platform, StyleSheet, TextInput, View } from 'react-native';
+
+import { Row, Section } from '@/components/settings';
+import { Button, Screen, TopBar, Txt } from '@/components/ui';
+import { deleteMyAccount, refreshAccount, signOut } from '@/lib/account';
+import { ApiError, changePassword } from '@/lib/api';
+import { useLocale, useT } from '@/lib/i18n';
+import { updateAccount, useSession } from '@/lib/session';
+import { useStore } from '@/lib/store';
+import { syncNow, useSyncStatus } from '@/lib/sync';
+import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+
+function confirm(title: string, message: string, action: string, cancel: string, onYes: () => void) {
+  if (Platform.OS === 'web') {
+    if (globalThis.confirm?.(`${title}\n\n${message}`)) onYes();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: cancel, style: 'cancel' },
+    { text: action, style: 'destructive', onPress: onYes },
+  ]);
+}
+
+export default function AccountSettings() {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const locale = useLocale();
+  const account = useSession((s) => s.account);
+  const profileName = useStore((s) => s.profile.name);
+  const setProfile = useStore((s) => s.setProfile);
+  const sync = useSyncExternalStore(useSyncStatus.subscribe, useSyncStatus.get, useSyncStatus.get);
+  const [name, setName] = useState(profileName);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<null | 'pw' | 'out' | 'delete'>(null);
+
+  useEffect(() => {
+    refreshAccount();
+  }, []);
+
+  if (!account) return null;
+
+  const time = sync.last
+    ? new Date(sync.last).toLocaleTimeString(locale === 'tr' ? 'tr-TR' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+    : '';
+  const status = sync.busy ? t.syncing : sync.error ? t.syncError : sync.last ? t.syncedAt.replace('{time}', time) : t.syncing;
+  const fail = (e: unknown) => setMsg({ ok: false, text: t.authErr[e instanceof ApiError ? e.code : 'other'] ?? t.authErr.other });
+
+  const savePassword = async () => {
+    setBusy('pw');
+    setMsg(null);
+    try {
+      await changePassword(next, account.has_password ? current : undefined);
+      setMsg({ ok: true, text: t.passwordChanged });
+      setPwOpen(false);
+      setCurrent('');
+      setNext('');
+      if (!account.has_password) updateAccount({ ...account, has_password: true, providers: [...account.providers, 'password'] });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Screen>
+      <TopBar />
+      <Txt v="h1" accessibilityRole="header">
+        {t.accountScreenTitle}
+      </Txt>
+
+      <Section>
+        <View style={styles.nameRow}>
+          <Txt v="body" style={{ width: 96 }}>
+            {t.yourName}
+          </Txt>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            onEndEditing={() => setProfile({ name: name.trim() })}
+            onBlur={() => setProfile({ name: name.trim() })}
+            placeholder={t.namePlaceholder}
+            placeholderTextColor={C.textFaint}
+            maxLength={30}
+            style={styles.nameInput}
+            accessibilityLabel={t.yourName}
+          />
+        </View>
+        <Row label={t.authEmail} value={account.email ?? '—'} />
+        <Row label={t.signInWith} value={account.providers.map((p) => t.accountVia[p] ?? p).join(', ')} />
+        <Row
+          label={t.syncTitle}
+          hint={status}
+          chevron={false}
+          right={sync.busy ? <ActivityIndicator size="small" color={C.textDim} /> : undefined}
+          onPress={() => syncNow()}
+        />
+      </Section>
+
+      <Section>
+        {!!account.email && (
+          <Row
+            icon="key"
+            label={account.has_password ? t.changePassword : t.setPassword}
+            onPress={() => setPwOpen(!pwOpen)}
+          />
+        )}
+        {pwOpen && (
+          <View style={styles.pw}>
+            {account.has_password && (
+              <TextInput
+                value={current}
+                onChangeText={setCurrent}
+                placeholder={t.currentPassword}
+                placeholderTextColor={C.textFaint}
+                secureTextEntry
+                autoComplete="current-password"
+                textContentType="password"
+                style={styles.input}
+                accessibilityLabel={t.currentPassword}
+              />
+            )}
+            <TextInput
+              value={next}
+              onChangeText={setNext}
+              placeholder={`${t.authNewPassword} (${t.authPasswordHint.toLocaleLowerCase(locale)})`}
+              placeholderTextColor={C.textFaint}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              style={styles.input}
+              accessibilityLabel={t.authNewPassword}
+            />
+            <Button
+              label={t.save}
+              onPress={savePassword}
+              loading={busy === 'pw'}
+              disabled={next.length < 8 || (account.has_password && !current)}
+              style={{ minHeight: 48 }}
+            />
+          </View>
+        )}
+        <Row
+          icon="log-out"
+          label={t.signOut}
+          chevron={false}
+          disabled={!!busy}
+          right={busy === 'out' ? <ActivityIndicator size="small" color={C.text} /> : undefined}
+          onPress={() =>
+            confirm(t.signOut, t.signOutConfirm, t.signOut, t.cancel, async () => {
+              setBusy('out');
+              await signOut();
+            })
+          }
+        />
+      </Section>
+      {msg && (
+        <Txt v="small" color={msg.ok ? C.textDim : C.danger} style={{ marginTop: S.md }} accessibilityLiveRegion="polite">
+          {msg.text}
+        </Txt>
+      )}
+
+      <Section note={t.deleteAccountNote}>
+        <Row
+          icon="user-x"
+          label={t.deleteAccount}
+          danger
+          chevron={false}
+          disabled={!!busy}
+          right={busy === 'delete' ? <ActivityIndicator size="small" color={C.danger} /> : undefined}
+          onPress={() =>
+            confirm(t.deleteAccount, t.deleteAccountConfirm, t.delete, t.cancel, async () => {
+              setBusy('delete');
+              try {
+                await deleteMyAccount();
+              } catch (e) {
+                setBusy(null);
+                fail(e);
+              }
+            })
+          }
+        />
+      </Section>
+    </Screen>
+  );
+}
+
+const useStyles = makeStyles((C) =>
+  StyleSheet.create({
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line },
+    nameInput: { flex: 1, height: 44, color: C.text, fontFamily: F.body, fontSize: 16, textAlign: 'right' },
+    pw: { gap: S.sm, paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.line },
+    input: {
+      height: 48,
+      paddingHorizontal: 14,
+      borderRadius: R.input,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+      color: C.text,
+      fontFamily: F.body,
+      fontSize: 16,
+    },
+  }),
+);

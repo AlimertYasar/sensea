@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "sensea",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#191022",
+    "backgroundColor": "#F5F2ED",
     "ios": {
       "bundleIdentifier": "com.alimertyasar.sensea",
       "buildNumber": "1",
@@ -44,8 +44,8 @@
       "name": "Sensea",
       "shortName": "Sensea",
       "lang": "tr",
-      "themeColor": "#191022",
-      "backgroundColor": "#191022",
+      "themeColor": "#F5F2ED",
+      "backgroundColor": "#F5F2ED",
       "description": "Nasıl hissettiğini yaz; renk–duygu araştırmalarına dayanan bir paletle sana kombin önerelim."
     },
     "plugins": [

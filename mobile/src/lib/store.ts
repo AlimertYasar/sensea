@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import type { Entry, Fit, Locale, OutfitItem, Style, Tier, WardrobeItem } from './types';
+import { useSession } from './session';
+import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
   name: string;
@@ -12,6 +13,8 @@ export interface Profile {
   locale: Locale | null; // null = follow device
   useWeather: boolean;
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
+  /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
+  outfitMode: OutfitMode;
   appearance: 'dark' | 'light' | 'system';
   avoidColors: string[]; // colour families never to suggest
   avoidTypes: string[]; // garment types never to suggest
@@ -19,6 +22,9 @@ export interface Profile {
   reminderHour: number;
   reminderMinute: number;
   weeklyOn: boolean; // Sunday evening weekly summary notification
+  eveningOn: boolean; // evening "how was today's outfit?" reminder
+  /** weekly challenges finished, e.g. "2026-12-07:days3" (week start date : challenge) */
+  badges: string[];
   onboarded: boolean;
 }
 
@@ -36,38 +42,48 @@ interface State {
   setRender: (id: string, outfitIndex: number, uri: string) => void;
   setFeedback: (id: string, outfitIndex: number, v: 'like' | 'dislike' | null) => void;
   setWorn: (id: string, outfitIndex: number) => void;
+  /** the evening question was answered (or skipped) for this entry */
+  markAsked: (id: string) => void;
+  setShareId: (id: string, outfitIndex: number, shareId: string) => void;
   replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem) => void;
   clearHistory: () => void;
   addWardrobeItem: (w: WardrobeItem) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
+  /** After signing out: forget this account's data on this device (it stays in the account). */
+  wipeAccountData: () => void;
 }
 
 const MAX_ENTRIES = 300;
 
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
+export const DEFAULT_PROFILE: Profile = {
+  name: '',
+  style: 'casual',
+  styles: ['casual'],
+  fit: 'unisex',
+  locale: null,
+  useWeather: false,
+  useWardrobe: true,
+  outfitMode: 'drawing',
+  appearance: 'system',
+  avoidColors: [],
+  avoidTypes: [],
+  reminderOn: false,
+  reminderHour: 8,
+  reminderMinute: 0,
+  weeklyOn: false,
+  eveningOn: false,
+  badges: [],
+  onboarded: false,
+};
+
 export const useStore = create<State>()(
   persist(
     (set) => ({
       installId: randomId(),
-      profile: {
-        name: '',
-        style: 'casual',
-        styles: ['casual'],
-        fit: 'unisex',
-        locale: null,
-        useWeather: false,
-        useWardrobe: true,
-        appearance: 'dark',
-        avoidColors: [],
-        avoidTypes: [],
-        reminderOn: false,
-        reminderHour: 8,
-        reminderMinute: 0,
-        weeklyOn: false,
-        onboarded: false,
-      },
+      profile: DEFAULT_PROFILE,
       entries: [],
       wardrobe: [],
       tier: 'free',
@@ -79,7 +95,12 @@ export const useStore = create<State>()(
           else if (p.style) next.styles = [p.style];
           return { profile: next };
         }),
-      setTier: (tier) => set({ tier }),
+      setTier: (tier) => {
+        // a tier granted to the account by hand wins over a lower store subscription
+        const granted = useSession.getState().account?.granted_tier;
+        const rank = { free: 0, premium: 1, plus: 2 } as const;
+        set({ tier: granted && rank[granted] > rank[tier] ? granted : tier });
+      },
       addEntry: (e) => set((s) => ({ entries: [e, ...s.entries].slice(0, MAX_ENTRIES) })),
       toggleFavorite: (id, idx) =>
         set((s) => ({
@@ -101,6 +122,9 @@ export const useStore = create<State>()(
         })),
       setWorn: (id, idx) =>
         set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx } : e)) })),
+      setShareId: (id, idx, sid) =>
+        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, shares: { ...(e.shares ?? {}), [idx]: sid } } : e)) })),
+      markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
       replaceItem: (id, oi, ii, item) =>
         set((s) => ({
           entries: s.entries.map((e) => {
@@ -118,26 +142,39 @@ export const useStore = create<State>()(
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
       removeWardrobeItem: (id) => set((s) => ({ wardrobe: s.wardrobe.filter((w) => w.id !== id) })),
+      wipeAccountData: () =>
+        set((s) => ({
+          entries: [],
+          wardrobe: [],
+          tier: 'free',
+          // keep this phone's language and look, and don't show the welcome steps again
+          profile: { ...DEFAULT_PROFILE, locale: s.profile.locale, appearance: s.profile.appearance, onboarded: true },
+        })),
     }),
     {
       name: 'sensea-v2',
-      version: 6,
+      version: 8,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: ({ installId, profile, entries, wardrobe, tier }) => ({ installId, profile, entries, wardrobe, tier }),
-      migrate: (persisted: any) => ({
+      migrate: (persisted: any, from: number) => ({
         ...persisted,
         wardrobe: persisted?.wardrobe ?? [],
         tier: persisted?.tier ?? 'free',
         profile: {
           useWardrobe: true,
-          appearance: 'dark',
+          outfitMode: 'drawing',
+          appearance: 'system',
           avoidColors: [],
           avoidTypes: [],
           reminderOn: false,
           reminderHour: 8,
           reminderMinute: 0,
           weeklyOn: false,
+          eveningOn: false,
+          badges: [],
           ...(persisted?.profile ?? {}),
+          // v7 redesign: the old default (dark) becomes "follow the phone"; an explicit light choice stays
+          ...(from < 7 && persisted?.profile?.appearance !== 'light' ? { appearance: 'system' } : {}),
           styles: persisted?.profile?.styles ?? [persisted?.profile?.style ?? 'casual'],
         },
       }),

@@ -49,7 +49,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
             </View>
             {on && (
               <View style={styles.check}>
-                {order === 0 ? <Feather name="star" size={12} color="#FFFFFF" /> : <Feather name="check" size={13} color="#FFFFFF" />}
+                {order === 0 ? <Feather name="star" size={12} color={C.onBrand} /> : <Feather name="check" size={13} color={C.onBrand} />}
               </View>
             )}
             <Txt v="h3" style={{ marginTop: 10 }}>

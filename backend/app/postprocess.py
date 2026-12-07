@@ -43,6 +43,11 @@ def _hex(v: object) -> str | None:
     return s.upper() if HEX_RE.match(s) else None
 
 
+# A feeling has to carry at least this share to be shown; smaller scores are the model hedging
+# ("mutluyum" -> happy 0.8 + excited 0.1 + calm 0.1) and are folded back into the real feelings.
+MIN_SHARE = 0.12
+
+
 def normalise_emotions(raw: dict) -> list[tuple[str, float]]:
     scores = {}
     for k in EMOTIONS:
@@ -56,6 +61,9 @@ def normalise_emotions(raw: dict) -> list[tuple[str, float]]:
         scores["calm"] = 1.0
         total = 1.0
     ranked = sorted(((k, v / total) for k, v in scores.items()), key=lambda kv: kv[1], reverse=True)
+    kept = [(k, v) for k, v in ranked if v >= MIN_SHARE] or ranked[:1]
+    kept_total = sum(v for _, v in kept)
+    ranked = [(k, v / kept_total) for k, v in kept] + [(k, 0.0) for k, _ in ranked[len(kept):]]
     rounded = [(k, round(v, 3)) for k, v in ranked]
     drift = round(1 - sum(v for _, v in rounded), 3)
     rounded[0] = (rounded[0][0], round(rounded[0][1] + drift, 3))

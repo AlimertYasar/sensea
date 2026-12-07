@@ -1,7 +1,7 @@
 // In-app subscriptions via RevenueCat (wraps Apple App Store + Google Play billing).
 // Digital subscriptions MUST go through the stores' billing on both platforms.
 //
-// Setup (see YAYIN_REHBERI.md): create products in App Store Connect / Play Console,
+// Setup: create products in App Store Connect / Play Console,
 // add them to RevenueCat with entitlements "premium" and "plus", then set
 // EXPO_PUBLIC_RC_IOS_KEY / EXPO_PUBLIC_RC_ANDROID_KEY.
 // Purchases don't work in Expo Go or on web; use a development build.
@@ -95,3 +95,21 @@ export const manageUrl = Platform.select({
   ios: 'https://apps.apple.com/account/subscriptions',
   default: 'https://play.google.com/store/account/subscriptions',
 });
+
+/** Tie purchases to the signed-in account, so a subscription follows it to other devices. */
+export async function purchasesLogIn(accountId: string) {
+  if (!rc) return;
+  try {
+    const { customerInfo } = await rc.logIn(accountId);
+    useStore.getState().setTier(tierFrom(customerInfo));
+  } catch (e) {
+    console.warn('RevenueCat logIn failed', e);
+  }
+}
+
+export async function purchasesLogOut() {
+  if (!rc) return;
+  try {
+    await rc.logOut();
+  } catch {}
+}

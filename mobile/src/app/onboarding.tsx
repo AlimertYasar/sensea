@@ -3,25 +3,19 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { MoodSwatch } from '@/components/MoodSwatch';
 import { PrivacyContent } from '@/components/PrivacyContent';
+import { WelcomeDemo } from '@/components/WelcomeDemo';
 import { StylePicker } from '@/components/StylePicker';
 import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { FITS } from '@/lib/catalog';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { ensurePermission } from '@/lib/notifications';
+import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Fit, Style } from '@/lib/types';
 import { getWeather } from '@/lib/weather';
-
-const DEMO = [
-  { key: 'excited' as const, score: 0.42 },
-  { key: 'calm' as const, score: 0.3 },
-  { key: 'happy' as const, score: 0.18 },
-  { key: 'confident' as const, score: 0.1 },
-];
 
 const STEPS = 4;
 
@@ -29,9 +23,11 @@ export default function Onboarding() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const locale = useLocale();
   const { height } = useWindowDimensions();
   const setProfile = useStore((s) => s.setProfile);
   const saved = useStore((s) => s.profile);
+  const signedIn = useSession((s) => !!s.token);
   const [step, setStep] = useState(0);
   const [styles_, setStyles] = useState<Style[]>(saved.styles?.length ? saved.styles : ['casual']);
   const [fit, setFit] = useState<Fit>(saved.fit ?? 'unisex');
@@ -48,6 +44,7 @@ export default function Onboarding() {
 
   const finish = () => {
     track('onboarding_done');
+    useSession.setState({ authMode: 'signup', skippedWelcome: false });
     setProfile({
       styles: styles_,
       style: styles_[0],
@@ -75,47 +72,81 @@ export default function Onboarding() {
     if (!ok) setNote(t.notifDenied);
   };
 
-  // Small phones (iPhone SE) get a shorter swatch so the text and button fit without scrolling.
-  const swatchH = Math.max(150, Math.min(280, Math.round(height * 0.28)));
+  const compact = height < 720; // iPhone SE and other short screens
   const last = step === STEPS - 1;
 
   const footer = (
-    <View style={styles.footerRow}>
-      {step > 0 && (
+    <View style={{ gap: S.sm }}>
+      <View style={styles.footerRow}>
+        {step > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.back}
+            onPress={() => go(step - 1)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
+            <Feather name="arrow-left" size={20} color={C.text} />
+          </Pressable>
+        )}
+        <Button
+          label={last ? t.start : t.next}
+          onPress={() => (last ? finish() : go(step + 1))}
+          style={{ flex: 1 }}
+        />
+      </View>
+      {step === 0 && !signedIn && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.back}
-          onPress={() => go(step - 1)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
-          <Feather name="arrow-left" size={20} color={C.text} />
+          onPress={() => {
+            // returning user on a new device: their saved profile comes back after signing in
+            useSession.setState({ authMode: 'login', skippedWelcome: true });
+            setProfile({ onboarded: true });
+          }}
+          hitSlop={6}
+          style={{ alignSelf: 'center', paddingVertical: 4 }}>
+          <Txt v="smallSemi" color={C.brandSoft}>
+            {t.haveAccount}
+          </Txt>
         </Pressable>
       )}
-      <Button
-        label={last ? t.start : t.next}
-        onPress={() => (last ? finish() : go(step + 1))}
-        style={{ flex: 1 }}
-      />
     </View>
   );
 
   return (
     <Screen edges={['top', 'bottom']} footer={footer}>
-      <View style={styles.dots} accessibilityLabel={`${step + 1}/${STEPS}`}>
+      <View style={styles.topRow}>
+        <View style={[styles.dots, { flex: 1 }]} accessibilityLabel={`${step + 1}/${STEPS}`}>
         {Array.from({ length: STEPS }, (_, i) => (
           <View key={i} style={[styles.dot, i <= step && styles.dotDone, i === step && styles.dotOn]} />
         ))}
+        </View>
+        <View style={styles.lang} accessibilityRole="tablist">
+          {(['tr', 'en'] as const).map((l) => (
+            <Pressable
+              key={l}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: locale === l }}
+              accessibilityLabel={l === 'tr' ? 'Türkçe' : 'English'}
+              hitSlop={6}
+              onPress={() => setProfile({ locale: l })}
+              style={[styles.langItem, locale === l && styles.langOn]}>
+              <Txt v="smallSemi" color={locale === l ? C.text : C.textFaint}>
+                {l.toUpperCase()}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
       </View>
 
       {step === 0 && (
         <Animated.View entering={FadeIn.duration(500)}>
-          <MoodSwatch emotions={DEMO} seed="sensea-welcome" height={swatchH} animate style={{ marginTop: S.lg }} />
-          <Txt v="hero" style={styles.hero}>
+          <Txt v="hero" style={[styles.hero, compact && { fontSize: 34, lineHeight: 38 }]}>
             {t.obTitle1}
           </Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }}>
+          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
             {t.obBody1}
           </Txt>
+          <WelcomeDemo compact={compact} />
           <Txt v="smallSemi" color={C.textFaint} style={styles.howTitle}>
             {t.obHowTitle.toLocaleUpperCase()}
           </Txt>
@@ -250,11 +281,15 @@ export default function Onboarding() {
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    dots: { flexDirection: 'row', gap: 6, marginTop: S.lg },
+    topRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
+    dots: { flexDirection: 'row', gap: 6 },
+    lang: { flexDirection: 'row', backgroundColor: C.surface, borderRadius: R.chip, padding: 3 },
+    langItem: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.chip },
+    langOn: { backgroundColor: C.surfaceHigh },
     dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.line },
     dotDone: { backgroundColor: C.brandSoft, opacity: 0.45 },
     dotOn: { opacity: 1 },
-    hero: { marginTop: S.xl, fontSize: 40, lineHeight: 44 },
+    hero: { marginTop: S.lg, fontSize: 40, lineHeight: 44 },
     howTitle: { marginTop: S.xl, marginBottom: S.md, letterSpacing: 1.2 },
     howRow: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start' },
     howNum: {

@@ -1,11 +1,12 @@
 # Render Blueprint: the website and the API, both from this repo.
-# Render → New → Blueprint → pick this repository. See mobile/YAYIN_REHBERI.md ("Web sitesi").
+# Render → New → Blueprint → pick this repository.
 services:
   # ---------------------------------------------------------------- API (FastAPI)
   - type: web
     name: sensea-api
     runtime: docker
     region: frankfurt        # closest Render region to Turkey
+    autoDeployTrigger: commit
     rootDir: backend         # monorepo: the API lives in /backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -29,7 +30,7 @@ services:
         sync: false
       - key: SENSEA_CONTACT_EMAIL
         sync: false
-      - key: SENSEA_ADMIN_KEY    # for /v1/stats
+      - key: SENSEA_ADMIN_KEY    # opens the usage dashboard at /admin
         generateValue: true
       - key: SENSEA_APP_KEY      # the website and the apps send this; generated once, copied to the site below
         generateValue: true
@@ -37,11 +38,34 @@ services:
         generateValue: true
       - key: REVENUECAT_SECRET_KEY
         sync: false
+      # Accounts. Google: the OAuth client IDs (web, iOS, Android), comma-separated.
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      # Apple: the app's bundle id, plus the web Services ID if Sign in with Apple is used on the website.
+      - key: APPLE_CLIENT_IDS
+        value: com.alimertyasar.sensea
+      # Password reset emails (resend.com). Without it, "Forgot password" is hidden.
+      - key: RESEND_API_KEY
+        sync: false
+      # Web subscriptions (Stripe). Until all four are set, the website shows "coming soon".
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_PREMIUM
+        sync: false
+      - key: STRIPE_PRICE_PLUS
+        sync: false
+      - key: SENSEA_WEB_URL
+        value: https://sensea-web.onrender.com
+      - key: SENSEA_MAIL_FROM
+        sync: false
 
   # ---------------------------------------------------------------- Website (Expo web, installable PWA)
   - type: web
     name: sensea-web
     runtime: static
+    autoDeployTrigger: commit
     rootDir: mobile
     buildCommand: npm ci && npx expo export --platform web --output-dir dist
     staticPublishPath: dist
@@ -65,6 +89,10 @@ services:
           name: sensea-api
           type: web
           envVarKey: SENSEA_CONTACT_EMAIL
+      - key: EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID # Google sign-in on the website (public id, not a secret)
+        sync: false
+      - key: EXPO_PUBLIC_APPLE_SERVICE_ID     # Sign in with Apple on the website (optional)
+        sync: false
       - key: NODE_VERSION
         value: "22"
     routes:

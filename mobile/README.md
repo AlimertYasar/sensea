@@ -31,7 +31,7 @@ Nasıl hissettiğini yazarsın; Sensea bunu bir duygu karışımına, bir renk h
 - **İzleme:**
   - Sentry ile çökme raporları alınıyor. `EXPO_PUBLIC_SENTRY_DSN` boşsa kapalı.
   - Backend'de anonim, günlük olay sayaçları tutuluyor (`/v1/events`, `/v1/stats`).
-- **Abonelik altyapısı:** Paywall ekranı ve RevenueCat ile App Store / Google Play abonelikleri. Kurulum `YAYIN_REHBERI.md` dosyasının 5. bölümünde.
+- **Abonelik altyapısı:** Paywall ekranı ve RevenueCat ile App Store / Google Play abonelikleri.
 - **Diğer:**
   - Hesap yok, veriler sadece cihazda tutulur.
   - Zor bir dönem sinyali verildiğinde destek kartı çıkar.
@@ -84,4 +84,3 @@ store/                   Mağaza metinleri, Play ikon (512) ve feature graphic (
 
 Yeni bir kıyafet tipi eklersen iki yeri birlikte güncelle: backend'de `app/catalog.py` içindeki `GARMENTS` sözlüğü ve buradaki `garments.tsx`.
 
-Yayınlama adımları için `YAYIN_REHBERI.md` dosyasına bak.

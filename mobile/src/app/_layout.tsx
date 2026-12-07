@@ -1,11 +1,8 @@
-// per-weight imports so only the 7 weights we use end up in the build
-import { BricolageGrotesque_500Medium } from "@expo-google-fonts/bricolage-grotesque/500Medium";
-import { BricolageGrotesque_700Bold } from "@expo-google-fonts/bricolage-grotesque/700Bold";
-import { BricolageGrotesque_800ExtraBold } from "@expo-google-fonts/bricolage-grotesque/800ExtraBold";
-import { Figtree_400Regular } from "@expo-google-fonts/figtree/400Regular";
-import { Figtree_500Medium } from "@expo-google-fonts/figtree/500Medium";
-import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
-import { Figtree_700Bold } from "@expo-google-fonts/figtree/700Bold";
+// per-weight imports so only the weights we use end up in the build
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold";
 import { useFonts } from "expo-font";
 import {
   DarkTheme,
@@ -16,14 +13,17 @@ import {
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { track, wrapRoot } from "@/lib/monitoring";
 import { useLocale } from "@/lib/i18n";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
-import { initPurchases } from "@/lib/purchases";
+import { initPurchases, purchasesLogIn } from "@/lib/purchases";
 import { WebFrame } from "@/components/WebFrame";
 import { useStore } from "@/lib/store";
+import { captureInvite, loadSession, useSession } from "@/lib/session";
+import { startSync } from "@/lib/sync";
+import { refreshAccount } from "@/lib/account";
 import { useColors } from "@/lib/theme";
 import { warmUpApi } from "@/lib/web";
 
@@ -32,18 +32,33 @@ warmUpApi(); // website: wake a sleeping API while the page loads
 
 function RootLayout() {
   const C = useColors();
-  const [fontsLoaded] = useFonts({
-    BricolageGrotesque_500Medium,
-    BricolageGrotesque_700Bold,
-    BricolageGrotesque_800ExtraBold,
-    Figtree_400Regular,
-    Figtree_500Medium,
-    Figtree_600SemiBold,
-    Figtree_700Bold,
+  const [fontsLoaded, fontError] = useFonts({
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    Geist_700Bold,
   });
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.profile.onboarded);
-  const ready = fontsLoaded && hydrated;
+  // Never wait forever: if fonts fail or are slow (mobile data, Safari), start with system fonts.
+  const [fontTimeout, setFontTimeout] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setFontTimeout(true), 3500);
+    return () => clearTimeout(id);
+  }, []);
+  const sessionReady = useSession((s) => s.ready);
+  const signedIn = useSession((s) => !!s.token);
+  useEffect(() => {
+    loadSession();
+    captureInvite();
+  }, []);
+  useEffect(() => {
+    if (hydrated && sessionReady) startSync();
+  }, [hydrated, sessionReady]);
+  useEffect(() => {
+    if (hydrated && signedIn) refreshAccount(); // picks up a tier granted to the account
+  }, [hydrated, signedIn]);
+  const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated && sessionReady;
 
   const installId = useStore((s) => s.installId);
 
@@ -53,7 +68,11 @@ function RootLayout() {
 
   useEffect(() => {
     if (!hydrated) return;
-    initPurchases(installId);
+    initPurchases(installId).then(() => {
+      // purchases belong to the account (RevenueCat app user id = account id)
+      const id = useSession.getState().account?.id;
+      if (id) purchasesLogIn(id);
+    });
     track("app_open");
   }, [hydrated, installId]);
 
@@ -63,6 +82,7 @@ function RootLayout() {
   const reminderHour = useStore((s) => s.profile.reminderHour);
   const reminderMinute = useStore((s) => s.profile.reminderMinute);
   const weeklyOn = useStore((s) => s.profile.weeklyOn);
+  const eveningOn = useStore((s) => s.profile.eveningOn ?? false);
   useEffect(() => {
     if (!hydrated) return;
     syncReminders({
@@ -70,14 +90,23 @@ function RootLayout() {
       reminderHour,
       reminderMinute,
       weeklyOn,
+      eveningOn,
       locale,
     });
-  }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, locale]);
+  }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, eveningOn, locale]);
 
   useEffect(() => {
-    if (!ready || !onboarded) return;
+    if (!ready || !onboarded || !signedIn) return;
     return listenForTaps((url) => router.navigate(url as never));
-  }, [ready, onboarded]);
+  }, [ready, onboarded, signedIn]);
+
+  // Website: the page behind the app (and the browser bars) follow the app's own theme, not the phone's.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.style.backgroundColor = C.bg;
+    document.body.style.backgroundColor = C.bg;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", C.bg));
+  }, [C.bg]);
 
   const theme = useMemo(() => {
     const base = C.scheme === "light" ? DefaultTheme : DarkTheme;
@@ -106,7 +135,9 @@ function RootLayout() {
             contentStyle: { backgroundColor: C.bg },
           }}
         >
-          <Stack.Protected guard={onboarded}>
+          {/* Signed in and set up: the app. Not signed in: the welcome steps, then sign-in.
+              Signed in on a new device without a saved profile: the welcome steps. */}
+          <Stack.Protected guard={signedIn && onboarded}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
             <Stack.Screen
@@ -121,6 +152,9 @@ function RootLayout() {
           </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          <Stack.Protected guard={!signedIn && onboarded}>
+            <Stack.Screen name="auth" />
           </Stack.Protected>
 
         </Stack>
