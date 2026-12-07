@@ -155,7 +155,7 @@ def test_google_sign_in_creates_and_links(fake_google):
 
 
 def test_auth_config():
-    assert set(client.get("/v1/auth/config").json()) == {"google", "apple", "reset"}
+    assert set(client.get("/v1/auth/config").json()) == {"google", "apple", "reset", "billing"}
 
 
 def test_account_deletion_page():
@@ -171,3 +171,97 @@ def test_granted_tier_unlocks_premium():
     asyncio.run(main.accounts().q("UPDATE users SET granted_tier='plus' WHERE id=?", (reg["user"]["id"],)))
     assert client.get("/v1/me", headers=h).json()["tier"] == "plus"
     assert client.get("/v1/account", headers=h).json()["granted_tier"] == "plus"
+
+
+def _outfit(token):
+    r = client.post("/v1/recommend", json={"text": "bugün mutluyum", "style": "casual", "locale": "tr"}, headers=_auth(token))
+    assert r.status_code == 200
+
+
+def test_invites_reward_premium_then_plus():
+    _, inviter = _register()
+    h = _auth(inviter["token"])
+    inv = client.get("/v1/invite", headers=h).json()
+    assert len(inv["code"]) == 6 and inv["link"].endswith(inv["code"]) and inv["invited"] == 0
+    assert client.get("/v1/invite", headers=h).json()["code"] == inv["code"]  # stable
+
+    friends = []
+    for _ in range(3):
+        _, f = _register()
+        friends.append(f)
+    # signing up with the code doesn't count yet ...
+    for i in range(3):
+        email = f"friend{time.time_ns()}{i}@example.com"
+        r = client.post("/v1/auth/register", json={"email": email, "password": "correct horse", "invite": inv["code"].lower()})
+        friends[i] = r.json()
+    assert client.get("/v1/invite", headers=h).json() | {} and client.get("/v1/invite", headers=h).json()["qualified"] == 0
+    assert client.get("/v1/me", headers=h).json()["tier"] == "free"
+    # ... their first outfit does; the third one earns a month of Premium
+    for f in friends:
+        _outfit(f["token"])
+        _outfit(f["token"])  # a second outfit doesn't count twice
+    stats = client.get("/v1/invite", headers=h).json()
+    assert stats["invited"] == 3 and stats["qualified"] == 3
+    assert client.get("/v1/me", headers=h).json()["tier"] == "premium"
+    acct = client.get("/v1/account", headers=h).json()
+    assert acct["granted_tier"] == "premium"
+
+    # 20 qualified invites: Premium Plus
+    for i in range(17):
+        r = client.post("/v1/auth/register", json={"email": f"more{time.time_ns()}{i}@example.com",
+                                                   "password": "correct horse", "invite": inv["code"]}).json()
+        _outfit(r["token"])
+    assert client.get("/v1/invite", headers=h).json()["qualified"] == 20
+    assert client.get("/v1/me", headers=h).json()["tier"] == "plus"
+
+
+def test_own_or_unknown_invite_code_is_ignored():
+    _, me = _register()
+    code = client.get("/v1/invite", headers=_auth(me["token"])).json()["code"]
+    r = client.post("/v1/auth/register", json={"email": _email(), "password": "correct horse", "invite": "ZZZZZZ"})
+    assert r.status_code == 200
+    import asyncio
+    asyncio.run(main.accounts().attach_invite(me["user"]["id"], code))  # self-invite
+    assert client.get("/v1/invite", headers=_auth(me["token"])).json()["invited"] == 0
+
+
+def test_stripe_webhook_sets_and_clears_web_tier(monkeypatch):
+    import hashlib
+    import hmac as _hmac
+    import json as _json
+
+    from app import billing
+
+    monkeypatch.setattr(billing, "WEBHOOK_SECRET", "whsec_test")
+    monkeypatch.setattr(billing, "PRICES", {"premium": "price_p", "plus": "price_pp"})
+    _, reg = _register()
+    uid, h = reg["user"]["id"], _auth(reg["token"])
+
+    def send(event):
+        body = _json.dumps(event).encode()
+        ts = int(time.time())
+        sig = _hmac.new(b"whsec_test", f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+        return client.post("/v1/billing/webhook", content=body, headers={"stripe-signature": f"t={ts},v1={sig}"})
+
+    sub = {"customer": "cus_1", "status": "active", "metadata": {"user": uid},
+           "items": {"data": [{"price": {"id": "price_pp"}, "current_period_end": int(time.time()) + 30 * 86400}]}}
+    assert send({"type": "customer.subscription.created", "data": {"object": sub}}).status_code == 204
+    assert client.get("/v1/me", headers=h).json()["tier"] == "plus"
+    assert client.get("/v1/account", headers=h).json()["web_billing"] is True
+    assert send({"type": "customer.subscription.deleted", "data": {"object": {**sub, "status": "canceled"}}}).status_code == 204
+    assert client.get("/v1/me", headers=h).json()["tier"] == "free"
+    # forged signature is refused
+    bad = client.post("/v1/billing/webhook", content=b"{}", headers={"stripe-signature": "t=1,v1=00"})
+    assert bad.status_code == 400
+
+
+def test_admin_stats(monkeypatch):
+    monkeypatch.setattr(main, "ADMIN_KEY", "secret-key")
+    assert client.get("/admin/api/stats").status_code == 404
+    assert client.get("/admin/api/stats", headers={"X-Admin-Key": "wrong"}).status_code == 404
+    _, reg = _register()
+    _outfit(reg["token"])
+    d = client.get("/admin/api/stats", headers={"X-Admin-Key": "secret-key"}).json()
+    assert d["users"] >= 1 and d["outfits_today"] >= 1 and len(d["series"]) == 30
+    assert "@" not in str(d["invites"]["top"]).replace("…@", "")  # emails are masked
+    assert "Kullanım paneli" in client.get("/admin").text

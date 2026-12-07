@@ -50,6 +50,29 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS user_data_rev ON user_data (user_id, rev)",
 ]
 
+# Added after launch (ALTER TABLE ... ADD COLUMN, run once):
+ADDED_COLUMNS = [
+    "granted_tier TEXT",  # a tier given by hand or earned with invites
+    "granted_until INTEGER",  # NULL = no end
+    "ref_code TEXT",  # this user's invite code
+    "invited_by TEXT",
+    "ref_rewards TEXT",  # invite milestones already rewarded, e.g. "3,20"
+    "stripe_customer TEXT",
+    "stripe_tier TEXT",  # web subscription (Stripe)
+    "stripe_until INTEGER",
+]
+LATER_SCHEMA = [
+    "CREATE UNIQUE INDEX IF NOT EXISTS users_ref ON users (ref_code)",
+    # invitee is unique: an account can be invited once. qualified = made their first outfit.
+    "CREATE TABLE IF NOT EXISTS referrals (invitee TEXT PRIMARY KEY, inviter TEXT, created INTEGER, qualified INTEGER)",
+    "CREATE INDEX IF NOT EXISTS referrals_inviter ON referrals (inviter)",
+]
+
+# Invite rewards: (qualified invites, tier, days or None for no end)
+INVITE_REWARDS = [(3, "premium", 30), (20, "plus", None)]
+TIER_RANK = {"free": 0, "premium": 1, "plus": 2}
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I
+
 MAX_VALUE = 400_000  # bytes per synced item (a wardrobe photo thumbnail is ~50–150 KB)
 MAX_ITEMS_PER_USER = 2000
 
@@ -155,10 +178,13 @@ class Accounts:
         if not self._ready:
             for stmt in SCHEMA:
                 await self.db._q(stmt)
-            try:  # added later: a tier given by hand (the owner's own account, testers, gifts)
-                await self.db._q("ALTER TABLE users ADD COLUMN granted_tier TEXT")
-            except Exception:
-                pass  # already there
+            for col in ADDED_COLUMNS:  # columns added after launch; "duplicate column" means it's there
+                try:
+                    await self.db._q(f"ALTER TABLE users ADD COLUMN {col}")
+                except Exception:
+                    pass
+            for stmt in LATER_SCHEMA:
+                await self.db._q(stmt)
             self._ready = True
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
@@ -167,10 +193,22 @@ class Accounts:
 
     # -- users
     @staticmethod
+    def server_tier(u: dict) -> str | None:
+        """Tier from the account itself: a (still valid) granted/earned tier or a web (Stripe) subscription."""
+        now = _now()
+        best = None
+        for tier, until in ((u.get("granted_tier"), u.get("granted_until")), (u.get("stripe_tier"), u.get("stripe_until"))):
+            if tier in TIER_RANK and (until is None or int(until) > now):
+                if best is None or TIER_RANK[tier] > TIER_RANK[best]:
+                    best = tier
+        return best
+
+    @staticmethod
     def public(u: dict) -> dict:
         return {"id": u["id"], "email": u.get("email"), "name": u.get("name") or "",
                 "providers": [p for p in (u.get("providers") or "").split(",") if p],
-                "has_password": bool(u.get("pw")), "granted_tier": u.get("granted_tier") or None}
+                "has_password": bool(u.get("pw")), "granted_tier": Accounts.server_tier(u),
+                "web_billing": bool(u.get("stripe_customer"))}
 
     async def user(self, user_id: str) -> dict | None:
         rows = await self.q("SELECT * FROM users WHERE id=?", (user_id,))
@@ -242,8 +280,85 @@ class Accounts:
 
     async def delete_user(self, user_id: str) -> None:
         for sql in ("DELETE FROM user_data WHERE user_id=?", "DELETE FROM sessions WHERE user_id=?",
+                    "DELETE FROM referrals WHERE invitee=?",
                     "DELETE FROM identities WHERE user_id=?", "DELETE FROM users WHERE id=?"):
             await self.q(sql, (user_id,))
+
+    # -- invites
+    async def invite_code(self, user_id: str) -> str:
+        u = await self.user(user_id)
+        if u and u.get("ref_code"):
+            return u["ref_code"]
+        for _ in range(8):
+            code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+            try:
+                rows = await self.q("UPDATE users SET ref_code=? WHERE id=? AND ref_code IS NULL RETURNING ref_code",
+                                    (code, user_id))
+            except Exception:
+                continue  # code taken (unique index); try another
+            if rows:
+                return code
+            u = await self.user(user_id)
+            if u and u.get("ref_code"):
+                return u["ref_code"]
+        raise AuthError("SERVER", 500)
+
+    async def attach_invite(self, invitee_id: str, code: str | None) -> None:
+        """Remember who invited a new account (ignored if the code is unknown or their own)."""
+        code = (code or "").strip().upper()[:12]
+        if not code:
+            return
+        rows = await self.q("SELECT id FROM users WHERE ref_code=?", (code,))
+        if not rows or rows[0]["id"] == invitee_id:
+            return
+        await self.q("INSERT OR IGNORE INTO referrals (invitee, inviter, created, qualified) VALUES (?, ?, ?, 0)",
+                     (invitee_id, rows[0]["id"], _now()))
+        await self.q("UPDATE users SET invited_by=? WHERE id=? AND invited_by IS NULL", (rows[0]["id"], invitee_id))
+
+    async def invite_stats(self, user_id: str) -> dict:
+        rows = await self.q("SELECT COUNT(*) AS n, SUM(qualified) AS q FROM referrals WHERE inviter=?", (user_id,))
+        return {"invited": int(rows[0]["n"] or 0), "qualified": int(rows[0]["q"] or 0)}
+
+    async def qualify(self, invitee_id: str) -> None:
+        """The invited account made its first outfit: count it for the inviter and hand out rewards."""
+        rows = await self.q("UPDATE referrals SET qualified=1 WHERE invitee=? AND qualified=0 RETURNING inviter",
+                            (invitee_id,))
+        if not rows:
+            return
+        inviter = rows[0]["inviter"]
+        q = (await self.invite_stats(inviter))["qualified"]
+        u = await self.user(inviter)
+        if not u:
+            return
+        done = set((u.get("ref_rewards") or "").split(",")) - {""}
+        for need, tier, days in INVITE_REWARDS:
+            if q < need or str(need) in done:
+                continue
+            done.add(str(need))
+            cur, until = u.get("granted_tier"), u.get("granted_until")
+            cur_valid = cur in TIER_RANK and (until is None or int(until) > _now())
+            if cur_valid and TIER_RANK[cur] > TIER_RANK[tier]:
+                continue  # already has something better
+            if days is None:
+                new_until = None
+            else:
+                start = int(until) if cur_valid and cur == tier and until is not None else _now()
+                new_until = start + days * 86400
+            if cur_valid and cur == tier and until is None:
+                continue  # already has it for good
+            await self.q("UPDATE users SET granted_tier=?, granted_until=? WHERE id=?", (tier, new_until, inviter))
+            u = {**u, "granted_tier": tier, "granted_until": new_until}
+        await self.q("UPDATE users SET ref_rewards=? WHERE id=?", (",".join(sorted(done, key=int)), inviter))
+
+    # -- web subscriptions (Stripe)
+    async def set_stripe(self, user_id: str, customer: str | None = None, tier: str | None = None,
+                         until: int | None = None, clear: bool = False) -> None:
+        if customer:
+            await self.q("UPDATE users SET stripe_customer=? WHERE id=?", (customer, user_id))
+        if clear:
+            await self.q("UPDATE users SET stripe_tier=NULL, stripe_until=NULL WHERE id=?", (user_id,))
+        elif tier:
+            await self.q("UPDATE users SET stripe_tier=?, stripe_until=? WHERE id=?", (tier, until, user_id))
 
     # -- sessions
     async def new_session(self, user_id: str) -> str:
@@ -361,4 +476,6 @@ async def send_reset_mail(email: str, code: str, locale: str) -> None:
 
 
 def public_config() -> dict[str, Any]:
-    return {"google": bool(GOOGLE_CLIENT_IDS), "apple": bool(APPLE_CLIENT_IDS), "reset": bool(RESEND_KEY)}
+    from . import billing
+    return {"google": bool(GOOGLE_CLIENT_IDS), "apple": bool(APPLE_CLIENT_IDS), "reset": bool(RESEND_KEY),
+            "billing": billing.enabled()}

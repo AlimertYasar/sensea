@@ -1,5 +1,6 @@
 import type { WardrobePayload } from './api';
-import type { Entry, WardrobeItem } from './types';
+import { type Family, familyOf } from './prefs';
+import type { Entry, Slot, WardrobeItem } from './types';
 
 const DAY = 86400000;
 
@@ -64,4 +65,44 @@ export function wardrobePayload(wardrobe: WardrobeItem[], entries: Entry[], keep
   if (all.length <= MAX_WARDROBE_SENT) return all;
   const rank = (w: WardrobePayload) => (keep.includes(w.id) ? Infinity : (w.days_since_worn ?? 1e6));
   return [...all].sort((a, b) => rank(b) - rank(a)).slice(0, MAX_WARDROBE_SENT);
+}
+
+// ---------------------------------------------------------------- wardrobe analysis (Plus)
+const NEUTRALS = new Set(['black', 'white', 'grey', 'navy', 'beige', 'brown', 'denim']);
+
+export type WardrobeTip = 'noTops' | 'noBottoms' | 'noShoes' | 'noOuter' | 'fewNeutrals' | 'fewColours' | 'unused';
+
+export interface WardrobeAnalysis {
+  slots: Partial<Record<Slot, number>>;
+  colours: { family: Family; n: number }[];
+  neutralShare: number; // 0..1
+  unused: number; // pieces never worn in an outfit
+  tips: WardrobeTip[];
+}
+
+/** A deterministic look at the wardrobe: what's there, the colour balance and the gaps worth filling. */
+export function analyzeWardrobe(items: WardrobeItem[], stats: Record<string, WearStat>): WardrobeAnalysis {
+  const slots: Partial<Record<Slot, number>> = {};
+  const fam = new Map<Family, number>();
+  for (const it of items) {
+    slots[it.slot] = (slots[it.slot] ?? 0) + 1;
+    if (it.slot === 'accessory') continue;
+    const f = familyOf(it.color_hex);
+    fam.set(f, (fam.get(f) ?? 0) + 1);
+  }
+  const colours = [...fam.entries()].sort((a, b) => b[1] - a[1]).map(([family, n]) => ({ family, n }));
+  const clothes = colours.reduce((a, c) => a + c.n, 0);
+  const neutral = colours.filter((c) => NEUTRALS.has(c.family)).reduce((a, c) => a + c.n, 0);
+  const neutralShare = clothes ? neutral / clothes : 0;
+  const unused = items.filter((w) => !stats[w.id]).length;
+
+  const tips: WardrobeTip[] = [];
+  if (!slots.top && !slots.one_piece) tips.push('noTops');
+  if (!slots.bottom && !slots.one_piece) tips.push('noBottoms');
+  if (!slots.shoes) tips.push('noShoes');
+  if (!slots.outer && items.length >= 6) tips.push('noOuter');
+  if (clothes >= 4 && neutralShare < 0.4) tips.push('fewNeutrals');
+  if (clothes >= 4 && neutralShare > 0.85) tips.push('fewColours');
+  if (items.length >= 5 && unused / items.length >= 0.5) tips.push('unused');
+  return { slots, colours, neutralShare, unused, tips };
 }

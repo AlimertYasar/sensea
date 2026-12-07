@@ -174,13 +174,15 @@ export interface AuthReply {
   created: boolean;
 }
 
-export const authConfig = () => call<{ google: boolean; apple: boolean; reset: boolean }>('/v1/auth/config', '');
-export const register = (email: string, password: string, name: string) =>
-  call<AuthReply>('/v1/auth/register', '', { email, password, name });
+export const authConfig = () =>
+  call<{ google: boolean; apple: boolean; reset: boolean; billing: boolean }>('/v1/auth/config', '');
+export const register = (email: string, password: string, name: string, invite?: string | null) =>
+  call<AuthReply>('/v1/auth/register', '', { email, password, name, invite: invite || undefined });
 export const login = (email: string, password: string) => call<AuthReply>('/v1/auth/login', '', { email, password });
-export const loginGoogle = (id_token: string, name?: string) => call<AuthReply>('/v1/auth/google', '', { id_token, name });
-export const loginApple = (id_token: string, nonce?: string, name?: string) =>
-  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name });
+export const loginGoogle = (id_token: string, name?: string, invite?: string | null) =>
+  call<AuthReply>('/v1/auth/google', '', { id_token, name, invite: invite || undefined });
+export const loginApple = (id_token: string, nonce?: string, name?: string, invite?: string | null) =>
+  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name, invite: invite || undefined });
 export const forgotPassword = (email: string, locale: Locale) => call<void>('/v1/auth/forgot', '', { email, locale });
 export const resetPassword = (email: string, code: string, password: string) =>
   call<AuthReply>('/v1/auth/reset', '', { email, code, password });
@@ -199,3 +201,15 @@ export interface SyncItem {
 export const syncPull = (since: number) =>
   call<{ items: SyncItem[]; rev: number; more: boolean }>(`/v1/sync?since=${since}`, '', undefined, 30000);
 export const syncPush = (items: SyncItem[]) => call<{ stored: number }>('/v1/sync', '', { items }, 30000);
+
+// ---------------------------------------------------------------- invites & web subscriptions
+export interface InviteInfo {
+  code: string;
+  link: string;
+  invited: number;
+  qualified: number;
+  goals: { need: number; tier: 'premium' | 'plus'; days: number | null }[];
+}
+export const getInvite = () => call<InviteInfo>('/v1/invite', '');
+export const billingCheckout = (plan: 'premium' | 'plus') => call<{ url: string }>('/v1/billing/checkout', '', { plan });
+export const billingPortal = () => call<{ url: string }>('/v1/billing/portal', '', {});
