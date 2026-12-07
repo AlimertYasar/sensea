@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
@@ -20,7 +21,10 @@ export function WebFrame({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions();
   const C = useColors();
   const t = useT();
-  if (!isWeb || width < 600) return <>{children}</>;
+  if (!isWeb) return <>{children}</>;
+  // expo-router reports zero safe areas on the web; measure the real ones (notch, status bar,
+  // home indicator) so nothing sits under the clock on iPhones.
+  if (width < 600) return <SafeAreaProvider style={{ flex: 1 }}>{children}</SafeAreaProvider>;
 
   const wide = width >= 960;
   const frameH = wide ? Math.min(900, height - 48) : height;
