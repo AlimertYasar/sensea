@@ -201,6 +201,9 @@ Distribute the feeling across exactly these 8 emotions: {", ".join(EMOTIONS)}. S
 - Emoji count as words: 😴 tired, 😡 angry, 😢 sad, 😰 anxious, 🥳 excited, 😌 calm, 😎 confident, 😊 happy.
 - Mixed feelings are normal: keep every feeling that is really there (>= 0.15), the strongest first.
   "Yorgunum ama heyecanlıyım" -> tired ~0.5, excited ~0.4. Do not spread small scores over everything.
+- One clear feeling gets (almost) all of it: "mutluyum", "çok mutluyum 😊", "so happy today" -> happy 1.0;
+  "yorgunum" -> tired 1.0. Do not add a neighbouring emotion the text does not express (happy is not
+  excited, tired is not sad) and never add a small share "just in case".
 - A plain event without feelings ("bugün toplantım var") -> calm with low intensity, unless the wording shows a feeling.
 - intensity: 0.2 = mild/neutral wording, 0.5 = clear, 0.8+ = strong words, caps, many exclamation marks or emoji.
 - wellbeing_concern = true ONLY for signs of self-harm, suicidal thoughts ("ölmek istiyorum", "yaşamak istemiyorum",
