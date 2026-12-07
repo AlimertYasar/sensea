@@ -17,7 +17,7 @@ def _email() -> str:
 
 def _register(email=None, pw="correct horse", name="Ali"):
     email = email or _email()
-    r = client.post("/v1/auth/register", json={"email": email, "password": pw, "name": name})
+    r = client.post("/v1/auth/register", json={"consent": True, "email": email, "password": pw, "name": name})
     assert r.status_code == 200, r.text
     return email, r.json()
 
@@ -30,17 +30,17 @@ def test_register_login_and_me():
     email, reg = _register()
     assert reg["created"] and reg["user"]["email"] == email and reg["user"]["has_password"]
     assert client.get("/v1/account", headers=_auth(reg["token"])).json()["name"] == "Ali"
-    r = client.post("/v1/auth/login", json={"email": email.upper(), "password": "correct horse"})
+    r = client.post("/v1/auth/login", json={"consent": True, "email": email.upper(), "password": "correct horse"})
     assert r.status_code == 200 and r.json()["user"]["id"] == reg["user"]["id"]
-    assert client.post("/v1/auth/login", json={"email": email, "password": "wrong pass"}).json()["detail"] == "LOGIN_FAILED"
-    assert client.post("/v1/auth/login", json={"email": "nobody@x.io", "password": "whatever1"}).status_code == 401
+    assert client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "wrong pass"}).json()["detail"] == "LOGIN_FAILED"
+    assert client.post("/v1/auth/login", json={"consent": True, "email": "nobody@x.io", "password": "whatever1"}).status_code == 401
 
 
 def test_register_rules():
     email, _ = _register()
-    assert client.post("/v1/auth/register", json={"email": email, "password": "another pw"}).json()["detail"] == "EMAIL_TAKEN"
-    assert client.post("/v1/auth/register", json={"email": "not-an-email", "password": "12345678"}).json()["detail"] == "EMAIL_INVALID"
-    assert client.post("/v1/auth/register", json={"email": _email(), "password": "short"}).json()["detail"] == "PASSWORD_SHORT"
+    assert client.post("/v1/auth/register", json={"consent": True, "email": email, "password": "another pw"}).json()["detail"] == "EMAIL_TAKEN"
+    assert client.post("/v1/auth/register", json={"consent": True, "email": "not-an-email", "password": "12345678"}).json()["detail"] == "EMAIL_INVALID"
+    assert client.post("/v1/auth/register", json={"consent": True, "email": _email(), "password": "short"}).json()["detail"] == "PASSWORD_SHORT"
 
 
 def test_password_is_hashed():
@@ -67,10 +67,10 @@ def test_logout_and_delete():
     client.post("/v1/sync", json={"items": [{"k": "profile", "v": {"name": "Ali"}, "mtime": 1}]}, headers=_auth(tok))
     assert client.post("/v1/auth/logout", headers=_auth(tok)).status_code == 204
     assert client.get("/v1/account", headers=_auth(tok)).status_code == 401
-    tok = client.post("/v1/auth/login", json={"email": email, "password": "correct horse"}).json()["token"]
+    tok = client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "correct horse"}).json()["token"]
     assert client.post("/v1/account/delete", headers=_auth(tok)).status_code == 204
     assert client.get("/v1/account", headers=_auth(tok)).status_code == 401
-    assert client.post("/v1/auth/login", json={"email": email, "password": "correct horse"}).status_code == 401
+    assert client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "correct horse"}).status_code == 401
     # the address can be used again
     _register(email=email)
 
@@ -110,15 +110,15 @@ def test_password_reset(monkeypatch):
     monkeypatch.setattr(acc, "RESEND_KEY", "test")
     monkeypatch.setattr(acc, "send_reset_mail", fake_mail)
     email, reg = _register(pw="old password")
-    assert client.post("/v1/auth/forgot", json={"email": email}).status_code == 204
-    assert client.post("/v1/auth/forgot", json={"email": "nobody@example.com"}).status_code == 204  # same answer
-    assert client.post("/v1/auth/reset", json={"email": email, "code": "000000", "password": "new password"}).json()["detail"] == "CODE_INVALID"
-    r = client.post("/v1/auth/reset", json={"email": email, "code": sent["code"], "password": "new password"})
+    assert client.post("/v1/auth/forgot", json={"consent": True, "email": email}).status_code == 204
+    assert client.post("/v1/auth/forgot", json={"consent": True, "email": "nobody@example.com"}).status_code == 204  # same answer
+    assert client.post("/v1/auth/reset", json={"consent": True, "email": email, "code": "000000", "password": "new password"}).json()["detail"] == "CODE_INVALID"
+    r = client.post("/v1/auth/reset", json={"consent": True, "email": email, "code": sent["code"], "password": "new password"})
     assert r.status_code == 200
     assert client.get("/v1/account", headers=_auth(reg["token"])).status_code == 401  # old sessions ended
-    assert client.post("/v1/auth/login", json={"email": email, "password": "new password"}).status_code == 200
+    assert client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "new password"}).status_code == 200
     # a used code can't be used again
-    assert client.post("/v1/auth/reset", json={"email": email, "code": sent["code"], "password": "x" * 9}).status_code == 400
+    assert client.post("/v1/auth/reset", json={"consent": True, "email": email, "code": sent["code"], "password": "x" * 9}).status_code == 400
 
 
 @pytest.fixture
@@ -141,16 +141,16 @@ def fake_google(monkeypatch):
 
 def test_google_sign_in_creates_and_links(fake_google):
     email = _email()
-    r = client.post("/v1/auth/google", json={"id_token": fake_google("g-1", email)}).json()
+    r = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-1", email)}).json()
     assert r["created"] and r["user"]["providers"] == ["google"] and r["user"]["name"] == "Gül"
-    again = client.post("/v1/auth/google", json={"id_token": fake_google("g-1", email)}).json()
+    again = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-1", email)}).json()
     assert not again["created"] and again["user"]["id"] == r["user"]["id"]
     # an existing password account with the same verified email gets Google linked, not a second account
     email2, reg = _register()
-    linked = client.post("/v1/auth/google", json={"id_token": fake_google("g-2", email2)}).json()
+    linked = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-2", email2)}).json()
     assert linked["user"]["id"] == reg["user"]["id"] and set(linked["user"]["providers"]) == {"password", "google"}
     # wrong audience is refused
-    bad = client.post("/v1/auth/google", json={"id_token": fake_google("g-3", _email(), aud="someone-else")})
+    bad = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-3", _email(), aud="someone-else")})
     assert bad.status_code == 401 and bad.json()["detail"] == "TOKEN_INVALID"
 
 
@@ -192,7 +192,7 @@ def test_invites_reward_premium_then_plus():
     # signing up with the code doesn't count yet ...
     for i in range(3):
         email = f"friend{time.time_ns()}{i}@example.com"
-        r = client.post("/v1/auth/register", json={"email": email, "password": "correct horse", "invite": inv["code"].lower()})
+        r = client.post("/v1/auth/register", json={"consent": True, "email": email, "password": "correct horse", "invite": inv["code"].lower()})
         friends[i] = r.json()
     assert client.get("/v1/invite", headers=h).json() | {} and client.get("/v1/invite", headers=h).json()["qualified"] == 0
     assert client.get("/v1/me", headers=h).json()["tier"] == "free"
@@ -208,7 +208,7 @@ def test_invites_reward_premium_then_plus():
 
     # 20 qualified invites: Premium Plus
     for i in range(17):
-        r = client.post("/v1/auth/register", json={"email": f"more{time.time_ns()}{i}@example.com",
+        r = client.post("/v1/auth/register", json={"consent": True, "email": f"more{time.time_ns()}{i}@example.com",
                                                    "password": "correct horse", "invite": inv["code"]}).json()
         _outfit(r["token"])
     assert client.get("/v1/invite", headers=h).json()["qualified"] == 20
@@ -218,7 +218,7 @@ def test_invites_reward_premium_then_plus():
 def test_own_or_unknown_invite_code_is_ignored():
     _, me = _register()
     code = client.get("/v1/invite", headers=_auth(me["token"])).json()["code"]
-    r = client.post("/v1/auth/register", json={"email": _email(), "password": "correct horse", "invite": "ZZZZZZ"})
+    r = client.post("/v1/auth/register", json={"consent": True, "email": _email(), "password": "correct horse", "invite": "ZZZZZZ"})
     assert r.status_code == 200
     import asyncio
     asyncio.run(main.accounts().attach_invite(me["user"]["id"], code))  # self-invite
@@ -265,3 +265,39 @@ def test_admin_stats(monkeypatch):
     assert d["users"] >= 1 and d["outfits_today"] >= 1 and len(d["series"]) == 30
     assert "@" not in str(d["invites"]["top"]).replace("…@", "")  # emails are masked
     assert "Kullanım paneli" in client.get("/admin").text
+
+
+def test_consent_is_required_for_new_accounts(fake_google):
+    r = client.post("/v1/auth/register", json={"email": _email(), "password": "correct horse"})
+    assert r.status_code == 400 and r.json()["detail"] == "CONSENT_REQUIRED"
+    r = client.post("/v1/auth/google", json={"id_token": fake_google("g-c1", _email())})
+    assert r.status_code == 400 and r.json()["detail"] == "CONSENT_REQUIRED"
+    # an existing account can still sign in with a provider without ticking it again
+    email, reg = _register()
+    assert reg["user"]["consent"] is True
+    ok = client.post("/v1/auth/google", json={"id_token": fake_google("g-c2", email)})
+    assert ok.status_code == 200
+    # older accounts can give it later
+    assert client.post("/v1/account/consent", headers=_auth(reg["token"])).json()["account"]["consent"] is True
+    assert "6698" in client.get("/kvkk").text
+
+
+def test_share_outfit_and_vote():
+    _, reg = _register()
+    h = _auth(reg["token"])
+    body = {"title": "Uyumlu Ton", "emotion": "Sakin", "color": "#9CC9E3", "name": "Ali Veli",
+            "items": [{"name": "Beyaz tişört", "color_hex": "#F2F0EC"}, {"name": "Kot", "color_hex": "#3B4F6B"}]}
+    r = client.post("/v1/share", json=body, headers=h)
+    assert r.status_code == 200, r.text
+    sid = r.json()["id"]
+    page = client.get(f"/s/{sid}").text
+    assert "Uyumlu Ton" in page and "Ali bugün sakin" in page and "Veli" not in page and "?ref=" in page
+    assert client.post(f"/s/{sid}/vote", json={"v": "up"}).json() == {"up": 1, "down": 0}
+    # the same person can't vote twice the same day
+    assert client.post(f"/s/{sid}/vote", json={"v": "down"}).json() == {"up": 1, "down": 0}
+    assert client.get(f"/v1/share/{sid}").json() == {"up": 1, "down": 0}
+    assert client.get("/s/nope").status_code == 404
+    # html is escaped
+    bad = {**body, "title": "<script>x</script>"}
+    sid2 = client.post("/v1/share", json=bad, headers=h).json()["id"]
+    assert "<script>x" not in client.get(f"/s/{sid2}").text

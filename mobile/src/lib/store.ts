@@ -21,8 +21,10 @@ export interface Profile {
   reminderOn: boolean; // daily "how do you feel?" notification
   reminderHour: number;
   reminderMinute: number;
-  weeklyOn: boolean;
-  eveningOn: boolean; // evening "how was today's outfit?" reminder // Sunday evening weekly summary notification
+  weeklyOn: boolean; // Sunday evening weekly summary notification
+  eveningOn: boolean; // evening "how was today's outfit?" reminder
+  /** weekly challenges finished, e.g. "2026-12-07:days3" (week start date : challenge) */
+  badges: string[];
   onboarded: boolean;
 }
 
@@ -42,6 +44,7 @@ interface State {
   setWorn: (id: string, outfitIndex: number) => void;
   /** the evening question was answered (or skipped) for this entry */
   markAsked: (id: string) => void;
+  setShareId: (id: string, outfitIndex: number, shareId: string) => void;
   replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem) => void;
   clearHistory: () => void;
   addWardrobeItem: (w: WardrobeItem) => void;
@@ -72,6 +75,7 @@ export const DEFAULT_PROFILE: Profile = {
   reminderMinute: 0,
   weeklyOn: false,
   eveningOn: false,
+  badges: [],
   onboarded: false,
 };
 
@@ -118,6 +122,8 @@ export const useStore = create<State>()(
         })),
       setWorn: (id, idx) =>
         set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx } : e)) })),
+      setShareId: (id, idx, sid) =>
+        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, shares: { ...(e.shares ?? {}), [idx]: sid } } : e)) })),
       markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
       replaceItem: (id, oi, ii, item) =>
         set((s) => ({
@@ -147,7 +153,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 7,
+      version: 8,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: ({ installId, profile, entries, wardrobe, tier }) => ({ installId, profile, entries, wardrobe, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -164,6 +170,8 @@ export const useStore = create<State>()(
           reminderHour: 8,
           reminderMinute: 0,
           weeklyOn: false,
+          eveningOn: false,
+          badges: [],
           ...(persisted?.profile ?? {}),
           // v7 redesign: the old default (dark) becomes "follow the phone"; an explicit light choice stays
           ...(from < 7 && persisted?.profile?.appearance !== 'light' ? { appearance: 'system' } : {}),
