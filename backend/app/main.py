@@ -155,6 +155,14 @@ async def _give_back_daily(user: str, ip: str | None, tier: str, kind: str) -> N
         await usage().give_back(f"ip:{ip}", kind)
 
 
+TIER_RANK = {"free": 0, "premium": 1, "plus": 2}
+
+
+def best_tier(*tiers: str | None) -> str:
+    """The higher of a store subscription and a tier granted to the account by hand."""
+    return max((t for t in tiers if t in TIER_RANK), key=TIER_RANK.__getitem__, default="free")
+
+
 def _bearer(request: Request) -> str | None:
     h = request.headers.get("authorization", "")
     return h[7:].strip() if h.lower().startswith("bearer ") else None
@@ -187,7 +195,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     if acct:
         user = f"u:{acct['id']}"
         _burst(user)
-        return user, await resolve_tier(acct["id"], x_dev_tier), ip
+        return user, best_tier(await resolve_tier(acct["id"], x_dev_tier), acct.get("granted_tier")), ip
     if REQUIRE_AUTH and not optional:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")

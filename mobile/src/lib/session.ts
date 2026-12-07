@@ -12,6 +12,8 @@ export interface Account {
   name: string;
   providers: string[];
   has_password: boolean;
+  /** a tier given to this account by hand (owner, testers, gifts); the higher of this and the store subscription applies */
+  granted_tier?: 'premium' | 'plus' | null;
 }
 
 interface SessionState {

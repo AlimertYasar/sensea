@@ -1,14 +1,24 @@
 // Signing in and out, tying together the session, subscriptions and sync.
-import { deleteAccount as deleteRemote, logoutRemote, type AuthReply } from './api';
+import { deleteAccount as deleteRemote, getAccount, logoutRemote, type AuthReply } from './api';
 import { googleSignOut } from './auth/providers';
 import { track } from './monitoring';
 import { purchasesLogIn, purchasesLogOut } from './purchases';
-import { clearSession, saveSession, useSession } from './session';
+import { clearSession, saveSession, updateAccount, useSession } from './session';
 import { useStore } from './store';
 import { resetSync, syncNow } from './sync';
 
+/** Re-read the account (name, sign-in methods, granted tier) and apply its tier. */
+export async function refreshAccount() {
+  try {
+    await updateAccount(await getAccount());
+  } catch {}
+  const s = useStore.getState();
+  s.setTier(s.tier);
+}
+
 export async function signedIn(reply: AuthReply, name?: string) {
   await saveSession(reply.token, reply.user);
+  useStore.getState().setTier(useStore.getState().tier);
   // the welcome steps asked for a name; keep it if the account doesn't have one
   const p = useStore.getState().profile;
   if (!p.name && (reply.user.name || name)) useStore.getState().setProfile({ name: reply.user.name || name || '' });
