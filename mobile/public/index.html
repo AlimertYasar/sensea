@@ -57,6 +57,13 @@
       /* Home-screen app on iPhone: the page box comes out one status bar short of the screen;
          100vh is the full screen there (no browser bars). */
       @media all and (display-mode: standalone) {
+        html {
+          height: 100vh;
+        }
+        body {
+          bottom: auto;
+          height: 100vh;
+        }
         #root {
           height: 100vh;
         }
@@ -94,7 +101,12 @@
           if (!root || !window.screen) return;
           var portrait = window.innerHeight >= window.innerWidth;
           var full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-          root.style.height = Math.max(window.innerHeight, full) + 'px';
+          var h = Math.max(window.innerHeight, full) + 'px';
+          // the page, the body (which clips what's inside it) and the app all get the full screen height
+          document.documentElement.style.height = h;
+          document.body.style.bottom = 'auto';
+          document.body.style.height = h;
+          root.style.height = h;
         }
         fit();
         window.addEventListener('resize', fit);
