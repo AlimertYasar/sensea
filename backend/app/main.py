@@ -9,10 +9,11 @@ from collections import defaultdict, deque
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import images
+from .accounts import Accounts, AuthError, public_config, verify_apple, verify_google
 from .entitlements import LIMITS, Usage, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
@@ -52,6 +53,12 @@ app.add_middleware(
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
 _usage: Usage | None = None
+_accounts: Accounts | None = None
+
+# Sign-in is required for the AI endpoints (SENSEA_REQUIRE_AUTH=0 turns that off, e.g. for local tests).
+REQUIRE_AUTH = os.getenv("SENSEA_REQUIRE_AUTH", "1") == "1"
+AUTH_BURST = int(os.getenv("SENSEA_AUTH_RATE_LIMIT", "20"))  # sign-in attempts per IP per window
+SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "10"))
 
 
 def usage() -> Usage:
@@ -59,6 +66,18 @@ def usage() -> Usage:
     if _usage is None:
         _usage = Usage()
     return _usage
+
+
+def accounts() -> Accounts:
+    global _accounts
+    if _accounts is None:
+        _accounts = Accounts(usage())
+    return _accounts
+
+
+@app.exception_handler(AuthError)
+async def _auth_error(_: Request, e: AuthError):
+    return JSONResponse(status_code=e.status, content={"detail": e.code})
 
 
 _last_sweep = 0.0
@@ -136,13 +155,42 @@ async def _give_back_daily(user: str, ip: str | None, tier: str, kind: str) -> N
         await usage().give_back(f"ip:{ip}", kind)
 
 
-async def _context(request: Request, x_sensea_key: str | None, x_install_id: str | None, x_dev_tier: str | None):
+def _bearer(request: Request) -> str | None:
+    h = request.headers.get("authorization", "")
+    return h[7:].strip() if h.lower().startswith("bearer ") else None
+
+
+def _check_key(x_sensea_key: str | None) -> None:
     if APP_KEY and x_sensea_key != APP_KEY:
         raise HTTPException(status_code=401, detail="UNAUTHORIZED")
+
+
+async def _signed_in(request: Request, x_sensea_key: str | None) -> dict:
+    _check_key(x_sensea_key)
+    u = await accounts().session_user(_bearer(request))
+    if not u:
+        raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    _burst(f"u:{u['id']}")
+    return u
+
+
+async def _context(request: Request, x_sensea_key: str | None, x_install_id: str | None, x_dev_tier: str | None,
+                   optional: bool = False):
+    """Who is calling and on which tier. Signed-in users are keyed by account (quotas and subscriptions follow
+    the account across devices); the RevenueCat app user id is the account id."""
+    _check_key(x_sensea_key)
     ip = client_ip(request)
-    user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
     if ip:
         _burst(f"ip:{ip}", IP_BURST_LIMIT)
+    token = _bearer(request)
+    acct = await accounts().session_user(token) if token else None
+    if acct:
+        user = f"u:{acct['id']}"
+        _burst(user)
+        return user, await resolve_tier(acct["id"], x_dev_tier), ip
+    if REQUIRE_AUTH and not optional:
+        raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
     if user != f"ip:{ip}":
         _burst(user)
     tier = await resolve_tier(x_install_id, x_dev_tier)
@@ -288,7 +336,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
 EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
-    "prefs_changed", "error",
+    "prefs_changed", "error", "signup", "login", "account_deleted",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 
@@ -301,7 +349,7 @@ class EventIn(BaseModel):
 async def event(ev: EventIn, request: Request, x_sensea_key: str | None = Header(default=None),
                 x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     """Anonymous counter. Only the event name and the subscription tier are recorded."""
-    _, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    _, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier, optional=True)
     if ev.name in EVENTS:
         await usage().count_event(ev.name, tier)
 
@@ -313,32 +361,218 @@ async def stats(days: int = 30, x_admin_key: str | None = Header(default=None)):
     return await usage().event_stats(min(max(days, 1), 365))
 
 
+# ================================================================ accounts
+class RegisterIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
+    name: str = Field(default="", max_length=40)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
+
+
+class ProviderIn(BaseModel):
+    id_token: str = Field(max_length=8000)
+    nonce: str | None = Field(default=None, max_length=200)
+    name: str | None = Field(default=None, max_length=40)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=254)
+    locale: str = Field(default="tr", max_length=5)
+
+
+class ResetIn(BaseModel):
+    email: str = Field(max_length=254)
+    code: str = Field(max_length=12)
+    password: str = Field(max_length=200)
+
+
+class AccountPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=40)
+
+
+class PasswordIn(BaseModel):
+    current: str | None = Field(default=None, max_length=200)
+    password: str = Field(max_length=200)
+
+
+class SyncItem(BaseModel):
+    k: str = Field(min_length=1, max_length=80, pattern=r"^(profile|[ewp]:[A-Za-z0-9_\-]{1,64})$")
+    v: object | None = None
+    mtime: int = Field(ge=0)
+
+
+class SyncIn(BaseModel):
+    items: list[SyncItem] = Field(max_length=60)
+
+
+def _auth_guard(request: Request, x_sensea_key: str | None) -> str | None:
+    _check_key(x_sensea_key)
+    ip = client_ip(request)
+    _burst(f"auth:{ip or 'anon'}", AUTH_BURST)
+    return ip
+
+
+async def _session_reply(u: dict, created: bool = False) -> dict:
+    return {"token": await accounts().new_session(u["id"]), "user": Accounts.public(u), "created": created}
+
+
+@app.get("/v1/auth/config")
+def auth_config():
+    return public_config()
+
+
+@app.post("/v1/auth/register")
+async def register(body: RegisterIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    ip = _auth_guard(request, x_sensea_key)
+    if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    u = await accounts().register(body.email, body.password, body.name)
+    return await _session_reply(u, created=True)
+
+
+@app.post("/v1/auth/login")
+async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    if not await usage().take(f"login:{body.email.strip().lower()[:254]}", "login_day", 30):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    u = await accounts().login(body.email, body.password)
+    return await _session_reply(u)
+
+
+@app.post("/v1/auth/google")
+async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    info = await asyncio.to_thread(verify_google, body.id_token)
+    u, created = await accounts().social("google", info, body.name)
+    return await _session_reply(u, created)
+
+
+@app.post("/v1/auth/apple")
+async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    info = await asyncio.to_thread(verify_apple, body.id_token, body.nonce)
+    u, created = await accounts().social("apple", info, body.name)
+    return await _session_reply(u, created)
+
+
+@app.post("/v1/auth/forgot", status_code=204)
+async def forgot(body: ForgotIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    if not await usage().take(f"reset:{body.email.strip().lower()[:254]}", "reset_day", 5):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    await accounts().start_reset(body.email, body.locale)
+
+
+@app.post("/v1/auth/reset")
+async def reset(body: ResetIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    u = await accounts().finish_reset(body.email, body.code, body.password)
+    return await _session_reply(u)
+
+
+@app.post("/v1/auth/logout", status_code=204)
+async def logout(request: Request, x_sensea_key: str | None = Header(default=None)):
+    _check_key(x_sensea_key)
+    token = _bearer(request)
+    if token:
+        await accounts().end_session(token)
+
+
+@app.get("/v1/account")
+async def account(request: Request, x_sensea_key: str | None = Header(default=None)):
+    return Accounts.public(await _signed_in(request, x_sensea_key))
+
+
+@app.post("/v1/account")
+async def account_update(body: AccountPatch, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    if body.name is not None:
+        await accounts().update_name(u["id"], body.name)
+    return Accounts.public(await accounts().user(u["id"]) or u)
+
+
+@app.post("/v1/account/password", status_code=204)
+async def account_password(body: PasswordIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    if u.get("pw"):
+        await accounts().login(u.get("email") or "", body.current or "")  # raises LOGIN_FAILED if wrong
+    await accounts().set_password(u["id"], body.password)
+
+
+@app.post("/v1/account/delete", status_code=204)
+async def account_delete(request: Request, x_sensea_key: str | None = Header(default=None)):
+    """Deletes the account and everything stored with it (sessions, sign-in links, synced data)."""
+    u = await _signed_in(request, x_sensea_key)
+    await accounts().delete_user(u["id"])
+
+
+@app.get("/v1/sync")
+async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    items, rev = await accounts().pull(u["id"], max(0, since))
+    return {"items": items, "rev": rev, "more": len(items) >= 300}
+
+
+@app.post("/v1/sync")
+async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    stored = await accounts().push(u["id"], [i.model_dump() for i in body.items])
+    return {"stored": stored}
+
+
 PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sensea Gizlilik Politikası / Privacy Policy</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body>
 <h1>Sensea Gizlilik Politikası</h1>
-<p>Sensea hesap oluşturmanı istemez. Adın, stil tercihin ve duygu günlüğün yalnızca cihazında saklanır.</p>
-<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir; sunucumuzda saklanmaz ve kayıt altına alınmaz. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için cihazına özel rastgele bir kimlik ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
+<p>Sensea'yı kullanmak için bir hesap oluşturursun.</p>
+<h2>Hesap</h2><p>Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin scrypt ile üretilmiş geri çevrilemez özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur. Şifrenin kendisi saklanmaz. Google veya Apple ile girişte bu şirketler bize yalnızca adını ve e-posta adresini iletir. Oturumun, cihazında saklanan rastgele bir anahtarla sürer; sunucuda bu anahtarın yalnızca özeti tutulur. Şifre sıfırlama kodları Resend aracılığıyla e-postana gönderilir.</p>
+<h2>Senkron ve yedek</h2><p>Duygu günlüğün (yazdığın metinler ve önerilen kombinler dahil), gardırop parçaların ve bu parçaların küçültülmüş fotoğrafları ile tercihlerin, tüm cihazlarında görünsün ve kaybolmasın diye hesabınla birlikte Cloudflare D1 veritabanında saklanır. Oluşturulan gerçekçi görseller ve hatırlatma ayarları yalnızca cihazında kalır.</p>
+<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
-<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle, arka planını temizlemek için fal.ai ile işlenir ve saklanmaz; fotoğrafların yalnızca cihazında durur.</p>
-<h2>Abonelikler</h2><p>Ödemeler Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu doğrulamak için RevenueCat kullanılır ve ona yalnızca rastgele uygulama kimliğin ile satın alma bilgisi iletilir.</p>
+<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle, arka planını temizlemek için fal.ai ile işlenir ve bu servislerde saklanmaz; senkron için yalnızca küçültülmüş bir kopyası hesabında tutulur.</p>
+<h2>Abonelikler</h2><p>Ödemeler Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
 <h2>Kullanım istatistikleri ve hata raporları</h2><p>Uygulamanın nasıl kullanıldığını anlamak için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayılar olarak kaydedilir; kimlik, metin veya içerik kaydedilmez. Uygulama çökerse, teknik hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry'e gönderilir; yazdığın metinler ve fotoğraflar bu rapora eklenmez.</p>
 <h2>Konum</h2><p>Hava durumu özelliği açıksa yaklaşık konumun yalnızca cihazından Open-Meteo'ya hava durumu sorgusu için kullanılır; sunucumuza gönderilmez.</p>
-<h2>Silme</h2><p>Uygulamadaki Profil &gt; Geçmişi temizle ile verilerini silebilir, uygulamayı kaldırarak tüm verileri kaldırabilirsin.</p>
+<h2>Silme</h2><p>Uygulamadaki Profil &gt; Hesabı sil ile hesabını ve hesabında saklanan tüm verileri anında ve kalıcı olarak silebilirsin. Ayrıca aşağıdaki adrese yazarak da silme talep edebilirsin. Kullanım sayaçları en geç iki ay sonra kendiliğinden silinir.</p>
 <h2>Çocuklar</h2><p>Sensea 13 yaş altı çocuklara yönelik değildir.</p>
 <h2>İletişim</h2><p>CONTACT_EMAIL</p>
 <hr><h1>Privacy Policy (English)</h1>
-<p>Sensea does not require an account. Your name, style preference and mood journal are stored only on your device.</p>
-<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not stored or logged on our server. To prevent abuse and enforce daily limits, a random per-install identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
+<p>You create an account to use Sensea.</p>
+<h2>Account</h2><p>Your account holds your email address, your name, (if you signed up with email) an irreversible scrypt hash of your password, and, if you signed in with Google or Apple, that account's ID. Your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email address with us. Your session uses a random key stored on your device; the server keeps only a hash of it. Password reset codes are emailed to you through Resend.</p>
+<h2>Sync and backup</h2><p>Your mood journal (including the text you wrote and the suggested outfits), your wardrobe pieces with small copies of their photos, and your preferences are stored with your account in a Cloudflare D1 database so they appear on all your devices and aren't lost. Generated realistic images and reminder settings stay on your device only.</p>
+<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce daily limits, your account identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
-<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour and with fal.ai to remove the background, and is not stored; your photos stay on your device.</p>
-<h2>Subscriptions</h2><p>Payments are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and receives only your random app identifier and purchase information.</p>
+<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour and with fal.ai to remove the background, and is not stored by those services; only a small copy is kept in your account for sync.</p>
+<h2>Subscriptions</h2><p>Payments are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and receives only your account's random ID and purchase information.</p>
 <h2>Usage statistics and crash reports</h2><p>To understand how the app is used, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.</p>
 <h2>Location</h2><p>If weather is on, your approximate location is used on your device only to request the weather from Open-Meteo; it is never sent to our server.</p>
-<h2>Deletion</h2><p>Use Profile &gt; Clear history in the app, or uninstall the app to remove all data.</p>
+<h2>Deletion</h2><p>Profile &gt; Delete account in the app deletes your account and everything stored in it, immediately and permanently. You can also request deletion by writing to the address below. Usage counters are deleted automatically after at most two months.</p>
 <h2>Children</h2><p>Sensea is not directed at children under 13.</p>
 <h2>Contact</h2><p>CONTACT_EMAIL</p>
 </body></html>"""
+
+
+DELETE_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sensea hesap silme / Account deletion</title>
+<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:26px}</style></head><body>
+<h1>Sensea hesabını silme</h1>
+<p><b>Uygulamadan:</b> Profil &gt; Hesap &gt; <b>Hesabı sil</b>. Hesabın ve hesabında saklanan her şey (duygu günlüğü, gardırop parçaları ve fotoğrafları, tercihler, oturumlar) anında ve kalıcı olarak silinir.</p>
+<p><b>Uygulamaya giremiyorsan:</b> hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine “Hesabımı sil” konulu bir e-posta gönder; hesabın 7 gün içinde silinir ve sana bilgi verilir.</p>
+<p>Kötüye kullanımı önlemek için tutulan günlük kullanım sayaçları en geç iki ay sonra kendiliğinden silinir. Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.</p>
+<hr><h1>Deleting your Sensea account</h1>
+<p><b>In the app:</b> Profile &gt; Account &gt; <b>Delete account</b>. Your account and everything stored in it (mood journal, wardrobe pieces and photos, preferences, sessions) are deleted immediately and permanently.</p>
+<p><b>If you can't open the app:</b> email CONTACT_EMAIL from the address on your account with the subject “Delete my account”; it is deleted within 7 days and you are notified.</p>
+<p>Daily usage counters kept to prevent abuse are deleted automatically after at most two months. If you have an active subscription, cancel it separately in the App Store or Google Play.</p>
+</body></html>"""
+
+
+@app.get("/account-deletion", response_class=HTMLResponse)
+def account_deletion():
+    return DELETE_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
 
 
 @app.get("/privacy", response_class=HTMLResponse)

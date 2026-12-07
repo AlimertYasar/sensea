@@ -11,6 +11,7 @@ import { FITS } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { ensurePermission } from '@/lib/notifications';
+import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Fit, Style } from '@/lib/types';
@@ -26,6 +27,7 @@ export default function Onboarding() {
   const { height } = useWindowDimensions();
   const setProfile = useStore((s) => s.setProfile);
   const saved = useStore((s) => s.profile);
+  const signedIn = useSession((s) => !!s.token);
   const [step, setStep] = useState(0);
   const [styles_, setStyles] = useState<Style[]>(saved.styles?.length ? saved.styles : ['casual']);
   const [fit, setFit] = useState<Fit>(saved.fit ?? 'unisex');
@@ -42,6 +44,7 @@ export default function Onboarding() {
 
   const finish = () => {
     track('onboarding_done');
+    useSession.setState({ authMode: 'signup', skippedWelcome: false });
     setProfile({
       styles: styles_,
       style: styles_[0],
@@ -73,22 +76,39 @@ export default function Onboarding() {
   const last = step === STEPS - 1;
 
   const footer = (
-    <View style={styles.footerRow}>
-      {step > 0 && (
+    <View style={{ gap: S.sm }}>
+      <View style={styles.footerRow}>
+        {step > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.back}
+            onPress={() => go(step - 1)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
+            <Feather name="arrow-left" size={20} color={C.text} />
+          </Pressable>
+        )}
+        <Button
+          label={last ? t.start : t.next}
+          onPress={() => (last ? finish() : go(step + 1))}
+          style={{ flex: 1 }}
+        />
+      </View>
+      {step === 0 && !signedIn && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.back}
-          onPress={() => go(step - 1)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
-          <Feather name="arrow-left" size={20} color={C.text} />
+          onPress={() => {
+            // returning user on a new device: their saved profile comes back after signing in
+            useSession.setState({ authMode: 'login', skippedWelcome: true });
+            setProfile({ onboarded: true });
+          }}
+          hitSlop={6}
+          style={{ alignSelf: 'center', paddingVertical: 4 }}>
+          <Txt v="smallSemi" color={C.brandSoft}>
+            {t.haveAccount}
+          </Txt>
         </Pressable>
       )}
-      <Button
-        label={last ? t.start : t.next}
-        onPress={() => (last ? finish() : go(step + 1))}
-        style={{ flex: 1 }}
-      />
     </View>
   );
 

@@ -95,3 +95,21 @@ export const manageUrl = Platform.select({
   ios: 'https://apps.apple.com/account/subscriptions',
   default: 'https://play.google.com/store/account/subscriptions',
 });
+
+/** Tie purchases to the signed-in account, so a subscription follows it to other devices. */
+export async function purchasesLogIn(accountId: string) {
+  if (!rc) return;
+  try {
+    const { customerInfo } = await rc.logIn(accountId);
+    useStore.getState().setTier(tierFrom(customerInfo));
+  } catch (e) {
+    console.warn('RevenueCat logIn failed', e);
+  }
+}
+
+export async function purchasesLogOut() {
+  if (!rc) return;
+  try {
+    await rc.logOut();
+  } catch {}
+}

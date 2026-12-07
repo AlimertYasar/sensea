@@ -1,0 +1,360 @@
+"""Accounts: sign-up / sign-in (email + password, Google, Apple), sessions, password reset,
+account deletion, and per-user sync storage.
+
+Everything lives in the same database as the usage counters (Cloudflare D1 in production, SQLite locally).
+
+- Passwords are hashed with scrypt (Python standard library), never stored or logged in clear text.
+- Sessions are random tokens; only their SHA-256 hash is stored, so a database leak can't be replayed.
+- Google and Apple sign-in send an ID token (a signed JWT) that is verified against the provider's public keys.
+- Synced data is stored as small JSON documents keyed per item ("profile", "e:<entry id>", "w:<wardrobe id>",
+  "p:<photo id>"), each with the client's modification time; the newest write wins.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+from typing import Any
+
+import httpx
+import jwt
+
+from .entitlements import Usage
+
+SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
+RESET_MINUTES = 30
+
+GOOGLE_CLIENT_IDS = [c.strip() for c in os.getenv("GOOGLE_CLIENT_IDS", "").split(",") if c.strip()]
+APPLE_CLIENT_IDS = [c.strip() for c in os.getenv("APPLE_CLIENT_IDS", "com.alimertyasar.sensea").split(",") if c.strip()]
+RESEND_KEY = os.getenv("RESEND_API_KEY", "")
+MAIL_FROM = os.getenv("SENSEA_MAIL_FROM", "Sensea <onboarding@resend.dev>")
+
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
+
+SCHEMA = [
+    "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE, pw TEXT, name TEXT, "
+    "created INTEGER, providers TEXT)",
+    "CREATE TABLE IF NOT EXISTS identities (provider TEXT, subject TEXT, user_id TEXT, PRIMARY KEY (provider, subject))",
+    "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT, created INTEGER, expires INTEGER)",
+    "CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)",
+    "CREATE TABLE IF NOT EXISTS resets (email TEXT PRIMARY KEY, code TEXT, expires INTEGER, tries INTEGER)",
+    # value NULL = deleted (a tombstone, so the deletion reaches the user's other devices)
+    "CREATE TABLE IF NOT EXISTS user_data (user_id TEXT, k TEXT, v TEXT, mtime INTEGER, rev INTEGER, "
+    "PRIMARY KEY (user_id, k))",
+    "CREATE INDEX IF NOT EXISTS user_data_rev ON user_data (user_id, rev)",
+]
+
+MAX_VALUE = 400_000  # bytes per synced item (a wardrobe photo thumbnail is ~50–150 KB)
+MAX_ITEMS_PER_USER = 2000
+
+
+class AuthError(Exception):
+    def __init__(self, code: str, status: int = 400):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+def _now() -> int:
+    return int(time.time())
+
+
+def _sha(s: str) -> str:
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- passwords
+def hash_password(pw: str) -> str:
+    salt = secrets.token_bytes(16)
+    h = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(h).decode()
+
+
+def check_password(pw: str, stored: str | None) -> bool:
+    if not stored or not stored.startswith("scrypt$"):
+        # still spend the time, so response timing doesn't tell whether an account exists
+        hashlib.scrypt(pw.encode(), salt=b"0" * 16, n=2**14, r=8, p=1, dklen=32)
+        return False
+    _, salt, h = stored.split("$")
+    got = hashlib.scrypt(pw.encode(), salt=base64.b64decode(salt), n=2**14, r=8, p=1, dklen=32)
+    return hmac.compare_digest(got, base64.b64decode(h))
+
+
+def valid_email(email: str) -> str:
+    e = (email or "").strip().lower()
+    if not EMAIL_RE.match(e):
+        raise AuthError("EMAIL_INVALID")
+    return e
+
+
+def valid_password(pw: str) -> str:
+    if not pw or len(pw) < 8:
+        raise AuthError("PASSWORD_SHORT")
+    if len(pw) > 200:
+        raise AuthError("PASSWORD_LONG")
+    return pw
+
+
+# ---------------------------------------------------------------- provider tokens
+class _Keys:
+    """Caches a provider's public signing keys (JWKS) for an hour."""
+
+    def __init__(self, url: str):
+        self.url, self.at, self.client = url, 0.0, None
+
+    def get(self) -> jwt.PyJWKClient:
+        if self.client is None or time.time() - self.at > 3600:
+            self.client = jwt.PyJWKClient(self.url, cache_keys=True, timeout=8)
+            self.at = time.time()
+        return self.client
+
+
+_GOOGLE = _Keys("https://www.googleapis.com/oauth2/v3/certs")
+_APPLE = _Keys("https://appleid.apple.com/auth/keys")
+
+
+def _verify(token: str, keys: _Keys, audiences: list[str], issuers: list[str]) -> dict:
+    if not audiences:
+        raise AuthError("PROVIDER_NOT_CONFIGURED", 503)
+    try:
+        key = keys.get().get_signing_key_from_jwt(token).key
+        return jwt.decode(token, key, algorithms=["RS256"], audience=audiences, issuer=issuers,
+                          options={"require": ["exp", "iat", "sub"]}, leeway=60)
+    except jwt.PyJWKClientError as e:
+        raise AuthError("PROVIDER_UNREACHABLE", 502) from e
+    except jwt.PyJWTError as e:
+        raise AuthError("TOKEN_INVALID", 401) from e
+
+
+def verify_google(id_token: str) -> dict:
+    claims = _verify(id_token, _GOOGLE, GOOGLE_CLIENT_IDS, ["https://accounts.google.com", "accounts.google.com"])
+    return {"sub": claims["sub"], "email": claims.get("email") if claims.get("email_verified") else None,
+            "name": claims.get("given_name") or claims.get("name")}
+
+
+def verify_apple(id_token: str, nonce: str | None) -> dict:
+    claims = _verify(id_token, _APPLE, APPLE_CLIENT_IDS, ["https://appleid.apple.com"])
+    if nonce is not None and claims.get("nonce") not in (nonce, _sha(nonce)):
+        raise AuthError("TOKEN_INVALID", 401)
+    verified = claims.get("email_verified") in (True, "true")
+    return {"sub": claims["sub"], "email": claims.get("email") if verified else None, "name": None}
+
+
+# ---------------------------------------------------------------- store
+class Accounts:
+    def __init__(self, db: Usage):
+        self.db = db
+        self._ready = False
+
+    async def _ensure(self) -> None:
+        if not self._ready:
+            for stmt in SCHEMA:
+                await self.db._q(stmt)
+            self._ready = True
+
+    async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
+        await self._ensure()
+        return await self.db._q(sql, params)
+
+    # -- users
+    @staticmethod
+    def public(u: dict) -> dict:
+        return {"id": u["id"], "email": u.get("email"), "name": u.get("name") or "",
+                "providers": [p for p in (u.get("providers") or "").split(",") if p],
+                "has_password": bool(u.get("pw"))}
+
+    async def user(self, user_id: str) -> dict | None:
+        rows = await self.q("SELECT * FROM users WHERE id=?", (user_id,))
+        return rows[0] if rows else None
+
+    async def user_by_email(self, email: str) -> dict | None:
+        rows = await self.q("SELECT * FROM users WHERE email=?", (email,))
+        return rows[0] if rows else None
+
+    async def _create(self, email: str | None, pw: str | None, name: str, provider: str) -> dict:
+        uid = "u_" + secrets.token_urlsafe(12)
+        if email:
+            rows = await self.q(
+                "INSERT INTO users (id, email, pw, name, created, providers) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(email) DO NOTHING RETURNING id",
+                (uid, email, pw or "", name[:40], _now(), provider))
+            if not rows:
+                raise AuthError("EMAIL_TAKEN", 409)
+        else:
+            await self.q("INSERT INTO users (id, email, pw, name, created, providers) VALUES (?, NULL, ?, ?, ?, ?)",
+                         (uid, pw or "", name[:40], _now(), provider))
+        return (await self.user(uid))  # type: ignore[return-value]
+
+    async def _add_provider(self, u: dict, provider: str) -> dict:
+        have = [p for p in (u.get("providers") or "").split(",") if p]
+        if provider not in have:
+            have.append(provider)
+            await self.q("UPDATE users SET providers=? WHERE id=?", (",".join(have), u["id"]))
+            u = {**u, "providers": ",".join(have)}
+        return u
+
+    async def register(self, email: str, pw: str, name: str) -> dict:
+        email, pw = valid_email(email), valid_password(pw)
+        return await self._create(email, hash_password(pw), (name or "").strip(), "password")
+
+    async def login(self, email: str, pw: str) -> dict:
+        email = (email or "").strip().lower()
+        u = await self.user_by_email(email) if EMAIL_RE.match(email) else None
+        if not check_password(pw or "", (u or {}).get("pw")):
+            raise AuthError("LOGIN_FAILED", 401)
+        return u  # type: ignore[return-value]
+
+    async def social(self, provider: str, info: dict, name: str | None = None) -> tuple[dict, bool]:
+        """Sign in with a verified provider identity; links to an existing account with the same verified email."""
+        rows = await self.q("SELECT user_id FROM identities WHERE provider=? AND subject=?", (provider, info["sub"]))
+        if rows:
+            u = await self.user(rows[0]["user_id"])
+            if u:
+                return u, False
+        u = await self.user_by_email(info["email"]) if info.get("email") else None
+        created = False
+        if u:
+            u = await self._add_provider(u, provider)
+        else:
+            u = await self._create(info.get("email"), None, (name or info.get("name") or "").strip(), provider)
+            created = True
+        await self.q("INSERT OR REPLACE INTO identities (provider, subject, user_id) VALUES (?, ?, ?)",
+                     (provider, info["sub"], u["id"]))
+        return u, created
+
+    async def update_name(self, user_id: str, name: str) -> None:
+        await self.q("UPDATE users SET name=? WHERE id=?", (name.strip()[:40], user_id))
+
+    async def set_password(self, user_id: str, pw: str) -> None:
+        await self.q("UPDATE users SET pw=? WHERE id=?", (hash_password(valid_password(pw)), user_id))
+        u = await self.user(user_id)
+        if u:
+            await self._add_provider(u, "password")
+
+    async def delete_user(self, user_id: str) -> None:
+        for sql in ("DELETE FROM user_data WHERE user_id=?", "DELETE FROM sessions WHERE user_id=?",
+                    "DELETE FROM identities WHERE user_id=?", "DELETE FROM users WHERE id=?"):
+            await self.q(sql, (user_id,))
+
+    # -- sessions
+    async def new_session(self, user_id: str) -> str:
+        token = "s_" + secrets.token_urlsafe(32)
+        now = _now()
+        await self.q("INSERT INTO sessions (token, user_id, created, expires) VALUES (?, ?, ?, ?)",
+                     (_sha(token), user_id, now, now + SESSION_DAYS * 86400))
+        return token
+
+    async def session_user(self, token: str | None) -> dict | None:
+        if not token or not token.startswith("s_") or len(token) > 100:
+            return None
+        rows = await self.q("SELECT user_id, expires FROM sessions WHERE token=?", (_sha(token),))
+        if not rows or int(rows[0]["expires"]) < _now():
+            return None
+        exp = int(rows[0]["expires"])
+        if exp - _now() < (SESSION_DAYS - 7) * 86400:  # sliding expiry, refreshed at most weekly
+            await self.q("UPDATE sessions SET expires=? WHERE token=?", (_now() + SESSION_DAYS * 86400, _sha(token)))
+        return await self.user(rows[0]["user_id"])
+
+    async def end_session(self, token: str) -> None:
+        await self.q("DELETE FROM sessions WHERE token=?", (_sha(token),))
+
+    async def end_all_sessions(self, user_id: str) -> None:
+        await self.q("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    # -- password reset (6-digit code by email, so it works in the app without deep links)
+    async def start_reset(self, email: str, locale: str) -> None:
+        email = valid_email(email)
+        u = await self.user_by_email(email)
+        if not u:
+            return  # don't reveal whether the address has an account
+        if not RESEND_KEY:
+            raise AuthError("EMAIL_NOT_CONFIGURED", 503)
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        await self.q("INSERT OR REPLACE INTO resets (email, code, expires, tries) VALUES (?, ?, ?, 0)",
+                     (email, _sha(code), _now() + RESET_MINUTES * 60))
+        await send_reset_mail(email, code, locale)
+
+    async def finish_reset(self, email: str, code: str, pw: str) -> dict:
+        email, pw = valid_email(email), valid_password(pw)
+        rows = await self.q("SELECT code, expires, tries FROM resets WHERE email=?", (email,))
+        if not rows or int(rows[0]["expires"]) < _now() or int(rows[0]["tries"]) >= 5:
+            raise AuthError("CODE_INVALID")
+        if not hmac.compare_digest(rows[0]["code"], _sha((code or "").strip())):
+            await self.q("UPDATE resets SET tries = tries + 1 WHERE email=?", (email,))
+            raise AuthError("CODE_INVALID")
+        await self.q("DELETE FROM resets WHERE email=?", (email,))
+        u = await self.user_by_email(email)
+        if not u:
+            raise AuthError("CODE_INVALID")
+        await self.set_password(u["id"], pw)
+        await self.end_all_sessions(u["id"])  # sign out everywhere else
+        return u
+
+    # -- sync
+    async def pull(self, user_id: str, since: int) -> tuple[list[dict], int]:
+        rows = await self.q("SELECT k, v, mtime, rev FROM user_data WHERE user_id=? AND rev>? ORDER BY rev LIMIT 300",
+                            (user_id, since))
+        items = [{"k": r["k"], "v": json.loads(r["v"]) if r["v"] is not None else None, "mtime": int(r["mtime"])}
+                 for r in rows]
+        rev = max([int(r["rev"]) for r in rows], default=since)
+        return items, rev
+
+    async def push(self, user_id: str, items: list[dict]) -> int:
+        """Store items whose mtime is newer than what we have. Returns how many were stored."""
+        count = await self.q("SELECT COUNT(*) AS n FROM user_data WHERE user_id=?", (user_id,))
+        if int(count[0]["n"]) > MAX_ITEMS_PER_USER:
+            raise AuthError("SYNC_FULL", 413)
+        stored = 0
+        for it in items:
+            v = None if it.get("v") is None else json.dumps(it["v"], ensure_ascii=False, separators=(",", ":"))
+            if v is not None and len(v.encode()) > MAX_VALUE:
+                continue
+            rev = time.time_ns() // 1000  # microseconds: unique and increasing on one server
+            rows = await self.q(
+                "INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(user_id, k) DO UPDATE SET v=excluded.v, mtime=excluded.mtime, rev=excluded.rev "
+                "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
+                (user_id, it["k"], v, int(it["mtime"]), rev),
+            ) if v is not None else await self.q(
+                "INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, ?, NULL, ?, ?) "
+                "ON CONFLICT(user_id, k) DO UPDATE SET v=NULL, mtime=excluded.mtime, rev=excluded.rev "
+                "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
+                (user_id, it["k"], int(it["mtime"]), rev),
+            )
+            stored += bool(rows)
+        return stored
+
+
+# ---------------------------------------------------------------- mail
+RESET_TEXT = {
+    "tr": ("Sensea şifre sıfırlama kodun", "Şifreni sıfırlamak için bu kodu uygulamaya yaz:",
+           "Kod 30 dakika geçerli. Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin."),
+    "en": ("Your Sensea password reset code", "Enter this code in the app to reset your password:",
+           "The code is valid for 30 minutes. If you didn't ask for this, you can ignore this email."),
+}
+
+
+async def send_reset_mail(email: str, code: str, locale: str) -> None:
+    subject, lead, foot = RESET_TEXT["tr" if locale == "tr" else "en"]
+    html = (f"<div style='font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:24px'>"
+            f"<h2 style='margin:0 0 12px'>Sensea</h2><p>{lead}</p>"
+            f"<p style='font-size:32px;letter-spacing:8px;font-weight:700;margin:20px 0'>{code}</p>"
+            f"<p style='color:#666;font-size:13px'>{foot}</p></div>")
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.post("https://api.resend.com/emails", headers={"Authorization": f"Bearer {RESEND_KEY}"},
+                             json={"from": MAIL_FROM, "to": [email], "subject": subject, "html": html,
+                                   "text": f"{lead} {code}\n\n{foot}"})
+        if r.status_code >= 300:
+            raise AuthError("EMAIL_FAILED", 502)
+    except httpx.HTTPError as e:
+        raise AuthError("EMAIL_FAILED", 502) from e
+
+
+def public_config() -> dict[str, Any]:
+    return {"google": bool(GOOGLE_CLIENT_IDS), "apple": bool(APPLE_CLIENT_IDS), "reset": bool(RESEND_KEY)}
