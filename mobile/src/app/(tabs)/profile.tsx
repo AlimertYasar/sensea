@@ -14,6 +14,7 @@ import {
 } from "react-native";
 
 import { AccountCard } from "@/components/AccountCard";
+import { LayoutInfo } from "@/components/LayoutInfo";
 import { Garment } from "@/components/garments";
 import { StylePicker } from "@/components/StylePicker";
 import { Button, Screen, Segmented, Toggle, Txt } from "@/components/ui";
@@ -39,6 +40,7 @@ export default function Profile() {
   const tier = useStore((s) => s.tier);
   const [name, setName] = useState(profile.name);
   const [notifMsg, setNotifMsg] = useState<string | null>(null);
+  const [taps, setTaps] = useState(0);
 
   const toggleAvoid = (key: "avoidColors" | "avoidTypes", v: string) => {
     const cur = profile[key];
@@ -378,9 +380,11 @@ export default function Profile() {
         v="tiny"
         color={C.textFaint}
         style={{ marginTop: S.xl, textAlign: "center" }}
+        onPress={() => setTaps((n) => n + 1)}
       >
         Sensea {t.version} {Constants.expoConfig?.version ?? ""}
       </Txt>
+      {taps >= 5 && <LayoutInfo />}
     </Screen>
   );
 }
