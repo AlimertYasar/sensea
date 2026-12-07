@@ -48,8 +48,18 @@
       }
       #root {
         position: absolute;
-        inset: 0;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 100%;
         display: flex;
+      }
+      /* Home-screen app on iPhone: the page box comes out one status bar short of the screen;
+         100vh is the full screen there (no browser bars). */
+      @media all and (display-mode: standalone) {
+        #root {
+          height: 100vh;
+        }
       }
       /* iOS Safari zooms into inputs smaller than 16px; keep them at least 16px */
       input,
@@ -74,6 +84,22 @@
         def(String.prototype, 'replaceAll', function (a, b) { return typeof a === 'string' ? this.split(a).join(b) : this.replace(a, b); });
         def(Object, 'hasOwn', function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); });
         if (!window.structuredClone) window.structuredClone = function (v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); };
+      })();
+
+      // Home-screen app on iPhone: make the app exactly as tall as the screen (iOS can report it short).
+      (function () {
+        if (!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches))) return;
+        function fit() {
+          var root = document.getElementById('root');
+          if (!root || !window.screen) return;
+          var portrait = window.innerHeight >= window.innerWidth;
+          var full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+          root.style.height = Math.max(window.innerHeight, full) + 'px';
+        }
+        fit();
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+        document.addEventListener('DOMContentLoaded', fit);
       })();
 
       // When the keyboard closes, put the page back where it belongs (iOS sometimes leaves it scrolled up).
