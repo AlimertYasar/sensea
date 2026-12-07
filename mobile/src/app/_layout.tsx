@@ -85,6 +85,14 @@ function RootLayout() {
     return listenForTaps((url) => router.navigate(url as never));
   }, [ready, onboarded]);
 
+  // Website: the page behind the app (and the browser bars) follow the app's own theme, not the phone's.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.style.backgroundColor = C.bg;
+    document.body.style.backgroundColor = C.bg;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", C.bg);
+  }, [C.bg]);
+
   const theme = useMemo(() => {
     const base = C.scheme === "light" ? DefaultTheme : DarkTheme;
     return {
