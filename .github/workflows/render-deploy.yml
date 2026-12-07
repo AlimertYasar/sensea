@@ -1,0 +1,48 @@
+# Deploys to Render on every push to main, through Render's deploy hooks.
+# Works even when Render isn't connected to GitHub through its GitHub app
+# (e.g. the Blueprint was created from the public repo URL, which never auto-deploys).
+#
+# One-time setup (GitHub → repo → Settings → Secrets and variables → Actions → New repository secret):
+#   RENDER_HOOK_WEB = Render → sensea-web → Settings → Deploy Hook (copy the URL)
+#   RENDER_HOOK_API = Render → sensea-api → Settings → Deploy Hook
+name: Deploy to Render
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: What changed
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"; echo "api=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only HEAD~1 HEAD || true)
+          echo "$files"
+          echo "web=$(echo "$files" | grep -qE '^(mobile/|render\.yaml)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "api=$(echo "$files" | grep -qE '^(backend/|render\.yaml)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy website
+        if: steps.changed.outputs.web == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_HOOK_WEB }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::warning::RENDER_HOOK_WEB secret is not set"; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "website deploy started"
+
+      - name: Deploy API
+        if: steps.changed.outputs.api == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_HOOK_API }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::warning::RENDER_HOOK_API secret is not set"; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "API deploy started"
