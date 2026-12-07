@@ -16,7 +16,7 @@ import {
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { track, wrapRoot } from "@/lib/monitoring";
 import { useLocale } from "@/lib/i18n";
@@ -32,7 +32,7 @@ warmUpApi(); // website: wake a sleeping API while the page loads
 
 function RootLayout() {
   const C = useColors();
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     BricolageGrotesque_500Medium,
     BricolageGrotesque_700Bold,
     BricolageGrotesque_800ExtraBold,
@@ -43,7 +43,13 @@ function RootLayout() {
   });
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.profile.onboarded);
-  const ready = fontsLoaded && hydrated;
+  // Never wait forever: if fonts fail or are slow (mobile data, Safari), start with system fonts.
+  const [fontTimeout, setFontTimeout] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setFontTimeout(true), 3500);
+    return () => clearTimeout(id);
+  }, []);
+  const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated;
 
   const installId = useStore((s) => s.installId);
 
