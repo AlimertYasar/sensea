@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import React, { useRef, useState } from 'react';
 import { Modal, Platform, Share, StyleSheet, View } from 'react-native';
@@ -24,13 +23,11 @@ function Card({ entry, outfit, photos, cardRef }: { entry: Entry; outfit: Outfit
     const C = useColors();
     return (
       <View ref={cardRef} collapsable={false} style={[styles.card, { backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }]}>
-        <MoodSwatch emotions={entry.rec.emotions} seed={entry.id} height={150} radius={22}>
-          <LinearGradient colors={['#00000000', '#00000080']} style={styles.scrim} />
-          <Txt v="hero" color="#FFFFFF" style={styles.emotion}>
-            {t.emotion[entry.rec.dominant]}
-          </Txt>
-        </MoodSwatch>
-        <Txt v="h2" color={C.text} style={{ marginTop: S.lg }} numberOfLines={1}>
+        <MoodSwatch emotions={entry.rec.emotions} height={150} radius={8} />
+        <Txt v="hero" color={C.text} style={{ marginTop: S.lg }}>
+          {t.emotion[entry.rec.dominant]}
+        </Txt>
+        <Txt v="h3" color={C.text} style={{ marginTop: S.xs }} numberOfLines={1}>
           {outfit.title}
         </Txt>
         <Txt v="small" color={C.textDim} numberOfLines={1}>
@@ -41,7 +38,7 @@ function Card({ entry, outfit, photos, cardRef }: { entry: Entry; outfit: Outfit
         </View>
         <View style={styles.footer}>
           <Txt v="h3" color={C.text} style={{ fontFamily: F.display }}>
-            sensea
+            Sensea
           </Txt>
           <Txt v="tiny" color={C.textDim}>
             {t.shareTagline}
@@ -110,8 +107,6 @@ export function ShareSheet({
 
 const styles = StyleSheet.create({
   card: { width: W, height: H, padding: 24, borderRadius: 28, overflow: 'hidden' },
-  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '70%' },
-  emotion: { position: 'absolute', left: 18, bottom: 12, fontSize: 40, lineHeight: 44 },
   footer: { position: 'absolute', left: 24, right: 24, bottom: 18, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   backdrop: { flex: 1, backgroundColor: '#000000D9', alignItems: 'center', justifyContent: 'center', padding: S.gutter },
   actions: { width: '100%', maxWidth: 360, gap: 8, marginTop: -40 },
