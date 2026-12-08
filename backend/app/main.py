@@ -379,7 +379,7 @@ EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
-    "ask_friends", "challenge_done", "capsule_view",
+    "ask_friends", "challenge_done", "capsule_view", "entries_deleted",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 
