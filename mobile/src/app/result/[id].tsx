@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { hasPieces, LookGallery } from '@/components/LookGallery';
 import { OutfitBoard } from '@/components/OutfitBoard';
@@ -85,6 +85,22 @@ export default function Result() {
   const domColor = EMOTION_COLOR[rec.dominant];
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
+  const removeThis = () => {
+    const go = () => {
+      useStore.getState().removeEntries([entry.id]);
+      track('entries_deleted');
+      if (router.canGoBack()) router.back();
+      else router.replace('/journal');
+    };
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(t.deleteOneConfirm)) go();
+      return;
+    }
+    Alert.alert(t.deleteTitle, t.deleteOneConfirm, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.delete, style: 'destructive', onPress: go },
+    ]);
+  };
   const renderUri = entry.renders?.[idx];
   const text = splitLeak(outfit.why ?? '', outfit.tip);
 
@@ -484,6 +500,12 @@ export default function Result() {
         </Txt>
       )}
       <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
+      <Pressable accessibilityRole="button" onPress={removeThis} hitSlop={8} style={styles.deleteLink}>
+        <Feather name="trash-2" size={14} color={C.textDim} />
+        <Txt v="small" color={C.textDim} style={{ textDecorationLine: 'underline' }}>
+          {t.deleteEntry}
+        </Txt>
+      </Pressable>
 
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
     </Screen>
@@ -540,6 +562,7 @@ const useStyles = makeStyles((C) =>
     fill: { height: '100%', borderRadius: 4 },
     outfitHead: { marginTop: S.lg, marginBottom: S.md },
     cols: { flexDirection: 'row', gap: S.md },
+    deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: S.lg, paddingVertical: 6 },
     itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
     itemDot: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
     swapLink: { fontFamily: F.bodySemi, textDecorationLine: 'underline' },
