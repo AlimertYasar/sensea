@@ -1,13 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
 import { MoodSwatch } from '@/components/MoodSwatch';
-import { Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
+import { Button, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
-import { useLocale, useT } from '@/lib/i18n';
+import { fmt, useLocale, useT } from '@/lib/i18n';
 import { summarizeWeek } from '@/lib/insights';
 import { track } from '@/lib/monitoring';
 import { FAMILY_SWATCH } from '@/lib/prefs';
@@ -78,6 +78,32 @@ export default function Journal() {
 
   const list = filter === 'fav' ? entries.filter((e) => e.favorite !== null) : entries;
   const fmtDate = (ts: number) => new Date(ts).toLocaleDateString(lc, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const removeEntries = useStore((s) => s.removeEntries);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+  };
+  const removePicked = () => {
+    const ids = picked;
+    if (!ids.length) return;
+    const msg = fmt(ids.length === 1 ? t.deleteOneConfirm : t.deleteManyConfirm, { n: ids.length });
+    const go = () => {
+      removeEntries(ids);
+      track('entries_deleted');
+      stopSelecting();
+    };
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(msg)) go();
+      return;
+    }
+    Alert.alert(t.deleteTitle, msg, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.delete, style: 'destructive', onPress: go },
+    ]);
+  };
   const open = (e: Entry) => router.push({ pathname: '/result/[id]', params: { id: e.id } });
   // strongest feeling of the week = the day-colour seen most often (ties: the larger share)
   const top = useMemo(() => {
@@ -249,16 +275,42 @@ export default function Journal() {
         ))}
       </View>
 
-      <View style={{ marginTop: S.xl }}>
-        <Segmented
-          options={[
-            { key: 'all', label: t.all },
-            { key: 'fav', label: t.favorites },
-          ]}
-          value={filter}
-          onChange={setFilter}
-        />
+      <View style={styles.listHead}>
+        <View style={{ flex: 1 }}>
+          <Segmented
+            options={[
+              { key: 'all', label: t.all },
+              { key: 'fav', label: t.favorites },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
+        </View>
+        {list.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => (selecting ? stopSelecting() : setSelecting(true))}
+            hitSlop={8}
+            style={styles.selectBtn}>
+            <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+              {selecting ? t.done : t.select}
+            </Txt>
+          </Pressable>
+        )}
       </View>
+      {selecting && (
+        <View style={styles.selectBar}>
+          <Txt v="small" color={C.textDim} style={{ flex: 1 }}>
+            {picked.length ? fmt(t.selectedCount, { n: picked.length }) : t.selectHint}
+          </Txt>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPicked(picked.length === list.length ? [] : list.map((e) => e.id))}
+            hitSlop={8}>
+            <Txt v="smallSemi">{picked.length === list.length ? t.selectNone : t.selectAll}</Txt>
+          </Pressable>
+        </View>
+      )}
 
       {list.length === 0 ? (
         <View style={styles.empty}>
@@ -273,7 +325,20 @@ export default function Journal() {
             const o = e.rec.outfits[e.favorite ?? 0] ?? e.rec.outfits[0];
             const hero = o.items.find((i) => i.slot === 'top' || i.slot === 'one_piece') ?? o.items[0];
             return (
-              <Pressable key={e.id} onPress={() => open(e)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
+              <Pressable
+                key={e.id}
+                onPress={() => (selecting ? toggle(e.id) : open(e))}
+                onLongPress={() => {
+                  setSelecting(true);
+                  setPicked((p) => (p.includes(e.id) ? p : [...p, e.id]));
+                }}
+                accessibilityState={selecting ? { checked: picked.includes(e.id) } : undefined}
+                style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
+                {selecting && (
+                  <View style={[styles.check, picked.includes(e.id) && styles.checkOn]}>
+                    {picked.includes(e.id) && <Feather name="check" size={14} color={C.onBrand} />}
+                  </View>
+                )}
                 <MoodSwatch emotions={e.rec.emotions} height={56} radius={6} style={{ width: 44 }} />
                 <View style={{ flex: 1 }}>
                   <Txt v="tiny" color={C.textFaint}>
@@ -294,6 +359,14 @@ export default function Journal() {
             );
           })}
         </View>
+      )}
+      {selecting && picked.length > 0 && (
+        <Button
+          label={fmt(t.deleteSelected, { n: picked.length })}
+          icon="trash-2"
+          onPress={removePicked}
+          style={{ marginTop: S.lg }}
+        />
       )}
     </Screen>
   );
@@ -319,6 +392,11 @@ const useStyles = makeStyles((C) =>
     cellFuture: { borderWidth: 1, borderColor: C.line },
     cellToday: { borderWidth: 2, borderColor: C.text },
     empty: { alignItems: 'center', gap: S.md, paddingVertical: 48, paddingHorizontal: S.xl },
+    listHead: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xl },
+    selectBtn: { paddingHorizontal: 4, paddingVertical: 8 },
+    selectBar: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
+    check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: C.textFaint, alignItems: 'center', justifyContent: 'center' },
+    checkOn: { backgroundColor: C.brand, borderColor: C.brand },
     row: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
     thumb: { width: 52, height: 52, borderRadius: R.input, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center' },
   }),

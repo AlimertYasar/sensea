@@ -8,6 +8,7 @@ export type EventName =
   | 'outfit_saved' | 'share_card' | 'render' | 'paywall_view' | 'purchase_start' | 'purchase_done' | 'wardrobe_add'
   | 'prefs_changed' | 'error' | 'swap' | 'reminder_on' | 'weekly_view' | 'anchor_outfit'
   | 'signup' | 'login' | 'account_deleted' | 'invite_share'
+  | 'entries_deleted'
   | 'ask_friends'
   | 'challenge_done' | 'capsule_view' | 'report_view';
 

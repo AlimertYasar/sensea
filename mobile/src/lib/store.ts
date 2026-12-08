@@ -47,6 +47,8 @@ interface State {
   setShareId: (id: string, outfitIndex: number, shareId: string, withPhoto?: boolean) => void;
   replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem, text?: { why?: string | null; tip?: string | null }) => void;
   clearHistory: () => void;
+  /** delete some journal entries (synced to the account as deletions) */
+  removeEntries: (ids: string[]) => void;
   addWardrobeItem: (w: WardrobeItem) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
@@ -157,6 +159,7 @@ export const useStore = create<State>()(
           }),
         })),
       clearHistory: () => set({ entries: [] }),
+      removeEntries: (ids) => set((s) => ({ entries: s.entries.filter((e) => !ids.includes(e.id)) })),
       addWardrobeItem: (w) => set((s) => ({ wardrobe: [w, ...s.wardrobe] })),
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
