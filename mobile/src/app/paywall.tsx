@@ -7,17 +7,24 @@ import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
 import { API_URL, ApiError, authConfig, billingCheckout, billingPortal } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { useT } from '@/lib/i18n';
 import { reportError, track } from '@/lib/monitoring';
-import { buy, getPlans, type Plan, purchasesAvailable, restore } from '@/lib/purchases';
+import { fmt, useT } from '@/lib/i18n';
+import { buy, buyTrial, getPlans, getTrialOffer, type Plan, purchasesAvailable, restore } from '@/lib/purchases';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
+import { type TrialOffer, TRIAL_DAYS, weekKey } from '@/lib/trialOffer';
+
+// Local UI checks only: the web build has no store, so EXPO_PUBLIC_FAKE_TRIAL=1 shows a sample offer there.
+const FAKE_TRIAL: TrialOffer | null =
+  Platform.OS === 'web' && process.env.EXPO_PUBLIC_FAKE_TRIAL === '1'
+    ? { packageId: '$rc_monthly', productId: 'sensea_premium_monthly', optionId: null, price: '149,99 TL', days: TRIAL_DAYS }
+    : null;
 
 export default function Paywall() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
-  const { focus } = useLocalSearchParams<{ focus?: 'premium' | 'plus' }>();
+  const { focus, offer } = useLocalSearchParams<{ focus?: 'premium' | 'plus'; offer?: 'trial' }>();
   const tier = useStore((s) => s.tier);
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -25,9 +32,29 @@ export default function Paywall() {
 
   const [webBilling, setWebBilling] = useState(false);
   const paysOnWeb = useSession((s) => !!s.account?.web_billing);
+  // undefined while checking; null = no eligible trial, so the normal paywall shows
+  const [trial, setTrial] = useState<TrialOffer | null | undefined>(offer === 'trial' && tier === 'free' ? undefined : null);
+  const setProfile = useStore((s) => s.setProfile);
 
   useEffect(() => {
-    track('paywall_view');
+    if (trial !== undefined) return;
+    (FAKE_TRIAL ? Promise.resolve(FAKE_TRIAL) : purchasesAvailable ? getTrialOffer() : Promise.resolve(null))
+      .then((o) => {
+        setTrial(o);
+        if (o) {
+          track('trial_offer_view');
+          setProfile({ trialOfferWeek: weekKey() });
+        }
+      })
+      .catch(() => setTrial(null));
+  }, [trial, setProfile]);
+
+  // the normal paywall counts a view whenever it is what the user sees (also after "See all plans")
+  useEffect(() => {
+    if (trial === null) track('paywall_view');
+  }, [trial]);
+
+  useEffect(() => {
     getPlans().then(setPlans).catch(() => setPlans([]));
     if (Platform.OS === 'web') {
       authConfig()
@@ -60,6 +87,23 @@ export default function Paywall() {
         router.back();
       }
     } catch (e) {
+      reportError(e);
+      notify(t.errGeneric);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const startTrial = async (o: TrialOffer) => {
+    setBusy('trial');
+    track('trial_offer_select');
+    track('trial_purchase_start');
+    try {
+      const r = await buyTrial(o);
+      track(r === 'done' ? 'trial_purchase_done' : 'trial_purchase_cancel');
+      if (r === 'done') router.back();
+    } catch (e) {
+      track('trial_purchase_fail');
       reportError(e);
       notify(t.errGeneric);
     } finally {
@@ -129,10 +173,70 @@ export default function Paywall() {
     );
   };
 
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+  if (trial === undefined) {
+    return (
+      <Screen edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <IconButton icon="x" label={t.close} onPress={close} />
+        </View>
+        <ActivityIndicator color={C.text} style={{ marginTop: S.xxl }} />
+      </Screen>
+    );
+  }
+
+  if (trial) {
+    return (
+      <Screen edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <IconButton icon="x" label={t.close} onPress={close} />
+        </View>
+        <Txt v="h1" style={{ marginTop: S.md }} accessibilityRole="header">
+          {t.trialOfferTitle}
+        </Txt>
+        <Txt v="h2" style={{ marginTop: S.sm }}>
+          {t.trialOfferSub}
+        </Txt>
+        <View style={[styles.card, styles.cardOn, { marginTop: S.xl }]}>
+          <Txt v="h2">{t.premium}</Txt>
+          <View style={{ gap: 8, marginTop: S.md }}>
+            {t.premiumFeatures.map((f) => (
+              <View key={f} style={styles.feature}>
+                <Feather name="check" size={16} color={C.brandSoft} style={{ marginTop: 3 }} />
+                <Txt v="small" style={{ flex: 1 }}>
+                  {f}
+                </Txt>
+              </View>
+            ))}
+          </View>
+        </View>
+        <Button label={t.trialOfferCta} onPress={() => startTrial(trial)} loading={busy === 'trial'} style={{ marginTop: S.xl }} />
+        <Txt v="small" color={C.textDim} style={{ marginTop: S.md }}>
+          {fmt(t.trialOfferTerms, { price: trial.price })}
+        </Txt>
+        <Button label={t.trialOfferAll} kind="ghost" onPress={() => setTrial(null)} style={{ marginTop: S.lg }} />
+        <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.sm }} />
+        <View style={styles.links}>
+          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
+            <Txt v="tiny" color={C.textDim} style={styles.link}>
+              {t.terms}
+            </Txt>
+          </Pressable>
+          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/privacy`)}>
+            <Txt v="tiny" color={C.textDim} style={styles.link}>
+              {t.privacy}
+            </Txt>
+          </Pressable>
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <IconButton icon="x" label={t.close} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <IconButton icon="x" label={t.close} onPress={close} />
       </View>
       <Txt v="h1" style={{ marginTop: S.md }} accessibilityRole="header">
         {t.paywallTitle}

@@ -480,6 +480,9 @@ EVENTS = {
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
     "trial_view", "trial_outfit", "trial_signup",
+    # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
+    "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
+    "trial_purchase_fail", "trial_converted", "trial_expired",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 

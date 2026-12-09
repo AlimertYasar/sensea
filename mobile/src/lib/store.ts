@@ -23,6 +23,10 @@ export interface Profile {
   plannerOn: boolean;
   plannerHour: number;
   plannerMinute: number;
+  /** ISO week the free-trial offer was last shown (device only) */
+  trialOfferWeek: string | null;
+  /** the active store subscription is in its free trial (device only, to count conversions) */
+  inTrial: boolean;
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
   /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
   outfitMode: OutfitMode;
@@ -90,6 +94,8 @@ export const DEFAULT_PROFILE: Profile = {
   plannerOn: false,
   plannerHour: 21,
   plannerMinute: 0,
+  trialOfferWeek: null,
+  inTrial: false,
   useWardrobe: true,
   outfitMode: 'drawing',
   appearance: 'system',
@@ -205,7 +211,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 11,
+      version: 12,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -230,6 +236,8 @@ export const useStore = create<State>()(
           plannerOn: false,
           plannerHour: 21,
           plannerMinute: 0,
+          trialOfferWeek: null,
+          inTrial: false,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
           ...(persisted?.profile ?? {}),
