@@ -17,6 +17,7 @@ export default function MainLayout() {
       <Stack.Screen name="journal" options={{ animation: 'slide_from_left' }} />
       <Stack.Screen name="wardrobe" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="saved" />
     </Stack>
   );
 }

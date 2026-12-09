@@ -56,6 +56,8 @@ interface State {
   setTier: (t: Tier) => void;
   addEntry: (e: Entry) => void;
   toggleFavorite: (id: string, outfitIndex: number) => void;
+  /** take outfits out of "Saved" (the journal entries stay) */
+  unsave: (list: { id: string; index: number }[]) => void;
   setRender: (id: string, outfitIndex: number, uri: string, pieces?: (string | null)[]) => void;
   setFeedback: (id: string, outfitIndex: number, v: 'like' | 'dislike' | null) => void;
   setWorn: (id: string, outfitIndex: number) => void;
@@ -137,6 +139,13 @@ export const useStore = create<State>()(
       toggleFavorite: (id, idx) =>
         set((s) => ({
           entries: s.entries.map((e) => (e.id === id ? { ...e, favorite: e.favorite === idx ? null : idx } : e)),
+        })),
+      unsave: (list) =>
+        set((s) => ({
+          entries: s.entries.map((e) => {
+            const mine = list.filter((x) => x.id === e.id).map((x) => x.index);
+            return mine.length && e.favorite != null && mine.includes(e.favorite) ? { ...e, favorite: null } : e;
+          }),
         })),
       setRender: (id, idx, uri, pieces) =>
         set((s) => ({

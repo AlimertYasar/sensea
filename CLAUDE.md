@@ -76,6 +76,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Açılışta "Bugünün planı: Toplantı · 8°C" kartı. Kombin **asla** kendiliğinden üretilmez; sadece "Kombinimi oluştur" ile (planın etkinliği `OCCASION_FOR` ile kombin türüne çevrilir).
   - Planlar `t:<YYYY-MM-DD>` anahtarıyla senkronlanır; geçmiş günler budanır. Tahmin `weather.getForecast()` (Open-Meteo, sadece izin varsa).
   - Saf mantık testleri: `mobile/tests/*.test.mjs`, `npm test` (Node 22 `node --test`).
+- **Günlük ve Kaydettiklerim (`journal.tsx`, `saved.tsx`, saf mantık `src/lib/journal.ts`):**
+  - Günlük takvim odaklı: ay takvimi, her gün o günün baskın duygusunun rengiyle (`dayDominant`: en sık duygu, eşitlikte toplam oran). Birden çok kayıt olan günde küçük noktalar.
+  - Güne dokununca: tek kayıt varsa kombin açılır, birden çoksa takvimin altında o günün listesi (seç/sil). Gün seçili değilken ayın özeti ve aylık rapor bağlantısı.
+  - Kaydettiklerim: günlük başlığındaki kalp ve Profil'deki satırla açılır, iki sütunlu ızgara. Seçim modunda "Kaydedilenlerden çıkar" (`unsave`) ve "Sil". Kart `o` parametresiyle doğru kombini açar.
 - **Premium 7 gün deneme teklifi (`mobile/src/lib/trialOffer.ts`, `paywall?offer=trial`):**
   - Ücretsiz kullanıcı haftalık görsel sınırına (`RENDER_LIMIT` → `quota`) takılınca, haftada en fazla bir kez (`profile.trialOfferWeek`, cihaza özel) "Bu haftaki ücretsiz görsellerin bitti. Premium'u 7 gün ücretsiz dene." ekranı. Ücretli kullanıcıya hiç gösterilmez.
   - Deneme sadece mağaza gerçekten veriyorsa vaat edilir: iOS'ta Premium aylık ürünün ücretsiz 7 günlük tanıtım teklifi + RevenueCat `checkTrialOrIntroductoryPriceEligibility` = ELIGIBLE (UNKNOWN sayılmaz); Android'de Play'in listelediği ücretsiz 7 günlük teklif (ölçüt "Yeni müşteri edinme" olmalı; `rc-ignore-offer` etiketli teklifler atlanır). Yoksa normal paywall açılır.
@@ -95,7 +99,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 ### Mobil (`mobile/`, Expo SDK 58, expo-router, zustand persist)
 - **Önce oku:** `mobile/AGENTS.md`. Expo API'leri sürümden sürüme değişiyor, ezberden yazma.
 - **Ekranlar `src/app/`:**
-  - `(tabs)/`: `index` (Bugün), `journal`, `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
+  - `(tabs)/`: `index` (Bugün), `journal`, `saved` (Kaydettiklerim), `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
