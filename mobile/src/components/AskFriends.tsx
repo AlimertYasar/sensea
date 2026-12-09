@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { API_URL, createShare, shareVotes } from '@/lib/api';
@@ -97,15 +97,7 @@ export function AskFriends({ entry, outfit, index, photo }: { entry: Entry; outf
             {msg}
           </Txt>
         ) : total > 0 && votes ? (
-          <View style={{ gap: 6 }}>
-            <View style={styles.bar}>
-              <View style={{ flex: votes.up || 0.001, backgroundColor: C.brand }} />
-              <View style={{ flex: votes.down || 0.001, backgroundColor: C.line }} />
-            </View>
-            <Txt v="tiny" color={C.textDim}>
-              {fmt(t.askFriendsVotes, { up: votes.up, down: votes.down })}
-            </Txt>
-          </View>
+          <VoteBars up={votes.up} down={votes.down} />
         ) : (
           <Txt v="tiny" color={C.textDim}>
             {sid ? t.askFriendsWaiting : t.askFriendsHint}
@@ -117,10 +109,56 @@ export function AskFriends({ entry, outfit, index, photo }: { entry: Entry; outf
   );
 }
 
+/** Friends' votes as two bars that fill to their share, like the vote page: "Giysin %75 · 9 oy". */
+function VoteBars({ up, down }: { up: number; down: number }) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const locale = useLocale();
+  const total = up + down;
+  const pu = total ? Math.round((up * 100) / total) : 0;
+  const rows = [
+    { key: 'up', label: `👍 ${t.voteUp}`, n: up, p: pu, color: C.brand },
+    { key: 'down', label: `👎 ${t.voteDown}`, n: down, p: total ? 100 - pu : 0, color: C.textFaint },
+  ];
+  const [grow] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    grow.setValue(0);
+    Animated.timing(grow, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [grow, up, down]);
+  const pct = (p: number) => (locale === 'tr' ? `%${p}` : `${p}%`);
+  return (
+    <View style={{ gap: 8, marginTop: 4 }} accessible accessibilityLabel={rows.map((r) => `${r.label} ${pct(r.p)}, ${fmt(t.votesN, { n: r.n })}`).join('. ')}>
+      {rows.map((r) => (
+        <View key={r.key}>
+          <View style={styles.voteHead}>
+            <Txt v="smallSemi" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {r.label}
+            </Txt>
+            <Txt v="tiny" color={C.textDim}>
+              {pct(r.p)} · {fmt(t.votesN, { n: r.n })}
+            </Txt>
+          </View>
+          <View style={styles.track}>
+            <Animated.View
+              style={[
+                styles.fill,
+                { backgroundColor: r.color, width: grow.interpolate({ inputRange: [0, 1], outputRange: ['0%', `${r.p}%`] }) },
+              ]}
+            />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     box: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md, padding: S.md, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
     icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
-    bar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2, marginTop: 4 },
+    voteHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+    track: { height: 10, borderRadius: 5, backgroundColor: C.surfaceHigh, overflow: 'hidden', marginTop: 4 },
+    fill: { height: '100%', borderRadius: 5 },
   }),
 );
