@@ -42,15 +42,17 @@ export default function Onboarding() {
     setStep(n);
   };
 
-  const finish = () => {
+  const finish = async () => {
     track('onboarding_done');
+    // Weather is on by default: ask for location once here, and quietly fall back to "off" if refused.
+    const useWeather = weather && !!(await getWeather(true));
     useSession.setState({ authMode: 'signup', skippedWelcome: false });
     setProfile({
       styles: styles_,
       style: styles_[0],
       fit,
       name: name.trim(),
-      useWeather: weather,
+      useWeather,
       reminderOn: reminder,
       onboarded: true,
     });

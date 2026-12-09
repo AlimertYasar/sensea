@@ -66,7 +66,7 @@ export const DEFAULT_PROFILE: Profile = {
   styles: ['casual'],
   fit: 'unisex',
   locale: null,
-  useWeather: false,
+  useWeather: true, // on by default; onboarding asks for location and turns it off if refused
   useWardrobe: true,
   outfitMode: 'drawing',
   appearance: 'system',

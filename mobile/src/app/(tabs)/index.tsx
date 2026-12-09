@@ -71,6 +71,15 @@ export default function Home() {
     };
   }, [useWeather]);
 
+  // Weather is the default; people who turned it off (or refused location) can turn it back on from here.
+  const turnOnWeather = async () => {
+    setError(null);
+    const w = await getWeather(true);
+    if (!w) return setError(t.weatherDenied);
+    setWeather(w);
+    setProfile({ useWeather: true });
+  };
+
   const addFeeling = (k: EmotionKey) => {
     const word = t.emotionWord[k];
     setError(null);
@@ -234,6 +243,20 @@ export default function Home() {
           {text.length} / {MAX}
         </Txt>
       </View>
+
+      {!useWeather && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t.weatherOff}. ${t.weatherTurnOn}`}
+          onPress={turnOnWeather}
+          style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+          <Feather name="cloud-off" size={20} color={C.textFaint} />
+          <Txt v="body" color={C.textDim} style={styles.grow}>
+            {t.weatherOff}
+          </Txt>
+          <Txt v="smallSemi">{t.weatherTurnOn}</Txt>
+        </Pressable>
+      )}
 
       {useWeather && weather && (
         <View style={styles.row} accessibilityLabel={`${weather.temp_c}°, ${t.condition[weather.condition]}`}>
@@ -493,6 +516,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   anchorPhoto: { width: 52, height: 60, borderRadius: 8, backgroundColor: C.board },
   anchorX: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   counter: { position: 'absolute', right: 16, bottom: 12 },
+  grow: { flex: 1 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -227,7 +227,8 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
 - Use only these garment types (slot in brackets): {json.dumps(GARMENTS)}.
 - menswear -> no dress/skirt/heels/blouse/necklace unless they own it; womenswear -> anything; unisex -> gender-neutral.
-- Weather when given: < 10C needs an outer layer and closed shoes; rain -> boots or closed shoes, a coat or jacket;
+- Weather when given: < 10C or snow -> EVERY outfit MUST include an outer layer (coat, puffer or jacket; a cardigan or
+  blazer only counts at 3C or above) and closed shoes; rain -> boots or closed shoes, a coat or jacket;
   > 26C -> light fabrics, no coats, no boots, no knitwear.
 - Occasion ({", ".join(OCCASIONS)}): work = polished, nothing too casual; sport = activewear and sneakers;
   date / night_out = one statement piece; travel = comfortable layers and easy shoes; everyday = relaxed but put together.
