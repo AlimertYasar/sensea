@@ -1,6 +1,7 @@
 {
   "cli": {
-    "appVersionSource": "local"
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
@@ -10,7 +11,10 @@
         "EXPO_PUBLIC_API_URL": "http://192.168.1.XX:8000",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
-      "environment": "development"
+      "environment": "development",
+      "android": {
+        "buildType": "apk"
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -29,13 +33,25 @@
         "EXPO_PUBLIC_API_URL": "https://sensea-api.onrender.com",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
-      "environment": "production"
+      "environment": "production",
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "preview-aab": {
+      "extends": "preview",
+      "distribution": "store",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {
     "production": {
       "android": {
-        "track": "internal"
+        "track": "internal",
+        "releaseStatus": "draft"
       },
       "ios": {}
     }
