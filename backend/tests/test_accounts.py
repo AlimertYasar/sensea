@@ -363,3 +363,47 @@ def test_free_photo_daily_budget_and_block(monkeypatch):
 def test_disposable_email_is_refused():
     r = client.post("/v1/auth/register", json={"consent": True, "email": "x@mailinator.com", "password": "correct horse"})
     assert r.status_code == 400 and r.json()["detail"] == "EMAIL_INVALID"
+
+
+def test_report_ai_content_and_admin_resolves(monkeypatch):
+    import app.main as m
+    monkeypatch.setattr(m, "ADMIN_KEY", "k-test")
+    tok = client.post("/v1/auth/register", json={"email": "rep@example.com", "password": "secret-pass-1",
+                                                 "name": "R", "consent": True}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    body = {"target": "image", "reason": "broken", "note": " <b>shoe</b> is a boot ", "entry_id": "e1",
+            "title": "Soft focus", "emotion": "Calm", "items": ["Linen shirt", "Boots"], "text": "Why text"}
+    assert client.post("/v1/report", json=body).status_code == 401
+    assert client.post("/v1/report", json={**body, "reason": "spam"}, headers=h).status_code == 422
+    r = client.post("/v1/report", json=body, headers=h)
+    assert r.status_code == 201
+    rid = r.json()["id"]
+    assert client.get("/admin/api/reports").status_code == 404
+    lst = client.get("/admin/api/reports", headers={"X-Admin-Key": "k-test"}).json()["reports"]
+    got = next(x for x in lst if x["id"] == rid)
+    assert got["reason"] == "broken" and got["note"] == "<b>shoe</b> is a boot" and not got["resolved"]
+    assert got["summary"]["items"] == ["Linen shirt", "Boots"] and got["email"] == "rep@example.com"
+    assert client.post("/admin/api/reports/resolve", json={"id": rid}, headers={"X-Admin-Key": "k-test"}).json()["ok"]
+    lst = client.get("/admin/api/reports", headers={"X-Admin-Key": "k-test"}).json()["reports"]
+    assert next(x for x in lst if x["id"] == rid)["resolved"]
+    assert client.post("/admin/api/reports/resolve", json={"id": "nope"}, headers={"X-Admin-Key": "k-test"}).status_code == 404
+
+
+def test_reports_are_rate_limited(monkeypatch):
+    import app.main as m
+    monkeypatch.setattr(m, "REPORTS_PER_DAY", 2)
+    tok = client.post("/v1/auth/register", json={"email": "rep2@example.com", "password": "secret-pass-1",
+                                                 "name": "R", "consent": True}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    body = {"target": "text", "reason": "other"}
+    codes = [client.post("/v1/report", json=body, headers=h).status_code for _ in range(3)]
+    assert codes == [201, 201, 429]
+
+
+def test_old_reports_are_deleted_after_90_days():
+    import asyncio
+    import app.main as m
+    acc = m.accounts()
+    asyncio.run(acc.q("INSERT INTO reports (id, user_id, created, target, reason, note, summary, resolved) "
+                      "VALUES ('old1', 'u', ?, 'text', 'other', '', '{}', 0)", (int(__import__('time').time()) - 91 * 86400,)))
+    assert all(r["id"] != "old1" for r in asyncio.run(acc.reports()))

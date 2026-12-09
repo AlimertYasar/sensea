@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, use
 import { hasPieces, LookGallery } from '@/components/LookGallery';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
+import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
 import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
@@ -43,6 +44,7 @@ export default function Result() {
   const [swapMsg, setSwapMsg] = useState<string | null>(null);
   const [mixOpen, setMixOpen] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
   const { width } = useWindowDimensions();
   const narrow = Math.min(width, 640) < 370; // iPhone SE and smaller: stack the columns
   const replaceItem = useStore((s) => s.replaceItem);
@@ -243,6 +245,7 @@ export default function Result() {
               ['thumbs-up', t.like, fb === 'like', () => giveFeedback('like')],
               ['thumbs-down', t.dislike, fb === 'dislike', () => giveFeedback('dislike')],
               ['refresh-cw', t.again, false, again],
+              ['flag', t.report, false, () => setReporting(renderUri ? 'image' : 'text')],
             ] as const
           ).map(([icon, label, on, press]) => (
             <Pressable
@@ -370,12 +373,19 @@ export default function Result() {
               {renderMsg}
             </Txt>
           )}
-          {renderUri && !rendering && !hasPieces(entry.pieces?.[idx]) && (
-            <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8} style={{ marginTop: S.sm, alignSelf: 'flex-start' }}>
-              <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
-                {t.renderAgain}
-              </Txt>
-            </Pressable>
+          {renderUri && !rendering && (
+            <View style={styles.photoLinks}>
+              {!hasPieces(entry.pieces?.[idx]) ? (
+                <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8}>
+                  <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+                    {t.renderAgain}
+                  </Txt>
+                </Pressable>
+              ) : (
+                <View />
+              )}
+              <ReportLink label={t.reportImage} onPress={() => setReporting('image')} />
+            </View>
           )}
         </View>
       )}
@@ -454,6 +464,10 @@ export default function Result() {
         )}
       </View>
 
+      <View style={{ marginTop: S.md }}>
+        <ReportLink label={t.reportText} onPress={() => setReporting('text')} />
+      </View>
+
       <View style={styles.actions}>
         <Button
           label={t.worn}
@@ -473,13 +487,18 @@ export default function Result() {
       {photoMode ? null : renderUri && !rendering ? (
         <View style={{ marginTop: S.lg }}>
           <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} />
-          {!hasPieces(entry.pieces?.[idx]) && (
-            <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8} style={{ marginTop: S.sm, alignSelf: 'flex-start' }}>
-              <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
-                {t.renderAgain}
-              </Txt>
-            </Pressable>
-          )}
+          <View style={styles.photoLinks}>
+            {!hasPieces(entry.pieces?.[idx]) ? (
+              <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8}>
+                <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+                  {t.renderAgain}
+                </Txt>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+            <ReportLink label={t.reportImage} onPress={() => setReporting('image')} />
+          </View>
         </View>
       ) : (
         <Pressable
@@ -522,6 +541,7 @@ export default function Result() {
         </Txt>
       </Pressable>
 
+      <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} />
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
     </Screen>
   );
@@ -540,6 +560,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     header: { flexDirection: 'row', justifyContent: 'space-between', marginTop: S.sm },
     menu: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: S.md },
+    photoLinks: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: S.sm },
     menuItem: {
       flexDirection: 'row',
       alignItems: 'center',

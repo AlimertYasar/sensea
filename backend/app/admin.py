@@ -188,7 +188,7 @@ table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{hei
 </style></head><body><main>
 <h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>
 <form id="f"><input id="key" type="password" placeholder="Panel anahtarı (SENSEA_ADMIN_KEY)" autocomplete="current-password"><button>Aç</button></form>
-<div id="err" class="err"></div><div id="out"></div><div id="act"></div>
+<div id="err" class="err"></div><div id="out"></div><div id="rep"></div><div id="act"></div>
 <script>
 const $=s=>document.querySelector(s);let key=localStorage.getItem('sensea-admin')||'';
 if(key){$('#key').value=key;load()}
@@ -196,10 +196,23 @@ $('#f').onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();localStorage.
 async function load(){$('#err').textContent='';
  const r=await fetch('/admin/api/stats',{headers:{'X-Admin-Key':key}});
  if(!r.ok){$('#err').textContent=r.status===404?'Anahtar yanlış ya da panel kapalı.':'Sunucu hatası ('+r.status+'). Sunucu uyanıyorsa biraz bekleyip tekrar dene.';return}
- render(await r.json());loadAct()}
+ render(await r.json());loadRep();loadAct()}
 async function loadAct(){const r=await fetch('/admin/api/activity',{headers:{'X-Admin-Key':key}});if(r.ok)renderAct(await r.json())}
 async function block(id,b){if(!confirm(b?'Bu hesap engellensin mi? Oturumu kapanır ve tekrar giremez.':'Engel kaldırılsın mı?'))return;
  await fetch('/admin/api/block',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,blocked:b})});loadAct()}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadRep(){const r=await fetch('/admin/api/reports',{headers:{'X-Admin-Key':key}});if(r.ok)renderRep((await r.json()).reports)}
+async function resolveRep(id,v){await fetch('/admin/api/reports/resolve',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,resolved:v})});loadRep()}
+function renderRep(list){const why={inappropriate:'Uygunsuz',broken:'Yanlış / bozuk görsel',other:'Diğer'},what={image:'Görsel',text:'Açıklama'};
+ const open=list.filter(r=>!r.resolved).length;
+ const row=r=>{const s=r.summary||{};return '<tr'+(r.resolved?' style="opacity:.55"':'')+'><td style="text-align:left"><b>'+esc(why[r.reason]||r.reason)+'</b> · '+esc(what[r.target]||r.target)+
+  '<div class="muted" style="font-size:12.5px">'+esc(r.email||r.user_id)+' · '+ago(r.created)+'</div>'+
+  (r.note?'<div style="margin-top:4px">“'+esc(r.note)+'”</div>':'')+
+  '<details style="margin-top:4px;font-size:13px"><summary class="muted">Kombin özeti</summary><div><b>'+esc(s.title)+'</b> '+(s.emotion?'· '+esc(s.emotion):'')+'</div><div class="muted">'+esc((s.items||[]).join(', '))+'</div>'+(s.text?'<div style="margin-top:4px">'+esc(s.text)+'</div>':'')+'</details></td>'+
+  '<td style="vertical-align:top"><button class="sm" data-id="'+esc(r.id)+'" data-v="'+(r.resolved?0:1)+'" onclick="resolveRep(this.dataset.id,this.dataset.v==1)">'+(r.resolved?'Geri al':'Çözüldü')+'</button></td></tr>'};
+ $('#rep').innerHTML='<h2>Bildirimler · '+open+' açık</h2><div class="card"><table class="act">'+
+  (list.length?list.map(row).join(''):'<tr><td class="muted" style="text-align:left">Henüz bildirim yok</td></tr>')+'</table></div>'+
+  '<p class="muted" style="font-size:12.5px;margin-top:10px">Kullanıcıların bildirdiği yapay zeka içerikleri. Görseller saklanmaz; kayıtlar 90 gün sonra silinir.</p>'}
 function ago(ts){const m=Math.round((Date.now()/1000-ts)/60);return m<1?'şimdi':m<60?m+' dk önce':m<1440?Math.round(m/60)+' sa önce':Math.round(m/1440)+' gün önce'}
 function renderAct(a){const max=Math.max(1,...a.hours);
  const bars=a.hours.map((v,h)=>'<div title="'+h+':00 · '+v+'" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:'+(v/max*110)+'px;background:#3F49D8;border-radius:3px;min-height:2px"></div><span style="font-size:10px;color:var(--t2)">'+(h%3===0?h:'')+'</span></div>').join('');
@@ -227,7 +240,7 @@ function chart(series){const W=1000,H=180,P=24,max=Math.max(1,...series.map(s=>M
  '<div class="legend"><span><i style="background:var(--ln)"></i>Kombin</span><span><i style="background:#3F49D8"></i>Aktif kullanıcı</span><span><i style="background:#EF7433"></i>Yeni kayıt</span></div>'}
 function render(d){$('#f').style.display='none';$('#when').textContent='Son güncelleme: '+new Date(d.generated*1000).toLocaleString('tr-TR');
  const k=(label,v,sub)=>'<div class="k"><span>'+label+'</span><b>'+n(v)+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>';
- const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan'};
+ const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan',content_report:'İçerik bildirimi',entries_deleted:'Günlük silme'};
  $('#out').innerHTML='<div class="grid">'+k('Toplam kullanıcı',d.users,'+'+n(d.new_7d)+' son 7 gün')+k('Bugün aktif',d.dau)+k('Haftalık aktif',d.wau)+k('Aylık aktif',d.mau,n(d.returning_30d)+' kişi 2+ gün geldi')+
  k('Bugün kombin',d.outfits_today)+k('30 günde kombin',d.outfits_30d)+k('Premium',d.tiers.premium)+k('Premium Plus',d.tiers.plus,n(d.web_subscribers)+' web aboneliği')+'</div>'+
  '<h2>Son 30 gün</h2><div class="card">'+chart(d.series)+'</div>'+
