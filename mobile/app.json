@@ -13,10 +13,10 @@
       "buildNumber": "1",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Sensea uses your approximate location only to check the local weather for outfit suggestions.",
+        "NSLocationWhenInUseUsageDescription": "Sensea uses your approximate location only to check the local weather for your outfit suggestions. Your location is never sent to our server.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Sensea uses the camera so you can photograph clothes for your wardrobe.",
-        "NSPhotoLibraryUsageDescription": "Sensea lets you choose photos of your clothes to add to your wardrobe.",
+        "NSCameraUsageDescription": "Sensea uses the camera so you can photograph your clothes and add them to your digital wardrobe.",
+        "NSPhotoLibraryUsageDescription": "Sensea adds the clothing photos you pick from your library to your digital wardrobe. Only the photos you choose are used.",
         "CFBundleAllowMixedLocalizations": true
       }
     },
@@ -34,7 +34,12 @@
       ],
       "blockedPermissions": [
         "ACCESS_FINE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION"
+        "ACCESS_BACKGROUND_LOCATION",
+        "RECORD_AUDIO",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "SYSTEM_ALERT_WINDOW"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -50,18 +55,33 @@
     },
     "plugins": [
       "expo-router",
-      "expo-localization",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": [
+              "tr",
+              "en"
+            ],
+            "android": [
+              "tr",
+              "en"
+            ]
+          }
+        }
+      ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Sensea uses your approximate location only to check the local weather for outfit suggestions."
+          "locationWhenInUsePermission": "Sensea uses your approximate location only to check the local weather for your outfit suggestions. Your location is never sent to our server."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Sensea lets you choose photos of your clothes to add to your wardrobe.",
-          "cameraPermission": "Sensea uses the camera so you can photograph clothes for your wardrobe."
+          "photosPermission": "Sensea adds the clothing photos you pick from your library to your digital wardrobe. Only the photos you choose are used.",
+          "cameraPermission": "Sensea uses the camera so you can photograph your clothes and add them to your digital wardrobe.",
+          "microphonePermission": false
         }
       ],
       [

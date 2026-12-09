@@ -39,6 +39,9 @@ export default function ReminderSettings() {
       <Txt v="h1" accessibilityRole="header">
         {t.remindersTitle}
       </Txt>
+      <Txt v="small" color={C.textDim} style={{ marginTop: 6 }}>
+        {t.notifWhy}
+      </Txt>
 
       <Section>
         <Row
