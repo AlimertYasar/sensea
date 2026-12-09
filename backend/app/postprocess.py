@@ -12,10 +12,14 @@ import re
 
 import json
 
-from . import weather_rules
+import logging
+
+from . import color_validation, weather_rules
 from .catalog import EMOTIONS, GARMENTS
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
+
+log = logging.getLogger("sensea")
 
 SLOT_ORDER = {"outer": 0, "top": 1, "one_piece": 1, "bottom": 2, "shoes": 3, "accessory": 4}
 # Names models use for garments we draw under another type (seen in the eval: overshirt, trench).
@@ -219,7 +223,7 @@ def _as_list(v: object) -> list:
 
 
 def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier: str = "free",
-             wardrobe: list[WardrobeItem] | None = None) -> Recommendation:
+             wardrobe: list[WardrobeItem] | None = None, diagnostics: dict | None = None) -> Recommendation:
     emotions = normalise_emotions(raw.get("emotions") or {})
     dominant = emotions[0][0]
     tune = filter_palette([Swatch(hex=s.hex, name=s.name) for s in in_tune_palette(emotions, req.locale)], req)
@@ -253,6 +257,20 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
             if a.slot == "one_piece":
                 o.items = [i for i in o.items if i.slot not in ("top", "bottom")]
             o.items.sort(key=lambda i: SLOT_ORDER[i.slot])
+
+    # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
+    # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
+    avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
+    for n, o in enumerate(outfits):
+        pal = [p.hex for p in (tune if n == 0 else lift)]
+        fixed, result = color_validation.correct(o, pal, avoid_c, req.locale)
+        outfits[n] = fixed
+        w_issues = weather_rules.issues(fixed.items, req.weather, req.prefs, set(req.anchor_ids or []))
+        if not result.ok or w_issues:
+            log.info("outfit %d still has issues: colour %s, weather %s", n, result.after.codes(), w_issues)
+        if diagnostics is not None:
+            diagnostics.setdefault("color", []).append(result)
+            diagnostics.setdefault("weather", []).append(w_issues)
 
     try:
         intensity = min(1.0, max(0.0, float(raw.get("intensity", 0.5))))
