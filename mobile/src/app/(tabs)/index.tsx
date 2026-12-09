@@ -9,6 +9,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ConsentCard } from '@/components/ConsentCard';
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
+import { HangerIcon } from '@/components/HangerIcon';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { Button, Chip, Screen, tap, Txt } from '@/components/ui';
@@ -186,7 +187,7 @@ export default function Home() {
             onPress={() => router.push('/wardrobe')}
             hitSlop={8}
             style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.6 }]}>
-            <Feather name="layers" size={20} color={C.text} />
+            <HangerIcon size={20} color={C.text} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
