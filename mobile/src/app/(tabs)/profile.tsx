@@ -9,6 +9,7 @@ import { Screen, Segmented, Toggle, TopBar, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { manageUrl, purchasesAvailable } from '@/lib/purchases';
+import { savedOutfits } from '@/lib/journal';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
@@ -26,6 +27,7 @@ export default function Profile() {
   const setProfile = useStore((s) => s.setProfile);
   const clearHistory = useStore((s) => s.clearHistory);
   const entries = useStore((s) => s.entries);
+  const savedN = useMemo(() => savedOutfits(entries).length, [entries]);
   const tier = useStore((s) => s.tier);
   const account = useSession((s) => s.account);
   const [open, setOpen] = useState<null | 'language' | 'appearance'>(null);
@@ -128,6 +130,7 @@ export default function Profile() {
       </Pressable>
 
       <Section>
+        <Row icon="heart" label={t.favorites} value={savedN ? String(savedN) : undefined} onPress={() => router.push('/saved')} />
         <Row icon="gift" label={t.inviteRow} onPress={() => router.push('/settings/invite')} />
       </Section>
 
