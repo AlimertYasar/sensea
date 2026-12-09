@@ -361,6 +361,15 @@ export default function Auth() {
           style={styles.consent}>
           <View style={[styles.box, agree && styles.boxOn]}>{agree && <Feather name="check" size={14} color={C.onBrand} />}</View>
           <Txt v="small" color={C.textDim} style={{ flex: 1 }}>
+            {t.consentPre}
+            <Txt
+              v="smallSemi"
+              color={C.text}
+              style={{ textDecorationLine: 'underline' }}
+              onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
+              {t.consentTerms}
+            </Txt>
+            {t.consentMid}
             <Txt
               v="smallSemi"
               color={C.text}

@@ -936,3 +936,12 @@ def test_cold_fallback_outfits_always_have_outer():
                 types = {i.type for i in o.items}
                 assert types & {"coat", "puffer", "jacket"}, (style, text, types)
                 assert not types & {"sandals", "shorts"}
+
+
+def test_terms_page_and_plus_render_limit():
+    from app.entitlements import LIMITS
+    r = client.get("/terms")
+    assert r.status_code == 200 and "Kullanım Koşulları" in r.text
+    assert "otomatik olarak yenilenir" in r.text and "sağlık uygulaması değildir" in r.text
+    assert "CONTACT_EMAIL" not in r.text
+    assert LIMITS["plus"]["render_month"] == 60 and LIMITS["premium"]["render_month"] == 30
