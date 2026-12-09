@@ -109,7 +109,8 @@ def test_snow_needs_boots_even_with_sneakers():
 
 
 def test_rain_needs_closed_shoes_and_keeps_shoe_colour():
-    o = outfit(req(20, "rain"), ("tshirt", "top"), ("jeans", "bottom"), ("sandals", "shoes"), color="#C8A27A")
+    # the top carries the calm palette's accent, so colour validation has nothing to change
+    o = outfit(req(20, "rain"), ("tshirt", "top", "#78A1BE"), ("jeans", "bottom"), ("sandals", "shoes"), color="#C8A27A")
     shoes = [i for i in o.items if i.slot == "shoes"][0]
     assert shoes.type in weather_rules.CLOSED_SHOES and shoes.color_hex == "#C8A27A"
 

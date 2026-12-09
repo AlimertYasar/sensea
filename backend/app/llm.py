@@ -222,6 +222,9 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
 - Outfit 2 "lift": colours from the dominant emotion's lift palette.
 - Use the swatch hex values (or very close tones) for coloured pieces. Denim blue, white, black and
   neutrals may be added for wearability, but at least two pieces per outfit must carry palette colours.
+- At most TWO vivid colours per outfit; the rest neutral or muted. Two vivid colours must be the same hue family,
+  neighbours on the colour wheel, or opposites where one is soft. Avoid near-identical dark tones on top and
+  bottom (black with charcoal, navy with black): repeat the exact tone or separate them with a light piece.
 
 STEP 3 - Build TWO complete, wearable outfits in the user's style.
 Style briefs: {json.dumps(STYLE_BRIEFS)}
