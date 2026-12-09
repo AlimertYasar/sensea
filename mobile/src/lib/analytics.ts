@@ -12,7 +12,9 @@ export type EventName =
   | 'content_report'
   | 'ask_friends'
   | 'challenge_done' | 'capsule_view' | 'report_view'
-  | 'trial_view' | 'trial_outfit' | 'trial_signup';
+  | 'trial_view' | 'trial_outfit' | 'trial_signup'
+  | 'trial_offer_view' | 'trial_offer_select' | 'trial_purchase_start' | 'trial_purchase_done' | 'trial_purchase_cancel'
+  | 'trial_purchase_fail' | 'trial_converted' | 'trial_expired';
 
 /** Fire-and-forget anonymous counter: only the event name (and tier, added server-side) is stored. */
 export function track(name: EventName) {
