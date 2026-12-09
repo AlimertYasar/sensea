@@ -303,6 +303,18 @@ def test_share_outfit_and_vote():
     assert "<script>x" not in client.get(f"/s/{sid2}").text
 
 
+def test_share_page_has_pieces_rail_vote_buttons_and_results():
+    _, reg = _register()
+    body = {"title": "T", "emotion": "Sakin", "color": "#9CC9E3", "locale": "en",
+            "items": [{"name": "White tee", "color_hex": "#F2F0EC"}, {"name": "Jeans", "color_hex": "#3B4F6B"}]}
+    sid = client.post("/v1/share", json=body, headers=_auth(reg["token"])).json()["id"]
+    page = client.get(f"/s/{sid}").text
+    assert page.count('class="pc"') == 2 and 'class="stripes"' in page  # no photo: outfit card + piece cards
+    assert "vote('up',this)" in page and "vote('down',this)" in page
+    assert 'id="bu"' in page and 'id="bd"' in page and '"{p}%"' in page and "Try it yourself" in page
+    assert "prefers-color-scheme:dark" in page
+
+
 def test_share_with_photo_has_image_and_link_preview():
     import base64, io
     from PIL import Image
