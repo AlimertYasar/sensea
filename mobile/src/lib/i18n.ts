@@ -200,6 +200,7 @@ const tr = {
   unsaveSelected: 'Kaydedilenlerden çıkar ({n})',
   outfitColors: 'Bu kombinin renkleri',
   whyColors: 'Renkler',
+  notForMe: 'Bunu bana önerme',
   whyPieces: 'Parçalar',
   sourcesTitle: 'Kaynaklar',
   sourcesNote:
@@ -518,8 +519,6 @@ const tr = {
   shareTagline: 'Hislerine göre giyin',
   shareImage: 'Görsel olarak paylaş',
   shareAsText: 'Metin olarak paylaş',
-  like: 'Beğendim',
-  dislike: 'Beğenmedim',
   worn: 'Bunu giydim',
   feedbackThanks: 'Teşekkürler. Sonraki önerilerin buna göre şekillenecek.',
   avoidTitle: 'Hiç önerme',
@@ -774,6 +773,7 @@ const en: Dict = {
   unsaveSelected: 'Remove from saved ({n})',
   outfitColors: 'Colours in this outfit',
   whyColors: 'Colours',
+  notForMe: "Don't suggest this",
   whyPieces: 'Pieces',
   sourcesTitle: 'Sources',
   sourcesNote:
@@ -1091,8 +1091,6 @@ const en: Dict = {
   shareTagline: 'Wear how you feel',
   shareImage: 'Share as image',
   shareAsText: 'Share as text',
-  like: 'Like',
-  dislike: 'Not for me',
   worn: 'I wore this',
   feedbackThanks: 'Thanks. Your next suggestions will take this into account.',
   avoidTitle: 'Never suggest',

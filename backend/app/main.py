@@ -596,7 +596,9 @@ async def admin_review_account(body: ReviewIn, x_admin_key: str | None = Header(
                                                   locale=body.locale), "plus")
         entries.append({"id": f"review{i}", "createdAt": now_ms - i * 86400000 - 2 * 3600000, "text": text,
                         "occasion": occasion, "style": "casual", "rec": rec.model_dump(mode="json"),
-                        "favorite": 0 if i % 2 == 0 else None, "worn": 0 if i % 3 != 2 else None,
+                        # the heart (saved + liked) is feedback 'like'; favorite = first saved outfit
+                        "favorite": 0 if i % 2 == 0 else None, "feedback": {"0": "like"} if i % 2 == 0 else {},
+                        "worn": 0 if i % 3 != 2 else None,
                         "mode": "drawing", "asked": True})
     name = "App Review"
     u = await accounts().setup_review_account(body.email.strip().lower(), pw, name, entries)

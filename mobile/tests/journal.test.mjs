@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dayDominant, groupByDay, monthGrid, savedOutfits } from '../src/lib/journal.ts';
+import { dayDominant, groupByDay, isSaved, monthGrid, normalizeEntry, savedOutfits, toggleHeart, withFeedback } from '../src/lib/journal.ts';
 
 const at = (d, h) => new Date(2026, 11, d, h).getTime();
 const entry = (id, ts, dominant, score = 0.6, extra = {}) => ({
@@ -38,6 +38,44 @@ test('month grid starts on Monday and marks today, future and entries', () => {
 });
 
 test('saved outfits: one card per saved outfit, newest first', () => {
-  const list = savedOutfits([entry('old', at(1, 9), 'calm', 0.5, { favorite: 1 }), entry('new', at(5, 9), 'happy', 0.5, { favorite: 0 }), entry('none', at(6, 9), 'sad')]);
+  const list = savedOutfits([
+    entry('old', at(1, 9), 'calm', 0.5, { feedback: { 1: 'like' } }),
+    entry('new', at(5, 9), 'happy', 0.5, { feedback: { 0: 'like' } }),
+    entry('none', at(6, 9), 'sad', 0.5, { feedback: { 0: 'dislike' } }),
+  ]);
   assert.deepEqual(list.map((x) => [x.entry.id, x.index]), [['new', 0], ['old', 1]]);
+});
+
+test('heart: saved + liked together, pressed again takes both back', () => {
+  let e = { favorite: null, feedback: {} };
+  e = toggleHeart(e, 1);
+  assert.deepEqual(e, { favorite: 1, feedback: { 1: 'like' } });
+  assert.equal(isSaved(e, 1), true);
+  e = toggleHeart(e, 0);
+  assert.equal(e.favorite, 0);
+  e = toggleHeart(e, 0);
+  assert.deepEqual(e, { favorite: 1, feedback: { 1: 'like' } });
+  e = toggleHeart(e, 1);
+  assert.deepEqual(e, { favorite: null, feedback: {} });
+});
+
+test("don't suggest this takes the heart away", () => {
+  const e = withFeedback(toggleHeart({ favorite: null, feedback: {} }, 0), 0, 'dislike');
+  assert.deepEqual(e, { favorite: null, feedback: { 0: 'dislike' } });
+});
+
+test('old favourites and likes move to the heart without losing anything', () => {
+  // old favourite only -> saved + liked
+  assert.deepEqual(normalizeEntry({ favorite: 1, feedback: undefined }), { favorite: 1, feedback: { 1: 'like' } });
+  // old like only -> saved
+  assert.deepEqual(normalizeEntry({ favorite: null, feedback: { 0: 'like' } }), { favorite: 0, feedback: { 0: 'like' } });
+  // favourite of one outfit, dislike of the other -> both kept
+  assert.deepEqual(normalizeEntry({ favorite: 0, feedback: { 1: 'dislike' } }), { favorite: 0, feedback: { 0: 'like', 1: 'dislike' } });
+  // favourite + dislike of the same outfit -> the saved outfit is kept
+  assert.deepEqual(normalizeEntry({ favorite: 0, feedback: { 0: 'dislike' } }), { favorite: 0, feedback: { 0: 'like' } });
+  // nothing to move: same object back, and running it twice changes nothing
+  const plain = { favorite: null, feedback: { 1: 'dislike' } };
+  assert.equal(normalizeEntry(plain), plain);
+  const once = normalizeEntry({ favorite: 1, feedback: {} });
+  assert.equal(normalizeEntry(once), once);
 });
