@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { AppState, Platform } from 'react-native';
 
+import { normalizeEntry } from './journal';
 import { syncPull, syncPush, type SyncItem } from './api';
 import { savePng, saveJpeg } from './media';
 import { getToken, useSession } from './session';
@@ -200,7 +201,8 @@ function applyRemote(items: SyncItem[]) {
       const rest = entries.filter((e) => e.id !== id);
       if (it.v) {
         const old = entries.find((e) => e.id === id);
-        rest.push({ ...(it.v as Entry), renders: old?.renders, pieces: old?.pieces });
+        // older app versions still write a separate `favorite`: read it as the heart
+        rest.push({ ...normalizeEntry(it.v as Entry), renders: old?.renders, pieces: old?.pieces });
       }
       entries = rest;
     } else if (it.k.startsWith('w:')) {

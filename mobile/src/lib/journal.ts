@@ -62,8 +62,48 @@ export function monthGrid(byDay: Map<string, Entry[]>, offset: number, now = new
   return { start: first.getTime(), rows };
 }
 
-/** Is outfit `idx` of this entry in "Saved"? */
-export const isSaved = (e: Entry, idx: number) => e.favorite === idx;
+// ---------------------------------------------------------------- the heart: saved + liked
+// One heart per outfit. Filled = the outfit is in "Saved" AND counts as a like for future suggestions.
+// It is stored as feedback[idx] = 'like'; `favorite` is kept as "the first saved outfit" for older code and
+// older app versions. "Don't suggest this" is feedback[idx] = 'dislike' and takes the heart away.
+
+type Fb = Record<number, 'like' | 'dislike'>;
+
+/** Is outfit `idx` of this entry in "Saved" (heart filled)? */
+export const isSaved = (e: Pick<Entry, 'feedback'>, idx: number) => e.feedback?.[idx] === 'like';
+
+const firstLiked = (fb: Fb): number | null => {
+  const liked = Object.keys(fb)
+    .map(Number)
+    .filter((i) => fb[i] === 'like')
+    .sort((a, b) => a - b);
+  return liked.length ? liked[0] : null;
+};
+
+/** Sets outfit `idx`'s signal (null clears it) and keeps `favorite` in step. */
+export function withFeedback<E extends Pick<Entry, 'feedback' | 'favorite'>>(e: E, idx: number, v: 'like' | 'dislike' | null): E {
+  const fb: Fb = { ...(e.feedback ?? {}) };
+  if (v) fb[idx] = v;
+  else delete fb[idx];
+  return { ...e, feedback: fb, favorite: firstLiked(fb) };
+}
+
+/** Heart pressed: saved + liked, or both taken back. */
+export const toggleHeart = <E extends Pick<Entry, 'feedback' | 'favorite'>>(e: E, idx: number): E =>
+  withFeedback(e, idx, isSaved(e, idx) ? null : 'like');
+
+/**
+ * Moves an entry from the old model (a separate `favorite` index and like/dislike feedback) to the heart:
+ * an old favourite becomes saved + liked (it wins over a dislike of the same outfit, so nothing saved is lost),
+ * an old like is also saved, dislikes stay. Safe to run more than once.
+ */
+export function normalizeEntry<E extends Pick<Entry, 'feedback' | 'favorite'>>(e: E): E {
+  const fb: Fb = { ...(e.feedback ?? {}) };
+  if (e.favorite != null && e.favorite >= 0) fb[e.favorite] = 'like';
+  const favorite = firstLiked(fb);
+  const same = favorite === e.favorite && JSON.stringify(fb) === JSON.stringify(e.feedback ?? {});
+  return same ? e : { ...e, feedback: fb, favorite };
+}
 
 /** Every saved outfit, newest first: one card per (entry, outfit). */
 export function savedOutfits(entries: Entry[]): { entry: Entry; index: number }[] {

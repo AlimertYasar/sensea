@@ -57,7 +57,7 @@ export function buildPrefs(entries: Entry[], profile: Profile) {
     const signals: [number, number][] = [];
     for (const [idx, v] of Object.entries(e.feedback ?? {})) signals.push([Number(idx), v === 'like' ? 1 : -1]);
     if (e.worn != null) signals.push([e.worn, 1.5]);
-    if (e.favorite != null) signals.push([e.favorite, 0.5]);
+    // a saved outfit (heart) is already a 'like' above
     for (const [idx, w] of signals) {
       for (const it of e.rec.outfits[idx]?.items ?? []) {
         bump(colorScore, familyOf(it.color_hex), w);
