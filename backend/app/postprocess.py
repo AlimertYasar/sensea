@@ -12,6 +12,7 @@ import re
 
 import json
 
+from . import weather_rules
 from .catalog import EMOTIONS, GARMENTS
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -30,83 +31,10 @@ TYPE_ALIASES = {
 }
 MENSWEAR_BLOCK = {"dress", "skirt", "heels", "blouse", "necklace"}
 
-# Below this temperature (or in snow) every outfit must have a real outer layer and closed shoes.
-COLD_C = 10
-FREEZING_C = 3  # a cardigan or blazer alone is not enough here
-LIGHT_OUTER = {"cardigan", "blazer"}
-TAILORED_STYLES = {"classic", "old_money", "minimal"}
-COLD_NAMES = {
-    "coat": ("Yün kaban", "Wool coat"), "puffer": ("Şişme mont", "Puffer jacket"),
-    "jacket": ("Astarlı ceket", "Lined jacket"), "boots": ("Bot", "Boots"), "sneakers": ("Sneaker", "Sneakers"),
-    "loafers": ("Loafer", "Loafers"), "trousers": ("Düz pantolon", "Straight trousers"), "jeans": ("Jean", "Jeans"),
-    "joggers": ("Jogger", "Joggers"),
-}
-WARMTH_RANK = {"warm": 2, "medium": 1, "light": 0}
-
-
 def is_cold(req) -> bool:
+    """Cold enough for the closed-shoe / no-shorts rules (kept for older callers)."""
     w = req.weather
-    return bool(w) and (w.temp_c < COLD_C or w.condition == "snow")
-
-
-def _first_allowed(types: tuple[str, ...], avoid_t: set[str]) -> str | None:
-    return next((t for t in types if t not in avoid_t), None)
-
-
-def _dress_for_cold(items: list[OutfitItem], req: RecommendRequest, wardrobe: dict[str, WardrobeItem],
-                    options: list[str], avoid_c: set[str], avoid_t: set[str]) -> list[OutfitItem]:
-    """Cold weather is a hard rule, not a hint: add a warm outer layer and swap open shoes and shorts."""
-    w = req.weather
-    assert w is not None
-    freezing = w.temp_c < FREEZING_C or w.condition == "snow"
-    tr = req.locale == "tr"
-    neutrals = [h for h in options[3:] or options] or ["#1C1C22"]
-    dark = avoid_safe(neutrals[-1], avoid_c, options)
-
-    def suggested(slot: str, gtype: str, hx: str) -> OutfitItem:
-        nm = COLD_NAMES.get(gtype, (gtype, gtype))[0 if tr else 1]
-        return OutfitItem(slot=slot, type=gtype, name=nm, color_hex=hx, color_name=name_for(hx, req.locale))
-
-    def from_wardrobe(slot: str, ok) -> OutfitItem | None:
-        used = {i.wardrobe_id for i in items if i.wardrobe_id}
-        cands = [x for x in wardrobe.values() if x.slot == slot and x.id not in used and ok(x)]
-        best = max(cands, key=lambda x: (WARMTH_RANK.get(x.warmth, 1), x.days_since_worn or 0), default=None)
-        if not best:
-            return None
-        return OutfitItem(slot=slot, type=best.type if best.type in GARMENTS else "jacket", name=best.name,
-                          color_hex=best.color_hex, color_name=best.color_name or best.name, wardrobe_id=best.id)
-
-    outer = next((i for i in items if i.slot == "outer"), None)
-    too_light = None
-    if outer and freezing and outer.type in LIGHT_OUTER:
-        too_light = outer
-        items = [i for i in items if i is not outer]
-        outer = None
-    if not outer:
-        piece = from_wardrobe("outer", lambda x: x.warmth != "light" and not (freezing and x.type in LIGHT_OUTER))
-        if not piece and too_light and too_light.wardrobe_id:
-            piece = too_light  # their own blazer beats a coat they don't have
-        if not piece:
-            lead = req.style_mix[0] if req.style_mix else "casual"
-            prefs = ("coat", "puffer", "jacket") if lead in TAILORED_STYLES or req.occasion == "work" else (
-                ("puffer", "coat", "jacket") if freezing else ("jacket", "coat", "puffer"))
-            gtype = _first_allowed(prefs, avoid_t)
-            piece = suggested("outer", gtype, dark) if gtype else None
-        if piece:
-            items.append(piece)
-
-    for i, it in enumerate(items):
-        if it.wardrobe_id:
-            continue  # their own piece: leave it, the outer layer is what matters most
-        if it.type == "sandals":
-            gtype = _first_allowed(("boots", "sneakers", "loafers"), avoid_t)
-            if gtype:
-                items[i] = suggested("shoes", gtype, it.color_hex)
-        elif it.type == "shorts":
-            gtype = _first_allowed(("trousers", "jeans", "joggers"), avoid_t)
-            if gtype:
-                items[i] = suggested("bottom", gtype, it.color_hex)
-    return items
+    return bool(w) and (w.temp_c <= weather_rules.CLOSED_SHOES_C or w.condition == "snow")
 
 
 _MARKUP = re.compile(r"</?\s*(?:parameter|antml:[a-z_]+|invoke|function_calls|why|tip|vibe|title|name)\b[^>]*>?",
@@ -242,8 +170,10 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
         name = {"sneakers": ("Sneaker", "Sneakers"), "loafers": ("Loafer", "Loafers"), "boots": ("Bot", "Boots"),
                 "sandals": ("Sandalet", "Sandals")}[shoe][0 if req.locale == "tr" else 1]
         items.append(OutfitItem(slot="shoes", type=shoe, name=name, color_hex=hx, color_name=name_for(hx, req.locale)))
-    if is_cold(req):
-        items = _dress_for_cold(items, req, wardrobe, options, avoid_c, avoid_t)
+    # weather is a hard rule, not a hint (see weather_rules.py): outer layer by preference, closed shoes, no shorts
+    items = weather_rules.apply(items, weather=req.weather, prefs=req.prefs, locale=req.locale, style_mix=req.style_mix,
+                                occasion=req.occasion, wardrobe=wardrobe, options=options, avoid_c=avoid_c,
+                                avoid_t=avoid_t, anchors=set(req.anchor_ids or []))
 
     items.sort(key=lambda i: SLOT_ORDER[i.slot])
     tr = req.locale == "tr"
@@ -363,8 +293,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
         return None
     if req.fit == "menswear" and gtype in MENSWEAR_BLOCK:
         return None
-    if is_cold(req) and (gtype in ("sandals", "shorts") or (
-            gtype in LIGHT_OUTER and (req.weather.temp_c < FREEZING_C or req.weather.condition == "snow"))):
+    if not weather_rules.piece_ok(gtype, req.weather, req.prefs):
         return None
     hx = _hex(raw.get("color_hex"))
     if not hx:

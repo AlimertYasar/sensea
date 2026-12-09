@@ -28,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app import weather_rules  # noqa: E402
 from app.catalog import EMOTIONS, GARMENTS  # noqa: E402
 from app.color_science import color_distance, family_of  # noqa: E402
 from app.fallback import recommend_fallback  # noqa: E402
@@ -50,7 +51,7 @@ PRICES = {
 PRESENT_MIN = 0.15  # an emotion "is there" from this share up
 CLOSE = 80  # redmean colour distance that still counts as "this palette colour"
 TR_CHARS = set("çğışöüÇĞİŞÖÜ")
-COLD_C, HOT_C = 10, 26
+HOT_C = weather_rules.HOT_C
 
 
 # ----------------------------------------------------------------------------- configs
@@ -122,10 +123,14 @@ def raw_checks(case: dict, req: RecommendRequest, raw: dict) -> dict:
         fams = {family_of(str(i.get("color_hex", "#000000"))) for i in items if re.match(r"^#?[0-9a-fA-F]{6}$", str(i.get("color_hex", "")))}
         if avoid_c & fams:
             problems.append(f"o{n}: avoided colour {sorted(avoid_c & fams)}")
-        if temp is not None and temp < COLD_C and "outer" not in slots:
-            problems.append(f"o{n}: cold but no outer layer")
-        if temp is not None and temp > HOT_C and ({"coat", "boots"} & set(types) or "outer" in slots and "coat" in types):
-            problems.append(f"o{n}: hot but coat/boots")
+        need = weather_rules.needed_outer(req.weather, req.prefs)
+        if need and not need & set(types):
+            problems.append(f"o{n}: cold but no outer layer{' (coat/puffer)' if need is weather_rules.HEAVY_OUTER else ''}")
+        if temp is not None and temp >= HOT_C and ("outer" in slots or "boots" in types):
+            problems.append(f"o{n}: hot but outer layer/boots")
+        shoes_ok = weather_rules.shoe_rule(req.weather)
+        if shoes_ok and any(GARMENTS.get(t) == "shoes" and t not in shoes_ok for t in types):
+            problems.append(f"o{n}: wrong shoes for the weather")
         long_names = [i.get("name") for i in items if len(str(i.get("name", ""))) > 40]
         if long_names:
             problems.append(f"o{n}: long names")

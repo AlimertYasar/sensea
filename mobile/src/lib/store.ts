@@ -12,6 +12,10 @@ export interface Profile {
   fit: Fit;
   locale: Locale | null; // null = follow device
   useWeather: boolean;
+  /** location permission was asked on this device (asked on the first outfit, not during the welcome steps) */
+  locationAsked: boolean;
+  /** "Add a coat or jacket when it's cold?" true / false, null = not answered yet */
+  outerwear: boolean | null;
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
   /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
   outfitMode: OutfitMode;
@@ -66,7 +70,9 @@ export const DEFAULT_PROFILE: Profile = {
   styles: ['casual'],
   fit: 'unisex',
   locale: null,
-  useWeather: true, // on by default; onboarding asks for location and turns it off if refused
+  useWeather: true, // on by default; the first outfit asks for location and turns it off if refused
+  locationAsked: false,
+  outerwear: null,
   useWardrobe: true,
   outfitMode: 'drawing',
   appearance: 'system',
@@ -176,7 +182,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 8,
+      version: 9,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: ({ installId, profile, entries, wardrobe, tier }) => ({ installId, profile, entries, wardrobe, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -195,6 +201,9 @@ export const useStore = create<State>()(
           weeklyOn: false,
           eveningOn: false,
           badges: [],
+          outerwear: null,
+          // older installs asked for location during the welcome steps
+          locationAsked: from < 9,
           ...(persisted?.profile ?? {}),
           // v7 redesign: the old default (dark) becomes "follow the phone"; an explicit light choice stays
           ...(from < 7 && persisted?.profile?.appearance !== 'light' ? { appearance: 'system' } : {}),
