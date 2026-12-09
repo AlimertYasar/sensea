@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
+import { prune, type Plan } from './planner';
 import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -18,6 +19,10 @@ export interface Profile {
   outerwear: boolean | null;
   /** the guest trial was used or skipped on this device: the sign-in screen opens directly */
   trialDone: boolean;
+  /** evening "What do you have tomorrow?" notification (per phone) */
+  plannerOn: boolean;
+  plannerHour: number;
+  plannerMinute: number;
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
   /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
   outfitMode: OutfitMode;
@@ -39,6 +44,8 @@ interface State {
   profile: Profile;
   entries: Entry[];
   wardrobe: WardrobeItem[];
+  /** "plan tomorrow": one plan per day, up to 7 days ahead (synced as t:<date>) */
+  plans: Plan[];
   tier: Tier; // cached; the server always re-checks
   hydrated: boolean;
   setProfile: (p: Partial<Profile>) => void;
@@ -58,6 +65,10 @@ interface State {
   addWardrobeItem: (w: WardrobeItem) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
+  setPlan: (p: Plan) => void;
+  removePlan: (date: string) => void;
+  /** the outfit for that day's plan was made (journal entry id) */
+  markPlanUsed: (date: string, entryId: string) => void;
   /** After signing out: forget this account's data on this device (it stays in the account). */
   wipeAccountData: () => void;
 }
@@ -76,6 +87,9 @@ export const DEFAULT_PROFILE: Profile = {
   locationAsked: false,
   outerwear: null,
   trialDone: false,
+  plannerOn: false,
+  plannerHour: 21,
+  plannerMinute: 0,
   useWardrobe: true,
   outfitMode: 'drawing',
   appearance: 'system',
@@ -97,6 +111,7 @@ export const useStore = create<State>()(
       profile: DEFAULT_PROFILE,
       entries: [],
       wardrobe: [],
+      plans: [],
       tier: 'free',
       hydrated: false,
       setProfile: (p) =>
@@ -174,10 +189,15 @@ export const useStore = create<State>()(
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
       removeWardrobeItem: (id) => set((s) => ({ wardrobe: s.wardrobe.filter((w) => w.id !== id) })),
+      setPlan: (p) => set((s) => ({ plans: [...prune(s.plans, new Date()).filter((x) => x.date !== p.date), p] })),
+      removePlan: (date) => set((s) => ({ plans: s.plans.filter((x) => x.date !== date) })),
+      markPlanUsed: (date, entryId) =>
+        set((s) => ({ plans: s.plans.map((x) => (x.date === date ? { ...x, entryId, updatedAt: Date.now() } : x)) })),
       wipeAccountData: () =>
         set((s) => ({
           entries: [],
           wardrobe: [],
+          plans: [],
           tier: 'free',
           // keep this phone's language and look, and don't show the welcome steps again
           profile: { ...DEFAULT_PROFILE, locale: s.profile.locale, appearance: s.profile.appearance, onboarded: true, trialDone: true },
@@ -185,12 +205,13 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 10,
+      version: 11,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ installId, profile, entries, wardrobe, tier }) => ({ installId, profile, entries, wardrobe, tier }),
+      partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
         ...persisted,
         wardrobe: persisted?.wardrobe ?? [],
+        plans: persisted?.plans ?? [],
         tier: persisted?.tier ?? 'free',
         profile: {
           useWardrobe: true,
@@ -206,6 +227,9 @@ export const useStore = create<State>()(
           badges: [],
           outerwear: null,
           trialDone: false,
+          plannerOn: false,
+          plannerHour: 21,
+          plannerMinute: 0,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
           ...(persisted?.profile ?? {}),

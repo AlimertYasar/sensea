@@ -60,6 +60,10 @@ export interface ReminderSettings {
   weeklyOn: boolean;
   eveningOn: boolean;
   locale: Locale;
+  /** evening "What do you have tomorrow?" at this time */
+  planner?: { on: boolean; hour: number; minute: number; title: string; body: string };
+  /** one-off morning notifications for planned days (already worded, with the forecast) */
+  planMornings?: { at: Date; title: string; body: string }[];
 }
 
 /** Re-create all scheduled reminders from the current settings (idempotent). */
@@ -67,7 +71,8 @@ export async function syncReminders(s: ReminderSettings) {
   if (isWeb) return;
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if (!s.reminderOn && !s.weeklyOn && !s.eveningOn) return;
+    const planned = s.planner?.on ? (s.planMornings ?? []) : [];
+    if (!s.reminderOn && !s.weeklyOn && !s.eveningOn && !s.planner?.on) return;
     const perm = await Notifications.getPermissionsAsync();
     if (!perm.granted) return;
     if (Platform.OS === 'android') {
@@ -103,6 +108,24 @@ export async function syncReminders(s: ReminderSettings) {
           minute: 30,
           channelId: 'reminders',
         },
+      });
+    }
+    if (s.planner?.on) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: s.planner.title, body: s.planner.body, data: { url: '/?plan=1' } },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: s.planner.hour,
+          minute: s.planner.minute,
+          channelId: 'reminders',
+        },
+      });
+    }
+    // Planned days: a reminder that morning. It only opens the app; the outfit is made when they press the button.
+    for (const m of planned) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: m.title, body: m.body, data: { url: '/?today=plan' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: m.at, channelId: 'reminders' },
       });
     }
     if (s.weeklyOn) {

@@ -69,3 +69,38 @@ export async function outfitWeather(): Promise<Weather | null> {
   }
   return on ? getWeather(false) : null;
 }
+
+let forecastCache: { at: number; days: Record<string, Weather> } | null = null;
+
+/**
+ * Daily forecast for the next 8 days (YYYY-MM-DD -> average of the day's low and high, condition), for planned
+ * days. Uses location only if it was already allowed; never asks. Empty when unavailable.
+ */
+export async function getForecast(): Promise<Record<string, Weather>> {
+  if (forecastCache && Date.now() - forecastCache.at < 60 * 60 * 1000) return forecastCache.days;
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return {};
+    const pos =
+      (await Location.getLastKnownPositionAsync()) ??
+      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
+    const lat = pos.coords.latitude.toFixed(1);
+    const lon = pos.coords.longitude.toFixed(1);
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=8&timezone=auto`,
+    );
+    if (!res.ok) return {};
+    const j = await res.json();
+    const days: Record<string, Weather> = {};
+    (j.daily?.time ?? []).forEach((d: string, i: number) => {
+      days[d] = {
+        temp_c: Math.round((j.daily.temperature_2m_max[i] + j.daily.temperature_2m_min[i]) / 2),
+        condition: toCondition(j.daily.weather_code[i], 0),
+      };
+    });
+    forecastCache = { at: Date.now(), days };
+    return days;
+  } catch {
+    return {};
+  }
+}

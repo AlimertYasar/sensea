@@ -12,6 +12,7 @@ import { syncPull, syncPush, type SyncItem } from './api';
 import { savePng, saveJpeg } from './media';
 import { getToken, useSession } from './session';
 import { useStore, type Profile } from './store';
+import type { Plan } from './planner';
 import type { Entry, WardrobeItem } from './types';
 
 interface Meta {
@@ -63,7 +64,7 @@ function schedule(ms = 2500) {
 }
 
 // ---------------------------------------------------------------- what gets stored remotely
-const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked', 'trialDone'];
+const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked', 'trialDone', 'plannerOn', 'plannerHour', 'plannerMinute'];
 
 function profilePayload(p: Profile) {
   const out: Partial<Profile> = { ...p };
@@ -103,6 +104,7 @@ async function payloadFor(k: string): Promise<unknown | null | undefined> {
     const w = s.wardrobe.find((x) => x.id === id);
     return w ? wardrobePayload(w) : null;
   }
+  if (k.startsWith('t:')) return s.plans.find((x) => x.date === id) ?? null;
   if (k.startsWith('p:')) {
     const w = s.wardrobe.find((x) => x.id === id);
     if (!w) return null;
@@ -154,6 +156,20 @@ function watch() {
         changed = true;
       }
     }
+    if (next.plans !== prev.plans) {
+      const before = new Map(prev.plans.map((p) => [p.date, p]));
+      for (const p of next.plans) {
+        if (before.get(p.date) !== p) {
+          mark(`t:${p.date}`);
+          changed = true;
+        }
+        before.delete(p.date);
+      }
+      for (const date of before.keys()) {
+        mark(`t:${date}`);
+        changed = true;
+      }
+    }
     if (changed) {
       void saveMeta();
       if (getToken()) schedule();
@@ -167,6 +183,7 @@ function applyRemote(items: SyncItem[]) {
   let profile = s.profile;
   let entries = s.entries;
   let wardrobe = s.wardrobe;
+  let plans = s.plans;
   const photos: Record<string, { photo?: string | null; cutout?: string | null }> = {};
 
   for (const it of items) {
@@ -191,6 +208,9 @@ function applyRemote(items: SyncItem[]) {
       const rest = wardrobe.filter((w) => w.id !== id);
       if (it.v) rest.push({ ...(it.v as WardrobeItem), photoUri: old?.photoUri ?? '', cutoutUri: old?.cutoutUri });
       wardrobe = rest;
+    } else if (it.k.startsWith('t:')) {
+      plans = plans.filter((p) => p.date !== id);
+      if (it.v) plans.push(it.v as Plan);
     } else if (it.k.startsWith('p:') && it.v) {
       photos[id] = it.v as { photo?: string | null; cutout?: string | null };
     }
@@ -215,7 +235,7 @@ function applyRemote(items: SyncItem[]) {
   wardrobe = wardrobe.sort((a, b) => b.createdAt - a.createdAt);
   applying = true;
   try {
-    useStore.setState({ profile, entries, wardrobe });
+    useStore.setState({ profile, entries, wardrobe, plans });
   } finally {
     applying = false;
   }
@@ -233,6 +253,7 @@ async function round() {
     meta = { owner: account.id, rev: 0, mtimes: {}, dirty: [] };
     mark('profile', 1);
     s.entries.forEach((e) => mark(`e:${e.id}`, 1));
+    s.plans.forEach((p) => mark(`t:${p.date}`, 1));
     s.wardrobe.forEach((w) => {
       mark(`w:${w.id}`, 1);
       mark(`p:${w.id}`, 1);

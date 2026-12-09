@@ -10,10 +10,12 @@ import { ConsentCard } from '@/components/ConsentCard';
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodSwatch } from '@/components/MoodSwatch';
+import { PlannerSheet } from '@/components/PlannerSheet';
 import { Button, Chip, Screen, tap, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS, OCCASIONS, STYLES } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
+import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
@@ -54,7 +56,15 @@ export default function Home() {
     if (m === 'wardrobe' && tier === 'plus') return router.push('/wardrobe'); // add a few pieces first
     router.push('/paywall');
   };
-  const { anchor, focus, ask } = useLocalSearchParams<{ anchor?: string; focus?: string; ask?: string }>();
+  const { anchor, focus, ask, plan: planParam } = useLocalSearchParams<{ anchor?: string; focus?: string; ask?: string; plan?: string }>();
+  const plans = useStore((s) => s.plans);
+  const markPlanUsed = useStore((s) => s.markPlanUsed);
+  const [planOpen, setPlanOpen] = useState(planParam === '1');
+  const [now0] = useState(() => new Date());
+  const todayKey = dateKey(now0);
+  const todayPlan = planFor(plans, todayKey);
+  const tomorrowPlan = planFor(plans, dateKey(addDays(now0, 1)));
+  const nextPlan = upcoming(plans, now0).find((p) => p.date > todayKey);
   const setFeedback = useStore((s) => s.setFeedback);
   const setWorn = useStore((s) => s.setWorn);
   const markAsked = useStore((s) => s.markAsked);
@@ -90,6 +100,20 @@ export default function Home() {
       const base = prev.trim();
       return (base ? `${base}${/[.!?…,]$/.test(base) ? ' ' : ', '}${word}` : word.charAt(0).toLocaleUpperCase(locale) + word.slice(1)).slice(0, MAX);
     });
+  };
+
+  // The plan's outfit is made only when they press the button (never on open or from a notification).
+  const makePlanOutfit = async () => {
+    if (!todayPlan) return;
+    if (todayPlan.entryId && useStore.getState().entries.some((e) => e.id === todayPlan.entryId)) {
+      return router.push({ pathname: '/result/[id]', params: { id: todayPlan.entryId } });
+    }
+    const text = planText(todayPlan, { activity: t.planActivity, moodWord: t.emotionWord, today: t.planText });
+    const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, mode);
+    if (id) {
+      markPlanUsed(todayPlan.date, id);
+      router.push({ pathname: '/result/[id]', params: { id, ...(mode !== 'drawing' ? { auto: '1' } : {}) } });
+    }
   };
 
   const submit = async () => {
@@ -209,6 +233,26 @@ export default function Home() {
         <Txt v="small" color={C.textDim} style={{ marginTop: S.md }} accessibilityLiveRegion="polite">
           {t.askThanks}
         </Txt>
+      )}
+
+      {todayPlan && (
+        <View style={styles.ask}>
+          <Txt v="bodySemi" accessibilityRole="header">
+            {planLine(t.planToday, t.planActivity[todayPlan.activity], useWeather ? weather?.temp_c : null)}
+          </Txt>
+          {(todayPlan.mood || todayPlan.note) && (
+            <Txt v="small" color={C.textDim} numberOfLines={2}>
+              {[todayPlan.mood ? t.emotion[todayPlan.mood] : null, todayPlan.note].filter(Boolean).join(' · ')}
+            </Txt>
+          )}
+          <Button
+            label={todayPlan.entryId ? t.planSee : t.create}
+            onPress={makePlanOutfit}
+            loading={loading}
+            kind={todayPlan.entryId ? 'ghost' : 'primary'}
+            style={{ marginTop: S.md }}
+          />
+        </View>
       )}
 
       <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl }}>
@@ -407,6 +451,27 @@ export default function Home() {
         </Pressable>
       )}
 
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setPlanOpen(true)}
+        style={({ pressed }) => [styles.last, { marginTop: last ? S.sm : S.xl }, pressed && { opacity: 0.85 }]}>
+        <View style={styles.planIcon}>
+          <Feather name="sunrise" size={22} color={C.text} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt v="tiny" color={C.textFaint}>
+            {tomorrowPlan || nextPlan ? t.planEdit : t.planWhat}
+          </Txt>
+          <Txt v="smallSemi" numberOfLines={1}>
+            {tomorrowPlan
+              ? fmt(t.planUpcoming, { day: t.planTomorrowDay, activity: t.planActivity[tomorrowPlan.activity] })
+              : t.planTomorrow}
+          </Txt>
+        </View>
+        <Feather name="chevron-right" size={20} color={C.textFaint} />
+      </Pressable>
+      <PlannerSheet visible={planOpen} onClose={() => setPlanOpen(false)} />
+
       {last && <ChallengesRow />}
 
       {/* ask to install only once they've seen what Sensea does */}
@@ -558,6 +623,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   lock: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: C.surfaceHigh },
   quick: { marginTop: S.sm, marginRight: -S.gutter, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
+  planIcon: { width: 52, height: 52, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   dots: { width: 52, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: C.textFaint },
   ask: { marginTop: S.lg, padding: S.lg, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, gap: 4 },

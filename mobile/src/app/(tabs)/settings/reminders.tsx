@@ -18,7 +18,7 @@ export default function ReminderSettings() {
   const setProfile = useStore((s) => s.setProfile);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const toggle = async (key: 'reminderOn' | 'weeklyOn' | 'eveningOn', on: boolean) => {
+  const toggle = async (key: 'reminderOn' | 'weeklyOn' | 'eveningOn' | 'plannerOn', on: boolean) => {
     setMsg(null);
     if (!on) return setProfile({ [key]: false });
     const ok = await ensurePermission();
@@ -32,6 +32,13 @@ export default function ReminderSettings() {
     setProfile({ reminderHour: Math.floor(total / 60), reminderMinute: total % 60 });
   };
   const hhmm = `${String(profile.reminderHour).padStart(2, '0')}:${String(profile.reminderMinute).padStart(2, '0')}`;
+  const pHour = profile.plannerHour ?? 21;
+  const pMinute = profile.plannerMinute ?? 0;
+  const stepPlanner = (delta: number) => {
+    const total = (pHour * 60 + pMinute + delta + 1440) % 1440;
+    setProfile({ plannerHour: Math.floor(total / 60), plannerMinute: total % 60 });
+  };
+  const plannerHhmm = `${String(pHour).padStart(2, '0')}:${String(pMinute).padStart(2, '0')}`;
 
   return (
     <Screen>
@@ -70,6 +77,27 @@ export default function ReminderSettings() {
           hint={t.reminderEveningHint}
           right={<Toggle value={profile.eveningOn ?? false} onChange={(v) => toggle('eveningOn', v)} label={t.reminderEvening} />}
         />
+        <Row
+          label={t.reminderPlanner}
+          hint={t.reminderPlannerHint}
+          right={<Toggle value={profile.plannerOn ?? false} onChange={(v) => toggle('plannerOn', v)} label={t.reminderPlanner} />}
+        />
+        {profile.plannerOn && (
+          <View style={styles.time}>
+            <Txt v="body" color={C.textDim} style={{ flex: 1 }}>
+              {t.reminderPlannerTime}
+            </Txt>
+            <Pressable accessibilityRole="button" accessibilityLabel="-15" onPress={() => stepPlanner(-15)} style={styles.stepBtn}>
+              <Feather name="minus" size={18} color={C.text} />
+            </Pressable>
+            <Txt style={styles.clock} accessibilityLiveRegion="polite">
+              {plannerHhmm}
+            </Txt>
+            <Pressable accessibilityRole="button" accessibilityLabel="+15" onPress={() => stepPlanner(15)} style={styles.stepBtn}>
+              <Feather name="plus" size={18} color={C.text} />
+            </Pressable>
+          </View>
+        )}
         <Row
           label={t.reminderWeekly}
           hint={t.reminderWeeklyHint}
