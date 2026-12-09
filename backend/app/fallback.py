@@ -383,7 +383,7 @@ def _palette(pal: list, req: RecommendRequest) -> list:
     return out
 
 
-def recommend_fallback(req: RecommendRequest, tier: str = "free") -> Recommendation:
+def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: dict | None = None) -> Recommendation:
     scores, intensity = read_emotions(req.text)
     total = sum(scores.values()) or 1
     mix = sorted(((k, v / total) for k, v in scores.items()), key=lambda kv: kv[1], reverse=True)
@@ -405,7 +405,8 @@ def recommend_fallback(req: RecommendRequest, tier: str = "free") -> Recommendat
         "outfits": outfits,
         "wellbeing_concern": any(c in tr_lower(req.text) for c in CRISIS),
     }
-    return finalize(raw, req, source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=owned)
+    return finalize(raw, req, source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=owned,
+                    diagnostics=diagnostics)
 
 
 # --------------------------------------------------------------------------- swap one piece

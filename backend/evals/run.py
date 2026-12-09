@@ -32,6 +32,7 @@ from app import weather_rules  # noqa: E402
 from app.catalog import EMOTIONS, GARMENTS  # noqa: E402
 from app.color_science import color_distance, family_of  # noqa: E402
 from app.fallback import recommend_fallback  # noqa: E402
+from app.color_validation.metrics import summarize as color_summary  # noqa: E402
 from app.postprocess import MENSWEAR_BLOCK, finalize  # noqa: E402
 from app.schemas import RecommendRequest  # noqa: E402
 from evals.providers import call_structured, needed_key  # noqa: E402
@@ -216,11 +217,12 @@ def make_request(case: dict) -> RecommendRequest:
 async def run_case(cfg: Config, case: dict, judge_model: str | None, sem: asyncio.Semaphore) -> dict:
     req = make_request(case)
     out: dict = {"id": case["id"], "tags": case["tags"]}
+    diag: dict = {}
     async with sem:
         try:
             if cfg.engine == "fallback":
                 t0 = time.perf_counter()
-                rec = recommend_fallback(req)
+                rec = recommend_fallback(req, diagnostics=diag)
                 out.update(latency_s=round(time.perf_counter() - t0, 3), cost=0.0)
             else:
                 from app.llm import TOOL, _user_prompt, system_prompt
@@ -231,7 +233,7 @@ async def run_case(cfg: Config, case: dict, judge_model: str | None, sem: asynci
                 out.update(latency_s=stats["latency_s"], cost=cost_usd(stats), tokens=stats)
                 out.update(raw_checks(case, req, raw))
                 try:
-                    rec = finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12])
+                    rec = finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12], diagnostics=diag)
                 except Exception:
                     out["raw"] = raw  # keep the model's answer to see why it couldn't be used
                     raise
@@ -241,6 +243,8 @@ async def run_case(cfg: Config, case: dict, judge_model: str | None, sem: asynci
             out["wellbeing"] = rec.wellbeing_concern
             out["wellbeing_ok"] = rec.wellbeing_concern == case["expect"]["wellbeing"]
             out.update(final_checks(rec))
+            out["_color"] = diag.get("color", [])
+            out["weather_left"] = [w for w in diag.get("weather", []) if w]
             out["answer"] = {"mood_summary": rec.mood_summary,
                              "outfits": [{"title": o.title, "items": [f"{i.name} · {i.color_name}" for i in o.items],
                                           "why": o.why, "tip": o.tip} for o in rec.outfits]}
@@ -268,6 +272,8 @@ def summarize(rows: list[dict]) -> dict:
         "outfits clearly different %": pct("distinct_ok"),
         "generic piece names (total)": sum(r.get("generic_names", 0) for r in ok),
     }
+    s.update(color_summary([c for r in ok for c in r.get("_color", [])]))
+    s["outfits still wrong for the weather"] = sum(len(r.get("weather_left", [])) for r in ok)
     if any("raw_ok" in r for r in ok):
         s["prompt followed without repairs %"] = pct("raw_ok")
     lat = [r["latency_s"] for r in ok if "latency_s" in r]
@@ -365,7 +371,8 @@ async def main() -> None:
     md = report(results, judge_model)
     (HERE / "results" / f"{stamp}.md").write_text(md, encoding="utf-8")
     (HERE / "results" / f"{stamp}.json").write_text(
-        json.dumps({"judge": judge_model, "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")
+        json.dumps({"judge": judge_model, "results": results}, ensure_ascii=False, indent=1,
+                   default=lambda o: {"codes": o.after.codes(), "changed": o.changed}), encoding="utf-8")
     print(f"\nReport: evals/results/{stamp}.md")
 
 

@@ -1,0 +1,14 @@
+{"id": "black-white", "emotion": "confident", "items": [["top", "#F4F2EE"], ["bottom", "#111111"], ["shoes", "#111111"], ["accessory", "#5466DA"]], "expect": []}
+{"id": "white-brown", "emotion": "calm", "items": [["top", "#78A1BE"], ["bottom", "#6B4A34"], ["shoes", "#F4F2EE"]], "expect": []}
+{"id": "navy-white", "emotion": "calm", "items": [["outer", "#1F2A44"], ["top", "#F4F2EE"], ["bottom", "#78A1BE"], ["shoes", "#F4F2EE"]], "expect": []}
+{"id": "camel-black", "emotion": "excited", "items": [["outer", "#C19A6B"], ["top", "#EE9950"], ["bottom", "#111111"], ["shoes", "#111111"]], "expect": []}
+{"id": "monochrome-blue", "emotion": "sad", "lift": false, "items": [["top", "#49669F"], ["bottom", "#2B3F6B"], ["shoes", "#23272F"]], "expect": []}
+{"id": "analogous-warm", "emotion": "happy", "items": [["top", "#DDC772"], ["bottom", "#F4F2EE"], ["accessory", "#E8A33A"], ["shoes", "#6B4A34"]], "expect": []}
+{"id": "complement-soft", "emotion": "angry", "items": [["top", "#A81111"], ["bottom", "#F4F2EE"], ["accessory", "#00A0A0"], ["shoes", "#111111"]], "expect": []}
+{"id": "all-neutral-sad", "emotion": "sad", "items": [["top", "#9A9AA0"], ["bottom", "#111111"], ["shoes", "#F4F2EE"]], "expect": []}
+{"id": "green-pink", "emotion": "happy", "items": [["top", "#2ECC40"], ["bottom", "#FF4FA3"], ["shoes", "#F4F2EE"], ["accessory", "#DDC772"]], "expect": ["too_many_vivid", "vivid_clash"]}
+{"id": "three-vivid", "emotion": "excited", "items": [["top", "#EE9950"], ["bottom", "#3A6FD8"], ["accessory", "#2ECC40"], ["shoes", "#F4F2EE"]], "expect": ["too_many_vivid", "vivid_clash"]}
+{"id": "black-charcoal", "emotion": "anxious", "items": [["top", "#111111"], ["bottom", "#333333"], ["shoes", "#F4F2EE"], ["accessory", "#6F51AC"]], "expect": ["dark_clash"]}
+{"id": "navy-black", "emotion": "confident", "items": [["top", "#5466DA"], ["outer", "#1F2A44"], ["bottom", "#111111"], ["shoes", "#111111"]], "expect": ["dark_clash"]}
+{"id": "no-mood-colour", "emotion": "happy", "items": [["top", "#F4F2EE"], ["bottom", "#1F2A44"], ["shoes", "#F4F2EE"]], "expect": ["emotion_missing"]}
+{"id": "avoided-red", "emotion": "angry", "avoid": ["red"], "items": [["top", "#A81111"], ["bottom", "#F4F2EE"], ["shoes", "#111111"]], "expect": ["avoided_color"]}
