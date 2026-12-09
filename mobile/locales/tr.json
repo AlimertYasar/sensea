@@ -1,6 +1,11 @@
 {
-  "CFBundleDisplayName": "Sensea",
-  "NSLocationWhenInUseUsageDescription": "Sensea, kombin önerirken yerel hava durumuna bakmak için yalnızca yaklaşık konumunu kullanır.",
-  "NSCameraUsageDescription": "Sensea, gardırobuna eklemek için kıyafetlerinin fotoğrafını çekebilmen için kamerayı kullanır.",
-  "NSPhotoLibraryUsageDescription": "Sensea, gardırobuna eklemek için kıyafet fotoğraflarını seçmene izin verir."
+  "ios": {
+    "CFBundleDisplayName": "Sensea",
+    "NSLocationWhenInUseUsageDescription": "Sensea, kombin önerirken bulunduğun yerin hava durumuna bakmak için yalnızca yaklaşık konumunu kullanır. Konumun sunucumuza gönderilmez.",
+    "NSCameraUsageDescription": "Sensea, kıyafetlerinin fotoğrafını çekip dijital gardırobuna ekleyebilmen için kamerayı kullanır.",
+    "NSPhotoLibraryUsageDescription": "Sensea, galerinden seçtiğin kıyafet fotoğraflarını dijital gardırobuna eklemek için kullanır. Yalnızca seçtiğin fotoğraflar kullanılır."
+  },
+  "android": {
+    "app_name": "Sensea"
+  }
 }
