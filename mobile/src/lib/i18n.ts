@@ -20,6 +20,7 @@ const tr = {
   errRate: 'Bugünlük çok fazla istek gönderdin. Biraz sonra tekrar dene.',
   errGeneric: 'Kombin oluşturulamadı. Tekrar dene.',
   weatherOff: 'Hava durumu kapalı',
+  weatherTurnOn: 'Aç',
 
   moodMix: 'Duygu karışımın',
   palette: 'Renk hikâyen',
@@ -515,6 +516,7 @@ const en: Dict = {
   errRate: 'You’ve sent a lot of requests today. Try again a little later.',
   errGeneric: 'The outfit couldn’t be created. Try again.',
   weatherOff: 'Weather off',
+  weatherTurnOn: 'Turn on',
 
   moodMix: 'Your mood mix',
   palette: 'Your colour story',
