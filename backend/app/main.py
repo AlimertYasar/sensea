@@ -399,7 +399,7 @@ EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
-    "ask_friends", "challenge_done", "capsule_view", "entries_deleted",
+    "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 
@@ -452,6 +452,55 @@ async def admin_block(body: BlockIn, x_admin_key: str | None = Header(default=No
     if not await accounts().set_blocked(body.id, body.blocked):
         raise HTTPException(status_code=404)
     return {"ok": True}
+
+
+@app.get("/admin/api/reports", include_in_schema=False)
+async def admin_reports(x_admin_key: str | None = Header(default=None)):
+    _admin_ok(x_admin_key)
+    return {"reports": await accounts().reports()}
+
+
+class ResolveIn(BaseModel):
+    id: str = Field(max_length=40)
+    resolved: bool = True
+
+
+@app.post("/admin/api/reports/resolve", include_in_schema=False)
+async def admin_resolve_report(body: ResolveIn, x_admin_key: str | None = Header(default=None)):
+    _admin_ok(x_admin_key)
+    if not await accounts().resolve_report(body.id, body.resolved):
+        raise HTTPException(status_code=404)
+    return {"ok": True}
+
+
+# ================================================================ reporting AI content
+REPORTS_PER_DAY = int(os.getenv("SENSEA_REPORTS_PER_DAY", "20"))
+
+
+class ReportIn(BaseModel):
+    target: str = Field(pattern="^(image|text)$")  # the realistic photo, or the outfit's text
+    reason: str = Field(pattern="^(inappropriate|broken|other)$")
+    note: str = Field(default="", max_length=500)
+    entry_id: str = Field(default="", max_length=64)
+    outfit_index: int = Field(default=0, ge=0, le=5)
+    # a short summary of what was shown, so the report can be understood later (never the photo itself)
+    title: str = Field(default="", max_length=80)
+    emotion: str = Field(default="", max_length=30)
+    items: list[str] = Field(default_factory=list, max_length=8)
+    text: str = Field(default="", max_length=1200)  # the outfit's "why" / tip as shown
+    locale: str = Field(default="tr", pattern="^(tr|en)$")
+
+
+@app.post("/v1/report", status_code=201)
+async def report_content(body: ReportIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    if not await usage().take(f"u:{u['id']}", "report_day", REPORTS_PER_DAY):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    summary = {"entry": body.entry_id, "outfit": body.outfit_index, "title": body.title, "emotion": body.emotion,
+               "items": [i[:60] for i in body.items], "text": body.text, "locale": body.locale}
+    rid = await accounts().add_report(u["id"], body.target, body.reason, body.note.strip(), summary)
+    await usage().log(f"u:{u['id']}", "report", client_ip(request))
+    return {"id": rid}
 
 
 @app.get("/v1/stats")
@@ -661,6 +710,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <li><b>Abonelik:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz).</li>
 <li><b>Teknik kayıtlar:</b> IP adresinin tuzlanmış özeti ile günlük kullanım sayaçları, anonim olay sayıları, çökme raporları.</li>
 <li><b>Güvenlik kayıtları:</b> hangi işlemi (kombin, parça değiştirme, görsel, giriş, kayıt) ne zaman yaptığın ve IP adresinin geri çevrilemez (tuzlanmış) özeti. Ham IP adresin saklanmaz.</li>
+<li><b>Bildirimler:</b> yapay zeka içeriğini bildirdiğinde seçtiğin sebep, notun ve kombinin kısa özeti (başlık, parça adları, açıklama); görselin kendisi saklanmaz, 90 gün sonra silinir.</li>
 <li><b>Paylaşılan kombinler:</b> arkadaşlarına oy için paylaştığın kombinin adı, parçaları ve ilk adın; 30 gün sonra silinir.</li>
 </ul>
 <p>Yazdığın metinler ruh haline dair bilgi içerebilir. Sensea bir sağlık uygulaması değildir; bu bilgiler teşhis için değil, yalnızca kıyafet önerisi için kullanılır. Lütfen metinlerine sağlık bilgisi yazmamaya özen göster.</p>
@@ -682,7 +732,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
 <li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
 </ul><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. Açık rızanı uygulamada kayıt olurken verirsin; rıza vermeden hesap oluşturulamaz, çünkü hizmet bu sağlayıcılar olmadan sunulamaz. Rızanı istediğin zaman hesabını silerek geri alabilirsin.</p>
-<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, güvenlik kayıtları ve paylaşılan kombinler 30 gün sonra kendiliğinden silinir.</p>
+<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, güvenlik kayıtları ve paylaşılan kombinler 30 gün sonra kendiliğinden silinir. Yapay zeka içeriği bildirimleri 90 gün sonra silinir.</p>
 <h2>7. Hakların (KVKK m.11)</h2><p>Verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğradıysan zararın giderilmesini talep etme hakların vardır.</p>
 <p>Başvurularını hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Hesabını ve tüm verilerini uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
 <p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>
@@ -698,6 +748,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Hesap</h2><p>Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin scrypt ile üretilmiş geri çevrilemez özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur. Şifrenin kendisi saklanmaz. Google veya Apple ile girişte bu şirketler bize yalnızca adını ve e-posta adresini iletir. Oturumun, cihazında saklanan rastgele bir anahtarla sürer; sunucuda bu anahtarın yalnızca özeti tutulur. Şifre sıfırlama kodları Resend aracılığıyla e-postana gönderilir.</p>
 <h2>Senkron ve yedek</h2><p>Duygu günlüğün (yazdığın metinler ve önerilen kombinler dahil), gardırop parçaların ve bu parçaların küçültülmüş fotoğrafları ile tercihlerin, tüm cihazlarında görünsün ve kaybolmasın diye hesabınla birlikte Cloudflare D1 veritabanında saklanır. Oluşturulan gerçekçi görseller ve hatırlatma ayarları yalnızca cihazında kalır.</p>
 <h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
+<h2>Bildirimler</h2><p>Bir kombini ya da görselini “Bildir” ile bildirdiğinde seçtiğin sebep, yazdığın not ve kombinin kısa özeti (başlık, duygu, parça adları, açıklama metni) hesabınla birlikte incelenmek üzere saklanır. Görselin kendisi saklanmaz. Bildirimler 90 gün sonra silinir.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
 <h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle, arka planını temizlemek için fal.ai ile işlenir ve bu servislerde saklanmaz; senkron için yalnızca küçültülmüş bir kopyası hesabında tutulur.</p>
 <h2>Abonelikler</h2><p>Ödemeler Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
@@ -711,6 +762,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Account</h2><p>Your account holds your email address, your name, (if you signed up with email) an irreversible scrypt hash of your password, and, if you signed in with Google or Apple, that account's ID. Your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email address with us. Your session uses a random key stored on your device; the server keeps only a hash of it. Password reset codes are emailed to you through Resend.</p>
 <h2>Sync and backup</h2><p>Your mood journal (including the text you wrote and the suggested outfits), your wardrobe pieces with small copies of their photos, and your preferences are stored with your account in a Cloudflare D1 database so they appear on all your devices and aren't lost. Generated realistic images and reminder settings stay on your device only.</p>
 <h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce daily limits, your account identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
+<h2>Reports</h2><p>When you report an outfit or its photo, the reason you chose, your note and a short summary of the outfit (title, mood, piece names, description) are stored with your account for review. The image itself is not stored. Reports are deleted after 90 days.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
 <h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour and with fal.ai to remove the background, and is not stored by those services; only a small copy is kept in your account for sync.</p>
 <h2>Subscriptions</h2><p>Payments are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and receives only your account's random ID and purchase information.</p>
