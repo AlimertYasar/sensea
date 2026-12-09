@@ -16,15 +16,19 @@ import os
 import sqlite3
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
 RC_SECRET = os.getenv("REVENUECAT_SECRET_KEY", "")
 DEV_TIERS = os.getenv("SENSEA_DEV_TIERS", "") == "1"  # lets the X-Dev-Tier header choose a tier (testing only!)
 
+ACTIVITY_DAYS = int(os.getenv("SENSEA_ACTIVITY_DAYS", "30"))
+
 LIMITS = {
-    "free": {"recommend_day": int(os.getenv("SENSEA_FREE_DAILY", "5")), "render_month": 0, "tag_month": 0,
+    # free: a few outfits a day and a few realistic photos a week, so people see the real thing
+    "free": {"recommend_day": int(os.getenv("SENSEA_FREE_DAILY", "3")), "render_month": 0, "tag_month": 0,
+             "render_week": int(os.getenv("SENSEA_FREE_RENDERS_WEEK", "3")),
              "swap_day": int(os.getenv("SENSEA_FREE_SWAPS", "15"))},
     "premium": {"recommend_day": int(os.getenv("SENSEA_PREMIUM_DAILY", "60")),
                 "render_month": int(os.getenv("SENSEA_PREMIUM_RENDERS", "30")), "tag_month": 0, "swap_day": 300},
@@ -83,6 +87,10 @@ class Usage:
         "CREATE TABLE IF NOT EXISTS usage (user TEXT, kind TEXT, period TEXT, n INTEGER, PRIMARY KEY (user, kind, period))",
         # Anonymous product analytics: daily counts per event name and tier. No user ids, no content.
         "CREATE TABLE IF NOT EXISTS events (day TEXT, name TEXT, tier TEXT, n INTEGER, PRIMARY KEY (day, name, tier))",
+        # security log: who did what when (30 days, IP only as a salted hash) - for spotting bots and abuse
+        "CREATE TABLE IF NOT EXISTS activity (ts INTEGER, user TEXT, kind TEXT, ip TEXT)",
+        "CREATE INDEX IF NOT EXISTS activity_ts ON activity (ts)",
+        "CREATE INDEX IF NOT EXISTS activity_user ON activity (user, ts)",
     ]
 
     def __init__(self, path: str | None = None):
@@ -127,7 +135,11 @@ class Usage:
     @staticmethod
     def period(kind: str) -> str:
         now = datetime.now(timezone.utc)
-        return now.strftime("%Y-%m-%d") if kind.endswith("_day") else now.strftime("%Y-%m")
+        if kind.endswith("_day"):
+            return now.strftime("%Y-%m-%d")
+        if kind.endswith("_week"):
+            return now.strftime("%G-W%V")  # ISO week, starts Monday
+        return now.strftime("%Y-%m")
 
     async def used(self, user: str, kind: str) -> int:
         await self._ensure()
@@ -161,7 +173,19 @@ class Usage:
         """Drop counters older than ~2 months (daily periods sort as YYYY-MM-DD, monthly as YYYY-MM)."""
         cutoff = datetime.now(timezone.utc).strftime("%Y-%m")
         prev = f"{int(cutoff[:4]) - (1 if cutoff[5:] == '01' else 0)}-{(int(cutoff[5:]) - 2) % 12 + 1:02d}"
-        await self._q("DELETE FROM usage WHERE period < ?", (prev,))
+        await self._q("DELETE FROM usage WHERE period < ? AND period NOT LIKE '%-W%'", (prev,))
+        old_week = (datetime.now(timezone.utc) - timedelta(weeks=9)).strftime("%G-W%V")
+        await self._q("DELETE FROM usage WHERE period LIKE '%-W%' AND period < ?", (old_week,))
+        await self._q("DELETE FROM activity WHERE ts < ?", (int(time.time()) - ACTIVITY_DAYS * 86400,))
+
+    async def log(self, user: str, kind: str, ip: str | None) -> None:
+        """One line in the security log (never blocks the request if it fails)."""
+        try:
+            await self._ensure()
+            await self._q("INSERT INTO activity (ts, user, kind, ip) VALUES (?, ?, ?, ?)",
+                          (int(time.time()), user[:80], kind[:24], (ip or "")[:32]))
+        except Exception:
+            pass
 
     async def count_event(self, name: str, tier: str) -> None:
         await self._ensure()

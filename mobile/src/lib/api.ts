@@ -27,7 +27,7 @@ const APP_KEY = process.env.EXPO_PUBLIC_APP_KEY;
 export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
-  | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth'
+  | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED';
@@ -78,6 +78,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
     throw new ApiError('auth');
   }
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : detail.endsWith('_LIMIT') ? 'quota' : 'rate');
+  if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
   if (res.status === 422) throw new ApiError(detail === 'NOT_A_GARMENT' ? 'not_garment' : 'invalid');
   throw new ApiError('server');
@@ -128,6 +129,8 @@ export interface RenderInput {
   refs?: { wardrobe_id: string; image_b64: string }[];
   /** also make a white-background product shot of each piece */
   pieces?: boolean;
+  /** only these pieces (the app keeps its earlier shots of the others) */
+  piece_indexes?: number[];
 }
 
 export const renderOutfit = (input: RenderInput, installId: string) =>
