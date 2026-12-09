@@ -153,7 +153,9 @@ function RootLayout() {
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />
           </Stack.Protected>
+          {/* Not signed in: one guest outfit first (trial redirects to auth once used or skipped) */}
           <Stack.Protected guard={!signedIn && onboarded}>
+            <Stack.Screen name="trial" />
             <Stack.Screen name="auth" />
           </Stack.Protected>
 

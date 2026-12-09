@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -60,6 +61,7 @@ export default function Auth() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const setProfile = useStore((s) => s.setProfile);
   const profileName = useStore((s) => s.profile.name);
+  const trialDone = useStore((s) => s.profile.trialDone);
 
   const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState('');
@@ -158,6 +160,9 @@ export default function Auth() {
     (mode === 'forgot' || password.length >= 8) &&
     (mode !== 'reset' || code.trim().length === 6) &&
     (mode !== 'signup' || agree);
+
+  // straight from the welcome steps: one guest outfit first (the trial screen sends them back here)
+  if (!trialDone && !skippedWelcome) return <Redirect href="/trial" />;
 
   return (
     <Screen edges={['top', 'bottom']}>

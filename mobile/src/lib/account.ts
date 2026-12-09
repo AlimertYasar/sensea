@@ -23,6 +23,9 @@ export async function signedIn(reply: AuthReply, name?: string) {
   const p = useStore.getState().profile;
   if (!p.name && (reply.user.name || name)) useStore.getState().setProfile({ name: reply.user.name || name || '' });
   track(reply.created ? 'signup' : 'login');
+  const s = useStore.getState();
+  if (reply.created && s.entries.some((e) => e.trial)) track('trial_signup'); // the guest outfit led to an account
+  s.setProfile({ trialDone: true });
   void purchasesLogIn(reply.user.id);
   void syncNow();
 }

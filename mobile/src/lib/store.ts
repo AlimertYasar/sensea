@@ -16,6 +16,8 @@ export interface Profile {
   locationAsked: boolean;
   /** "Add a coat or jacket when it's cold?" true / false, null = not answered yet */
   outerwear: boolean | null;
+  /** the guest trial was used or skipped on this device: the sign-in screen opens directly */
+  trialDone: boolean;
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
   /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
   outfitMode: OutfitMode;
@@ -73,6 +75,7 @@ export const DEFAULT_PROFILE: Profile = {
   useWeather: true, // on by default; the first outfit asks for location and turns it off if refused
   locationAsked: false,
   outerwear: null,
+  trialDone: false,
   useWardrobe: true,
   outfitMode: 'drawing',
   appearance: 'system',
@@ -177,12 +180,12 @@ export const useStore = create<State>()(
           wardrobe: [],
           tier: 'free',
           // keep this phone's language and look, and don't show the welcome steps again
-          profile: { ...DEFAULT_PROFILE, locale: s.profile.locale, appearance: s.profile.appearance, onboarded: true },
+          profile: { ...DEFAULT_PROFILE, locale: s.profile.locale, appearance: s.profile.appearance, onboarded: true, trialDone: true },
         })),
     }),
     {
       name: 'sensea-v2',
-      version: 9,
+      version: 10,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: ({ installId, profile, entries, wardrobe, tier }) => ({ installId, profile, entries, wardrobe, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -202,6 +205,7 @@ export const useStore = create<State>()(
           eveningOn: false,
           badges: [],
           outerwear: null,
+          trialDone: false,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
           ...(persisted?.profile ?? {}),
