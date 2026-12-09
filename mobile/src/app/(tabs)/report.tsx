@@ -73,7 +73,7 @@ export default function Report() {
             {[
               [t.reportReadings, r.readings],
               [t.reportDays, r.days],
-              [t.reportStreak, fmt(t.reportDaysUnit, { n: r.streak })],
+              [t.reportStreak, fmt(r.streak === 1 ? t.reportDayUnit : t.reportDaysUnit, { n: r.streak })],
             ].map(([label, v]) => (
               <View key={String(label)} style={{ flex: 1 }}>
                 <Txt v="small" color={C.textDim}>
@@ -103,7 +103,7 @@ export default function Report() {
                   {t.emotion[f.key]}
                 </Txt>
                 <Txt v="body" color={C.textDim}>
-                  {fmt(t.reportDaysUnit, { n: f.days })}
+                  {fmt(f.days === 1 ? t.reportDayUnit : t.reportDaysUnit, { n: f.days })}
                 </Txt>
               </View>
             ))}
