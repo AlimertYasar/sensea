@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Mask, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Mask, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { luminance, shade, tint } from '@/lib/theme';
 
@@ -279,6 +279,121 @@ const D: Record<string, Draw> = {
   ),
 };
 
+// Extra realism for the common pieces: folds, top-stitching, ribbing and hardware.
+// Drawn on top of the base silhouette, inside its outline.
+type Fx = { stitch: string; fold: string; foldOp: number; hi: string };
+const fxFor = (hex: string): Fx => {
+  const dark = luminance(hex) < 0.08;
+  return {
+    stitch: dark ? tint(hex, 0.42) : shade(hex, 0.42),
+    fold: dark ? '#FFFFFF' : '#000000',
+    foldOp: dark ? 0.1 : 0.13,
+    hi: '#FFFFFF',
+  };
+};
+const ST = { strokeWidth: 0.6, strokeDasharray: '1.6 1.2', fill: 'none' } as const;
+
+const EXTRA: Record<string, (p: Paint, f: Fx) => React.ReactNode> = {
+  tshirt: (p, f) => (
+    <>
+      <Path d="M43 13 Q50 20 57 13" fill="none" stroke={p.ink} strokeWidth={0.6} />
+      <Path d="M30 84 L70 84 M15 34 L24 42 M85 34 L76 42" stroke={f.stitch} {...ST} />
+      <Path d="M36 42 Q41 60 37 82 M63 44 Q59 62 63 82 M46 66 Q50 74 48 84" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={2.2} strokeLinecap="round" />
+      <Path d="M29 38 Q30 26 31 17 M71 38 Q70 26 69 17" fill="none" stroke={p.ink} strokeOpacity={0.35} strokeWidth={0.7} />
+    </>
+  ),
+  polo: (p, f) => (
+    <>
+      <Path d="M47.5 20 L47.5 34 L52.5 34" stroke={f.stitch} {...ST} />
+      <Path d="M30 84 L70 84" stroke={f.stitch} {...ST} />
+      <Path d="M45 9 L50 16 L55 9" fill="none" stroke={p.ink} strokeOpacity={0.4} strokeWidth={0.6} />
+      <Path d="M36 44 Q41 62 37 82 M63 46 Q59 62 63 82" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={2.2} strokeLinecap="round" />
+    </>
+  ),
+  hoodie: (p, f) => (
+    <>
+      <Path d="M37.5 63.5 L62.5 63.5 L66 78.5 L34 78.5 Z" stroke={f.stitch} {...ST} />
+      <Path d="M45 40 L45 45 M55 40 L55 45" stroke={p.light} strokeWidth={2} strokeLinecap="round" />
+      <Rect x={29} y={84} width={42} height={6} fill={f.fold} opacity={f.foldOp} />
+      {[33, 37, 41, 45, 49, 53, 57, 61, 65, 69].map((x) => <Line key={x} x1={x} y1={84.5} x2={x} y2={89.5} stroke={p.ink} strokeOpacity={0.35} strokeWidth={0.5} />)}
+      <Path d="M80 66 L90 63 M10 63 L20 66" stroke={p.ink} strokeWidth={2.4} strokeOpacity={0.5} />
+      <Path d="M40 6 Q50 2 60 6" fill="none" stroke={f.fold} strokeOpacity={f.foldOp * 1.5} strokeWidth={2.5} />
+      <Path d="M24 40 Q22 55 18 68 M76 40 Q78 55 82 68 M36 34 Q40 48 37 58" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={2.2} strokeLinecap="round" />
+    </>
+  ),
+  blazer: (p, f) => (
+    <>
+      <Path d="M33 68 L44 68 L44 71 L33 71 Z M56 68 L67 68 L67 71 L56 71 Z" fill={f.fold} opacity={f.foldOp * 1.4} />
+      <Path d="M40 13 L37 26 M60 13 L63 26" stroke={f.stitch} {...ST} />
+      {[78, 81, 84].map((x) => <Circle key={x} cx={x} cy={64 - (x - 78) * 0.3} r={0.8} fill={p.ink} />)}
+      {[22, 19, 16].map((x) => <Circle key={x} cx={x} cy={64 - (22 - x) * 0.3} r={0.8} fill={p.ink} />)}
+      <Path d="M33 44 Q36 60 32 84 M67 44 Q64 60 68 84" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={2.2} strokeLinecap="round" />
+      <Path d="M50 52 L50 90" stroke={p.ink} strokeOpacity={0.5} strokeWidth={0.8} />
+    </>
+  ),
+  jeans: (p, f) => (
+    <>
+      <Path d="M29 10 L71 10 M29 13.5 L71 13.5" stroke={f.stitch} {...ST} />
+      {[33, 42, 58, 67].map((x) => <Rect key={x} x={x - 1} y={8} width={2} height={8} fill={p.fill} stroke={p.ink} strokeWidth={0.5} />)}
+      <Path d="M60 17 L66 17 L66 22 Q63 23 60 22 Z" fill="none" stroke={f.stitch} strokeWidth={0.6} />
+      <Path d="M48 16 Q48 28 50 33" stroke={f.stitch} {...ST} />
+      <Path d="M26 90 L44 90 M56 90 L74.8 90" stroke={f.stitch} {...ST} />
+      <Ellipse cx={36} cy={48} rx={3.5} ry={12} fill={f.hi} opacity={0.07} />
+      <Ellipse cx={64} cy={48} rx={3.5} ry={12} fill={f.hi} opacity={0.07} />
+      <Path d="M30 62 Q36 64 42 62 M58 62 Q64 64 70 62 M29 70 Q35 72 41 70 M59 70 Q65 72 71 70" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={1.4} strokeLinecap="round" />
+      <Path d="M26.5 20 L24.5 90 M73.5 20 L75.5 90" stroke={f.stitch} {...ST} />
+    </>
+  ),
+  trousers: (p, f) => (
+    <>
+      <Path d="M28 10.5 L72 10.5" stroke={f.stitch} {...ST} />
+      {[34, 44, 56, 66].map((x) => <Rect key={x} x={x - 1} y={8} width={2} height={7} fill={p.fill} stroke={p.ink} strokeWidth={0.5} />)}
+      <Circle cx={50} cy={11.5} r={1.2} fill={p.ink} />
+      <Path d="M36.4 15 L33.4 94 M63.6 15 L66.6 94" stroke={f.hi} strokeOpacity={0.18} strokeWidth={1.6} />
+      <Path d="M24 90 L44 90 M56 90 L76.5 90" stroke={f.fold} strokeOpacity={f.foldOp * 1.5} strokeWidth={1.4} />
+      <Path d="M40 70 Q42 76 40 86 M60 70 Q58 76 60 86" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={1.8} strokeLinecap="round" />
+    </>
+  ),
+  joggers: (p, f) => (
+    <>
+      {[30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70].map((x) => <Line key={x} x1={x} y1={8.5} x2={x} y2={15.5} stroke={p.ink} strokeOpacity={0.3} strokeWidth={0.5} />)}
+      <Path d="M47 26 L46 30 M55 26 L56 30" stroke={p.light} strokeWidth={1.6} strokeLinecap="round" />
+      {[29, 32, 35, 38, 41, 44, 56, 59, 62, 65, 68, 71].map((x) => <Line key={x} x1={x} y1={83} x2={x} y2={91} stroke={p.ink} strokeOpacity={0.35} strokeWidth={0.5} />)}
+      <Path d="M30 60 Q36 64 44 60 M56 60 Q64 64 70 60 M30 70 Q36 74 45 70 M55 70 Q64 74 71 70" fill="none" stroke={f.fold} strokeOpacity={f.foldOp} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M27.5 20 L25.5 80 M72.5 20 L74.5 80" stroke={f.stitch} {...ST} />
+    </>
+  ),
+  sneakers: (p, f) => (
+    <>
+      <Path d="M70 58 Q80 62 82 71" fill="none" stroke={p.ink} strokeOpacity={0.5} strokeWidth={0.8} />
+      <Path d="M12 60 Q14 48 22 46 L26 46 Q22 56 24 71" fill={f.fold} opacity={f.foldOp} />
+      {[40, 46, 52, 58].map((x, i) => <Circle key={x} cx={x} cy={46 + i * 2.6} r={0.9} fill={p.ink} />)}
+      <Path d="M9 75.5 L92 75.5" stroke={p.ink} strokeOpacity={0.45} strokeWidth={0.6} />
+      {[16, 24, 32, 40, 48, 56, 64, 72, 80, 88].map((x) => <Line key={x} x1={x} y1={78} x2={x - 1} y2={80.5} stroke={p.ink} strokeOpacity={0.35} strokeWidth={0.6} />)}
+      <Path d="M24 58 Q40 63 62 61" stroke={f.stitch} {...ST} />
+      <Path d="M14 70 Q50 71 90 70" stroke={f.stitch} {...ST} />
+    </>
+  ),
+  loafers: (p, f) => (
+    <>
+      <Path d="M56 54 Q78 54 86 64" fill="none" stroke={f.stitch} strokeWidth={0.7} strokeDasharray="1.2 1" />
+      <Path d="M12 66 Q14 56 26 54 L30 54 Q26 62 28 74 L12 74 Z" fill={f.fold} opacity={f.foldOp} />
+      <Path d="M9 77 L91 77" stroke="#FFFFFF" strokeOpacity={0.25} strokeWidth={0.6} strokeDasharray="1.2 1" />
+      <Ellipse cx={70} cy={62} rx={10} ry={2} fill={f.hi} opacity={0.22} />
+    </>
+  ),
+  cap: (p, f) => (
+    <>
+      <Path d="M64 34 Q70 48 70 64" fill="none" stroke={p.ink} strokeOpacity={0.45} strokeWidth={0.8} />
+      <Path d="M56 66 L92 64.5 M56 68.5 L91 67.5" stroke={f.stitch} {...ST} />
+      <Circle cx={38} cy={44} r={1.2} fill={f.fold} opacity={0.35} />
+      <Circle cx={60} cy={42} r={1.2} fill={f.fold} opacity={0.35} />
+      <Path d="M16 63 L52 63" stroke={f.stitch} {...ST} />
+      <Path d="M24 40 Q34 32 46 31" fill="none" stroke={f.hi} strokeOpacity={0.3} strokeWidth={2.4} strokeLinecap="round" />
+    </>
+  ),
+};
+
 export function paintFor(hex: string): Paint {
   const dark = luminance(hex) < 0.08;
   return {
@@ -297,6 +412,8 @@ const SOLID = (c: string): Paint => ({ fill: c, ink: c, detail: c, light: c });
  */
 export function Garment({ type, color, size = 64 }: { type: string; color: string; size?: number }) {
   const draw = D[type] ?? D.tshirt;
+  const extra = EXTRA[D[type] ? type : 'tshirt'];
+  const paint = paintFor(color);
   const id = `g${useId().replace(/[^a-z0-9]/gi, '')}`;
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
@@ -307,19 +424,31 @@ export function Garment({ type, color, size = 64 }: { type: string; color: strin
         <Pattern id={`${id}w`} width={2.2} height={2.2} patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
           <Line x1={0} y1={0.6} x2={2.2} y2={0.6} stroke="#000000" strokeOpacity={0.07} strokeWidth={0.45} />
         </Pattern>
+        <RadialGradient id={`${id}v`} cx="38%" cy="30%" r="75%">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.16} />
+          <Stop offset="0.55" stopColor="#FFFFFF" stopOpacity={0} />
+          <Stop offset="1" stopColor="#000000" stopOpacity={0.16} />
+        </RadialGradient>
         <LinearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.22} />
           <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0} />
           <Stop offset="1" stopColor="#000000" stopOpacity={0.14} />
         </LinearGradient>
       </Defs>
-      <G opacity={0.13} transform="translate(1.6 2.6)">
+      <G opacity={0.07} transform="translate(1 1.6)">
         {draw(SOLID('#1A1020'))}
       </G>
-      <G>{draw(paintFor(color))}</G>
+      <G opacity={0.08} transform="translate(2.4 3.8)">
+        {draw(SOLID('#1A1020'))}
+      </G>
+      <G>
+        {draw(paint)}
+        {extra?.(paint, fxFor(color))}
+      </G>
       <G mask={`url(#${id}m)`}>
         <Rect x={0} y={0} width={100} height={100} fill={`url(#${id}w)`} />
         <Rect x={0} y={0} width={100} height={100} fill={`url(#${id}s)`} />
+        <Rect x={0} y={0} width={100} height={100} fill={`url(#${id}v)`} />
       </G>
     </Svg>
   );

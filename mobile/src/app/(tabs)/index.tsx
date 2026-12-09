@@ -12,8 +12,9 @@ import { InstallHint } from '@/components/InstallHint';
 import { HangerIcon } from '@/components/HangerIcon';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { PlannerSheet } from '@/components/PlannerSheet';
-import { Button, Chip, Screen, tap, Txt } from '@/components/ui';
-import { EMOTION_COLOR, EMOTIONS, OCCASIONS, STYLES } from '@/lib/catalog';
+import { ModePicker, OccasionPicker, TodayStylePicker } from '@/components/OutfitOptions';
+import { Button, Chip, Screen, Txt } from '@/components/ui';
+import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
@@ -32,7 +33,6 @@ export default function Home() {
   const t = useT();
   const locale = useLocale();
   const name = useStore((s) => s.profile.name);
-  const [open, setOpen] = useState<null | 'occasion' | 'style' | 'mode'>(null);
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
@@ -51,7 +51,6 @@ export default function Home() {
   const modeOk = (m: OutfitMode) => m === 'drawing' || m === 'real' || (m === 'wardrobe' && canUseWardrobe);
   const mode: OutfitMode = modeOk(savedMode) ? savedMode : 'drawing';
   const pickMode = (m: OutfitMode) => {
-    setOpen(null);
     if (modeOk(m)) return setProfile({ outfitMode: m });
     if (m === 'wardrobe' && tier === 'plus') return router.push('/wardrobe'); // add a few pieces first
     router.push('/paywall');
@@ -148,7 +147,6 @@ export default function Home() {
       setThanks(true);
     }
   };
-  const styleText = todayStyle ? t.style[todayStyle] : `${t.myStyle} (${myStyles.map((st) => t.style[st]).join(' + ')})`;
 
   return (
     <Screen
@@ -304,6 +302,17 @@ export default function Home() {
         </Txt>
       </View>
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.quick}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: S.gutter }}
+        accessibilityLabel={t.quickFeelings}>
+        {EMOTIONS.map((k) => (
+          <Chip key={k} plus label={t.emotion[k]} onPress={() => addFeeling(k)} />
+        ))}
+      </ScrollView>
+
       {!useWeather && (
         <Pressable
           accessibilityRole="button"
@@ -331,95 +340,14 @@ export default function Home() {
         </View>
       )}
 
-      <SelectRow
-        label={t.modeLabel}
-        value={t.mode[mode]}
-        open={open === 'mode'}
-        onToggle={() => setOpen(open === 'mode' ? null : 'mode')}>
-        {(['drawing', 'real', 'wardrobe'] as OutfitMode[]).map((m) => {
-          const lock = m === 'real' && tier === 'free' ? t.freeWeekly : m === 'wardrobe' && tier !== 'plus' ? t.modeLockedPlus : null;
-          return (
-            <Pressable
-              key={m}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === m }}
-              onPress={() => pickMode(m)}
-              style={({ pressed }) => [styles.modeOpt, mode === m && styles.modeOn, pressed && { opacity: 0.7 }]}>
-              <View style={{ flex: 1 }}>
-                <Txt v="bodySemi" color={mode === m ? C.onBrand : C.text}>
-                  {t.mode[m]}
-                </Txt>
-                <Txt v="small" color={mode === m ? C.onBrand : C.textDim}>
-                  {t.modeHint[m]}
-                </Txt>
-              </View>
-              {lock ? (
-                <View style={styles.lock}>
-                  <Feather name={m === 'real' ? 'gift' : 'lock'} size={12} color={C.text} />
-                  <Txt v="tiny">{lock}</Txt>
-                </View>
-              ) : mode === m ? (
-                <Feather name="check" size={18} color={C.onBrand} />
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </SelectRow>
+      <ModePicker
+        value={mode}
+        locks={{ real: tier === 'free' ? t.freeWeekly : undefined, wardrobe: tier !== 'plus' ? t.modeLockedPlus : undefined }}
+        onPick={pickMode}
+      />
+      <OccasionPicker value={occasion} onPick={setOccasion} />
+      <TodayStylePicker value={todayStyle} mine={myStyles} onPick={setTodayStyle} />
 
-      <SelectRow
-        label={t.occasionLabel}
-        value={t.occasion[occasion]}
-        open={open === 'occasion'}
-        onToggle={() => setOpen(open === 'occasion' ? null : 'occasion')}>
-        {OCCASIONS.map((o) => (
-          <Chip
-            key={o}
-            label={t.occasion[o]}
-            selected={occasion === o}
-            onPress={() => {
-              setOccasion(o);
-              setOpen(null);
-            }}
-          />
-        ))}
-      </SelectRow>
-
-      <SelectRow
-        label={t.styleLabel}
-        value={styleText}
-        open={open === 'style'}
-        onToggle={() => setOpen(open === 'style' ? null : 'style')}>
-        <Chip
-          label={t.myStyle}
-          selected={todayStyle === null}
-          onPress={() => {
-            setTodayStyle(null);
-            setOpen(null);
-          }}
-        />
-        {STYLES.map((st) => (
-          <Chip
-            key={st}
-            label={t.style[st]}
-            selected={todayStyle === st}
-            onPress={() => {
-              setTodayStyle(st);
-              setOpen(null);
-            }}
-          />
-        ))}
-      </SelectRow>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.quick}
-        contentContainerStyle={{ gap: 8, paddingRight: S.gutter }}
-        accessibilityLabel={t.quickFeelings}>
-        {EMOTIONS.map((k) => (
-          <Chip key={k} plus label={t.emotion[k]} onPress={() => addFeeling(k)} />
-        ))}
-      </ScrollView>
 
       {error && (
         <View style={styles.error} accessibilityLiveRegion="polite">
@@ -509,46 +437,6 @@ function ChallengesRow() {
   );
 }
 
-/** "Etkinlik: İş ⌄" — a quiet line that opens its choices underneath. */
-function SelectRow({
-  label,
-  value,
-  open,
-  onToggle,
-  children,
-}: {
-  label: string;
-  value: string;
-  open: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
-  const C = useColors();
-  const styles = useStyles();
-  return (
-    <View style={styles.selectWrap}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${label}: ${value}`}
-        onPress={() => {
-          tap();
-          onToggle();
-        }}
-        style={({ pressed }) => [styles.row, { borderTopWidth: 0 }, pressed && { opacity: 0.7 }]}>
-        <Txt v="body" color={C.textDim}>
-          {label}:
-        </Txt>
-        <Txt v="bodySemi" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {value}
-        </Txt>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.text} />
-      </Pressable>
-      {open && <View style={styles.options}>{children}</View>}
-    </View>
-  );
-}
-
 const useStyles = makeStyles((C) => StyleSheet.create({
   glow: { position: 'absolute', top: -140, right: -170, width: 420, height: 420 },
   header: { flexDirection: 'row', alignItems: 'center', marginTop: S.sm, minHeight: 48 },
@@ -606,22 +494,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: C.line,
   },
-  selectWrap: { borderTopWidth: 1, borderTopColor: C.line },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: S.md },
-  modeOpt: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: S.md,
-    padding: S.md,
-    borderRadius: R.input,
-    borderWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.surface,
-  },
-  modeOn: { backgroundColor: C.brand, borderColor: C.brand },
-  lock: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: C.surfaceHigh },
-  quick: { marginTop: S.sm, marginRight: -S.gutter, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
+  quick: { marginTop: S.md, marginBottom: S.md, marginHorizontal: -S.gutter },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
   planIcon: { width: 52, height: 52, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   dots: { width: 52, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },

@@ -115,6 +115,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
   - Sonuç ekranı üstü: kısa duygu bandı (baskın duygu + oran + özet), altında duygu karışımı tek orantılı şerit + etiketler (oranlar gösterilen duygular içinde normalize). Kombinin paleti ayrı: "Bu kombinin renkleri" yuvarlak örnekler.
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
+- **Bugün ekranı seçimleri (`components/OutfitOptions.tsx`):**
+  - Hızlı duygu çipleri yazı kutusunun hemen altında. Altında hava satırı, sonra üç bölüm (küçük büyük harf başlıklı, açılır liste yok):
+  - Kombin: ikonlu üçlü anahtar (`ModePicker`, `modeShort` metinleri; kilitli modda küçük kilit/hediye ikonu, seçilinin açıklaması altta).
+  - Etkinlik: yana kayan ikonlu kutular (`OccasionPicker`, ikonlar `OCCASION_ICON`).
+  - Stil: yana kayan kıyafet çizimli kartlar (`TodayStylePicker`); ilk kart "Benim stilim", önizlemesi kayıtlı stillerin karışımı.
+  - Kıyafet çizimleri (`garments.tsx`): taban siluet + `EXTRA` katmanı (dikiş, kıvrım, ribana, düğme) + hacim gölgesi. Yeni parça türü eklersen `EXTRA`'ya da detay ekle.
 - **Durum ve çeviri:**
   - Durum `src/lib/store.ts`'de (persist sürümü 13). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
