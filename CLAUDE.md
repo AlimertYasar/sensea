@@ -3,7 +3,7 @@
 Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; Claude duyguları analiz eder, duygunun renk paletinden iki kombin kurar. İsteğe bağlı olarak gerçekçi bir model fotoğrafı ve beyaz fonda parça fotoğrafları üretilir.
 
 - **Canlı web/PWA:** https://sensea-web.onrender.com
-- **API:** https://sensea-api.onrender.com (`/health`, `/docs`, `/admin`, `/kvkk`, `/privacy`)
+- **API:** https://sensea-api.onrender.com (`/health`, `/docs`, `/admin`, `/kvkk`, `/privacy`, `/terms`, `/account-deletion`)
 - **Repo:** monorepo, `backend/` (FastAPI) + `mobile/` (Expo). Varsayılan dal `main`.
 
 ## Proje sahibiyle çalışma kuralları
@@ -27,26 +27,33 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 ### Backend (`backend/app`)
 | Dosya | Görevi |
 |---|---|
-| `main.py` | FastAPI uç noktaları, limitler, bot koruması, KVKK/gizlilik/hesap silme HTML sayfaları |
+| `main.py` | FastAPI uç noktaları, limitler, bot koruması, KVKK/gizlilik/kullanım koşulları/hesap silme HTML sayfaları, içerik bildirimi, inceleme hesabı |
 | `llm.py` | Claude çağrıları (`claude-haiku-5-5`, tool use): öneri, parça değiştirme, parça açıklaması (EN), fotoğraf kontrolü, gardırop etiketleme |
 | `postprocess.py` | Model çıktısını doğrulama ve temizleme: duygu normalizasyonu (`MIN_SHARE`), kaçınılan renkler, sızan tool-call etiketlerini temizleme (`clean_text`, `split_leak`) |
 | `color_science.py`, `catalog.py` | Duygu → renk paleti, parça türleri |
 | `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, arka plan temizleme, demo görseller |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
-| `admin.py` | Panel HTML'i, istatistikler, güvenlik/etkinlik görünümü, herkese açık oylama sayfası (`/s/<id>`) |
+| `admin.py` | Panel HTML'i, istatistikler, Bildirimler (çözüldü işareti), mağaza inceleme hesabı kartı, güvenlik/etkinlik görünümü, herkese açık oylama sayfası (`/s/<id>`) |
 | `billing.py` | Stripe (kapalı; Türkiye desteklenmiyor, web ödemesi bilerek kapalı tutuluyor) |
 
 - **Veritabanı:** Yerelde SQLite. Canlıda Cloudflare D1 (`sensea_db`, id `c6efae3a-659b-4b4c-abd1-4d6f63399fbe`), REST üzerinden `_q` ile.
 - **Şema:** Yeni sütunlar `accounts.ADDED_COLUMNS` ile çalışma anında eklenir (`try/except ALTER`). Yeni tablolar `LATER_SCHEMA` ya da `Usage._ensure` içinde. Canlı D1'i yine de **merge'den önce** elle (D1 MCP aracıyla) migrate et.
 - **Planlar:** `best_tier` = RevenueCat planı ile `Accounts.server_tier` (admin `granted_tier`/`granted_until`) arasından en yüksek olanı. Sıralama: `TIER_RANK` free 0, premium 1, plus 2.
-- **Ücretsiz plan:** Günde 3 kombin, haftada 3 gerçekçi görsel (`render_week`, sadece giriş yapmış hesaplar).
+- **Planlar ve fiyatlar (aylık, mağaza üzerinden):** Premium 149 TL, Premium Plus 299 TL. RevenueCat ürünleri `sensea_premium_monthly` ve `sensea_plus_monthly`; entitlement'lar `premium` ve `plus` (`mobile/src/lib/purchases.ts` ürün kimliğinde `plus` geçiyorsa Plus sayar).
+- **Limitler (`entitlements.LIMITS`):**
+  - Ücretsiz: günde 3 kombin, haftada 3 gerçekçi görsel (`render_week`, sadece giriş yapmış hesaplar).
+  - Premium: günde 60 kombin, ayda 30 görsel (`SENSEA_PREMIUM_RENDERS`).
+  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme.
+  - Limit değişirse `i18n.ts`'deki paywall metinlerini ve `mobile/store/listing.md`'yi de güncelle. "Sınırsız" yazma.
 - **Bot koruması:**
   - Ağ başına günde 3 yeni hesap (`SENSEA_SIGNUPS_PER_IP`).
   - Ağ başına haftada 6 ücretsiz görsel.
   - Tüm ücretsiz kullanıcılar için günlük görsel bütçesi (`SENSEA_FREE_RENDERS_DAILY_BUDGET`; dolunca 503 `FREE_RENDERS_PAUSED`).
   - Tek kullanımlık e-posta alan adları engelli.
   - Admin hesap engelleyebiliyor.
+- **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
+- **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
 - **Gerçekçi görsel akışı:**
   1. Parçalar Claude ile İngilizce açıklamaya çevrilir.
@@ -60,6 +67,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Ekranlar `src/app/`:**
   - `(tabs)/`: `index` (Bugün), `journal`, `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
   - `result/[id]`, `auth`, `onboarding`, `paywall`
+  - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
   - Durum `src/lib/store.ts`'de (persist sürümü 8). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
@@ -75,6 +83,13 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `window.location.href =` yerine `assign()` kullan.
   - Animasyon değerini `useState(() => new Animated.Value(0))` ile tut.
 
+### Mağaza yapılandırması (`mobile/`)
+- **İzin metinleri:** `locales/tr.json` ve `locales/en.json` SDK 58 biçiminde (`{ "ios": {...}, "android": { "app_name" } }`). İngilizce varsayılanlar `app.json`'da (`infoPlist` ve eklenti seçenekleri). Konum yalnızca hava durumu için (yaklaşık, Open-Meteo); bildirim izni yalnızca hatırlatmalar açılınca istenir.
+- **Engelli Android izinleri:** ince/arka plan konum, `RECORD_AUDIO`, `READ_MEDIA_*`, `SYSTEM_ALERT_WINDOW`. Fotoğraf seçici izin istemez; yeni bir galeri izni ekleme (Play fotoğraf politikası).
+- **EAS (`eas.json`):** `appVersionSource: remote`. Profiller: `development` (dev client, APK), `preview` (iç dağıtım APK), `preview-aab` (Play iç/kapalı test için AAB, sürüm otomatik artar), `production` (AAB, sürüm otomatik artar). Submit, Play'de `internal` kanalına taslak olarak gider. Paket adı `com.alimertyasar.sensea`.
+- **EAS ortam değişkenleri (EAS panelinde, `preview` ve `production`):** `EXPO_PUBLIC_RC_ANDROID_KEY`, `EXPO_PUBLIC_RC_IOS_KEY`, `EXPO_PUBLIC_APP_KEY` (API'deki `SENSEA_APP_KEY` ile aynı), `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_CONTACT_EMAIL`, `EXPO_PUBLIC_SENTRY_DSN`.
+- **Mağaza içerikleri:** `mobile/store/listing.md` (TR/EN metinler, Veri Güvenliği tablosu), `mobile/store/screenshots/<tr|en>/<boyut>/` (Android 1080×1920 ve 1080×2400, iPhone 6.9" 1320×2868), `play-feature-graphic-<tr|en>.png` (1024×500). Ekran görüntüleri yerel web derlemesinden Playwright ile, `deviceScaleFactor: 3` (360×640, 360×800, 440×956) ve çizim modunda alınır, böylece demo görsel etiketi görünmez.
+
 ## Komutlar
 
 ```bash
@@ -88,6 +103,17 @@ cd mobile
 npx tsc --noEmit && npx eslint src
 npx expo start
 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 EXPO_PUBLIC_DEV_TIER=plus npx expo export -p web --output-dir /tmp/webdist   # yerel web derlemesi
+```
+
+```bash
+# EAS (mobile/ içinde)
+npx eas-cli@latest login
+npx eas-cli@latest init                              # ilk kez: projeyi EAS'e bağlar
+npx eas-cli@latest build:version:set -p android      # ilk kez: uzak sürüm numarası
+npx eas-cli@latest build -p android --profile preview      # telefona kurulacak APK
+npx eas-cli@latest build -p android --profile production   # Play için AAB
+npx eas-cli@latest submit -p android --profile production  # Play iç test kanalına taslak
+npx eas-cli@latest credentials -p android            # imza anahtarı ve SHA-1
 ```
 
 Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşmeli) ve Playwright ile iPhone boyutlarında test edilir.
@@ -107,6 +133,8 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
   - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`
+  - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
+  - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
 - **sensea-web:** `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (derleme sırasında okunur; değişince yeniden deploy gerekir)
 
@@ -124,7 +152,7 @@ Fiyatlar ve kur değişir; kullanıcıya rakam vermeden önce güncel değerleri
 ## Bekleyen işler
 
 - **Alan adı ve e-posta:** Kendi alan adı alınınca Resend'de doğrula ve `SENSEA_MAIL_FROM`'u ayarla. Şu an şifre sıfırlama e-postası sadece sahibine gidebiliyor. Bu yapılınca e-posta doğrulaması da eklenebilir.
-- **Mağaza sürümü:** EAS build, RevenueCat ürünleri, Android/iOS için Google Client ID'leri.
+- **Mağaza sürümü:** Play Console kapalı testi (12 test kullanıcısı, 14 gün), RevenueCat ürünleri, Android OAuth istemcisi (SHA-1), ilk EAS derlemesi, App Store.
 - **Ürün fikirleri:**
   - Takvim/etkinlik günlerine göre hava durumunu da hesaba katan kombin (ruh hali isteğe bağlı).
   - Renk uyumu kontrolünü koda bağlamak.
