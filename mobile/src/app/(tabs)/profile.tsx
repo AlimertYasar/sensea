@@ -69,7 +69,7 @@ export default function Profile() {
   const toggleWeather = async (on: boolean) => {
     if (!on) return setProfile({ useWeather: false });
     const w = await getWeather(true);
-    setProfile({ useWeather: !!w });
+    setProfile({ useWeather: !!w, locationAsked: true });
   };
 
   const confirmClear = () => {

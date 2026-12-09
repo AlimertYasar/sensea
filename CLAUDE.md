@@ -31,6 +31,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `llm.py` | Claude çağrıları (`claude-haiku-5-5`, tool use): öneri, parça değiştirme, parça açıklaması (EN), fotoğraf kontrolü, gardırop etiketleme |
 | `postprocess.py` | Model çıktısını doğrulama ve temizleme: duygu normalizasyonu (`MIN_SHARE`), kaçınılan renkler, sızan tool-call etiketlerini temizleme (`clean_text`, `split_leak`) |
 | `color_science.py`, `catalog.py` | Duygu → renk paleti, parça türleri |
+| `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
 | `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, arka plan temizleme, demo görseller |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
@@ -52,6 +53,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Tüm ücretsiz kullanıcılar için günlük görsel bütçesi (`SENSEA_FREE_RENDERS_DAILY_BUDGET`; dolunca 503 `FREE_RENDERS_PAUSED`).
   - Tek kullanımlık e-posta alan adları engelli.
   - Admin hesap engelleyebiliyor.
+- **Hava durumu (`weather_rules.py`, `finalize` içinde):**
+  - Profilde `outerwear` (true/false/null, senkronlanır, Ayarlar > Stil). Null "evet" sayılır. Bugün ekranında ≤15°C ilk günde bir kez sorulur.
+  - Evet/null: ≤5°C ya da kar → kaban/şişme mont; 6–12°C → ceket/trençkot. Hayır: dış giyim eklenmez, ince üst triko/uzun kollu olur.
+  - ≥26°C dış giyim kaldırılır (sabitlenen gardırop parçası hariç). Karda bot; yağmurda ya da ≤12°C kapalı ayakkabı; yağmurda ya da ≤18°C sandalet yok; ≤12°C şort yok. Değişen parçanın rengi korunur.
+  - Konum izni karşılamada değil ilk kombin isteğinde sorulur (`locationAsked`, cihaza özel). Reddedilirse kombin hava durumu olmadan üretilir.
+  - Prompt aynı kuralları istekteki "Weather rules" satırıyla söyler; parça değiştirmede `weather_rules.piece_ok` uygulanır.
 - **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
@@ -69,7 +76,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `result/[id]`, `auth`, `onboarding`, `paywall`
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
-  - Durum `src/lib/store.ts`'de (persist sürümü 8). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
+  - Durum `src/lib/store.ts`'de (persist sürümü 9). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`. Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
 - **Tasarım:**

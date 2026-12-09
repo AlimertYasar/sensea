@@ -33,6 +33,7 @@ export default function Onboarding() {
   const [fit, setFit] = useState<Fit>(saved.fit ?? 'unisex');
   const [name, setName] = useState(saved.name ?? '');
   const [weather, setWeather] = useState(saved.useWeather);
+  const [askedLocation, setAskedLocation] = useState(false);
   const [reminder, setReminder] = useState(saved.reminderOn);
   const [note, setNote] = useState<string | null>(null);
   const [showPrivacy, setShowPrivacy] = useState(false);
@@ -44,15 +45,15 @@ export default function Onboarding() {
 
   const finish = async () => {
     track('onboarding_done');
-    // Weather is on by default: ask for location once here, and quietly fall back to "off" if refused.
-    const useWeather = weather && !!(await getWeather(true));
+    // Weather is on by default; location is asked when they ask for their first outfit, not here.
     useSession.setState({ authMode: 'signup', skippedWelcome: false });
     setProfile({
       styles: styles_,
       style: styles_[0],
       fit,
       name: name.trim(),
-      useWeather,
+      useWeather: weather,
+      ...(askedLocation ? { locationAsked: true } : {}),
       reminderOn: reminder,
       onboarded: true,
     });
@@ -62,6 +63,7 @@ export default function Onboarding() {
     setNote(null);
     if (!on) return setWeather(false);
     const w = await getWeather(true);
+    setAskedLocation(true);
     setWeather(!!w);
     if (!w) setNote(t.weatherDenied);
   };
