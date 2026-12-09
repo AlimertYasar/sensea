@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 
+import { useStore } from './store';
 import type { Condition, Weather } from './types';
 
 let cache: { at: number; value: Weather } | null = null;
@@ -56,4 +57,15 @@ export async function getWeather(askPermission: boolean): Promise<Weather | null
   } catch {
     return null;
   }
+}
+
+/** Weather for an outfit request. Location is asked on the first outfit; a refusal never blocks the outfit. */
+export async function outfitWeather(): Promise<Weather | null> {
+  const { profile, setProfile } = useStore.getState();
+  let on = profile.useWeather;
+  if (on && !profile.locationAsked) {
+    on = await askLocation();
+    setProfile({ locationAsked: true, ...(on ? {} : { useWeather: false }) });
+  }
+  return on ? getWeather(false) : null;
 }

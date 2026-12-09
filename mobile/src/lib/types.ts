@@ -68,6 +68,7 @@ export interface Entry {
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
+  trial?: boolean; // made as a guest before sign-up; moves to the account with the first sync
   asked?: boolean; // the evening "how was it?" question was answered or skipped
   shares?: Record<number, string>;
   sharePhoto?: Record<number, boolean>; // that share carries the model photo // outfit index -> id of the "ask friends" vote page

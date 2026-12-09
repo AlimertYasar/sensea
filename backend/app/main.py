@@ -26,8 +26,8 @@ from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
 from .llm import check_piece, describe_pieces, swap_with_llm
 from .postprocess import split_leak, validate_swap
-from .schemas import (MeResponse, Recommendation, RecommendRequest, RenderRequest, RenderResponse, SwapRequest,
-                      SwapResponse, TagRequest, TagResponse)
+from .schemas import (Fit, Locale, MeResponse, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
+                      SwapRequest, SwapResponse, TagRequest, TagResponse, Weather)
 
 log = logging.getLogger("sensea")
 logging.basicConfig(level=logging.INFO)
@@ -69,6 +69,11 @@ SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "3"))
 # for all free users together, so a bot wave can never run up the image bill
 FREE_RENDERS_PER_IP_WEEK = int(os.getenv("SENSEA_FREE_RENDERS_PER_IP_WEEK", "6"))
 FREE_RENDERS_DAILY_BUDGET = int(os.getenv("SENSEA_FREE_RENDERS_DAILY_BUDGET", "150"))
+# Guest trial: one drawing-mode outfit before sign-up, per install AND per network a day, plus a daily budget
+# for all guests together so a bot wave can't run up the Claude bill.
+TRIALS_PER_INSTALL_DAY = 1
+TRIALS_PER_IP_DAY = int(os.getenv("SENSEA_TRIALS_PER_IP", "1"))
+TRIALS_DAILY_BUDGET = int(os.getenv("SENSEA_TRIALS_DAILY_BUDGET", "300"))
 
 
 def usage() -> Usage:
@@ -272,6 +277,79 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
     return rec
 
 
+class TrialRequest(BaseModel):
+    """One sentence, drawing mode only: no wardrobe, no anchors, no swaps, no photos."""
+    text: str = Field(min_length=1, max_length=200)
+    style: Style = "casual"
+    styles: list[Style] | None = Field(default=None, max_length=3)
+    fit: Fit = "unisex"
+    locale: Locale = "tr"
+    weather: Weather | None = None
+
+
+def _trial_ids(request: Request, x_install_id: str | None) -> tuple[str, str | None]:
+    install = (x_install_id or "").strip()[:64]
+    if len(install) < 8:  # the app always sends one; a missing id is a script
+        raise HTTPException(status_code=400, detail="INSTALL_ID_REQUIRED")
+    return f"trial:{install}", client_ip(request)
+
+
+async def _trial_left(user: str, ip: str | None) -> bool:
+    u = usage()
+    if await u.used(user, "trial_day") >= TRIALS_PER_INSTALL_DAY:
+        return False
+    if ip and await u.used(f"ip:{ip}", "trial_day") >= TRIALS_PER_IP_DAY:
+        return False
+    return await u.used("all", "trial_budget_day") < TRIALS_DAILY_BUDGET
+
+
+@app.get("/v1/trial")
+async def trial_status(request: Request, x_sensea_key: str | None = Header(default=None),
+                       x_install_id: str | None = Header(default=None)):
+    """Can this device try one outfit without an account today? (Does not use it up.)"""
+    _check_key(x_sensea_key)
+    user, ip = _trial_ids(request, x_install_id)
+    return {"eligible": await _trial_left(user, ip)}
+
+
+@app.post("/v1/trial", response_model=Recommendation)
+async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = Header(default=None),
+                x_install_id: str | None = Header(default=None)):
+    """A guest's single outfit before sign-up. Eligibility is decided here, never by the app."""
+    _check_key(x_sensea_key)
+    user, ip = _trial_ids(request, x_install_id)
+    if ip:
+        _burst(f"ip:{ip}", IP_BURST_LIMIT)
+    _burst(user)
+    u = usage()
+    # install first (cheap to retry), then network, then the shared budget; undo on a later refusal
+    if not await u.take(user, "trial_day", TRIALS_PER_INSTALL_DAY):
+        raise HTTPException(status_code=429, detail="TRIAL_USED")
+    if ip and not await u.take(f"ip:{ip}", "trial_day", TRIALS_PER_IP_DAY):
+        await u.give_back(user, "trial_day")
+        raise HTTPException(status_code=429, detail="TRIAL_USED")
+    if not await u.take("all", "trial_budget_day", TRIALS_DAILY_BUDGET):
+        await u.give_back(user, "trial_day")
+        if ip:
+            await u.give_back(f"ip:{ip}", "trial_day")
+        raise HTTPException(status_code=503, detail="TRIALS_PAUSED")
+    await u.log(user, "trial", ip)
+    full = RecommendRequest(text=req.text, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
+                            weather=req.weather)
+    if llm_enabled():
+        try:
+            rec = await recommend_with_llm(full, "free")
+        except Exception as exc:
+            log.warning("LLM failed in trial, using fallback: %s", type(exc).__name__)
+            rec = recommend_fallback(full, "free")
+    else:
+        rec = recommend_fallback(full, "free")
+    rec.outfits = rec.outfits[:1]  # one outfit to try; the second ("lift") comes with an account
+    if any(c in tr_lower(req.text) for c in CRISIS):
+        rec.wellbeing_concern = True
+    return rec
+
+
 @app.post("/v1/swap", response_model=SwapResponse)
 async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
@@ -401,6 +479,7 @@ EVENTS = {
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
+    "trial_view", "trial_outfit", "trial_signup",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 

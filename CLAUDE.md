@@ -54,6 +54,11 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Tüm ücretsiz kullanıcılar için günlük görsel bütçesi (`SENSEA_FREE_RENDERS_DAILY_BUDGET`; dolunca 503 `FREE_RENDERS_PAUSED`).
   - Tek kullanımlık e-posta alan adları engelli.
   - Admin hesap engelleyebiliyor.
+- **Hesapsız deneme (`POST /v1/trial`, `GET /v1/trial` uygunluk):**
+  - Karşılamadan sonra `trial` ekranı: tek cümle (≤200), tek kombin, sadece çizim; parça değiştirme ve görsel yok (bunlar sunucuda giriş ister).
+  - Sunucu karar verir: kurulum (`X-Install-Id` şart) ve ağ başına günde 1 (`SENSEA_TRIALS_PER_IP`), tüm misafirler için günlük bütçe (`SENSEA_TRIALS_DAILY_BUDGET`, dolunca 503 `TRIALS_PAUSED`). Sayaçlar `usage` tablosunda (`trial:<install>`, `ip:<hash>`), `activity`'de `trial` türü; ham IP saklanmaz.
+  - Kombin `trial: true` günlük girişi olarak cihazda durur; hesap açılınca ilk senkronla hesaba taşınır (anahtar `e:<id>`, tekrar gönderim kopya yaratmaz). `profile.trialDone` (cihaza özel) deneme bitince/geçilince `auth`'u doğrudan açar.
+  - Olaylar: `trial_view`, `trial_outfit`, `trial_signup`.
 - **Hava durumu (`weather_rules.py`, `finalize` içinde):**
   - Profilde `outerwear` (true/false/null, senkronlanır, Ayarlar > Stil). Null "evet" sayılır. Bugün ekranında ≤15°C ilk günde bir kez sorulur.
   - Evet/null: ≤5°C ya da kar → kaban/şişme mont; 6–12°C → ceket/trençkot. Hayır: dış giyim eklenmez, ince üst triko/uzun kollu olur.
@@ -79,10 +84,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Önce oku:** `mobile/AGENTS.md`. Expo API'leri sürümden sürüme değişiyor, ezberden yazma.
 - **Ekranlar `src/app/`:**
   - `(tabs)/`: `index` (Bugün), `journal`, `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
-  - `result/[id]`, `auth`, `onboarding`, `paywall`
+  - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
-  - Durum `src/lib/store.ts`'de (persist sürümü 9). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
+  - Durum `src/lib/store.ts`'de (persist sürümü 10). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`. Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
 - **Tasarım:**
