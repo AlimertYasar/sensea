@@ -96,6 +96,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `why` ikisinin birleşimi olarak hâlâ dönüyor (eski uygulama sürümleri ve eski kayıtlar için; eski kayıtta tek paragraf gösterilir). Parça değiştirmede (`/v1/swap`) iki bölüm de yeniden yazılır. Yedek motor (`fallback.py`) da iki bölüm üretir.
 - **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
+- **Oylama sayfası (`/s/<id>`, `admin.share_page`) ve "Arkadaşlarına sor":**
+  - Sayfa: büyük model fotoğrafı (yoksa duygu bandı + parça renkleri şeridinden oluşan kombin kartı), yatay kaydırılan parça kartları, iki büyük oy düğmesi. Kombin başlığı bilerek gösterilmez.
+  - Oydan sonra teşekkür, animasyonlu yüzde çubukları ("Giysin %75 · 9 oy"), toplam oy ve "Sen de dene" (davet kodlu bağlantı). Açık/koyu tema `prefers-color-scheme`, Geist, uygulama renkleri. Aynı tarayıcıdan daha önce oy verildiyse doğrudan sonuçlar açılır.
+  - Uygulamadaki "Arkadaşlarına sor" kartı aynı çubukları gösterir (`AskFriends` > `VoteBars`).
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
 - **Gerçekçi görsel akışı:**
   1. Parçalar Claude ile İngilizce açıklamaya çevrilir.

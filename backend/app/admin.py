@@ -260,13 +260,15 @@ function render(d){$('#f').style.display='none';$('#when').textContent='Son gün
 SHARE_TEXT = {
     "tr": {"ask": "{name} bugün {emotion} hissediyor ve bu kombini düşünüyor. Sence nasıl?",
            "ask_anon": "Bugünün ruh hali: {emotion}. Bu kombin sence nasıl?",
-           "up": "Giysin", "down": "Bence olmamış", "thanks": "Oyun iletildi, teşekkürler.",
-           "votes": "{n} oy", "cta": "Sen de hislerine göre kombin al", "cta_btn": "Sensea'yı dene",
+           "up": "Giysin", "down": "Bence olmamış", "thanks": "Oyun iletildi, teşekkürler!",
+           "votes": "{n} oy", "cta": "Sen de hislerine göre kombin al.", "cta_btn": "Sen de dene",
+           "pieces": "Parçalar", "total": "Toplam {n} oy",
            "gone": "Bu kombin artık oylamada değil.", "mood": "Bugünün ruh hali", "og_title": "Bu kombin sence nasıl?", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır."},
     "en": {"ask": "{name} is feeling {emotion} today and thinking about this outfit. What do you think?",
            "ask_anon": "Today's mood: {emotion}. What do you think of this outfit?",
-           "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you.",
-           "votes": "{n} votes", "cta": "Get outfits for how you feel", "cta_btn": "Try Sensea",
+           "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you!",
+           "votes": "{n} votes", "cta": "Get outfits for how you feel.", "cta_btn": "Try it yourself",
+           "pieces": "Pieces", "total": "{n} votes in total",
            "gone": "This outfit is no longer up for votes.", "mood": "Today's mood", "og_title": "What do you think of this outfit?", "gone_hint": "Shared outfits are removed after 30 days."},
 }
 
@@ -277,36 +279,81 @@ def _readable(hex_: str) -> str:
     return "#141414" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 else "#FFFFFF"
 
 
+# The vote page (/s/<id>) follows the app: warm paper / near-black, Geist, 16px cards, 12px buttons, light and dark.
+_SHARE_CSS = (
+    ':root{--bg:#F5F2ED;--s:#FBFAF7;--sh:#ECE8E1;--l:#E2DDD4;--t:#141414;--d:#57534D;--b:#1A1A1A;--ob:#FFF;--board:#EFEBE4}'
+    '@media(prefers-color-scheme:dark){:root{--bg:#111;--s:#1A1A1A;--sh:#262626;--l:#2E2E2E;--t:#F3F1EC;--d:#B1ADA6;'
+    '--b:#F3F1EC;--ob:#111;--board:#1C1C1C}}'
+    '*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}'
+    'body{margin:0;background:var(--bg);color:var(--t);font-family:Geist,system-ui,sans-serif;font-size:16px;line-height:22px;'
+    'min-height:100dvh;display:flex;justify-content:center;'
+    'padding:max(16px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}'
+    'main{width:100%;max-width:440px}'
+    '.brand{font-weight:600;font-size:17px;letter-spacing:-.2px;text-align:center;margin:4px 0 16px}'
+    '.photo{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px;background:var(--board)}'
+    '.tag{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px;line-height:19px;color:var(--d)}'
+    '.tag b{width:10px;height:10px;border-radius:5px;display:inline-block;flex:none}'
+    'h1{font-size:26px;line-height:32px;letter-spacing:-.6px;margin:4px 0 0}'
+    '.look{border-radius:16px;overflow:hidden;background:var(--board);border:1px solid var(--l)}'
+    '.look .mood{padding:16px 18px}.look .stripes{display:flex;height:220px}.look .stripes i{flex:1;display:block}'
+    '.mood small{font:600 12px/16px Geist,system-ui;letter-spacing:.08em;text-transform:uppercase;opacity:.75}'
+    '.mood strong{display:block;font-size:26px;line-height:32px;letter-spacing:-.6px;margin-top:2px}'
+    'h3{font-size:17px;line-height:22px;margin:24px 0 10px;letter-spacing:-.1px}'
+    '.rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:0 20px 4px;scroll-padding:0 20px;'
+    'scrollbar-width:none;-webkit-overflow-scrolling:touch}.rail::-webkit-scrollbar{display:none}'
+    '.pc{flex:none;width:128px;scroll-snap-align:start;background:var(--s);border:1px solid var(--l);border-radius:16px;padding:10px}'
+    '.pc i{display:block;height:84px;border-radius:10px;border:1px solid rgba(128,128,128,.25)}'
+    '.pc span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;'
+    'font:500 14px/19px Geist,system-ui;margin-top:8px}'
+    'p.q{color:var(--d);margin:22px 0 14px}'
+    '.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+    'button,a.btn{font:600 16px/20px Geist,system-ui;border-radius:12px;min-height:64px;padding:10px 8px;border:1px solid var(--l);'
+    'background:var(--s);color:var(--t);cursor:pointer;text-align:center;text-decoration:none;display:flex;align-items:center;'
+    'justify-content:center;gap:6px;-webkit-tap-highlight-color:transparent;transition:transform .12s}'
+    'button:active,a.btn:active{transform:scale(.98)}button:disabled{opacity:.5}'
+    'button.up,a.btn{background:var(--b);color:var(--ob);border-color:var(--b)}button .e{font-size:20px;flex:none}'
+    '.res{display:none}.res.on{display:block;animation:in .35s ease-out}'
+    '@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'
+    '.thanks{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;line-height:22px;margin:22px 0 6px}'
+    '.thanks i{width:28px;height:28px;border-radius:14px;background:var(--b);color:var(--ob);display:grid;place-items:center;'
+    'font-style:normal;font-size:15px;flex:none}'
+    '.vr{margin-top:14px}.vh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}'
+    '.vh b{font-weight:600}.vh span{color:var(--d);font-size:14px;white-space:nowrap}'
+    '.tr{height:12px;border-radius:6px;background:var(--sh);overflow:hidden;margin-top:6px}'
+    '.tr i{display:block;height:100%;width:0;border-radius:6px;transition:width .9s cubic-bezier(.2,.8,.2,1)}'
+    '.vr.up .tr i{background:var(--b)}.vr.down .tr i{background:var(--d);opacity:.55}'
+    '.tot{color:var(--d);font-size:14px;line-height:19px;margin-top:12px}'
+    '.cta{margin-top:28px;padding:20px;border-radius:16px;background:var(--s);border:1px solid var(--l);text-align:center}'
+    '.cta p{color:var(--d);margin:0 0 14px}'
+    '@media(prefers-reduced-motion:reduce){.tr i{transition:none}.res.on{animation:none}}'
+)
+
+_SHARE_JS = """
+const $=id=>document.getElementById(id);
+function line(n,p){return PCT.replace("{p}",p)+" · "+VOTES.replace("{n}",n)}
+function show(r,voted){$("ask").style.display="none";$("res").classList.add("on");$("th").style.display=voted?"flex":"none";
+const n=r.up+r.down,pu=n?Math.round(r.up*100/n):0,pd=n?100-pu:0;
+$("pu").textContent=line(r.up,pu);$("pd").textContent=line(r.down,pd);$("tot").textContent=TOTAL.replace("{n}",n);
+requestAnimationFrame(()=>requestAnimationFrame(()=>{$("bu").style.width=pu+"%";$("bd").style.width=pd+"%";}));}
+async function vote(v,b){b.disabled=true;try{const r=await fetch("/s/"+SID+"/vote",{method:"POST",
+headers:{"Content-Type":"application/json"},body:JSON.stringify({v})});const j=await r.json();
+try{localStorage.setItem(KEY,"1")}catch(e){}show(j,true);}catch(e){b.disabled=false}}
+try{if(localStorage.getItem(KEY))fetch("/v1/share/"+SID).then(r=>r.json()).then(j=>show(j,false))}catch(e){}
+"""
+
+
 def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
+    import json
     from html import escape as e
     loc = (sh or {}).get("locale", "tr") if (sh or {}).get("locale") in SHARE_TEXT else "tr"
     t = SHARE_TEXT[loc]
     head = ('<!doctype html><html lang="LANG"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+            '<meta name="color-scheme" content="light dark">'
             '<title>Sensea</title><meta name="robots" content="noindex">OGTAGS'
             '<link rel="preconnect" href="https://fonts.googleapis.com">'
             '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">'
-            '<style>'
-            ':root{--bg:#F5F2ED;--s:#FBFAF7;--l:#E2DDD4;--t:#141414;--d:#6B665E;--b:#1A1A1A;--ob:#FFF}'
-            '@media(prefers-color-scheme:dark){:root{--bg:#111;--s:#1A1A1A;--l:#2A2A2A;--t:#F3F1EC;--d:#A09A90;--b:#F3F1EC;--ob:#111}}'
-            '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:Geist,system-ui,sans-serif;'
-            'min-height:100dvh;display:flex;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 20px 32px}'
-            'main{width:100%;max-width:440px}.brand{font-weight:600;letter-spacing:-.3px;text-align:center;margin-bottom:20px}'
-            '.hero{border-radius:16px;padding:22px}.hero small{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}'
-            '.hero h1{font-size:28px;line-height:1.1;letter-spacing:-.8px;margin:10px 0 0}'
-            '.card{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:6px 18px;margin-top:14px}'
-            '.it{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--l)}.it:first-child{border:0}'
-            '.sw{width:28px;height:28px;border-radius:8px;border:1px solid var(--l);flex:none}'
-            'p.q{color:var(--d);line-height:1.5;margin:18px 2px}'
-            '.btns{display:flex;gap:10px}button,a.btn{flex:1;font:600 16px Geist,system-ui;border-radius:12px;padding:15px;'
-            'border:1px solid var(--l);background:var(--s);color:var(--t);cursor:pointer;text-align:center;text-decoration:none}'
-            'button.up,a.btn{background:var(--b);color:var(--ob);border-color:var(--b)}'
-            '.res{display:none}.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:14px 0 8px}'
-            '.bar i{display:block}.row{display:flex;justify-content:space-between;color:var(--d);font-size:14px}'
-            '.cta{margin-top:28px;padding-top:22px;border-top:1px solid var(--l);text-align:center}'
-            '.cta p{color:var(--d);margin:0 0 12px}a.btn{display:block}'
-            '.photo{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px;margin-bottom:14px;background:var(--l)}'
-            '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
+            '<style>' + _SHARE_CSS + '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
     og = ""
     if sh:
         og = (f'<meta property="og:title" content="{e(t["og_title"])}">'
@@ -317,33 +364,37 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
                    '<meta name="twitter:card" content="summary_large_image">')
     head = head.replace("OGTAGS", og)
     if not sh:
-        return head + (f'<div class="card" style="padding:22px"><b>{e(t["gone"])}</b><p class="q" style="margin-bottom:0">'
+        return head + (f'<div class="cta" style="text-align:left"><b>{e(t["gone"])}</b><p style="margin:6px 0 0">'
                        f'{e(t["gone_hint"])}</p></div><div class="cta"><a class="btn" href="{e(web_url)}">'
                        f'{e(t["cta_btn"])}</a></div></main></body></html>')
     color = sh.get("color") or "#999999"
-    items = "".join(f'<div class="it"><span class="sw" style="background:{e(i["color_hex"])}"></span>{e(i["name"])}</div>'
-                    for i in sh.get("items", []))
-    emo = e(sh.get("emotion", "").lower() if loc == "en" else sh.get("emotion", "").lower())
+    items = sh.get("items", [])
+    emotion = sh.get("emotion", "")
+    emo = e(emotion.lower())
     q = (t["ask"].format(name=e(sh["name"]), emotion=emo) if sh.get("name") else t["ask_anon"].format(emotion=emo))
     link = f'{web_url}/?ref={sh.get("ref", "")}'
     sid = e(sh["id"])
-    photo = (f'<img class="photo" src="/s/{sid}/img.jpg" alt="">' if sh.get("image") else "")
-    return head + f'''{photo}
-<div class="hero" style="background:{e(color)};color:{_readable(color)}"><small>{e(t["mood"])}</small>
-<h1>{e(sh.get("emotion", ""))}</h1></div>
-<div class="card">{items}</div>
-<p class="q">{q}</p>
-<div class="btns" id="ask"><button class="up" onclick="vote('up')">👍 {e(t["up"])}</button>
-<button onclick="vote('down')">👎 {e(t["down"])}</button></div>
-<div class="res" id="res"><b>{e(t["thanks"])}</b><div class="bar"><i id="bu" style="background:var(--b)"></i>
-<i id="bd" style="background:var(--l)"></i></div><div class="row"><span id="nu"></span><span id="nd"></span></div></div>
-<div class="cta"><p>{e(t["cta"])}</p><a class="btn" href="{e(link)}">{e(t["cta_btn"])}</a></div>
-</main><script>
-const K="sensea-vote-{sid}";
-function show(r){{document.getElementById("ask").style.display="none";document.getElementById("res").style.display="block";
-const n=r.up+r.down||1;document.getElementById("bu").style.flex=r.up||0.001;document.getElementById("bd").style.flex=r.down||0.001;
-document.getElementById("nu").textContent="👍 "+r.up;document.getElementById("nd").textContent="👎 "+r.down;}}
-async function vote(v){{try{{const r=await fetch("/s/{sid}/vote",{{method:"POST",headers:{{"Content-Type":"application/json"}},
-body:JSON.stringify({{v}})}});const j=await r.json();try{{localStorage.setItem(K,"1")}}catch(e){{}}show(j);}}catch(e){{}}}}
-try{{if(localStorage.getItem(K))fetch("/v1/share/{sid}").then(r=>r.json()).then(show)}}catch(e){{}}
-</script></body></html>'''
+    # the outfit's title ("Uyumlu Ton") is an in-app label, so the page leads with the photo and the mood instead
+    if sh.get("image"):  # the model photo, big; the mood as a band under it
+        hero = (f'<img class="photo" src="/s/{sid}/img.jpg" alt="">'
+                f'<div class="tag"><b style="background:{e(color)}"></b>{e(t["mood"])}</div><h1>{e(emotion)}</h1>')
+    else:  # no photo: an outfit card (mood band, then the pieces' colours side by side)
+        stripes = "".join(f'<i style="background:{e(i["color_hex"])}"></i>' for i in items)
+        hero = (f'<div class="look"><div class="mood" style="background:{e(color)};color:{_readable(color)}">'
+                f'<small>{e(t["mood"])}</small><strong>{e(emotion)}</strong></div>'
+                f'<div class="stripes">{stripes}</div></div>')
+    cards = "".join(f'<div class="pc"><i style="background:{e(i["color_hex"])}"></i><span>{e(i["name"])}</span></div>'
+                    for i in items)
+    consts = {"SID": sh["id"], "KEY": f'sensea-vote-{sh["id"]}', "PCT": "%{p}" if loc == "tr" else "{p}%",
+              "VOTES": t["votes"], "TOTAL": t["total"]}
+    js = "".join(f"const {k}={json.dumps(v, ensure_ascii=False)};" for k, v in consts.items()).replace("</", "<\\/")
+    return head + (
+        f'{hero}<h3>{e(t["pieces"])}</h3><div class="rail">{cards}</div><p class="q">{q}</p>'
+        f'<div class="btns" id="ask"><button class="up" onclick="vote(\'up\',this)"><span class="e">👍</span>{e(t["up"])}</button>'
+        f'<button onclick="vote(\'down\',this)"><span class="e">👎</span>{e(t["down"])}</button></div>'
+        f'<div class="res" id="res" aria-live="polite"><div class="thanks" id="th"><i>✓</i>{e(t["thanks"])}</div>'
+        f'<div class="vr up"><div class="vh"><b>👍 {e(t["up"])}</b><span id="pu"></span></div><div class="tr"><i id="bu"></i></div></div>'
+        f'<div class="vr down"><div class="vh"><b>👎 {e(t["down"])}</b><span id="pd"></span></div><div class="tr"><i id="bd"></i></div></div>'
+        f'<div class="tot" id="tot"></div></div>'
+        f'<div class="cta"><p>{e(t["cta"])}</p><a class="btn" href="{e(link)}">{e(t["cta_btn"])}</a></div>'
+        f'</main><script>{js}{_SHARE_JS}</script></body></html>')
