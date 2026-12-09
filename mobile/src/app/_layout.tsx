@@ -16,7 +16,9 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 
 import { track, wrapRoot } from "@/lib/monitoring";
-import { useLocale } from "@/lib/i18n";
+import { fmt, useLocale, useT } from "@/lib/i18n";
+import { morningTime, planLine, upcoming } from "@/lib/planner";
+import { getForecast } from "@/lib/weather";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
 import { initPurchases, purchasesLogIn } from "@/lib/purchases";
 import { WebFrame } from "@/components/WebFrame";
@@ -83,17 +85,42 @@ function RootLayout() {
   const reminderMinute = useStore((s) => s.profile.reminderMinute);
   const weeklyOn = useStore((s) => s.profile.weeklyOn);
   const eveningOn = useStore((s) => s.profile.eveningOn ?? false);
+  const plannerOn = useStore((s) => s.profile.plannerOn ?? false);
+  const plannerHour = useStore((s) => s.profile.plannerHour ?? 21);
+  const plannerMinute = useStore((s) => s.profile.plannerMinute ?? 0);
+  const leadStyle = useStore((s) => s.profile.style);
+  const plans = useStore((s) => s.plans);
+  const t = useT();
   useEffect(() => {
     if (!hydrated) return;
-    syncReminders({
-      reminderOn,
-      reminderHour,
-      reminderMinute,
-      weeklyOn,
-      eveningOn,
-      locale,
-    });
-  }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, eveningOn, locale]);
+    let live = true;
+    (async () => {
+      // planned days get a morning reminder with that day's forecast (it never makes an outfit by itself)
+      const now = new Date();
+      const coming = plannerOn ? upcoming(plans, now) : [];
+      const forecast = coming.length ? await getForecast() : {};
+      const planMornings = coming.flatMap((p) => {
+        const at = morningTime(p, reminderHour, reminderMinute, now);
+        return at
+          ? [{ at, title: planLine(t.planToday, t.planActivity[p.activity], forecast[p.date]?.temp_c), body: fmt(t.planMorningBody, { style: t.style[leadStyle] }) }]
+          : [];
+      });
+      if (!live) return;
+      await syncReminders({
+        reminderOn,
+        reminderHour,
+        reminderMinute,
+        weeklyOn,
+        eveningOn,
+        locale,
+        planner: { on: plannerOn, hour: plannerHour, minute: plannerMinute, title: t.planWhat, body: t.planEveningBody },
+        planMornings,
+      });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [hydrated, reminderOn, reminderHour, reminderMinute, weeklyOn, eveningOn, locale, plannerOn, plannerHour, plannerMinute, plans, leadStyle, t]);
 
   useEffect(() => {
     if (!ready || !onboarded || !signedIn) return;

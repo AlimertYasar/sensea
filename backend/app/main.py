@@ -675,7 +675,7 @@ class PasswordIn(BaseModel):
 
 
 class SyncItem(BaseModel):
-    k: str = Field(min_length=1, max_length=80, pattern=r"^(profile|[ewp]:[A-Za-z0-9_\-]{1,64})$")
+    k: str = Field(min_length=1, max_length=80, pattern=r"^(profile|[ewpt]:[A-Za-z0-9_\-]{1,64})$")
     v: object | None = None
     mtime: int = Field(ge=0)
 
