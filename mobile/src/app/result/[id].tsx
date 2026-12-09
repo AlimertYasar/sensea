@@ -17,7 +17,7 @@ import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
-import { F, makeStyles, R, readableOn, S, T, useColors, withAlpha } from '@/lib/theme';
+import { F, makeStyles, R, readableOn, S, useColors, withAlpha } from '@/lib/theme';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs } from '@/lib/prefs';
 import { wardrobePayload } from '@/lib/wear';
@@ -43,7 +43,6 @@ export default function Result() {
   const [thanks, setThanks] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
   const [swapMsg, setSwapMsg] = useState<string | null>(null);
-  const [mixOpen, setMixOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
   const { width } = useWindowDimensions();
@@ -89,6 +88,7 @@ export default function Result() {
   const worn = entry.worn === idx;
   const domColor = EMOTION_COLOR[rec.dominant];
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
+  const shownTotal = shown.reduce((n, e) => n + e.score, 0) || 1;
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
   const removeThis = () => {
     const go = () => {
@@ -282,59 +282,49 @@ export default function Result() {
         </View>
       )}
 
-      {/* The feeling as a colour field, the palette as stripes beside it */}
-      <View style={styles.hero}>
-        <View style={[styles.heroMain, { backgroundColor: domColor }]}>
-          <Txt v="label" color={withAlpha(ink, 0.75)}>
-            {t.todayFeeling.toLocaleUpperCase(locale)}
-          </Txt>
-          <Txt v="display" style={[styles.heroTitle, { color: ink }]}>
+      {/* The feeling as a compact colour band */}
+      <View style={[styles.hero, { backgroundColor: domColor }]}>
+        <Txt v="label" color={withAlpha(ink, 0.75)}>
+          {t.todayFeeling.toLocaleUpperCase(locale)}
+        </Txt>
+        <View style={styles.heroLine}>
+          <Txt v="display" style={{ color: ink, flexShrink: 1 }} accessibilityRole="header">
             {t.emotion[rec.dominant]}
           </Txt>
-          {dom && <Txt style={[styles.heroPct, { color: ink }]}>{pct(dom.score)}</Txt>}
-          <Txt v="small" color={withAlpha(ink, 0.88)} style={{ marginTop: S.md }} numberOfLines={4}>
+          {dom && (
+            <Txt v="h2" style={{ color: withAlpha(ink, 0.85) }}>
+              {pct(dom.score / shownTotal)}
+            </Txt>
+          )}
+        </View>
+        {!!rec.mood_summary && (
+          <Txt v="small" color={withAlpha(ink, 0.88)} style={{ marginTop: S.xs }} numberOfLines={3}>
             {rec.mood_summary}
           </Txt>
-        </View>
-        {palette.slice(0, 5).map((p) => (
-          <View key={p.hex} style={{ flex: 0.12, backgroundColor: p.hex }} accessible accessibilityLabel={p.name} />
-        ))}
+        )}
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: mixOpen }}
-        onPress={() => setMixOpen(!mixOpen)}
-        style={({ pressed }) => [styles.mixHead, pressed && { opacity: 0.7 }]}>
-        <View style={{ flex: 1 }}>
-          <Txt v="bodySemi">{t.moodMixTitle}</Txt>
-          <View style={styles.mixLine}>
-            {shown.map((e) => (
-              <Txt key={e.key} v="small" color={C.textDim}>
-                {t.emotion[e.key]} <Txt v="smallSemi">{pct(e.score)}</Txt>
-              </Txt>
-            ))}
-          </View>
-        </View>
-        <Feather name={mixOpen ? 'chevron-up' : 'chevron-right'} size={20} color={C.text} />
-      </Pressable>
-      {mixOpen && (
-        <View style={{ gap: 10, paddingBottom: S.lg }}>
+      {/* The mix of feelings: one strip, widths in proportion */}
+      <View style={styles.mix} accessible accessibilityLabel={`${t.moodMixTitle}: ${shown.map((e) => `${t.emotion[e.key]} ${pct(e.score)}`).join(', ')}`}>
+        <Txt v="smallSemi" color={C.textDim}>
+          {t.moodMixTitle}
+        </Txt>
+        <View style={styles.strip}>
           {shown.map((e) => (
-            <View key={e.key} style={styles.mixRow} accessibilityLabel={`${t.emotion[e.key]} ${pct(e.score)}`}>
-              <Txt v="smallSemi" style={{ width: 96 }}>
-                {t.emotion[e.key]}
-              </Txt>
-              <View style={styles.track}>
-                <View style={[styles.fill, { width: `${Math.max(4, e.score * 100)}%`, backgroundColor: EMOTION_COLOR[e.key] }]} />
-              </View>
-              <Txt v="smallSemi" color={C.textDim} style={{ width: 42, textAlign: 'right' }}>
-                {pct(e.score)}
+            <View key={e.key} style={{ flex: e.score / shownTotal, backgroundColor: EMOTION_COLOR[e.key] }} />
+          ))}
+        </View>
+        <View style={styles.mixLabels}>
+          {shown.map((e) => (
+            <View key={e.key} style={styles.mixLabel}>
+              <View style={[styles.mixDot, { backgroundColor: EMOTION_COLOR[e.key] }]} />
+              <Txt v="small">
+                {t.emotion[e.key]} <Txt v="smallSemi">{pct(e.score / shownTotal)}</Txt>
               </Txt>
             </View>
           ))}
         </View>
-      )}
+      </View>
 
       {rec.outfits.length > 1 && (
         <View style={{ marginTop: S.lg }}>
@@ -353,6 +343,21 @@ export default function Result() {
             {outfit.vibe}
           </Txt>
         )}
+      </View>
+      <View style={styles.paletteBox}>
+        <Txt v="smallSemi" color={C.textDim}>
+          {t.outfitColors}
+        </Txt>
+        <View style={styles.swatches}>
+          {palette.slice(0, 6).map((p) => (
+            <View key={p.hex} style={styles.swatchItem} accessible accessibilityLabel={p.name}>
+              <View style={[styles.swatch, { backgroundColor: p.hex }]} />
+              <Txt v="tiny" color={C.textDim} numberOfLines={2} style={{ textAlign: 'center' }}>
+                {p.name}
+              </Txt>
+            </View>
+          ))}
+        </View>
       </View>
 
       {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit */}
@@ -417,7 +422,7 @@ export default function Result() {
             <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.itemRow}>
               <View style={[styles.itemDot, { backgroundColor: it.color_hex }]} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Txt v="tiny" style={{ fontFamily: F.bodySemi }} numberOfLines={2}>
+                <Txt v="tiny" style={{ fontFamily: F.bodySemi }} numberOfLines={3}>
                   {it.name}
                 </Txt>
                 <Txt v="tiny" color={C.textDim} numberOfLines={2}>
@@ -586,22 +591,17 @@ const useStyles = makeStyles((C) =>
       borderWidth: 1,
       borderColor: C.line,
     },
-    hero: { flexDirection: 'row', marginHorizontal: -S.gutter, minHeight: 250 },
-    heroMain: { flex: 1, padding: S.gutter, paddingTop: S.xl, justifyContent: 'flex-start' },
-    heroTitle: { marginTop: S.sm },
-    heroPct: { ...T.h2, marginTop: 2 },
-    mixHead: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: S.md,
-      paddingVertical: S.lg,
-      borderBottomWidth: 1,
-      borderBottomColor: C.line,
-    },
-    mixLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2, marginTop: 4 },
-    mixRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: S.sm },
-    track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.surfaceHigh, overflow: 'hidden' },
-    fill: { height: '100%', borderRadius: 4 },
+    hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, paddingTop: S.lg, paddingBottom: S.lg },
+    heroLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10, marginTop: S.xs },
+    mix: { paddingVertical: S.lg, borderBottomWidth: 1, borderBottomColor: C.line },
+    strip: { flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', gap: 2, marginTop: S.sm },
+    mixLabels: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: S.sm },
+    mixLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    mixDot: { width: 8, height: 8, borderRadius: 4 },
+    paletteBox: { marginBottom: S.lg },
+    swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: S.sm },
+    swatchItem: { minWidth: 54, maxWidth: 96, alignItems: 'center', gap: 4 },
+    swatch: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
     outfitHead: { marginTop: S.lg, marginBottom: S.md },
     cols: { flexDirection: 'row', gap: S.md },
     deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: S.lg, paddingVertical: 6 },

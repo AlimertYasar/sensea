@@ -101,6 +101,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Ekranlar `src/app/`:**
   - `(tabs)/`: `index` (Bugün), `journal`, `saved` (Kaydettiklerim), `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
+  - Sonuç ekranı üstü: kısa duygu bandı (baskın duygu + oran + özet), altında duygu karışımı tek orantılı şerit + etiketler (oranlar gösterilen duygular içinde normalize). Kombinin paleti ayrı: "Bu kombinin renkleri" yuvarlak örnekler.
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
   - Durum `src/lib/store.ts`'de (persist sürümü 12). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
