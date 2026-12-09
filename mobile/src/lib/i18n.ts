@@ -261,6 +261,7 @@ const tr = {
   inviteCode: 'Davet kodu',
   modeLabel: 'Kombin',
   mode: { drawing: 'Çizim', real: 'Gerçekçi (AI)', wardrobe: 'Gardırobumdan' } as Record<'drawing' | 'real' | 'wardrobe', string>,
+  modeShort: { drawing: 'Çizim', real: 'Gerçekçi', wardrobe: 'Gardırop' } as Record<'drawing' | 'real' | 'wardrobe', string>,
   modeHint: {
     drawing: 'Parçalar sade çizimlerle gösterilir.',
     real: 'Yapay zekâ kombini gerçek kıyafetlerle fotoğraf gibi gösterir.',
@@ -836,6 +837,7 @@ const en: Dict = {
   inviteCode: 'Invite code',
   modeLabel: 'Outfit',
   mode: { drawing: 'Drawing', real: 'Realistic (AI)', wardrobe: 'From my wardrobe' },
+  modeShort: { drawing: 'Drawing', real: 'Realistic', wardrobe: 'Wardrobe' } as Record<'drawing' | 'real' | 'wardrobe', string>,
   modeHint: {
     drawing: 'Pieces are shown as simple drawings.',
     real: 'AI shows the outfit as a photo with real clothes.',
