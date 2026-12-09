@@ -883,3 +883,56 @@ def test_render_only_some_pieces():
     r = client.post("/v1/render", json={"outfit": o, "fit": "menswear", "pieces": True, "piece_indexes": [1]},
                     headers=h).json()
     assert [p is not None for p in r["pieces"]] == [i == 1 for i in range(len(o["items"]))]
+
+
+def _cold_raw(*items):
+    it = lambda t, s: {"slot": s, "type": t, "name": t, "color_hex": "#445566", "color_name": "c"}  # noqa: E731
+    return {"emotions": {"calm": 1}, "intensity": 0.4, "mood_summary": "ok", "outfits": [
+        {"title": "A", "vibe": "v", "why": "w", "tip": "t", "items": [it(t, s) for t, s in items]}]}
+
+
+def test_cold_weather_forces_outer_layer_and_closed_shoes():
+    req = RecommendRequest(text="iyiyim", locale="tr", weather={"temp_c": 4, "condition": "cloudy"})
+    raw = _cold_raw(("tshirt", "top"), ("shorts", "bottom"), ("sandals", "shoes"))
+    o = finalize(raw, req, source="ai", rec_id="x").outfits[0]
+    types = [i.type for i in o.items]
+    assert o.items[0].slot == "outer" and types[0] in {"coat", "puffer", "jacket"}
+    assert "sandals" not in types and "shorts" not in types
+    assert len([i for i in o.items if i.slot == "outer"]) == 1
+
+
+def test_freezing_upgrades_a_cardigan_and_respects_avoided_types():
+    req = RecommendRequest(text="iyiyim", locale="en", weather={"temp_c": -2, "condition": "snow"},
+                           prefs={"avoid_types": ["puffer"]})
+    raw = _cold_raw(("cardigan", "outer"), ("knit", "top"), ("jeans", "bottom"), ("boots", "shoes"))
+    o = finalize(raw, req, source="ai", rec_id="x").outfits[0]
+    outer = [i for i in o.items if i.slot == "outer"]
+    assert len(outer) == 1 and outer[0].type == "coat"  # casual in snow prefers a puffer, but it's avoided
+
+
+def test_mild_weather_keeps_outfit_as_is():
+    req = RecommendRequest(text="iyiyim", locale="tr", weather={"temp_c": 18, "condition": "clear"})
+    raw = _cold_raw(("tshirt", "top"), ("jeans", "bottom"), ("sneakers", "shoes"))
+    o = finalize(raw, req, source="ai", rec_id="x").outfits[0]
+    assert not any(i.slot == "outer" for i in o.items)
+
+
+def test_cold_weather_uses_my_own_coat_first():
+    req = RecommendRequest(text="iyiyim", locale="tr", weather={"temp_c": 5, "condition": "rain"}, wardrobe=[
+        {"id": "c1", "slot": "outer", "type": "coat", "name": "Benim kabanım", "color_hex": "#222222", "warmth": "warm"},
+        {"id": "c2", "slot": "outer", "type": "jacket", "name": "İnce ceket", "color_hex": "#333333", "warmth": "light"}])
+    raw = _cold_raw(("tshirt", "top"), ("jeans", "bottom"), ("boots", "shoes"))
+    o = finalize(raw, req, source="ai", rec_id="x", wardrobe=req.wardrobe).outfits[0]
+    assert o.items[0].wardrobe_id == "c1"
+
+
+def test_cold_fallback_outfits_always_have_outer():
+    from app.fallback import recommend_fallback
+
+    for style in ("casual", "sporty", "classic", "streetwear"):
+        for text in ("yorgunum", "mutluyum", "gerginim"):
+            req = RecommendRequest(text=text, style=style, locale="tr", weather={"temp_c": 1, "condition": "snow"})
+            for o in recommend_fallback(req).outfits:
+                types = {i.type for i in o.items}
+                assert types & {"coat", "puffer", "jacket"}, (style, text, types)
+                assert not types & {"sandals", "shorts"}
