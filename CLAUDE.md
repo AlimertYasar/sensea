@@ -109,6 +109,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Tasarım:**
   - Açık tema: bg `#F5F2ED`, surface `#FBFAF7`, line `#E2DDD4`, text `#141414`, brand `#1A1A1A`.
   - Koyu tema: bg `#111111`, brand `#F3F1EC`.
+  - İkonlar Feather (20–22 px). Gardırop ikonu `components/HangerIcon.tsx` (Feather çizgisinde askı SVG'si).
   - Font Geist. Köşe yarıçapları: chip 999, button 12, input 14, card 16.
   - Sade ve minimal; renkleri `useColors()` ve `makeStyles` ile kullan, sabit `#fff` yazma.
 - **ESLint (React Compiler kuralları):**
