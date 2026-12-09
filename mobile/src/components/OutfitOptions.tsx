@@ -186,8 +186,8 @@ export function TodayStylePicker({
               style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && !on && { opacity: 0.8 }]}>
               <View style={styles.preview}>
                 {p.garments.map((g, i) => (
-                  <View key={`${g}${i}`} style={{ marginLeft: i ? -8 : 0, transform: [{ rotate: `${(i - 1) * 6}deg` }] }}>
-                    <Garment type={g} color={p.colors[i]} size={i === 2 ? 26 : 34} />
+                  <View key={`${g}${i}`} style={{ marginLeft: i ? -10 : 0, transform: [{ rotate: `${(i - 1) * 6}deg` }] }}>
+                    <Garment type={g} color={p.colors[i]} size={i === 2 ? 32 : 44} />
                   </View>
                 ))}
                 {o.key === null && (
@@ -263,7 +263,7 @@ const useStyles = makeStyles((C) =>
       backgroundColor: C.bg,
     },
     card: {
-      width: 132,
+      width: 140,
       borderRadius: R.card,
       borderWidth: 1,
       borderColor: C.line,
@@ -272,7 +272,7 @@ const useStyles = makeStyles((C) =>
     },
     cardOn: { borderColor: C.brand, borderWidth: 2 },
     preview: {
-      height: 64,
+      height: 80,
       flexDirection: 'row',
       alignItems: 'flex-end',
       justifyContent: 'center',
