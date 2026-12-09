@@ -202,14 +202,15 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
 
 
 async def render_pieces(outfit: Outfit, fit: str, skip: set[str], check=None,
-                        descs: list[str] | None = None) -> list[str | None]:
+                        descs: list[str] | None = None, only: set[int] | None = None) -> list[str | None]:
     """A product shot for every piece except the ones shown from the user's own wardrobe photos."""
     import asyncio
 
     async with httpx.AsyncClient(timeout=90) as client:
         descs = descs or [None] * len(outfit.items)
-        jobs = [render_piece(client, i, fit, check, desc=d) if not (i.wardrobe_id and i.wardrobe_id in skip)
-                else asyncio.sleep(0, result=None) for i, d in zip(outfit.items, descs)]
+        jobs = [render_piece(client, i, fit, check, desc=d)
+                if not (i.wardrobe_id and i.wardrobe_id in skip) and (only is None or n in only)
+                else asyncio.sleep(0, result=None) for n, (i, d) in enumerate(zip(outfit.items, descs))]
         return list(await asyncio.gather(*jobs))
 
 

@@ -152,9 +152,10 @@ export const useStore = create<State>()(
                 : o,
             );
             const renders = { ...(e.renders ?? {}) };
-            delete renders[oi]; // the photo no longer matches the outfit
+            delete renders[oi]; // the model photo no longer matches the outfit
+            // the other pieces' shots still match: keep them, forget only the swapped one
             const pieces = { ...(e.pieces ?? {}) };
-            delete pieces[oi];
+            if (pieces[oi]) pieces[oi] = pieces[oi].map((p, j) => (j === ii ? null : p));
             return { ...e, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces };
           }),
         })),

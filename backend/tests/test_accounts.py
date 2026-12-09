@@ -317,3 +317,49 @@ def test_share_with_photo_has_image_and_link_preview():
     img = client.get(f"/s/{sid}/img.jpg")
     assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
     assert Image.open(io.BytesIO(img.content)).size == (720, 960)
+
+
+def _render_body():
+    return {"outfit": {"title": "T", "vibe": "v", "why": "w", "tip": "t", "items": [
+        {"slot": "top", "type": "tshirt", "name": "Tişört", "color_hex": "#F2F0EC", "color_name": "Beyaz"},
+        {"slot": "bottom", "type": "jeans", "name": "Kot", "color_hex": "#3B4F6B", "color_name": "Lacivert"},
+        {"slot": "shoes", "type": "sneakers", "name": "Sneaker", "color_hex": "#EEEEEE", "color_name": "Beyaz"}]},
+        "fit": "menswear"}
+
+
+def test_free_users_get_three_realistic_photos_a_week():
+    _, reg = _register()
+    h = _auth(reg["token"])
+    assert client.get("/v1/me", headers=h).json()["renders_left"] == 3
+    for left in (2, 1, 0):
+        r = client.post("/v1/render", json=_render_body(), headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["remaining"] == left
+    assert client.post("/v1/render", json=_render_body(), headers=h).json()["detail"] == "RENDER_LIMIT"
+
+
+def test_free_photo_daily_budget_and_block(monkeypatch):
+    monkeypatch.setattr(main, "FREE_RENDERS_DAILY_BUDGET", 0)
+    _, reg = _register()
+    r = client.post("/v1/render", json=_render_body(), headers=_auth(reg["token"]))
+    assert r.status_code == 503 and r.json()["detail"] == "FREE_RENDERS_PAUSED"
+
+    monkeypatch.setattr(main, "ADMIN_KEY", "secret-key")
+    admin = {"X-Admin-Key": "secret-key"}
+    uid = reg["user"]["id"]
+    _outfit(reg["token"])
+    act = client.get("/admin/api/activity", headers=admin).json()
+    me = next(u for u in act["users"] if u["id"] == uid)
+    assert me["today"]["recommend"] >= 1 and me["total_7d"] >= 1
+    assert client.post("/admin/api/block", json={"id": uid, "blocked": True}, headers=admin).json()["ok"]
+    # the session is gone and signing in again is refused
+    assert client.get("/v1/me", headers=_auth(reg["token"])).status_code == 401
+    assert client.post("/v1/auth/login", json={"email": reg["user"]["email"], "password": "correct horse"}).json()[
+        "detail"] == "ACCOUNT_BLOCKED"
+    client.post("/admin/api/block", json={"id": uid, "blocked": False}, headers=admin)
+    assert client.post("/v1/auth/login", json={"email": reg["user"]["email"], "password": "correct horse"}).status_code == 200
+
+
+def test_disposable_email_is_refused():
+    r = client.post("/v1/auth/register", json={"consent": True, "email": "x@mailinator.com", "password": "correct horse"})
+    assert r.status_code == 400 and r.json()["detail"] == "EMAIL_INVALID"

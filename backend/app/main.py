@@ -63,7 +63,11 @@ _accounts: Accounts | None = None
 # Sign-in is required for the AI endpoints (SENSEA_REQUIRE_AUTH=0 turns that off, e.g. for local tests).
 REQUIRE_AUTH = os.getenv("SENSEA_REQUIRE_AUTH", "1") == "1"
 AUTH_BURST = int(os.getenv("SENSEA_AUTH_RATE_LIMIT", "20"))  # sign-in attempts per IP per window
-SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "10"))
+SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "3"))
+# free realistic photos: per network per week (stops one person farming many accounts) and a hard daily budget
+# for all free users together, so a bot wave can never run up the image bill
+FREE_RENDERS_PER_IP_WEEK = int(os.getenv("SENSEA_FREE_RENDERS_PER_IP_WEEK", "6"))
+FREE_RENDERS_DAILY_BUDGET = int(os.getenv("SENSEA_FREE_RENDERS_DAILY_BUDGET", "150"))
 
 
 def usage() -> Usage:
@@ -201,6 +205,8 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         user = f"u:{acct['id']}"
         _burst(user)
         return user, best_tier(await resolve_tier(acct["id"], x_dev_tier), Accounts.server_tier(acct)), ip
+    if token:  # a token that no longer works: expired, signed out, or the account was blocked
+        raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     if REQUIRE_AUTH and not optional:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
@@ -230,7 +236,8 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
     return MeResponse(
         tier=tier,
         daily_left=await u.left(user, "recommend_day", lim["recommend_day"]) if tier == "free" else None,
-        renders_left=await u.left(user, "render_month", lim["render_month"]),
+        renders_left=(await u.left(user, "render_week", lim["render_week"]) if tier == "free"
+                      else await u.left(user, "render_month", lim["render_month"])),
         tags_left=await u.left(user, "tag_month", lim["tag_month"]),
     )
 
@@ -241,6 +248,7 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if not await _take_daily(user, ip, tier, "recommend_day"):
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
+    await usage().log(user, "recommend", ip)
     if tier != "plus":
         req.wardrobe = None  # wardrobe outfits are a Premium Plus feature
         req.anchor_ids = None
@@ -272,6 +280,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
         raise HTTPException(status_code=422, detail="BAD_INDEX")
     if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
+    await usage().log(user, "swap", ip)
     if tier != "plus":
         req.wardrobe = None
     item = None
@@ -299,12 +308,21 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
 @app.post("/v1/render", response_model=RenderResponse)
 async def render(req: RenderRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
-    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    kind = "render_week" if tier == "free" else "render_month"
+    limit = LIMITS[tier][kind]
     if tier == "free":
-        raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
-    limit = LIMITS[tier]["render_month"]
-    if not await usage().take(user, "render_month", limit):
+        if not user.startswith("u:"):  # free photos only for signed-in accounts
+            raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
+        if await usage().left(user, kind, limit) <= 0:
+            raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+        if ip and not await usage().take(f"ip:{ip}", "free_render_week", FREE_RENDERS_PER_IP_WEEK):
+            raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+        if not await usage().take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET):
+            raise HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
+    if not await usage().take(user, kind, limit):
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+    await usage().log(user, "render", ip)
     refs = req.refs if tier == "plus" else None
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
     own = {r.wardrobe_id for r in refs or []}
@@ -315,19 +333,20 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
             descs = await describe_pieces(req.outfit.items)
         except Exception as exc:
             log.warning("describe pieces failed: %s", type(exc).__name__)
-    pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs))
+    only = set(req.piece_indexes) if req.piece_indexes is not None else None
+    pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs, only))
                   if req.pieces else None)
     try:
         image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, descs)
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()
-        await usage().give_back(user, "render_month")
+        await usage().give_back(user, kind)
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
     pieces = await pieces_job if pieces_job else []
     return RenderResponse(image=image, provider=provider, pieces=pieces,
-                          remaining=await usage().left(user, "render_month", limit))
+                          remaining=await usage().left(user, kind, limit))
 
 
 async def _none() -> None:
@@ -349,6 +368,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
     if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
+    await usage().log(user, "tag", client_ip(request))
     # Background removal runs alongside tagging and is kept even if the AI tagger fails.
     cut_task = asyncio.create_task(images.remove_background(req.image_b64) if req.remove_bg else _none())
     res: TagResponse | None = None
@@ -407,6 +427,31 @@ async def admin_stats(x_admin_key: str | None = Header(default=None)):
     if not ADMIN_KEY or not x_admin_key or not hmac.compare_digest(x_admin_key, ADMIN_KEY):
         raise HTTPException(status_code=404)
     return await admin.stats(accounts().q)
+
+
+def _admin_ok(key: str | None) -> None:
+    if not ADMIN_KEY or not key or not hmac.compare_digest(key, ADMIN_KEY):
+        raise HTTPException(status_code=404)
+
+
+@app.get("/admin/api/activity", include_in_schema=False)
+async def admin_activity(x_admin_key: str | None = Header(default=None)):
+    _admin_ok(x_admin_key)
+    await usage()._ensure()
+    return await admin.activity(accounts().q, FREE_RENDERS_DAILY_BUDGET)
+
+
+class BlockIn(BaseModel):
+    id: str = Field(max_length=40)
+    blocked: bool
+
+
+@app.post("/admin/api/block", include_in_schema=False)
+async def admin_block(body: BlockIn, x_admin_key: str | None = Header(default=None)):
+    _admin_ok(x_admin_key)
+    if not await accounts().set_blocked(body.id, body.blocked):
+        raise HTTPException(status_code=404)
+    return {"ok": True}
 
 
 @app.get("/v1/stats")
@@ -491,6 +536,7 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     u = await accounts().register(body.email, body.password, body.name, body.consent)
     await accounts().attach_invite(u["id"], body.invite)
+    await usage().log(f"u:{u['id']}", "signup", ip)
     return await _session_reply(u, created=True)
 
 
@@ -500,6 +546,7 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
     if not await usage().take(f"login:{body.email.strip().lower()[:254]}", "login_day", 30):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     u = await accounts().login(body.email, body.password)
+    await usage().log(f"u:{u['id']}", "login", client_ip(request))
     return await _session_reply(u)
 
 
@@ -507,7 +554,12 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
 async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
     info = await asyncio.to_thread(verify_google, body.id_token)
+    ip = client_ip(request)
+    if not await accounts().has_identity("google", info["sub"]) and ip and \
+            not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
     u, created = await accounts().social("google", info, body.name, body.consent)
+    await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
     if created:
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
@@ -517,7 +569,12 @@ async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | N
 async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
     info = await asyncio.to_thread(verify_apple, body.id_token, body.nonce)
+    ip = client_ip(request)
+    if not await accounts().has_identity("apple", info["sub"]) and ip and \
+            not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
     u, created = await accounts().social("apple", info, body.name, body.consent)
+    await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
     if created:
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
@@ -603,6 +660,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <li><b>Hava durumu:</b> izin verirsen sıcaklık ve hava tipi (konumun sunucumuza gönderilmez).</li>
 <li><b>Abonelik:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz).</li>
 <li><b>Teknik kayıtlar:</b> IP adresinin tuzlanmış özeti ile günlük kullanım sayaçları, anonim olay sayıları, çökme raporları.</li>
+<li><b>Güvenlik kayıtları:</b> hangi işlemi (kombin, parça değiştirme, görsel, giriş, kayıt) ne zaman yaptığın ve IP adresinin geri çevrilemez (tuzlanmış) özeti. Ham IP adresin saklanmaz.</li>
 <li><b>Paylaşılan kombinler:</b> arkadaşlarına oy için paylaştığın kombinin adı, parçaları ve ilk adın; 30 gün sonra silinir.</li>
 </ul>
 <p>Yazdığın metinler ruh haline dair bilgi içerebilir. Sensea bir sağlık uygulaması değildir; bu bilgiler teşhis için değil, yalnızca kıyafet önerisi için kullanılır. Lütfen metinlerine sağlık bilgisi yazmamaya özen göster.</p>
@@ -612,6 +670,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <li>Günlüğünü, gardırobunu ve tercihlerini cihazların arasında senkronlamak ve yedeklemek,</li>
 <li>Aboneliğini ve davet ödüllerini yönetmek,</li>
 <li>Kötüye kullanımı önlemek, kullanım sınırlarını uygulamak, hataları gidermek ve uygulamayı geliştirmek.</li>
+<li>Bot ve otomatik saldırıları tespit etmek, hizmetin ve diğer kullanıcıların güvenliğini korumak; gerekirse kötüye kullanılan hesapları engellemek.</li>
 </ul>
 <h2>4. Toplama yöntemi ve hukuki sebepler</h2><p>Veriler, uygulamaya ve web sitesine girdiğin bilgilerle elektronik ortamda toplanır. Hukuki sebepler: bir sözleşmenin kurulması ve ifası için gerekli olması (KVKK m.5/2-c), hukuki yükümlülüklerin yerine getirilmesi (m.5/2-ç), temel hak ve özgürlüklerine zarar vermemek kaydıyla meşru menfaat (m.5/2-f) ve yurt dışına aktarım ile duygu analizi için açık rızan (m.5/1, m.9).</p>
 <h2>5. Aktarım (yurt içi ve yurt dışı)</h2><p>Hizmeti sunabilmek için verilerin, yalnızca gereken kadarıyla, aşağıdaki hizmet sağlayıcılarla paylaşılır. Bu sağlayıcıların sunucuları Türkiye dışındadır (ağırlıklı olarak ABD ve AB):</p><ul>
@@ -623,7 +682,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
 <li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
 </ul><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. Açık rızanı uygulamada kayıt olurken verirsin; rıza vermeden hesap oluşturulamaz, çünkü hizmet bu sağlayıcılar olmadan sunulamaz. Rızanı istediğin zaman hesabını silerek geri alabilirsin.</p>
-<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, paylaşılan kombinler 30 gün sonra kendiliğinden silinir.</p>
+<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, güvenlik kayıtları ve paylaşılan kombinler 30 gün sonra kendiliğinden silinir.</p>
 <h2>7. Hakların (KVKK m.11)</h2><p>Verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğradıysan zararın giderilmesini talep etme hakların vardır.</p>
 <p>Başvurularını hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Hesabını ve tüm verilerini uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
 <p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>

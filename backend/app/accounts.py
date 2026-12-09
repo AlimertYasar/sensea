@@ -61,6 +61,7 @@ ADDED_COLUMNS = [
     "stripe_tier TEXT",  # web subscription (Stripe)
     "stripe_until INTEGER",
     "consent_at INTEGER",  # when the KVKK explicit consent was given (NULL = not yet)
+    "blocked INTEGER",  # 1 = blocked by the admin (abuse / bots)
 ]
 LATER_SCHEMA = [
     "CREATE UNIQUE INDEX IF NOT EXISTS users_ref ON users (ref_code)",
@@ -73,6 +74,17 @@ LATER_SCHEMA = [
     "CREATE INDEX IF NOT EXISTS shares_user ON shares (user_id)",
 ]
 SHARE_DAYS = 30
+
+# well-known throwaway inbox domains (bots use them to farm free quotas)
+DISPOSABLE = {
+    "mailinator.com", "guerrillamail.com", "guerrillamail.net", "sharklasers.com", "10minutemail.com",
+    "10minutemail.net", "tempmail.com", "temp-mail.org", "temp-mail.io", "yopmail.com", "yopmail.net",
+    "trashmail.com", "getnada.com", "nada.email", "dispostable.com", "maildrop.cc", "throwawaymail.com",
+    "fakeinbox.com", "mintemail.com", "mohmal.com", "emailondeck.com", "tempail.com", "moakt.com",
+    "spamgourmet.com", "mailnesia.com", "mytemp.email", "tempmailo.com", "burnermail.io", "inboxkitten.com",
+    "minuteinbox.com", "tmpmail.org", "tmpmail.net", "1secmail.com", "1secmail.org", "1secmail.net",
+    "luxusmail.org", "emltmp.com", "tempr.email", "discard.email", "mailcatch.com",
+}
 
 # Invite rewards: (qualified invites, tier, days or None for no end)
 INVITE_REWARDS = [(3, "premium", 30), (20, "plus", None)]
@@ -250,6 +262,8 @@ class Accounts:
         if not consent:
             raise AuthError("CONSENT_REQUIRED", 400)
         email, pw = valid_email(email), valid_password(pw)
+        if email.rsplit("@", 1)[-1] in DISPOSABLE:  # throwaway inboxes are how bots farm free quotas
+            raise AuthError("EMAIL_INVALID", 400)
         return await self._create(email, hash_password(pw), (name or "").strip(), "password")
 
     async def login(self, email: str, pw: str) -> dict:
@@ -257,6 +271,8 @@ class Accounts:
         u = await self.user_by_email(email) if EMAIL_RE.match(email) else None
         if not check_password(pw or "", (u or {}).get("pw")):
             raise AuthError("LOGIN_FAILED", 401)
+        if (u or {}).get("blocked"):
+            raise AuthError("ACCOUNT_BLOCKED", 403)
         return u  # type: ignore[return-value]
 
     async def social(self, provider: str, info: dict, name: str | None = None,
@@ -278,6 +294,8 @@ class Accounts:
             created = True
         await self.q("INSERT OR REPLACE INTO identities (provider, subject, user_id) VALUES (?, ?, ?)",
                      (provider, info["sub"], u["id"]))
+        if u.get("blocked"):
+            raise AuthError("ACCOUNT_BLOCKED", 403)
         return u, created
 
     async def update_name(self, user_id: str, name: str) -> None:
@@ -288,6 +306,15 @@ class Accounts:
         u = await self.user(user_id)
         if u:
             await self._add_provider(u, "password")
+
+    async def has_identity(self, provider: str, subject: str) -> bool:
+        return bool(await self.q("SELECT 1 FROM identities WHERE provider=? AND subject=?", (provider, subject)))
+
+    async def set_blocked(self, user_id: str, blocked: bool) -> bool:
+        rows = await self.q("UPDATE users SET blocked=? WHERE id=? RETURNING id", (1 if blocked else 0, user_id))
+        if blocked:
+            await self.q("DELETE FROM sessions WHERE user_id=?", (user_id,))  # signs them out everywhere
+        return bool(rows)
 
     async def give_consent(self, user_id: str) -> None:
         await self.q("UPDATE users SET consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), user_id))
@@ -411,7 +438,8 @@ class Accounts:
         exp = int(rows[0]["expires"])
         if exp - _now() < (SESSION_DAYS - 7) * 86400:  # sliding expiry, refreshed at most weekly
             await self.q("UPDATE sessions SET expires=? WHERE token=?", (_now() + SESSION_DAYS * 86400, _sha(token)))
-        return await self.user(rows[0]["user_id"])
+        u = await self.user(rows[0]["user_id"])
+        return None if not u or u.get("blocked") else u
 
     async def end_session(self, token: str) -> None:
         await self.q("DELETE FROM sessions WHERE token=?", (_sha(token),))

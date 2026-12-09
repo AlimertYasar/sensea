@@ -124,7 +124,6 @@ export default function Result() {
   };
 
   const doRender = async () => {
-    if (tier === 'free') return router.push('/paywall');
     setRendering(true);
     setRenderMsg(null);
     try {
@@ -139,15 +138,31 @@ export default function Result() {
         );
         if (!refs.length) refs = undefined;
       }
-      const r = await renderOutfit({ outfit, fit, dominant: rec.dominant, locale, refs, pieces: true }, installId);
-      const shots = (r.pieces ?? []).map((p, i) => (p ? saveJpeg('renders', `${entry.id}-${idx}-p${i}`, p) : null));
-      setRender(entry.id, idx, saveJpeg('renders', `${entry.id}-${idx}`, r.image), shots);
-      setRenderMsg(fmt(t.renderLeft, { n: r.remaining }));
+      // after a swap the other pieces' shots are still right: only the model and the changed piece are redrawn
+      const kept = entry.pieces?.[idx];
+      const missing = kept && kept.length === outfit.items.length && kept.some(Boolean)
+        ? outfit.items.map((_, i) => i).filter((i) => !kept[i])
+        : undefined;
+      const r = await renderOutfit(
+        { outfit, fit, dominant: rec.dominant, locale, refs, pieces: true, piece_indexes: missing },
+        installId,
+      );
+      const stamp = Date.now().toString(36);
+      const shots = outfit.items.map((_, i) => {
+        const p = r.pieces?.[i];
+        return p ? saveJpeg('renders', `${entry.id}-${idx}-p${i}-${stamp}`, p) : (missing ? (kept?.[i] ?? null) : null);
+      });
+      setRender(entry.id, idx, saveJpeg('renders', `${entry.id}-${idx}-${stamp}`, r.image), shots);
+      setRenderMsg(fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: r.remaining }));
       track('render');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       if (code === 'premium') router.push('/paywall');
-      else setRenderMsg(code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric);
+      else if (code === 'quota' && tier === 'free') router.push('/paywall');
+      else
+        setRenderMsg(
+          code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric,
+        );
       if (code === 'server') reportError(e);
     } finally {
       setRendering(false);
@@ -483,7 +498,7 @@ export default function Result() {
           </View>
           {tier === 'free' && (
             <View style={styles.badge}>
-              <Txt v="tiny">{t.premium}</Txt>
+              <Txt v="tiny">{t.freeWeekly}</Txt>
             </View>
           )}
         </Pressable>

@@ -45,7 +45,7 @@ export default function Home() {
   const setProfile = useStore((s) => s.setProfile);
   const canUseWardrobe = tier === 'plus' && wardrobeReady(wardrobe);
   // what this account may pick; a saved choice it can no longer use falls back to drawings
-  const modeOk = (m: OutfitMode) => m === 'drawing' || (m === 'real' && tier !== 'free') || (m === 'wardrobe' && canUseWardrobe);
+  const modeOk = (m: OutfitMode) => m === 'drawing' || m === 'real' || (m === 'wardrobe' && canUseWardrobe);
   const mode: OutfitMode = modeOk(savedMode) ? savedMode : 'drawing';
   const pickMode = (m: OutfitMode) => {
     setOpen(null);
@@ -254,7 +254,7 @@ export default function Home() {
         open={open === 'mode'}
         onToggle={() => setOpen(open === 'mode' ? null : 'mode')}>
         {(['drawing', 'real', 'wardrobe'] as OutfitMode[]).map((m) => {
-          const lock = m === 'real' && tier === 'free' ? t.modeLocked : m === 'wardrobe' && tier !== 'plus' ? t.modeLockedPlus : null;
+          const lock = m === 'real' && tier === 'free' ? t.freeWeekly : m === 'wardrobe' && tier !== 'plus' ? t.modeLockedPlus : null;
           return (
             <Pressable
               key={m}
@@ -272,7 +272,7 @@ export default function Home() {
               </View>
               {lock ? (
                 <View style={styles.lock}>
-                  <Feather name="lock" size={12} color={C.text} />
+                  <Feather name={m === 'real' ? 'gift' : 'lock'} size={12} color={C.text} />
                   <Txt v="tiny">{lock}</Txt>
                 </View>
               ) : mode === m ? (

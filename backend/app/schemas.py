@@ -156,6 +156,8 @@ class RenderRequest(BaseModel):
     locale: Locale = "tr"
     refs: Optional[list[RenderRef]] = Field(default=None, max_length=4)
     pieces: bool = False  # also make a clean product shot of each piece (shop-style gallery)
+    # only these pieces (indexes); the app keeps its earlier shots of the others, e.g. after swapping one piece
+    piece_indexes: Optional[list[int]] = Field(default=None, max_length=8)
 
 
 class RenderResponse(BaseModel):

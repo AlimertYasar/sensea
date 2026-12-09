@@ -875,3 +875,11 @@ def test_leaked_tool_markup_is_cleaned():
     # a real tip is kept, the leak is just removed from why
     w2, t2 = split_leak(why, "Ayrı ipucu.")
     assert t2 == "Ayrı ipucu." and "<" not in w2
+
+
+def test_render_only_some_pieces():
+    h = {"X-Install-Id": "r-only", "X-Dev-Tier": "premium"}
+    o = _outfit()
+    r = client.post("/v1/render", json={"outfit": o, "fit": "menswear", "pieces": True, "piece_indexes": [1]},
+                    headers=h).json()
+    assert [p is not None for p in r["pieces"]] == [i == 1 for i in range(len(o["items"]))]
