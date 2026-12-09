@@ -7,7 +7,7 @@ import { refreshAccount } from '@/lib/account';
 import { getInvite, type InviteInfo } from '@/lib/api';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { R, S, makeStyles, useColors, T } from '@/lib/theme';
 
 export default function Invite() {
   const C = useColors();
@@ -132,7 +132,7 @@ const useStyles = makeStyles((C) =>
       alignItems: 'center',
       gap: 6,
     },
-    code: { fontFamily: F.display, fontSize: 40, lineHeight: 46, letterSpacing: 6, color: C.text },
+    code: { ...T.display, letterSpacing: 4, color: C.text },
     goal: { marginTop: S.lg },
     goalHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     track: { height: 8, borderRadius: 4, backgroundColor: C.surfaceHigh, overflow: 'hidden' },

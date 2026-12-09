@@ -12,7 +12,7 @@ import { manageUrl, purchasesAvailable } from '@/lib/purchases';
 import { savedOutfits } from '@/lib/journal';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
+import { F, R, S, makeStyles, readableOn, useColors, T } from '@/lib/theme';
 import type { EmotionKey, Locale } from '@/lib/types';
 import { getWeather } from '@/lib/weather';
 
@@ -225,7 +225,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     identity: { flexDirection: 'row', alignItems: 'center', gap: S.lg, marginTop: S.sm },
     avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-    avatarText: { fontFamily: F.display, fontSize: 26, lineHeight: 30 },
+    avatarText: { ...T.h1 },
     tier: {
       paddingHorizontal: 12,
       paddingVertical: 6,

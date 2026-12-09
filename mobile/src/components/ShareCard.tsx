@@ -24,7 +24,7 @@ function Card({ entry, outfit, photos, cardRef }: { entry: Entry; outfit: Outfit
     return (
       <View ref={cardRef} collapsable={false} style={[styles.card, { backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }]}>
         <MoodSwatch emotions={entry.rec.emotions} height={150} radius={8} />
-        <Txt v="hero" color={C.text} style={{ marginTop: S.lg }}>
+        <Txt v="display" color={C.text} style={{ marginTop: S.lg }}>
           {t.emotion[entry.rec.dominant]}
         </Txt>
         <Txt v="h3" color={C.text} style={{ marginTop: S.xs }} numberOfLines={1}>

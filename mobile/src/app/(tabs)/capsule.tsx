@@ -8,7 +8,7 @@ import { capsulePlan, type Look } from '@/lib/capsule';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { R, S, makeStyles, useColors, T } from '@/lib/theme';
 import type { WardrobeItem } from '@/lib/types';
 
 /** Premium Plus: how far the wardrobe goes, sample looks, and the basic that would add the most. */
@@ -111,7 +111,7 @@ function LookCard({ look, n }: { look: Look; n: number }) {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     hero: { marginTop: S.md, padding: S.xl, borderRadius: R.card, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-    big: { fontFamily: F.display, fontSize: 56, lineHeight: 60, letterSpacing: -2, color: C.text },
+    big: { ...T.display, color: C.text },
     block: { marginTop: S.xl, paddingTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
     sug: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.line },
     swatch: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: C.line },

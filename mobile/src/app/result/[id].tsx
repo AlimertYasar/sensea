@@ -8,7 +8,7 @@ import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
 import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
-import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
+import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt, useTextScale } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { splitLeak } from '@/lib/format';
@@ -47,7 +47,9 @@ export default function Result() {
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
   const { width } = useWindowDimensions();
-  const narrow = Math.min(width, 640) < 370; // iPhone SE and smaller: stack the columns
+  const textScale = useTextScale();
+  // iPhone SE and smaller, or a large phone text size: stack the columns
+  const narrow = Math.min(width, 640) < 370 || textScale > 1.2;
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
   const tier = useStore((s) => s.tier);
@@ -286,7 +288,7 @@ export default function Result() {
           <Txt v="label" color={withAlpha(ink, 0.75)}>
             {t.todayFeeling.toLocaleUpperCase(locale)}
           </Txt>
-          <Txt style={[styles.heroTitle, { color: ink }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
+          <Txt v="display" style={[styles.heroTitle, { color: ink }]}>
             {t.emotion[rec.dominant]}
           </Txt>
           {dom && <Txt style={[styles.heroPct, { color: ink }]}>{pct(dom.score)}</Txt>}
@@ -418,7 +420,7 @@ export default function Result() {
                 <Txt v="tiny" style={{ fontFamily: F.bodySemi }} numberOfLines={2}>
                   {it.name}
                 </Txt>
-                <Txt v="tiny" color={C.textDim} numberOfLines={1}>
+                <Txt v="tiny" color={C.textDim} numberOfLines={2}>
                   {it.color_name}
                   {rec.uses_wardrobe ? ` · ${it.wardrobe_id ? t.owned : t.suggestion}` : ''}
                 </Txt>
@@ -586,8 +588,8 @@ const useStyles = makeStyles((C) =>
     },
     hero: { flexDirection: 'row', marginHorizontal: -S.gutter, minHeight: 250 },
     heroMain: { flex: 1, padding: S.gutter, paddingTop: S.xl, justifyContent: 'flex-start' },
-    heroTitle: { ...T.hero, fontSize: 40, lineHeight: 44, marginTop: S.md },
-    heroPct: { fontFamily: F.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.8, marginTop: 2 },
+    heroTitle: { marginTop: S.sm },
+    heroPct: { ...T.h2, marginTop: 2 },
     mixHead: {
       flexDirection: 'row',
       alignItems: 'center',

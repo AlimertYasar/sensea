@@ -3,7 +3,7 @@ import type React from 'react';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { ConsentCard } from '@/components/ConsentCard';
@@ -34,7 +34,6 @@ export default function Home() {
   const name = useStore((s) => s.profile.name);
   const [open, setOpen] = useState<null | 'occasion' | 'style' | 'mode'>(null);
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
-  const small = useWindowDimensions().width < 380; // iPhone SE / mini
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries[0]);
@@ -219,7 +218,7 @@ export default function Home() {
       {askEntry && (
         <View style={styles.ask}>
           <Txt v="bodySemi">{t.askTitle}</Txt>
-          <Txt v="small" color={C.textDim} numberOfLines={1}>
+          <Txt v="small" color={C.textDim} numberOfLines={2}>
             {askEntry.rec.outfits[askEntry.favorite ?? 0]?.title} · {t.askHint}
           </Txt>
           <View style={styles.askRow}>
@@ -259,7 +258,7 @@ export default function Home() {
       <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl }}>
         {name ? fmt(t.helloName, { name }) : t.hello} · {today}
       </Txt>
-      <Txt v="hero" style={[styles.title, small && { fontSize: 34, lineHeight: 37, letterSpacing: -1 }]} accessibilityRole="header">
+      <Txt v="display" style={styles.title} accessibilityRole="header">
         {t.homeTitle}
       </Txt>
 
@@ -501,7 +500,7 @@ function ChallengesRow() {
         <Txt v="tiny" color={C.textFaint}>
           {t.challengesRow} · {w.done}/3
         </Txt>
-        <Txt v="smallSemi" numberOfLines={1}>
+        <Txt v="smallSemi" numberOfLines={2}>
           {t.challenge[(w.list.find((c) => !c.done) ?? w.list[0]).key]}
         </Txt>
       </View>
@@ -581,8 +580,8 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     paddingBottom: 32,
     color: C.text,
     fontFamily: F.body,
-    fontSize: 18,
-    lineHeight: 27,
+    fontSize: 17,
+    lineHeight: 24,
   },
   anchor: {
     marginTop: S.xl,

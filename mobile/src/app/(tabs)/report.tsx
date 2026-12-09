@@ -9,7 +9,7 @@ import { summarizeMonth } from '@/lib/insights';
 import { track } from '@/lib/monitoring';
 import { FAMILY_SWATCH, type Family } from '@/lib/prefs';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
+import { R, S, makeStyles, readableOn, useColors, T } from '@/lib/theme';
 
 /** Monthly mood report: the month's main feeling, how the days went, and the colours of the good days. */
 export default function Report() {
@@ -136,9 +136,9 @@ export default function Report() {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     hero: { marginTop: S.md, padding: S.xl, borderRadius: R.card, gap: S.md },
-    headline: { fontFamily: F.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.8 },
+    headline: { ...T.display },
     stats: { flexDirection: 'row', marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
-    stat: { fontFamily: F.display, fontSize: 26, lineHeight: 32, color: C.text, marginTop: 2 },
+    stat: { ...T.h1, color: C.text, marginTop: 2 },
     block: { marginTop: S.xl, paddingTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
     bar: { flexDirection: 'row', height: 14, borderRadius: 4, overflow: 'hidden', marginTop: S.md, marginBottom: S.sm, gap: 2 },
     legendRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 6 },
@@ -155,9 +155,9 @@ function Swatches({ fams }: { fams: Family[] }) {
   return (
     <View style={styles.swatches}>
       {fams.map((f) => (
-        <View key={f} style={{ alignItems: 'center', gap: 6, width: 64 }}>
+        <View key={f} style={{ alignItems: 'center', gap: 6, width: 72 }}>
           <View style={[styles.swatch, { backgroundColor: FAMILY_SWATCH[f] }]} />
-          <Txt v="tiny" color={C.textDim} numberOfLines={1}>
+          <Txt v="tiny" color={C.textDim} numberOfLines={2} style={{ textAlign: 'center' }}>
             {t.colorNames[f]}
           </Txt>
         </View>

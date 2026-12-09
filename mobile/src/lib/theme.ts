@@ -96,19 +96,36 @@ export const F = {
   bodyBold: 'Geist_700Bold',
 } as const;
 
-// Type scale
+// Type scale (size / line height), Geist everywhere. Use these through <Txt v="..."> rather than raw font sizes.
 export const T = {
-  hero: { fontFamily: F.display, fontSize: 42, lineHeight: 44, letterSpacing: -1.4 },
-  h1: { fontFamily: F.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.9 },
-  h2: { fontFamily: F.displayBold, fontSize: 22, lineHeight: 27, letterSpacing: -0.4 },
-  h3: { fontFamily: F.displayBold, fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
-  body: { fontFamily: F.body, fontSize: 16, lineHeight: 24 },
-  bodySemi: { fontFamily: F.bodySemi, fontSize: 16, lineHeight: 24 },
-  small: { fontFamily: F.body, fontSize: 14, lineHeight: 20 },
-  smallSemi: { fontFamily: F.bodySemi, fontSize: 14, lineHeight: 20 },
+  display: { fontFamily: F.display, fontSize: 32, lineHeight: 36, letterSpacing: -0.9 },
+  h1: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6 },
+  h2: { fontFamily: F.displayBold, fontSize: 21, lineHeight: 26, letterSpacing: -0.3 },
+  h3: { fontFamily: F.displayBold, fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
+  body: { fontFamily: F.body, fontSize: 16, lineHeight: 22 },
+  bodySemi: { fontFamily: F.bodySemi, fontSize: 16, lineHeight: 22 },
+  small: { fontFamily: F.body, fontSize: 14, lineHeight: 19 },
+  smallSemi: { fontFamily: F.bodySemi, fontSize: 14, lineHeight: 19 },
   tiny: { fontFamily: F.bodyMed, fontSize: 12, lineHeight: 16 },
-  label: { fontFamily: F.bodySemi, fontSize: 11, lineHeight: 14, letterSpacing: 1.1 },
+  label: { fontFamily: F.bodySemi, fontSize: 12, lineHeight: 16, letterSpacing: 0.9 },
 } as const;
+
+/**
+ * How far each size may grow with the phone's text size setting: body text follows it fully (up to 2x),
+ * big headings a little less so a screen title never takes the whole width.
+ */
+export const MAX_SCALE: Record<keyof typeof T, number> = {
+  display: 1.35,
+  h1: 1.4,
+  h2: 1.5,
+  h3: 1.6,
+  body: 2,
+  bodySemi: 2,
+  small: 2,
+  smallSemi: 2,
+  tiny: 1.8,
+  label: 1.6,
+};
 
 /** The filled heart (saved + liked): the one fixed accent colour in the app. */
 export const HEART = '#E5484D';

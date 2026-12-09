@@ -144,7 +144,7 @@ export default function Onboarding() {
 
       {step === 0 && (
         <Animated.View entering={FadeIn.duration(500)}>
-          <Txt v="hero" style={[styles.hero, compact && { fontSize: 34, lineHeight: 38 }]}>
+          <Txt v="display" style={styles.hero}>
             {t.obTitle1}
           </Txt>
           <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
@@ -293,7 +293,7 @@ const useStyles = makeStyles((C) =>
     dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.line },
     dotDone: { backgroundColor: C.brandSoft, opacity: 0.45 },
     dotOn: { opacity: 1 },
-    hero: { marginTop: S.lg, fontSize: 40, lineHeight: 44 },
+    hero: { marginTop: S.lg },
     howTitle: { marginTop: S.xl, marginBottom: S.md, letterSpacing: 1.2 },
     howRow: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start' },
     howNum: {

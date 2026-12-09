@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextProps,
@@ -19,13 +20,27 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useT } from '@/lib/i18n';
-import { R, S, T, makeStyles, useColors } from '@/lib/theme';
+import { MAX_SCALE, R, S, T, makeStyles, useColors } from '@/lib/theme';
 
 export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
 }
 
 type Variant = keyof typeof T;
+
+// Web preview only: EXPO_PUBLIC_TEST_FONT_SCALE=1.5 imitates a larger phone text size (phones scale text natively).
+const TEST_SCALE = Number(process.env.EXPO_PUBLIC_TEST_FONT_SCALE) || 1;
+const scaled = (v: Variant) => {
+  const k = Math.min(TEST_SCALE, MAX_SCALE[v]);
+  return k === 1 ? null : { fontSize: T[v].fontSize * k, lineHeight: T[v].lineHeight * k };
+};
+
+/** The phone's text size setting (1 = default): screens use it to stack side-by-side columns when text is large. */
+export function useTextScale() {
+  return Math.max(useWindowDimensions().fontScale || 1, TEST_SCALE);
+}
+
+/** Text in one of the type scale's sizes. It grows with the phone's text size, up to MAX_SCALE for its size. */
 export function Txt({
   v = 'body',
   color,
@@ -33,7 +48,9 @@ export function Txt({
   ...rest
 }: TextProps & { v?: Variant; color?: string; style?: StyleProp<TextStyle> }) {
   const C = useColors();
-  return <Text {...rest} style={[T[v], { color: color ?? C.text }, style]} />;
+  return (
+    <Text maxFontSizeMultiplier={MAX_SCALE[v]} {...rest} style={[T[v], scaled(v), { color: color ?? C.text }, style]} />
+  );
 }
 
 export function Screen({
