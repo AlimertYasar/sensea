@@ -302,6 +302,17 @@ export default function Home() {
         </Txt>
       </View>
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.quick}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: S.gutter }}
+        accessibilityLabel={t.quickFeelings}>
+        {EMOTIONS.map((k) => (
+          <Chip key={k} plus label={t.emotion[k]} onPress={() => addFeeling(k)} />
+        ))}
+      </ScrollView>
+
       {!useWeather && (
         <Pressable
           accessibilityRole="button"
@@ -337,16 +348,6 @@ export default function Home() {
       <OccasionPicker value={occasion} onPick={setOccasion} />
       <TodayStylePicker value={todayStyle} mine={myStyles} onPick={setTodayStyle} />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.quick}
-        contentContainerStyle={{ gap: 8, paddingRight: S.gutter }}
-        accessibilityLabel={t.quickFeelings}>
-        {EMOTIONS.map((k) => (
-          <Chip key={k} plus label={t.emotion[k]} onPress={() => addFeeling(k)} />
-        ))}
-      </ScrollView>
 
       {error && (
         <View style={styles.error} accessibilityLiveRegion="polite">
@@ -493,7 +494,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: C.line,
   },
-  quick: { marginTop: S.sm, marginRight: -S.gutter, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
+  quick: { marginTop: S.md, marginBottom: S.md, marginHorizontal: -S.gutter },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
   planIcon: { width: 52, height: 52, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   dots: { width: 52, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
