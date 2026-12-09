@@ -86,6 +86,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Ekranda otomatik yenileme ve iptal metni, geri yükleme, koşullar/gizlilik bağlantıları ve "Tüm planları gör" var. Web'de mağaza yok; `EXPO_PUBLIC_FAKE_TRIAL=1` sadece yerel web derlemesinde örnek teklif gösterir, canlıda kullanma.
   - Olaylar (sadece sayaç, ödeme bilgisi yok): `trial_offer_view`, `trial_offer_select`, `trial_purchase_start`, `trial_purchase_done`, `trial_purchase_cancel`, `trial_purchase_fail`, `trial_converted`, `trial_expired` (son ikisi uygulama açılınca RevenueCat `periodType` TRIAL'dan çıkınca, `profile.inTrial`).
   - Sunucu planı RevenueCat'ten doğrular; deneme süresince Premium sayılır. "free" yanıtı 20 sn, ücretli yanıt 5 dk önbellekte durur (satın alma sonrası hemen geçerli olsun diye).
+- **Kalp = kaydet + beğen (`src/lib/journal.ts`, `HeartButton`):**
+  - Tek kalp: dolu kalp = Kaydettiklerim'de VE "beğendim" sinyali. Veride `feedback[idx] = 'like'`; `favorite` = ilk kaydedilen kombinin indeksi (eski kod ve eski sürümler için, `withFeedback` hep eşitler). Tekrar dokununca ikisi de geri alınır.
+  - Üç nokta menüsü: Bunu bana önerme (`dislike`, kalbi kaldırır), Bildir, Paylaş, Sil.
+  - Taşıma (`normalizeEntry`): eski favori → kaydedildi + beğenildi (aynı kombindeki beğenmeme yerine kaydetme korunur), eski beğeni → Kaydettiklerim, beğenmeme aynen kalır. Persist `migrate` (v13) ve senkronla gelen her kayıtta çalışır; D1'de şema değişikliği yok (kayıtlar `user_data` içinde JSON).
 - **"Neden bu kombin" (`why_colors` + `why_pieces`):**
   - Claude her kombin için iki kısa bölüm yazar: Renkler (renk–duygu çağrışımı, doygunluk–uyarılma, açıklık–hoşluk; "uyumlu" duyguyu yansıtır, "moral yükselt" daha açık/orta doygun tonlara yönelir) ve Parçalar (hava, etkinlik, kesim/doku, rahatlık, renk dengesi).
   - Dil dürüst: ortalama eğilim, sağlık/terapi iddiası yok, çalışma adı yazılmaz. Kaynaklar uygulamada "Kaynaklar" açılırında (Jonauskaite 2020, Wilms & Oberfeld 2018, Valdez & Mehrabian 1994).
@@ -108,7 +112,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Sonuç ekranı üstü: kısa duygu bandı (baskın duygu + oran + özet), altında duygu karışımı tek orantılı şerit + etiketler (oranlar gösterilen duygular içinde normalize). Kombinin paleti ayrı: "Bu kombinin renkleri" yuvarlak örnekler.
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
-  - Durum `src/lib/store.ts`'de (persist sürümü 12). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
+  - Durum `src/lib/store.ts`'de (persist sürümü 13). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`, `t:` (planlar). Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
 - **Tasarım:**

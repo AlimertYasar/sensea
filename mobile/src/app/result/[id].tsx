@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { HeartButton } from '@/components/HeartButton';
 import { hasPieces, LookGallery } from '@/components/LookGallery';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
@@ -13,6 +14,7 @@ import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { isSaved } from '@/lib/journal';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
@@ -33,7 +35,7 @@ export default function Result() {
   const pct = (v: number) => (locale === 'tr' ? `%${Math.round(v * 100)}` : `${Math.round(v * 100)}%`);
   const { id, auto, o } = useLocalSearchParams<{ id: string; auto?: string; o?: string }>();
   const entry = useStore((s) => s.entries.find((e) => e.id === id));
-  const toggleFavorite = useStore((s) => s.toggleFavorite);
+  const toggleHeartAt = useStore((s) => s.toggleHeart);
   const setFeedback = useStore((s) => s.setFeedback);
   const setWorn = useStore((s) => s.setWorn);
   const [idx, setIdx] = useState(() => (o === '1' ? 1 : 0)); // opened from Saved on the second outfit
@@ -84,7 +86,7 @@ export default function Result() {
 
   const { rec } = entry;
   const outfit = rec.outfits[Math.min(idx, rec.outfits.length - 1)];
-  const saved = entry.favorite === idx;
+  const saved = isSaved(entry, idx);
   const fb = entry.feedback?.[idx];
   const worn = entry.worn === idx;
   const domColor = EMOTION_COLOR[rec.dominant];
@@ -114,14 +116,24 @@ export default function Result() {
       ? { colors: splitLeak(outfit.why_colors).why, pieces: splitLeak(outfit.why_pieces).why }
       : null;
 
-  const giveFeedback = (v: 'like' | 'dislike') => {
+  // "Don't suggest this": the dislike signal (takes the heart away); pressed again it is taken back
+  const notForMe = () => {
     tap();
-    const next = fb === v ? null : v;
+    const next = fb === 'dislike' ? null : 'dislike';
     setFeedback(entry.id, idx, next);
     if (next) {
-      track(next === 'like' ? 'outfit_like' : 'outfit_dislike');
+      track('outfit_dislike');
       setThanks(true);
     }
+  };
+  // the heart: saved + liked together
+  const heart = () => {
+    if (!saved) {
+      track('outfit_saved');
+      track('outfit_like');
+      setThanks(true);
+    }
+    toggleHeartAt(entry.id, idx);
   };
 
   const toggleWorn = () => {
@@ -235,16 +247,7 @@ export default function Result() {
       <TopBar
         right={
           <>
-            <IconButton
-              icon="heart"
-              label={saved ? t.saved : t.save}
-              color={saved ? '#E5487A' : C.text}
-              onPress={() => {
-                if (!saved) track('outfit_saved');
-                toggleFavorite(entry.id, idx);
-              }}
-            />
-            <IconButton icon="share" label={t.share} onPress={() => setSharing(true)} />
+            <HeartButton on={saved} label={saved ? t.saved : t.save} onPress={heart} />
             <IconButton icon="more-horizontal" label={t.more} onPress={() => setMenu(!menu)} />
           </>
         }
@@ -253,10 +256,10 @@ export default function Result() {
         <View style={styles.menu}>
           {(
             [
-              ['thumbs-up', t.like, fb === 'like', () => giveFeedback('like')],
-              ['thumbs-down', t.dislike, fb === 'dislike', () => giveFeedback('dislike')],
-              ['refresh-cw', t.again, false, again],
+              ['thumbs-down', t.notForMe, fb === 'dislike', notForMe],
               ['flag', t.report, false, () => setReporting(renderUri ? 'image' : 'text')],
+              ['share', t.share, false, () => setSharing(true)],
+              ['trash-2', t.delete, false, removeThis],
             ] as const
           ).map(([icon, label, on, press]) => (
             <Pressable

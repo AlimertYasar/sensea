@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
+import { normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
@@ -55,7 +56,8 @@ interface State {
   setProfile: (p: Partial<Profile>) => void;
   setTier: (t: Tier) => void;
   addEntry: (e: Entry) => void;
-  toggleFavorite: (id: string, outfitIndex: number) => void;
+  /** the heart: saved + liked, or both taken back */
+  toggleHeart: (id: string, outfitIndex: number) => void;
   /** take outfits out of "Saved" (the journal entries stay) */
   unsave: (list: { id: string; index: number }[]) => void;
   setRender: (id: string, outfitIndex: number, uri: string, pieces?: (string | null)[]) => void;
@@ -142,15 +144,12 @@ export const useStore = create<State>()(
         set({ tier: granted && rank[granted] > rank[tier] ? granted : tier });
       },
       addEntry: (e) => set((s) => ({ entries: [e, ...s.entries].slice(0, MAX_ENTRIES) })),
-      toggleFavorite: (id, idx) =>
-        set((s) => ({
-          entries: s.entries.map((e) => (e.id === id ? { ...e, favorite: e.favorite === idx ? null : idx } : e)),
-        })),
+      toggleHeart: (id, idx) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? toggleHeart(e, idx) : e)) })),
       unsave: (list) =>
         set((s) => ({
           entries: s.entries.map((e) => {
             const mine = list.filter((x) => x.id === e.id).map((x) => x.index);
-            return mine.length && e.favorite != null && mine.includes(e.favorite) ? { ...e, favorite: null } : e;
+            return mine.reduce((acc, i) => (acc.feedback?.[i] === 'like' ? withFeedback(acc, i, null) : acc), e);
           }),
         })),
       setRender: (id, idx, uri, pieces) =>
@@ -162,15 +161,7 @@ export const useStore = create<State>()(
           ),
         })),
       setFeedback: (id, idx, v) =>
-        set((s) => ({
-          entries: s.entries.map((e) => {
-            if (e.id !== id) return e;
-            const fb = { ...(e.feedback ?? {}) };
-            if (v) fb[idx] = v;
-            else delete fb[idx];
-            return { ...e, feedback: fb };
-          }),
-        })),
+        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? withFeedback(e, idx, v) : e)) })),
       setWorn: (id, idx) =>
         set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx } : e)) })),
       setShareId: (id, idx, sid, withPhoto) =>
@@ -229,11 +220,13 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 12,
+      version: 13,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
         ...persisted,
+        // v13: one heart = saved + liked (old favourites and likes both become saved; dislikes stay)
+        entries: (persisted?.entries ?? []).map(normalizeEntry),
         wardrobe: persisted?.wardrobe ?? [],
         plans: persisted?.plans ?? [],
         tier: persisted?.tier ?? 'free',
