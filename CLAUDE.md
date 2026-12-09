@@ -110,6 +110,8 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Açık tema: bg `#F5F2ED`, surface `#FBFAF7`, line `#E2DDD4`, text `#141414`, brand `#1A1A1A`.
   - Koyu tema: bg `#111111`, brand `#F3F1EC`.
   - İkonlar Feather (20–22 px). Gardırop ikonu `components/HangerIcon.tsx` (Feather çizgisinde askı SVG'si).
+  - Yazı ölçeği (`theme.ts` `T`, boyut/satır): display 32/36, h1 26/32, h2 21/26, h3 17/22, body 16/22, small 14/19, tiny 12/16, label 12/16 (büyük harf). Ham `fontSize` yazma, `<Txt v=...>` ya da `...T.x` kullan. `adjustsFontSizeToFit` kullanma.
+  - Sistem yazı boyutu: `Txt` `MAX_SCALE` kadar büyür (başlıklar 1.35–1.6, metin 2). Yan yana sütunlar `useTextScale() > 1.2` ise alt alta geçer. Web'de denemek için derlemede `EXPO_PUBLIC_TEST_FONT_SCALE=1.5` (sadece yerel).
   - Font Geist. Köşe yarıçapları: chip 999, button 12, input 14, card 16.
   - Sade ve minimal; renkleri `useColors()` ve `makeStyles` ile kullan, sabit `#fff` yazma.
 - **ESLint (React Compiler kuralları):**

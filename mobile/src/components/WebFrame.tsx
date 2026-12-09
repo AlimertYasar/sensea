@@ -41,7 +41,7 @@ export function WebFrame({ children }: { children: ReactNode }) {
       {wide && (
         <View style={styles.intro}>
           <Image source={ICON} style={styles.logo} />
-          <Txt v="hero" style={{ marginTop: S.xl }}>
+          <Txt v="display" style={{ marginTop: S.xl }}>
             Sensea
           </Txt>
           <Txt v="h3" color={C.textDim} style={{ marginTop: S.sm }}>

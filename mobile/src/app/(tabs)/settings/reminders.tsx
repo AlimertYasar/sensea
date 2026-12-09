@@ -8,7 +8,7 @@ import { useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { ensurePermission } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
-import { F, S, makeStyles, useColors } from '@/lib/theme';
+import { S, makeStyles, useColors, T } from '@/lib/theme';
 
 export default function ReminderSettings() {
   const C = useColors();
@@ -117,6 +117,6 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     time: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64, borderBottomWidth: 1, borderBottomColor: C.line },
     stepBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-    clock: { fontFamily: F.display, fontSize: 26, lineHeight: 30, color: C.text, minWidth: 84, textAlign: 'center' },
+    clock: { ...T.h1, color: C.text, minWidth: 84, textAlign: 'center' },
   }),
 );
