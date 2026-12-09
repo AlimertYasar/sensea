@@ -344,6 +344,23 @@ class Accounts:
         col = "up" if up else "down"
         await self.q(f"UPDATE shares SET {col}=COALESCE({col},0)+1 WHERE id=?", (sid,))
 
+    # -- store review account (App Review / Google Play review)
+    async def setup_review_account(self, email: str, pw: str, name: str, entries: list[dict]) -> dict:
+        """Create (or reset) the review account: new password, Premium Plus with no end, sample journal entries.
+        Every call rotates the password and signs the account out everywhere."""
+        email = valid_email(email)
+        u = await self.user_by_email(email)
+        if u is None:
+            u = await self._create(email, hash_password(valid_password(pw)), name, "password")
+        else:
+            await self.set_password(u["id"], pw)
+            await self.end_all_sessions(u["id"])
+        await self.q("UPDATE users SET granted_tier='plus', granted_until=NULL, blocked=0, "
+                     "consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), u["id"]))
+        now_ms = _now() * 1000
+        await self.push(u["id"], [{"k": f"e:{e['id']}", "v": e, "mtime": now_ms} for e in entries])
+        return (await self.user(u["id"]))  # type: ignore[return-value]
+
     # -- reports of AI content (kept 90 days)
     async def add_report(self, user_id: str, target: str, reason: str, note: str, summary: dict) -> str:
         rid = secrets.token_urlsafe(8)

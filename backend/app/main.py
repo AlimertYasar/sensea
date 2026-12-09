@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import logging
 import os
+import secrets
 import time
 from collections import defaultdict, deque
 
@@ -471,6 +472,48 @@ async def admin_resolve_report(body: ResolveIn, x_admin_key: str | None = Header
     if not await accounts().resolve_report(body.id, body.resolved):
         raise HTTPException(status_code=404)
     return {"ok": True}
+
+
+# ================================================================ store review account
+REVIEW_SAMPLES = {
+    "tr": [("Bugün enerjik ve heyecanlıyım, akşam arkadaşlarla buluşacağım", "night_out"),
+           ("Biraz yorgunum ama sakin ve huzurlu bir gün olacak", "everyday"),
+           ("Önemli bir toplantım var, biraz gerginim ama özgüvenli görünmek istiyorum", "work"),
+           ("Hafta sonu, keyfim yerinde, sahilde yürüyüş yapacağım", "travel"),
+           ("Akşam yemeğine çıkıyoruz, romantik hissediyorum", "date"),
+           ("Odaklanmış ve kararlıyım, sade bir şey giymek istiyorum", "everyday")],
+    "en": [("Full of energy and excited, meeting friends tonight", "night_out"),
+           ("A little tired but it will be a calm, peaceful day", "everyday"),
+           ("Big meeting today, a bit nervous but I want to look confident", "work"),
+           ("Weekend, I'm in a great mood, going for a walk by the sea", "travel"),
+           ("Going out for dinner, feeling romantic", "date"),
+           ("Focused and determined, I want something simple", "everyday")],
+}
+
+
+class ReviewIn(BaseModel):
+    email: str = Field(default="review@example.com", max_length=200)
+    locale: str = Field(default="tr", pattern="^(tr|en)$")
+
+
+@app.post("/admin/api/review-account", include_in_schema=False)
+async def admin_review_account(body: ReviewIn, x_admin_key: str | None = Header(default=None)):
+    """Creates or resets the account store reviewers sign in with. The new password is returned once, to the
+    admin only; it is never stored in plain text."""
+    _admin_ok(x_admin_key)
+    pw = "Rv-" + secrets.token_urlsafe(12)
+    now_ms = int(time.time()) * 1000
+    entries = []
+    for i, (text, occasion) in enumerate(REVIEW_SAMPLES[body.locale]):
+        rec = recommend_fallback(RecommendRequest(text=text, style="casual", fit="unisex", occasion=occasion,
+                                                  locale=body.locale), "plus")
+        entries.append({"id": f"review{i}", "createdAt": now_ms - i * 86400000 - 2 * 3600000, "text": text,
+                        "occasion": occasion, "style": "casual", "rec": rec.model_dump(mode="json"),
+                        "favorite": 0 if i % 2 == 0 else None, "worn": 0 if i % 3 != 2 else None,
+                        "mode": "drawing", "asked": True})
+    name = "App Review"
+    u = await accounts().setup_review_account(body.email.strip().lower(), pw, name, entries)
+    return {"email": u["email"], "password": pw, "tier": "plus", "entries": len(entries)}
 
 
 # ================================================================ reporting AI content

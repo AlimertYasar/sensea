@@ -407,3 +407,24 @@ def test_old_reports_are_deleted_after_90_days():
     asyncio.run(acc.q("INSERT INTO reports (id, user_id, created, target, reason, note, summary, resolved) "
                       "VALUES ('old1', 'u', ?, 'text', 'other', '', '{}', 0)", (int(__import__('time').time()) - 91 * 86400,)))
     assert all(r["id"] != "old1" for r in asyncio.run(acc.reports()))
+
+
+def test_review_account_setup(monkeypatch):
+    import app.main as m
+    monkeypatch.setattr(m, "ADMIN_KEY", "k-test")
+    assert client.post("/admin/api/review-account", json={}).status_code == 404
+    r = client.post("/admin/api/review-account", json={"email": "Review@Example.com"}, headers={"X-Admin-Key": "k-test"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["email"] == "review@example.com" and d["tier"] == "plus" and d["entries"] == 6
+    tok = client.post("/v1/auth/login", json={"email": "review@example.com", "password": d["password"]}).json()["token"]
+    me = client.get("/v1/account", headers={"Authorization": f"Bearer {tok}"}).json()
+    assert me["granted_tier"] == "plus" and me["consent"]
+    items = client.get("/v1/sync?since=0", headers={"Authorization": f"Bearer {tok}"}).json()["items"]
+    entries = [i for i in items if i["k"].startswith("e:review")]
+    assert len(entries) == 6 and entries[0]["v"]["rec"]["outfits"]
+    # running it again rotates the password and ends old sessions
+    d2 = client.post("/admin/api/review-account", json={"email": "review@example.com"}, headers={"X-Admin-Key": "k-test"}).json()
+    assert d2["password"] != d["password"]
+    assert client.get("/v1/account", headers={"Authorization": f"Bearer {tok}"}).status_code == 401
+    assert client.post("/v1/auth/login", json={"email": "review@example.com", "password": d["password"]}).status_code == 401
