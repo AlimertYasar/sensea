@@ -63,7 +63,7 @@ function schedule(ms = 2500) {
 }
 
 // ---------------------------------------------------------------- what gets stored remotely
-const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn'];
+const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked'];
 
 function profilePayload(p: Profile) {
   const out: Partial<Profile> = { ...p };

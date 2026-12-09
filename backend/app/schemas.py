@@ -64,6 +64,8 @@ class Prefs(BaseModel):
     disliked_colors: list[ColorFamily] = Field(default_factory=list, max_length=6)
     liked_types: list[str] = Field(default_factory=list, max_length=8)
     disliked_types: list[str] = Field(default_factory=list, max_length=8)
+    # "Add a coat or jacket when it's cold?" True = yes, False = never add one, None = not answered yet (= yes)
+    outerwear: Optional[bool] = None
 
 
 class RecommendRequest(BaseModel):

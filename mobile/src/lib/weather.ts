@@ -15,6 +15,18 @@ function toCondition(code: number, wind: number): Condition {
   return 'clear';
 }
 
+/** Ask for location once (if it can still be asked). True when weather can be used. */
+export async function askLocation(): Promise<boolean> {
+  try {
+    const cur = await Location.getForegroundPermissionsAsync();
+    if (cur.status === 'granted') return true;
+    if (!cur.canAskAgain) return false;
+    return (await Location.requestForegroundPermissionsAsync()).status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 /** Returns local weather or null (no permission / offline). Location never leaves the phone except to Open-Meteo. */
 export async function getWeather(askPermission: boolean): Promise<Weather | null> {
   if (cache && Date.now() - cache.at < 30 * 60 * 1000) return cache.value;

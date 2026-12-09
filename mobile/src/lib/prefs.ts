@@ -73,5 +73,7 @@ export function buildPrefs(entries: Entry[], profile: Profile) {
     disliked_colors: top(neg(colorScore), 4),
     liked_types: top(typeScore, 6),
     disliked_types: top(neg(typeScore), 6),
+    // null until they answer the cold-day question; the server treats that like "yes"
+    outerwear: profile.outerwear ?? null,
   };
 }

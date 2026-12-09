@@ -351,8 +351,10 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
     else:
         add("top", pal[0])
         add("bottom", pal[4] if idx == 0 else pal[3])
-    cold = temp is not None and temp <= 14
-    if "outer" in anchors or cold or (temp is None and rng.random() < 0.5) or (req.weather and req.weather.condition in {"rain", "wind", "storm"}):
+    no_outer = (req.prefs is not None and req.prefs.outerwear is False) or (temp is not None and temp >= 26)
+    cold = temp is not None and temp <= 14 and not no_outer
+    if "outer" in anchors or (not no_outer and (cold or (temp is None and rng.random() < 0.5) or (
+            req.weather and req.weather.condition in {"rain", "wind", "storm"}))):
         add("outer", pal[1], optional=not cold and "outer" not in anchors)
     add("shoes", pal[3] if idx == 0 else pal[4])
     add("accessory", pal[2], optional="accessory" not in anchors)

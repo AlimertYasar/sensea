@@ -42,6 +42,24 @@ export default function StyleSettings() {
         </Txt>
         <Segmented options={FITS.map((f) => ({ key: f, label: t.fit[f] }))} value={profile.fit} onChange={(fit) => setProfile({ fit })} />
       </View>
+
+      <View style={styles.block}>
+        <Txt v="h3">{t.outerwearTitle}</Txt>
+        <Txt v="small" color={C.textDim} style={styles.hint}>
+          {t.outerwearSettingsHint}
+        </Txt>
+        <Segmented
+          options={[
+            { key: 'yes', label: t.yes },
+            { key: 'no', label: t.no },
+          ]}
+          value={profile.outerwear === false ? 'no' : 'yes'}
+          onChange={(v) => {
+            setProfile({ outerwear: v === 'yes' });
+            track('prefs_changed');
+          }}
+        />
+      </View>
     </Screen>
   );
 }

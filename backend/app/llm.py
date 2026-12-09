@@ -15,6 +15,7 @@ from .catalog import EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
+from . import weather_rules
 from .postprocess import _hex, finalize
 from .schemas import Recommendation, RecommendRequest, TagResponse
 
@@ -168,7 +169,7 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
 - Use only these garment types (slot in brackets): {json.dumps(GARMENTS)}.
 - menswear -> no dress/skirt/heels/blouse/necklace unless they own it; womenswear -> anything; unisex -> gender-neutral.
-- Respect weather when given: cold (<10C) needs outer layer, rain -> boots/coat, hot (>26C) -> light fabrics, no coats.
+- Respect weather when given: follow the "Weather rules" line; snow -> boots, rain -> closed shoes, hot (>=26C) -> no outer layer.
 - Respect the occasion: {", ".join(OCCASIONS)}.
 
 WARDROBE MODE (only when a <wardrobe> list is given):
@@ -227,9 +228,9 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
 - Use only these garment types (slot in brackets): {json.dumps(GARMENTS)}.
 - menswear -> no dress/skirt/heels/blouse/necklace unless they own it; womenswear -> anything; unisex -> gender-neutral.
-- Weather when given: < 10C or snow -> EVERY outfit MUST include an outer layer (coat, puffer or jacket; a cardigan or
-  blazer only counts at 3C or above) and closed shoes; rain -> boots or closed shoes, a coat or jacket;
-  > 26C -> light fabrics, no coats, no boots, no knitwear.
+- Weather when given: follow the "Weather rules" line of the request exactly. Always: snow -> boots;
+  rain or <= 12C -> closed shoes (sneakers, boots, loafers); no sandals or open-toe shoes in rain or at <= 18C;
+  >= 26C -> light fabrics, no outer layer, no boots, no knitwear.
 - Occasion ({", ".join(OCCASIONS)}): work = polished, nothing too casual; sport = activewear and sneakers;
   date / night_out = one statement piece; travel = comfortable layers and easy shoes; everyday = relaxed but put together.
 - The two outfits must feel different: change at least 3 pieces (type or colour), not just the colours of the same items.
@@ -267,6 +268,24 @@ WRITING (in the requested language, natural and native-sounding; Turkish with co
 Never diagnose, never give medical advice. Always answer by calling the submit_recommendation tool."""
 
 
+def weather_prompt(req) -> str:
+    """Per-request weather instructions that match what postprocess enforces (weather_rules.py)."""
+    w = req.weather
+    if not w:
+        return ""
+    need = weather_rules.needed_outer(w, req.prefs)
+    if w.temp_c >= weather_rules.HOT_C:
+        return "hot: light, breathable fabrics; NO outer layer."
+    if need is weather_rules.HEAVY_OUTER:
+        return "very cold: EVERY outfit MUST include a coat or puffer as its outer layer, plus warm knitwear and boots or closed shoes."
+    if need:
+        return "cold: EVERY outfit MUST include a jacket or trench coat as its outer layer, and closed shoes."
+    if not weather_rules.wants_outerwear(req.prefs) and w.temp_c <= weather_rules.JACKET_C:
+        return ("cold, but the user does NOT want a coat or jacket: do NOT add an outer layer; keep them warm with "
+                "the top instead (chunky knit, turtleneck, long sleeves, layered shirt) and closed shoes.")
+    return ""
+
+
 def _user_prompt(req: RecommendRequest) -> str:
     lang = "Turkish" if req.locale == "tr" else "English"
     weather = f"{req.weather.temp_c:.0f}C, {req.weather.condition}" if req.weather else "unknown"
@@ -275,6 +294,9 @@ def _user_prompt(req: RecommendRequest) -> str:
         + (" (blend these styles naturally; the first one leads)" if len(req.style_mix) > 1 else "")
         + f"\nFit: {req.fit}\nOccasion: {req.occasion}\nWeather: {weather}",
     ]
+    rules = weather_prompt(req)
+    if rules:
+        parts.append(f"Weather rules: {rules}")
     if req.prefs:
         p = req.prefs
         lines = []
@@ -392,6 +414,8 @@ async def swap_with_llm(req) -> dict:
     ]
     if req.weather:
         lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")
+        if weather_prompt(req):
+            lines.append(f"Weather rules: {weather_prompt(req)}")
     if req.prefs and (req.prefs.avoid_colors or req.prefs.avoid_types):
         lines.append(f"NEVER use colour families {req.prefs.avoid_colors} or types {req.prefs.avoid_types}.")
     used = {i.wardrobe_id for i in req.outfit.items if i.wardrobe_id}

@@ -33,6 +33,7 @@ export default function Home() {
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const small = useWindowDimensions().width < 380; // iPhone SE / mini
   const useWeather = useStore((s) => s.profile.useWeather);
+  const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries[0]);
   const [text, setText] = useState('');
   const [occasion, setOccasion] = useState<Occasion>('everyday');
@@ -75,6 +76,7 @@ export default function Home() {
   const turnOnWeather = async () => {
     setError(null);
     const w = await getWeather(true);
+    setProfile({ locationAsked: true });
     if (!w) return setError(t.weatherDenied);
     setWeather(w);
     setProfile({ useWeather: true });
@@ -174,6 +176,20 @@ export default function Home() {
       </View>
 
       <ConsentCard />
+
+      {/* asked once, on the first cool day: should cold-weather outfits get a coat or jacket? */}
+      {useWeather && weather && weather.temp_c <= 15 && outerwear == null && (
+        <View style={styles.ask} accessibilityLiveRegion="polite">
+          <Txt v="bodySemi">{t.outerwearQ}</Txt>
+          <Txt v="small" color={C.textDim}>
+            {t.outerwearHint}
+          </Txt>
+          <View style={styles.askRow}>
+            <Chip label={t.yes} onPress={() => setProfile({ outerwear: true })} />
+            <Chip label={t.no} onPress={() => setProfile({ outerwear: false })} />
+          </View>
+        </View>
+      )}
 
       {askEntry && (
         <View style={styles.ask}>
