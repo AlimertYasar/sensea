@@ -98,12 +98,16 @@ _OUTFIT_SCHEMA = {
         "title": {"type": "string", "description": "2-4 word name for the look."},
         "vibe": {"type": "string", "description": "3-6 words describing the feeling of the look."},
         "items": {"type": "array", "items": _ITEM_SCHEMA, "minItems": 4, "maxItems": 6},
-        "why": {"type": "string", "minLength": 20,
-                "description": "1-2 sentences for THIS outfit: why these colours and pieces fit this mood. Never empty."},
+        "why_colors": {"type": "string", "minLength": 20,
+                       "description": "1-2 sentences: why THESE colours for THIS feeling, from the colour research "
+                                      "(hue association, saturation-arousal, lightness-pleasantness). Never empty."},
+        "why_pieces": {"type": "string", "minLength": 20,
+                       "description": "1-2 sentences: why THESE pieces (weather, occasion, cut/fabric, comfort, "
+                                      "colour balance). Never empty."},
         "tip": {"type": "string", "minLength": 12,
                 "description": "One concrete styling tip for THIS outfit, max 1 sentence. Never empty."},
     },
-    "required": ["title", "vibe", "items", "why", "tip"],
+    "required": ["title", "vibe", "items", "why_colors", "why_pieces", "tip"],
 }
 
 TOOL = {
@@ -260,8 +264,18 @@ WRITING (in the requested language, natural and native-sounding; Turkish with co
 - mood_summary: one warm sentence that mirrors their own words and situation, addressed to them in the second
   person ("you" / "sen"), never in the first person, max 22 words.
   No advice, no therapy talk, no clichés like "It's okay to feel this way" or "Unutma ki...".
-- why: 1-2 sentences linking THIS feeling to THESE colours and pieces (e.g. soft desaturated tones for tiredness).
-  Write it for EACH outfit; never leave it empty. No citations, no study names.
+- why_colors (EACH outfit, 1-2 sentences, never empty): why these colours go with this feeling, using only what
+  the palettes rest on: (1) hue - across many countries people tend to link certain colours with a feeling
+  (yellow/orange with joy, grey with tiredness or sadness, red with anger, light blue with calm);
+  (2) saturation goes with arousal - calmer or tired feelings get softer, less saturated tones, energetic ones
+  stronger tones; (3) lightness goes with pleasantness - lighter tones are rated more pleasant on average.
+  Outfit 1 ("in tune") MIRRORS the feeling; outfit 2 ("lift") leans to lighter, medium-saturated tones that people
+  rate as more pleasant, so say how it differs from mirroring. Name the outfit's real colours.
+  Be honest: these are average associations and ratings ("people tend to link", "is usually rated"). Never claim
+  a colour will change, fix or heal their mood; no health, therapy or energy claims. No study names or years
+  (the app lists the sources).
+- why_pieces (EACH outfit, 1-2 sentences, never empty): why these pieces - the weather (if given), the occasion,
+  cut, fabric or texture, comfort, and how the colours are balanced (at most two vivid colours, the rest neutral).
   Mention only pieces that are in that outfit's items.
 - tip: one concrete styling action (tuck, roll, layer, accessorise) that fits the pieces of THAT outfit,
   not a life tip. Write it for EACH outfit; never leave it empty. It must use a piece from that outfit
@@ -392,11 +406,15 @@ SWAP_TOOL = {
         **_ITEM_SCHEMA,
         "properties": {
             **_ITEM_SCHEMA["properties"],
-            "why": {"type": "string", "description": "1-2 sentences: why the outfit WITH the new piece suits the mood "
-                                                     "(mention the new piece and the colours actually in the outfit)"},
+            "why_colors": {"type": "string", "description": "1-2 sentences: why the outfit's colours (after the swap) suit "
+                                                            "the mood: colour-emotion association, softer tones for calm/tired, "
+                                                            "lighter tones rated more pleasant; average tendencies only, no "
+                                                            "claim that colour changes mood, no study names"},
+            "why_pieces": {"type": "string", "description": "1-2 sentences: why the pieces work, mentioning the new piece "
+                                                            "(weather, occasion, cut/fabric, comfort, colour balance)"},
             "tip": {"type": "string", "description": "one short styling tip for the outfit with the new piece"},
         },
-        "required": [*_ITEM_SCHEMA.get("required", []), "why", "tip"],
+        "required": [*_ITEM_SCHEMA.get("required", []), "why_colors", "why_pieces", "tip"],
     },
 }
 
@@ -413,7 +431,7 @@ async def swap_with_llm(req) -> dict:
         f"Suggest ONE different piece for the same slot ({target.slot}); types allowed: {', '.join(allowed)}.",
         f"Use a colour from this palette or a wearable neutral: {', '.join(p.hex for p in req.palette)}.",
         "It must clearly differ from the replaced piece (type or colour) and work with the rest of the outfit.",
-        f"Then rewrite the outfit's 'why' and 'tip' in {lang} for the outfit as it will be after the swap.",
+        f"Then rewrite the outfit's 'why_colors', 'why_pieces' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]
     if req.weather:
         lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")

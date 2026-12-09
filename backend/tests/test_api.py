@@ -864,6 +864,59 @@ def test_swap_returns_rewritten_why_and_tip(monkeypatch):
     assert j["why"].startswith("Lacivert örgü") and j["tip"] == "Kollarını hafifçe kıvır."
 
 
+def test_swap_returns_both_why_parts(monkeypatch):
+    from app import main as m
+    o = _outfit()
+
+    async def fake_llm(req):
+        t = req.outfit.items[req.index]
+        alt = "#1F2A44" if t.color_hex.upper() != "#1F2A44" else "#F4F2EE"
+        return {"slot": t.slot, "type": t.type, "name": "Lacivert örgü", "color_hex": alt, "color_name": "Lacivert",
+                "why_colors": "Yumuşak, az doygun tonlar yorgunlukla ortalamada daha uyumlu bulunur.",
+                "why_pieces": "Lacivert örgü yağmurlu günde sıcak ve rahat.", "tip": "Kollarını hafifçe kıvır."}
+
+    monkeypatch.setattr(m, "llm_enabled", lambda: True)
+    monkeypatch.setattr(m, "swap_with_llm", fake_llm)
+    body = {"outfit": o, "index": 0, "dominant": "tired", "palette": [{"hex": "#1F2A44", "name": "x"}]}
+    r = client.post("/v1/swap", json=body, headers={"X-Install-Id": "sw-why2", "X-Dev-Tier": "premium"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["why_colors"].startswith("Yumuşak") and j["why_pieces"].startswith("Lacivert örgü")
+    assert j["why"] == f"{j['why_colors']} {j['why_pieces']}" and j["tip"] == "Kollarını hafifçe kıvır."
+
+
+def test_outfit_keeps_two_why_parts_and_cleans_leaks():
+    from app.postprocess import finalize
+    from app.schemas import RecommendRequest
+    req = RecommendRequest(text="yorgunum", locale="tr")
+    items = [{"slot": "top", "type": "sweater", "name": "Örgü kazak", "color_hex": "#9A9AA0", "color_name": "Gri"},
+             {"slot": "bottom", "type": "jeans", "name": "Düz jean", "color_hex": "#2B3A55", "color_name": "Lacivert"},
+             {"slot": "shoes", "type": "sneakers", "name": "Sneaker", "color_hex": "#F4F2EE", "color_name": "Kırık beyaz"}]
+    o1 = {"title": "A", "vibe": "v", "items": items, "tip": "Kolları kıvır.",
+          "why_colors": 'Gri ve lacivert yorgunlukla eşleşir.</why_colors> <parameter name="why_pieces">Kazak rahat.',
+          "why_pieces": ""}
+    o2 = {"title": "B", "vibe": "v", "items": items, "tip": "", "why_colors": "Açık tonlar daha hoş bulunur.",
+          "why_pieces": 'Jean rahat.</why_pieces><parameter name="tip">Kazağı öne sok.'}
+    raw = {"emotions": {"tired": 1.0}, "intensity": 0.5, "mood_summary": "Yorgunsun.", "outfits": [o1, o2],
+           "wellbeing_concern": False}
+    rec = finalize(raw, req, source="ai", rec_id="x")
+    a, b = rec.outfits
+    assert a.why_colors == "Gri ve lacivert yorgunlukla eşleşir." and a.why_pieces == "Kazak rahat."
+    assert a.why == "Gri ve lacivert yorgunlukla eşleşir. Kazak rahat."
+    assert b.why_pieces == "Jean rahat." and b.tip == "Kazağı öne sok."
+
+
+def test_fallback_writes_both_why_parts():
+    r = client.post("/v1/recommend", json={"text": "yorgunum", "locale": "tr", "weather": {"temp_c": 8, "condition": "rain"}},
+                    headers={"X-Install-Id": "why-fb"})
+    assert r.status_code == 200, r.text
+    for o in r.json()["outfits"]:
+        assert len(o["why_colors"]) > 20 and len(o["why_pieces"]) > 20
+        assert "8°C" in o["why_pieces"]
+    a, b = r.json()["outfits"]
+    assert "daha hoş" in b["why_colors"]
+
+
 def test_leaked_tool_markup_is_cleaned():
     from app.postprocess import clean_text, split_leak
     why = ('Yumuşak camel tonundaki Oxford gömlek sakin bir görünüm yaratır.</why>\n'
