@@ -8,7 +8,7 @@ import { useStore } from './store';
 import type { Entry, Occasion, OutfitMode, Style, WardrobeItem } from './types';
 import { reportError, track } from './monitoring';
 import { buildPrefs } from './prefs';
-import { askLocation, getWeather } from './weather';
+import { outfitWeather } from './weather';
 import { wardrobePayload } from './wear';
 
 /** Calls the API, stores the result as a journal entry and returns its id. */
@@ -36,13 +36,8 @@ export function useGenerate() {
     setError(null);
     setErrorCode(null);
     try {
-      // Location is asked when they ask for their first outfit; a refusal never blocks the outfit.
-      let useWeather = profile.useWeather;
-      if (useWeather && !profile.locationAsked) {
-        useWeather = await askLocation();
-        useStore.getState().setProfile({ locationAsked: true, ...(useWeather ? {} : { useWeather: false }) });
-      }
-      const weather = useWeather ? await getWeather(false) : null;
+      // location is asked on the first outfit; a refusal never blocks it
+      const weather = await outfitWeather();
       const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
       const sendWardrobe = tier === 'plus' && (anchors.length > 0 || (mode === 'wardrobe' && wardrobeReady(wardrobe)));
       const rec = await recommend(

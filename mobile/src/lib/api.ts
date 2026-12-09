@@ -28,6 +28,7 @@ export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
+  | 'trial_used'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED';
@@ -77,6 +78,8 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
     if (token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)
     throw new ApiError('auth');
   }
+  if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
+  if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : detail.endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
@@ -117,6 +120,19 @@ export interface RecommendInput {
   anchor_ids?: string[];
   prefs?: Prefs;
 }
+
+/** Guest trial before sign-up: one drawing-mode outfit a day per device and network (decided by the server). */
+export interface TrialInput {
+  text: string;
+  style: Style;
+  styles: Style[];
+  fit: Fit;
+  locale: Locale;
+  weather?: Weather;
+}
+export const trialStatus = (installId: string) => call<{ eligible: boolean }>('/v1/trial', installId, undefined, 60000);
+export const tryOutfit = (input: TrialInput, installId: string) =>
+  call<Recommendation>('/v1/trial', installId, input, 90000);
 
 export const recommend = (input: RecommendInput, installId: string) =>
   call<Recommendation>('/v1/recommend', installId, input, 90000); // room for a sleeping server to wake up
