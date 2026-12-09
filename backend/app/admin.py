@@ -188,7 +188,7 @@ table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{hei
 </style></head><body><main>
 <h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>
 <form id="f"><input id="key" type="password" placeholder="Panel anahtarı (SENSEA_ADMIN_KEY)" autocomplete="current-password"><button>Aç</button></form>
-<div id="err" class="err"></div><div id="out"></div><div id="rep"></div><div id="act"></div>
+<div id="err" class="err"></div><div id="out"></div><div id="rep"></div><div id="rev"></div><div id="act"></div>
 <script>
 const $=s=>document.querySelector(s);let key=localStorage.getItem('sensea-admin')||'';
 if(key){$('#key').value=key;load()}
@@ -196,7 +196,7 @@ $('#f').onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();localStorage.
 async function load(){$('#err').textContent='';
  const r=await fetch('/admin/api/stats',{headers:{'X-Admin-Key':key}});
  if(!r.ok){$('#err').textContent=r.status===404?'Anahtar yanlış ya da panel kapalı.':'Sunucu hatası ('+r.status+'). Sunucu uyanıyorsa biraz bekleyip tekrar dene.';return}
- render(await r.json());loadRep();loadAct()}
+ render(await r.json());loadRep();showRev();loadAct()}
 async function loadAct(){const r=await fetch('/admin/api/activity',{headers:{'X-Admin-Key':key}});if(r.ok)renderAct(await r.json())}
 async function block(id,b){if(!confirm(b?'Bu hesap engellensin mi? Oturumu kapanır ve tekrar giremez.':'Engel kaldırılsın mı?'))return;
  await fetch('/admin/api/block',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,blocked:b})});loadAct()}
@@ -213,6 +213,12 @@ function renderRep(list){const why={inappropriate:'Uygunsuz',broken:'Yanlış / 
  $('#rep').innerHTML='<h2>Bildirimler · '+open+' açık</h2><div class="card"><table class="act">'+
   (list.length?list.map(row).join(''):'<tr><td class="muted" style="text-align:left">Henüz bildirim yok</td></tr>')+'</table></div>'+
   '<p class="muted" style="font-size:12.5px;margin-top:10px">Kullanıcıların bildirdiği yapay zeka içerikleri. Görseller saklanmaz; kayıtlar 90 gün sonra silinir.</p>'}
+function showRev(){$('#rev').innerHTML='<h2>Mağaza inceleme hesabı</h2><div class="card"><p class="muted" style="margin:0 0 10px">Google Play ve App Store incelemesi için Premium Plus bir test hesabı kurar (örnek günlük girişleriyle). Her basışta şifre yenilenir ve eski oturumlar kapanır.</p>'+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="revMail" value="review@example.com" style="min-width:220px"><select id="revLoc" style="height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);padding:0 10px"><option value="tr">Türkçe örnekler</option><option value="en">English samples</option></select><button onclick="makeRev()">Oluştur / şifreyi yenile</button></div><div id="revOut"></div></div>'}
+async function makeRev(){if(!confirm('İnceleme hesabı kurulsun mu? Varsa şifresi değişir.'))return;
+ const r=await fetch('/admin/api/review-account',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({email:$('#revMail').value.trim(),locale:$('#revLoc').value})});
+ if(!r.ok){$('#revOut').innerHTML='<p class="err">Olmadı ('+r.status+').</p>';return}const d=await r.json();
+ $('#revOut').innerHTML='<div style="margin-top:12px;padding:12px;border:1px dashed var(--ln);border-radius:10px"><div>E-posta: <b>'+esc(d.email)+'</b></div><div>Şifre: <b style="font-family:ui-monospace,monospace">'+esc(d.password)+'</b></div><div class="muted" style="font-size:12.5px;margin-top:6px">Plan: Premium Plus · '+d.entries+' örnek giriş. Bu şifre bir daha gösterilmez; mağaza formuna hemen kopyala ve kimseyle sohbette paylaşma.</div></div>'}
 function ago(ts){const m=Math.round((Date.now()/1000-ts)/60);return m<1?'şimdi':m<60?m+' dk önce':m<1440?Math.round(m/60)+' sa önce':Math.round(m/1440)+' gün önce'}
 function renderAct(a){const max=Math.max(1,...a.hours);
  const bars=a.hours.map((v,h)=>'<div title="'+h+':00 · '+v+'" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:'+(v/max*110)+'px;background:#3F49D8;border-radius:3px;min-height:2px"></div><span style="font-size:10px;color:var(--t2)">'+(h%3===0?h:'')+'</span></div>').join('');
