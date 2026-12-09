@@ -76,6 +76,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Açılışta "Bugünün planı: Toplantı · 8°C" kartı. Kombin **asla** kendiliğinden üretilmez; sadece "Kombinimi oluştur" ile (planın etkinliği `OCCASION_FOR` ile kombin türüne çevrilir).
   - Planlar `t:<YYYY-MM-DD>` anahtarıyla senkronlanır; geçmiş günler budanır. Tahmin `weather.getForecast()` (Open-Meteo, sadece izin varsa).
   - Saf mantık testleri: `mobile/tests/*.test.mjs`, `npm test` (Node 22 `node --test`).
+- **Premium 7 gün deneme teklifi (`mobile/src/lib/trialOffer.ts`, `paywall?offer=trial`):**
+  - Ücretsiz kullanıcı haftalık görsel sınırına (`RENDER_LIMIT` → `quota`) takılınca, haftada en fazla bir kez (`profile.trialOfferWeek`, cihaza özel) "Bu haftaki ücretsiz görsellerin bitti. Premium'u 7 gün ücretsiz dene." ekranı. Ücretli kullanıcıya hiç gösterilmez.
+  - Deneme sadece mağaza gerçekten veriyorsa vaat edilir: iOS'ta Premium aylık ürünün ücretsiz 7 günlük tanıtım teklifi + RevenueCat `checkTrialOrIntroductoryPriceEligibility` = ELIGIBLE (UNKNOWN sayılmaz); Android'de Play'in listelediği ücretsiz 7 günlük teklif (ölçüt "Yeni müşteri edinme" olmalı; `rc-ignore-offer` etiketli teklifler atlanır). Yoksa normal paywall açılır.
+  - Ekranda otomatik yenileme ve iptal metni, geri yükleme, koşullar/gizlilik bağlantıları ve "Tüm planları gör" var. Web'de mağaza yok; `EXPO_PUBLIC_FAKE_TRIAL=1` sadece yerel web derlemesinde örnek teklif gösterir, canlıda kullanma.
+  - Olaylar (sadece sayaç, ödeme bilgisi yok): `trial_offer_view`, `trial_offer_select`, `trial_purchase_start`, `trial_purchase_done`, `trial_purchase_cancel`, `trial_purchase_fail`, `trial_converted`, `trial_expired` (son ikisi uygulama açılınca RevenueCat `periodType` TRIAL'dan çıkınca, `profile.inTrial`).
+  - Sunucu planı RevenueCat'ten doğrular; deneme süresince Premium sayılır. "free" yanıtı 20 sn, ücretli yanıt 5 dk önbellekte durur (satın alma sonrası hemen geçerli olsun diye).
 - **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
@@ -93,7 +99,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
-  - Durum `src/lib/store.ts`'de (persist sürümü 11). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
+  - Durum `src/lib/store.ts`'de (persist sürümü 12). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`, `t:` (planlar). Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
 - **Tasarım:**
@@ -125,7 +131,7 @@ SENSEA_DEV_TIERS=1 SENSEA_DB=/tmp/s.db python -m uvicorn app.main:app --port 800
 # Mobil
 cd mobile
 npx tsc --noEmit && npx eslint src
-npm test                                   # saf mantık testleri (planlayıcı)
+npm test                                   # saf mantık testleri (planlayıcı, deneme teklifi)
 npx expo start
 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 EXPO_PUBLIC_DEV_TIER=plus npx expo export -p web --output-dir /tmp/webdist   # yerel web derlemesi
 ```

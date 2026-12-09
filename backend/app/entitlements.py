@@ -39,6 +39,8 @@ LIMITS = {
 
 _cache: dict[str, tuple[float, str]] = {}
 _CACHE_S = 300
+# A "free" answer is kept briefly: right after a purchase or a store trial starts, the next image must see the new plan.
+_CACHE_FREE_S = 20
 
 
 async def resolve_tier(user_id: str | None, dev_tier: str | None = None) -> str:
@@ -47,7 +49,7 @@ async def resolve_tier(user_id: str | None, dev_tier: str | None = None) -> str:
     if not user_id or not RC_SECRET:
         return "free"
     hit = _cache.get(user_id)
-    if hit and time.monotonic() - hit[0] < _CACHE_S:
+    if hit and time.monotonic() - hit[0] < (_CACHE_FREE_S if hit[1] == "free" else _CACHE_S):
         return hit[1]
     tier = "free"
     try:

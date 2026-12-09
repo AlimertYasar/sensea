@@ -404,6 +404,12 @@ const tr = {
 
   paywallTitle: 'Sensea Premium',
   paywallSub: 'Hislerine göre kombini bir adım öteye taşı.',
+  trialOfferTitle: 'Bu haftaki ücretsiz görsellerin bitti.',
+  trialOfferSub: 'Premium’u 7 gün ücretsiz dene.',
+  trialOfferCta: '7 gün ücretsiz başla',
+  trialOfferTerms:
+    '7 gün ücretsiz, sonra {price}/ay. Deneme bitmeden en az 24 saat önce iptal etmezsen abonelik her ay otomatik yenilenir. İstediğin zaman mağaza hesabından iptal edebilirsin.',
+  trialOfferAll: 'Tüm planları gör',
   premium: 'Premium',
   plus: 'Premium Plus',
   premiumFeatures: ['Günde 60 kombin önerisi', 'Kombinlerin gerçekçi AI fotoğrafları (ayda 30)', 'Öncelikli yeni özellikler'],
@@ -959,6 +965,12 @@ const en: Dict = {
 
   paywallTitle: 'Sensea Premium',
   paywallSub: 'Take dressing for your mood one step further.',
+  trialOfferTitle: 'You’ve used this week’s free images.',
+  trialOfferSub: 'Try Premium free for 7 days.',
+  trialOfferCta: 'Start 7 days free',
+  trialOfferTerms:
+    '7 days free, then {price}/month. Unless you cancel at least 24 hours before the trial ends, the subscription renews automatically every month. Cancel any time in your store account.',
+  trialOfferAll: 'See all plans',
   premium: 'Premium',
   plus: 'Premium Plus',
   premiumFeatures: ['Up to 60 outfit suggestions a day', 'Realistic AI photos of your outfits (30 a month)', 'New features first'],

@@ -9,8 +9,10 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { track } from './analytics';
 import { DEV_TIER } from './api';
 import { useStore } from './store';
+import { findTrialOffer, type PackageLike, type TrialOffer, trialTransition } from './trialOffer';
 import type { Tier } from './types';
 
 const KEY = Platform.select({
@@ -25,10 +27,22 @@ export const purchasesAvailable =
 type RC = typeof import('react-native-purchases').default;
 let rc: RC | null = null;
 
-function tierFrom(info: { entitlements: { active: Record<string, unknown> } }): Tier {
+type Info = { entitlements: { active: Record<string, { periodType?: string } | undefined> } };
+
+function tierFrom(info: Info): Tier {
   if (info.entitlements.active.plus) return 'plus';
   if (info.entitlements.active.premium) return 'premium';
   return 'free';
+}
+
+/** Applies the tier and counts a store trial turning into a paid plan (or ending), once. */
+function applyInfo(info: Info) {
+  const st = useStore.getState();
+  st.setTier(tierFrom(info));
+  const active = info.entitlements.active.plus ?? info.entitlements.active.premium;
+  const next = trialTransition(!!st.profile.inTrial, active ? (active.periodType ?? 'NORMAL').toUpperCase() : null);
+  if (next.inTrial !== !!st.profile.inTrial) st.setProfile({ inTrial: next.inTrial });
+  if (next.event) track(next.event);
 }
 
 export async function initPurchases(installId: string) {
@@ -42,8 +56,8 @@ export async function initPurchases(installId: string) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     rc = require('react-native-purchases').default as RC;
     rc.configure({ apiKey: KEY!, appUserID: installId });
-    rc.addCustomerInfoUpdateListener((info) => useStore.getState().setTier(tierFrom(info)));
-    useStore.getState().setTier(tierFrom(await rc.getCustomerInfo()));
+    rc.addCustomerInfoUpdateListener(applyInfo);
+    applyInfo(await rc.getCustomerInfo());
   } catch (e) {
     console.warn('RevenueCat init failed', e);
   }
@@ -75,7 +89,7 @@ export async function buy(plan: Plan): Promise<boolean> {
   if (!rc) return false;
   try {
     const { customerInfo } = await rc.purchasePackage(plan.pkg as any);
-    useStore.getState().setTier(tierFrom(customerInfo));
+    applyInfo(customerInfo);
     return true;
   } catch (e: any) {
     if (e?.userCancelled) return false;
@@ -83,12 +97,49 @@ export async function buy(plan: Plan): Promise<boolean> {
   }
 }
 
+/**
+ * The Premium 7-day free trial the store will really give this user, or null (then show the normal paywall).
+ * iOS asks RevenueCat for intro eligibility; Google Play only lists offers the user is eligible for.
+ */
+export async function getTrialOffer(): Promise<TrialOffer | null> {
+  if (!rc || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return null;
+  try {
+    const pkgs = (await rc.getOfferings()).current?.availablePackages ?? [];
+    let elig: Record<string, number> = {};
+    if (Platform.OS === 'ios') {
+      const ids = pkgs.map((p) => p.product.identifier);
+      const res = ids.length ? await rc.checkTrialOrIntroductoryPriceEligibility(ids) : {};
+      elig = Object.fromEntries(Object.entries(res).map(([k, v]) => [k, v.status as number]));
+    }
+    return findTrialOffer(pkgs as unknown as PackageLike[], Platform.OS, elig);
+  } catch (e) {
+    console.warn('trial offer check failed', e);
+    return null;
+  }
+}
+
+/** Starts the trial. 'done' | 'cancel'; throws on store errors. */
+export async function buyTrial(offer: TrialOffer): Promise<'done' | 'cancel'> {
+  if (!rc) return 'cancel';
+  try {
+    const pkgs = (await rc.getOfferings()).current?.availablePackages ?? [];
+    const pkg = pkgs.find((p) => p.identifier === offer.packageId);
+    if (!pkg) throw new Error('trial package missing');
+    const opt = offer.optionId ? pkg.product.subscriptionOptions?.find((o) => o.id === offer.optionId) : null;
+    const { customerInfo } = opt ? await rc.purchaseSubscriptionOption(opt) : await rc.purchasePackage(pkg);
+    applyInfo(customerInfo);
+    return 'done';
+  } catch (e: any) {
+    if (e?.userCancelled) return 'cancel';
+    throw e;
+  }
+}
+
 export async function restore(): Promise<Tier> {
   if (!rc) return useStore.getState().tier;
   const info = await rc.restorePurchases();
-  const tier = tierFrom(info);
-  useStore.getState().setTier(tier);
-  return tier;
+  applyInfo(info);
+  return tierFrom(info);
 }
 
 export const manageUrl = Platform.select({
@@ -101,7 +152,7 @@ export async function purchasesLogIn(accountId: string) {
   if (!rc) return;
   try {
     const { customerInfo } = await rc.logIn(accountId);
-    useStore.getState().setTier(tierFrom(customerInfo));
+    applyInfo(customerInfo);
   } catch (e) {
     console.warn('RevenueCat logIn failed', e);
   }

@@ -16,6 +16,7 @@ import { fmt, useLocale, useT } from '@/lib/i18n';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
+import { shouldOfferTrial } from '@/lib/trialOffer';
 import { F, makeStyles, R, readableOn, S, T, useColors, withAlpha } from '@/lib/theme';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs } from '@/lib/prefs';
@@ -160,7 +161,10 @@ export default function Result() {
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       if (code === 'premium') router.push('/paywall');
-      else if (code === 'quota' && tier === 'free') router.push('/paywall');
+      else if (code === 'quota' && tier === 'free') {
+        const lastWeek = useStore.getState().profile.trialOfferWeek;
+        router.push(shouldOfferTrial({ tier, code, lastWeek }) ? '/paywall?offer=trial' : '/paywall');
+      }
       else
         setRenderMsg(
           code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric,
