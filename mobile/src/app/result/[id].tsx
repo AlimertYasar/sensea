@@ -31,12 +31,12 @@ export default function Result() {
   const t = useT();
   const locale = useLocale();
   const pct = (v: number) => (locale === 'tr' ? `%${Math.round(v * 100)}` : `${Math.round(v * 100)}%`);
-  const { id, auto } = useLocalSearchParams<{ id: string; auto?: string }>();
+  const { id, auto, o } = useLocalSearchParams<{ id: string; auto?: string; o?: string }>();
   const entry = useStore((s) => s.entries.find((e) => e.id === id));
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const setFeedback = useStore((s) => s.setFeedback);
   const setWorn = useStore((s) => s.setWorn);
-  const [idx, setIdx] = useState(0);
+  const [idx, setIdx] = useState(() => (o === '1' ? 1 : 0)); // opened from Saved on the second outfit
   const [rendering, setRendering] = useState(false);
   const [renderMsg, setRenderMsg] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);

@@ -110,6 +110,9 @@ export const T = {
   label: { fontFamily: F.bodySemi, fontSize: 11, lineHeight: 14, letterSpacing: 1.1 },
 } as const;
 
+/** The filled heart (saved + liked): the one fixed accent colour in the app. */
+export const HEART = '#E5484D';
+
 export const R = { chip: 999, button: 12, input: 14, card: 16, board: 16, swatch: 0 } as const;
 
 export const S = { gutter: 20, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 36 } as const;
