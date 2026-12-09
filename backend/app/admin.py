@@ -90,6 +90,79 @@ async def stats(q) -> dict:
     }
 
 
+TZ_OFFSET = 3 * 3600  # panel shows Istanbul time
+KINDS = ("recommend", "swap", "render", "tag", "signup", "login")
+
+
+async def activity(q, free_budget: int) -> dict:
+    """Security view: who did how much, when, from how many networks; with simple bot signals."""
+    now = int(time.time())
+    day_ago, week_ago = now - 86400, now - 7 * 86400
+    rows = await q("SELECT ts, user, kind, ip FROM activity WHERE ts >= ?", (week_ago,))
+    per: dict[str, dict] = {}
+    hours = [0] * 24
+    ip_users: dict[str, set] = {}
+    for r in rows:
+        u, ts, kind, ip = r["user"], int(r["ts"]), r["kind"], r["ip"] or ""
+        p = per.setdefault(u, {"d1": {k: 0 for k in KINDS}, "d7": 0, "last": 0, "first": ts, "ips": set(),
+                               "hourly": {}})
+        p["d7"] += 1
+        p["last"] = max(p["last"], ts)
+        p["first"] = min(p["first"], ts)
+        if ip:
+            p["ips"].add(ip)
+            ip_users.setdefault(ip, set()).add(u)
+        if ts >= day_ago:
+            p["d1"][kind] = p["d1"].get(kind, 0) + 1
+            h = ts // 3600
+            p["hourly"][h] = p["hourly"].get(h, 0) + 1
+        if kind in ("recommend", "swap", "render"):
+            hours[((ts + TZ_OFFSET) // 3600) % 24] += 1
+
+    ids = [u[2:] for u in per if u.startswith("u:")]
+    info: dict[str, dict] = {}
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        for r in await q(f"SELECT id, email, created, blocked, granted_tier, stripe_tier FROM users WHERE id IN "
+                         f"({','.join('?' * len(chunk))})", tuple(chunk)):
+            info[r["id"]] = r
+
+    shared = {ip: us for ip, us in ip_users.items() if len(us) >= 3}
+    users = []
+    for u, p in per.items():
+        d1 = p["d1"]
+        total1 = sum(d1.values())
+        peak = max(p["hourly"].values(), default=0)
+        acct = info.get(u[2:], {}) if u.startswith("u:") else {}
+        flags = []
+        if peak >= 20:
+            flags.append(f"1 saatte {peak} işlem")
+        if d1.get("recommend", 0) + d1.get("swap", 0) >= 60:
+            flags.append("günlük işlem çok yüksek")
+        if len(p["ips"]) >= 6:
+            flags.append(f"{len(p['ips'])} farklı ağ")
+        if any(u in us for us in shared.values()):
+            flags.append("ağını 3+ hesap paylaşıyor")
+        users.append({
+            "id": u[2:] if u.startswith("u:") else u, "email": acct.get("email") or u,
+            "created": acct.get("created"), "blocked": bool(acct.get("blocked")),
+            "today": d1, "total_24h": total1, "total_7d": p["d7"], "peak_hour": peak,
+            "networks": len(p["ips"]), "last": p["last"], "flags": flags,
+        })
+    users.sort(key=lambda x: (len(x["flags"]) > 0, x["total_24h"], x["total_7d"]), reverse=True)
+
+    budget_used = await q("SELECT n FROM usage WHERE user='all' AND kind='free_render_day' AND period=?",
+                          (datetime.now(timezone.utc).strftime("%Y-%m-%d"),))
+    blocked = await q("SELECT id, email FROM users WHERE blocked=1", ())
+    return {
+        "generated": now, "users": users[:60], "hours": hours,
+        "shared_networks": [{"net": ip[:8], "accounts": len(us)} for ip, us in
+                            sorted(shared.items(), key=lambda kv: -len(kv[1]))[:10]],
+        "free_renders_today": int(budget_used[0]["n"]) if budget_used else 0, "free_budget": free_budget,
+        "blocked": [{"id": b["id"], "email": b["email"]} for b in blocked],
+    }
+
+
 PAGE = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Sensea · Panel</title>
 <style>
@@ -110,10 +183,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:8px 0;border
 form{display:flex;gap:8px;margin-top:20px}input{flex:1;height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);padding:0 12px;font-size:15px}
 button{height:44px;border:0;border-radius:10px;background:var(--tx);color:var(--bg);padding:0 18px;font-weight:600;font-size:15px;cursor:pointer}
 .err{color:#C0392B;margin-top:10px}.muted{color:var(--t2)}
+table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{height:32px;padding:0 12px;font-size:13px}
+.tag{font-size:11px;background:#C0392B;color:#fff;border-radius:6px;padding:2px 6px}
 </style></head><body><main>
 <h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>
 <form id="f"><input id="key" type="password" placeholder="Panel anahtarı (SENSEA_ADMIN_KEY)" autocomplete="current-password"><button>Aç</button></form>
-<div id="err" class="err"></div><div id="out"></div>
+<div id="err" class="err"></div><div id="out"></div><div id="act"></div>
 <script>
 const $=s=>document.querySelector(s);let key=localStorage.getItem('sensea-admin')||'';
 if(key){$('#key').value=key;load()}
@@ -121,7 +196,27 @@ $('#f').onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();localStorage.
 async function load(){$('#err').textContent='';
  const r=await fetch('/admin/api/stats',{headers:{'X-Admin-Key':key}});
  if(!r.ok){$('#err').textContent=r.status===404?'Anahtar yanlış ya da panel kapalı.':'Sunucu hatası ('+r.status+'). Sunucu uyanıyorsa biraz bekleyip tekrar dene.';return}
- render(await r.json())}
+ render(await r.json());loadAct()}
+async function loadAct(){const r=await fetch('/admin/api/activity',{headers:{'X-Admin-Key':key}});if(r.ok)renderAct(await r.json())}
+async function block(id,b){if(!confirm(b?'Bu hesap engellensin mi? Oturumu kapanır ve tekrar giremez.':'Engel kaldırılsın mı?'))return;
+ await fetch('/admin/api/block',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,blocked:b})});loadAct()}
+function ago(ts){const m=Math.round((Date.now()/1000-ts)/60);return m<1?'şimdi':m<60?m+' dk önce':m<1440?Math.round(m/60)+' sa önce':Math.round(m/1440)+' gün önce'}
+function renderAct(a){const max=Math.max(1,...a.hours);
+ const bars=a.hours.map((v,h)=>'<div title="'+h+':00 · '+v+'" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:'+(v/max*110)+'px;background:#3F49D8;border-radius:3px;min-height:2px"></div><span style="font-size:10px;color:var(--t2)">'+(h%3===0?h:'')+'</span></div>').join('');
+ const pct=Math.round(a.free_renders_today/Math.max(1,a.free_budget)*100);
+ const row=u=>'<tr'+(u.flags.length?' style="background:rgba(192,57,43,.08)"':'')+'><td style="text-align:left"><b>'+u.email+'</b>'+(u.blocked?' <span class="tag">engelli</span>':'')+
+  (u.flags.length?'<div style="color:#C0392B;font-size:12.5px">⚠ '+u.flags.join(' · ')+'</div>':'')+'<div class="muted" style="font-size:12.5px">Son işlem '+ago(u.last)+' · '+u.networks+' ağ</div></td>'+
+  '<td>'+u.today.recommend+'</td><td>'+u.today.swap+'</td><td>'+u.today.render+'</td><td>'+u.total_24h+'</td><td>'+u.total_7d+'</td><td>'+u.peak_hour+'</td>'+
+  '<td>'+(u.id.startsWith('u_')?'<button class="sm" data-id="'+u.id+'" data-b="'+(u.blocked?0:1)+'" onclick="block(this.dataset.id,this.dataset.b==1)">'+(u.blocked?'Engeli kaldır':'Engelle')+'</button>':'')+'</td></tr>';
+ $('#act').innerHTML='<h2>Güvenlik · son 7 gün</h2><div class="grid">'+
+  '<div class="k"><span>Bugün ücretsiz görsel</span><b>'+a.free_renders_today+' / '+a.free_budget+'</b><span>%'+pct+' günlük bütçe</span></div>'+
+  '<div class="k"><span>Şüpheli hesap</span><b>'+a.users.filter(u=>u.flags.length).length+'</b><span>işaretli kullanıcı</span></div>'+
+  '<div class="k"><span>3+ hesaplı ağ</span><b>'+a.shared_networks.length+'</b><span>aynı internet bağlantısı</span></div>'+
+  '<div class="k"><span>Engelli hesap</span><b>'+a.blocked.length+'</b></div></div>'+
+  '<h2>Saatlere göre işlem (kombin, değiştirme, görsel)</h2><div class="card"><div style="display:flex;height:130px;align-items:flex-end">'+bars+'</div></div>'+
+  '<h2>Kullanıcı etkinliği</h2><div class="card" style="overflow-x:auto"><table class="act"><tr class="muted"><td style="text-align:left">Hesap</td><td>Kombin<br>24 sa</td><td>Değiştir<br>24 sa</td><td>Görsel<br>24 sa</td><td>Toplam<br>24 sa</td><td>Toplam<br>7 gün</td><td>En yoğun<br>1 saat</td><td></td></tr>'+
+  (a.users.length?a.users.map(row).join(''):'<tr><td class="muted" style="text-align:left">Henüz kayıt yok</td></tr>')+'</table></div>'+
+  '<p class="muted" style="font-size:12.5px;margin-top:10px">İşlem kayıtları 30 gün tutulur; IP adresleri sadece tuzlanmış özet olarak saklanır ("ağ" sayısı bundan gelir).</p>'}
 function n(x){return new Intl.NumberFormat('tr-TR').format(x)}
 function chart(series){const W=1000,H=180,P=24,max=Math.max(1,...series.map(s=>Math.max(s.outfits,s.active,s.signups)));
  const x=i=>P+i*(W-2*P)/(series.length-1),y=v=>H-P-(v/max)*(H-2*P);
