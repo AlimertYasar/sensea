@@ -72,8 +72,13 @@ LATER_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT, created INTEGER, payload TEXT, "
     "up INTEGER DEFAULT 0, down INTEGER DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS shares_user ON shares (user_id)",
+    # a user's report of AI content (an outfit text or its photo); the photo itself is never stored
+    "CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, user_id TEXT, created INTEGER, target TEXT, "
+    "reason TEXT, note TEXT, summary TEXT, resolved INTEGER DEFAULT 0)",
+    "CREATE INDEX IF NOT EXISTS reports_created ON reports (created)",
 ]
 SHARE_DAYS = 30
+REPORT_DAYS = 90
 
 # well-known throwaway inbox domains (bots use them to farm free quotas)
 DISPOSABLE = {
@@ -339,8 +344,32 @@ class Accounts:
         col = "up" if up else "down"
         await self.q(f"UPDATE shares SET {col}=COALESCE({col},0)+1 WHERE id=?", (sid,))
 
+    # -- reports of AI content (kept 90 days)
+    async def add_report(self, user_id: str, target: str, reason: str, note: str, summary: dict) -> str:
+        rid = secrets.token_urlsafe(8)
+        await self.q("DELETE FROM reports WHERE created<?", (_now() - REPORT_DAYS * 86400,))
+        await self.q("INSERT INTO reports (id, user_id, created, target, reason, note, summary, resolved) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+                     (rid, user_id, _now(), target, reason, note, json.dumps(summary, ensure_ascii=False)))
+        return rid
+
+    async def reports(self, limit: int = 100) -> list[dict]:
+        await self.q("DELETE FROM reports WHERE created<?", (_now() - REPORT_DAYS * 86400,))
+        rows = await self.q("SELECT r.*, u.email AS email FROM reports r LEFT JOIN users u ON u.id = r.user_id "
+                            "ORDER BY r.resolved ASC, r.created DESC LIMIT ?", (limit,))
+        return [{"id": r["id"], "user_id": r["user_id"], "email": r["email"], "created": r["created"],
+                 "target": r["target"], "reason": r["reason"], "note": r["note"] or "",
+                 "summary": json.loads(r["summary"] or "{}"), "resolved": bool(r["resolved"])} for r in rows]
+
+    async def resolve_report(self, rid: str, resolved: bool) -> bool:
+        if not await self.q("SELECT id FROM reports WHERE id=?", (rid,)):
+            return False
+        await self.q("UPDATE reports SET resolved=? WHERE id=?", (1 if resolved else 0, rid))
+        return True
+
     async def delete_user(self, user_id: str) -> None:
         for sql in ("DELETE FROM user_data WHERE user_id=?", "DELETE FROM sessions WHERE user_id=?",
+                    "DELETE FROM reports WHERE user_id=?",
                     "DELETE FROM referrals WHERE invitee=?", "DELETE FROM shares WHERE user_id=?",
                     "DELETE FROM identities WHERE user_id=?", "DELETE FROM users WHERE id=?"):
             await self.q(sql, (user_id,))

@@ -233,4 +233,20 @@ export interface SharePayload {
   image?: string; // model photo as a JPEG data URI
 }
 export const createShare = (p: SharePayload) => call<{ id: string; url: string }>('/v1/share', '', p);
+// ---------------------------------------------------------------- reporting AI content
+export type ReportTarget = 'image' | 'text';
+export type ReportReason = 'inappropriate' | 'broken' | 'other';
+export interface ReportPayload {
+  target: ReportTarget;
+  reason: ReportReason;
+  note: string;
+  entry_id: string;
+  outfit_index: number;
+  title: string;
+  emotion: string;
+  items: string[];
+  text: string;
+  locale: Locale;
+}
+export const reportContent = (p: ReportPayload) => call<{ id: string }>('/v1/report', '', p);
 export const shareVotes = (id: string) => call<{ up: number; down: number }>(`/v1/share/${encodeURIComponent(id)}`, '');

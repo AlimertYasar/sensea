@@ -9,6 +9,7 @@ export type EventName =
   | 'prefs_changed' | 'error' | 'swap' | 'reminder_on' | 'weekly_view' | 'anchor_outfit'
   | 'signup' | 'login' | 'account_deleted' | 'invite_share'
   | 'entries_deleted'
+  | 'content_report'
   | 'ask_friends'
   | 'challenge_done' | 'capsule_view' | 'report_view';
 
