@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Screen, TopBar, Txt } from '@/components/ui';
 import type { ChallengeKey } from '@/lib/challenges';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { R, S, makeStyles, useColors, T } from '@/lib/theme';
 import { useChallenges } from '@/lib/useChallenges';
 
 // where each challenge is done
@@ -95,6 +95,6 @@ const useStyles = makeStyles((C) =>
     track: { height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden', marginTop: 4 },
     fill: { height: 6, borderRadius: 3, backgroundColor: C.brand },
     badges: { flexDirection: 'row', marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
-    big: { fontFamily: F.display, fontSize: 30, lineHeight: 36, color: C.text, marginTop: 2 },
+    big: { ...T.h1, color: C.text, marginTop: 2 },
   }),
 );
