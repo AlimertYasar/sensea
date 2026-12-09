@@ -13,7 +13,6 @@ import { buy, getPlans, type Plan, purchasesAvailable, restore } from '@/lib/pur
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 
-const EULA = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 export default function Paywall() {
   const C = useColors();
   const styles = useStyles();
@@ -91,7 +90,12 @@ export default function Paywall() {
         onPress={() => setSelected(key)}
         style={[styles.card, on && styles.cardOn]}>
         <View style={styles.cardHead}>
-          <Txt v="h2">{key === 'plus' ? t.plus : t.premium}</Txt>
+          <View style={{ flex: 1 }}>
+            <Txt v="h2">{key === 'plus' ? t.plus : t.premium}</Txt>
+            <Txt v="bodySemi" style={{ marginTop: 2 }}>
+              {(own.find((p) => p.period === 'month')?.price ?? (key === 'plus' ? t.plusPrice : t.premiumPrice)) + t.perMonth}
+            </Txt>
+          </View>
           {current && (
             <View style={styles.badge}>
               <Txt v="tiny">{t.currentPlan}</Txt>
@@ -161,16 +165,15 @@ export default function Paywall() {
         )
       )}
 
-      {Platform.OS !== 'web' && (
-        <>
-          <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.xl }} />
-          <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.xl }}>
-            {t.legal}
-          </Txt>
-        </>
-      )}
+      <Txt v="small" color={C.textDim} style={{ marginTop: S.xl }}>
+        {t.renewNote}
+      </Txt>
+      <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.lg }} />
+      <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.lg }}>
+        {t.legal}
+      </Txt>
       <View style={styles.links}>
-        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(EULA)}>
+        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
           <Txt v="tiny" color={C.textDim} style={styles.link}>
             {t.terms}
           </Txt>
@@ -192,6 +195,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: R.chip, backgroundColor: C.surfaceHigh },
   feature: { flexDirection: 'row', gap: 10 },
-  links: { flexDirection: 'row', gap: S.xl, marginTop: S.md },
+  links: { flexDirection: 'row', gap: S.xl, marginTop: S.md, marginBottom: S.lg },
   link: { textDecorationLine: 'underline' },
 }));

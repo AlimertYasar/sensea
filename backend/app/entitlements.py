@@ -33,7 +33,7 @@ LIMITS = {
     "premium": {"recommend_day": int(os.getenv("SENSEA_PREMIUM_DAILY", "60")),
                 "render_month": int(os.getenv("SENSEA_PREMIUM_RENDERS", "30")), "tag_month": 0, "swap_day": 300},
     "plus": {"recommend_day": int(os.getenv("SENSEA_PLUS_DAILY", "100")),
-             "render_month": int(os.getenv("SENSEA_PLUS_RENDERS", "100")),
+             "render_month": int(os.getenv("SENSEA_PLUS_RENDERS", "60")),
              "tag_month": int(os.getenv("SENSEA_PLUS_TAGS", "400")), "swap_day": 300},
 }
 
