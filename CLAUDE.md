@@ -70,6 +70,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Öncelik: duygu paletinin vurgu rengi (redmean < 80, eval'deki eşik) > kaçınılan renkler > uyum. Yedek renk önce paletten, sonra klasik nötrlerden.
   - `color_science.py` ve `color_distance()` değişmedi. Kurallar ve eşikler: `docs/research/color-validation-spec.md`.
   - Ölçüm: `python -m evals.color_eval` (etiketli vakalar) ve `python -m evals.run` içindeki "colour:" satırları.
+- **Yarını planla (`mobile/src/lib/planner.ts`, `PlannerSheet`):**
+  - Bugün ekranındaki "Yarını planla" satırı; en fazla 7 gün sonrası. Etkinlik (iş, okul, günlük, davet, spor, seyahat), isteğe bağlı duygu ve not (≤80).
+  - Akşam bildirimi "Yarın neyin var?" (Ayarlar > Hatırlatmalar, varsayılan 21:00, kapalı başlar). Planlı günün sabahında sabah saatinde bildirim: etkinlik + tahmin + stil.
+  - Açılışta "Bugünün planı: Toplantı · 8°C" kartı. Kombin **asla** kendiliğinden üretilmez; sadece "Kombinimi oluştur" ile (planın etkinliği `OCCASION_FOR` ile kombin türüne çevrilir).
+  - Planlar `t:<YYYY-MM-DD>` anahtarıyla senkronlanır; geçmiş günler budanır. Tahmin `weather.getForecast()` (Open-Meteo, sadece izin varsa).
+  - Saf mantık testleri: `mobile/tests/*.test.mjs`, `npm test` (Node 22 `node --test`).
 - **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
@@ -87,9 +93,9 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Durum ve çeviri:**
-  - Durum `src/lib/store.ts`'de (persist sürümü 10). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
+  - Durum `src/lib/store.ts`'de (persist sürümü 11). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
-- **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`. Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
+- **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`, `t:` (planlar). Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
 - **Tasarım:**
   - Açık tema: bg `#F5F2ED`, surface `#FBFAF7`, line `#E2DDD4`, text `#141414`, brand `#1A1A1A`.
   - Koyu tema: bg `#111111`, brand `#F3F1EC`.
@@ -119,6 +125,7 @@ SENSEA_DEV_TIERS=1 SENSEA_DB=/tmp/s.db python -m uvicorn app.main:app --port 800
 # Mobil
 cd mobile
 npx tsc --noEmit && npx eslint src
+npm test                                   # saf mantık testleri (planlayıcı)
 npx expo start
 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 EXPO_PUBLIC_DEV_TIER=plus npx expo export -p web --output-dir /tmp/webdist   # yerel web derlemesi
 ```

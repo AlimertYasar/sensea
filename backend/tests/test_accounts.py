@@ -428,3 +428,20 @@ def test_review_account_setup(monkeypatch):
     assert d2["password"] != d["password"]
     assert client.get("/v1/account", headers={"Authorization": f"Bearer {tok}"}).status_code == 401
     assert client.post("/v1/auth/login", json={"email": "review@example.com", "password": d["password"]}).status_code == 401
+
+
+def test_sync_carries_tomorrow_plans_between_devices():
+    _, reg = _register()
+    h = _auth(reg["token"])
+    plan = {"date": "2026-12-10", "activity": "work", "note": "sunum", "updatedAt": 100}
+    # phone A saves a plan
+    assert client.post("/v1/sync", json={"items": [{"k": "t:2026-12-10", "v": plan, "mtime": 100}]}, headers=h).json()["stored"] == 1
+    # phone B sees it, then deletes it; phone A gets the tombstone
+    got = {i["k"]: i["v"] for i in client.get("/v1/sync", headers=h).json()["items"]}
+    assert got["t:2026-12-10"] == plan
+    assert client.post("/v1/sync", json={"items": [{"k": "t:2026-12-10", "v": None, "mtime": 200}]}, headers=h).json()["stored"] == 1
+    got = {i["k"]: i["v"] for i in client.get("/v1/sync", headers=h).json()["items"]}
+    assert got["t:2026-12-10"] is None
+    # other letters stay rejected
+    r = client.post("/v1/sync", json={"items": [{"k": "x:2026-12-10", "v": 1, "mtime": 1}]}, headers=h)
+    assert r.status_code == 422
