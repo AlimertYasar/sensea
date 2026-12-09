@@ -64,7 +64,13 @@ interface State {
   /** the evening question was answered (or skipped) for this entry */
   markAsked: (id: string) => void;
   setShareId: (id: string, outfitIndex: number, shareId: string, withPhoto?: boolean) => void;
-  replaceItem: (id: string, outfitIndex: number, itemIndex: number, item: OutfitItem, text?: { why?: string | null; tip?: string | null }) => void;
+  replaceItem: (
+    id: string,
+    outfitIndex: number,
+    itemIndex: number,
+    item: OutfitItem,
+    text?: { why?: string | null; why_colors?: string | null; why_pieces?: string | null; tip?: string | null },
+  ) => void;
   clearHistory: () => void;
   /** delete some journal entries (synced to the account as deletions) */
   removeEntries: (ids: string[]) => void;
@@ -186,6 +192,9 @@ export const useStore = create<State>()(
                     ...o,
                     items: o.items.map((it, j) => (j === ii ? item : it)),
                     why: text?.why || o.why,
+                    // the two-part explanation is rewritten with the swap; if it wasn't, drop the stale parts
+                    why_colors: text?.why_colors || (text?.why ? null : o.why_colors),
+                    why_pieces: text?.why_pieces || (text?.why ? null : o.why_pieces),
                     tip: text?.tip || o.tip,
                   }
                 : o,

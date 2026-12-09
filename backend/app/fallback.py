@@ -216,6 +216,14 @@ TEXT = {
         "titles": ["Uyumlu Ton", "Ruh Hali Yükselt"],
         "vibes": ["Hissettiğinle aynı frekansta", "Hafif bir enerji dokunuşu"],
         "why": "{emo} hissine eşlik eden {c1} ve {c2} tonları, {style} çizgisinde bir araya geliyor.",
+        "why_colors": [
+            "{c1} ve {c2}, {emo_l} hissinin paletinden: insanlar bu duyguyu ortalamada bu tonlarla eşleştiriyor; "
+            "doygunluk da duygunun enerjisine göre ayarlandı.",
+            "Bu kombin duyguyu yansıtmak yerine {c1} ve {c2} gibi daha açık, orta doygunlukta tonlara yöneliyor; "
+            "bu tür renkler ortalamada daha hoş bulunuyor.",
+        ],
+        "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; canlı renk en fazla iki parçada, gerisi nötr.",
+        "weather": " {temp}°C olduğu için katmanlar ve ayakkabı havaya göre seçildi.",
         "tips": [
             "Tek bir renkli parçayı yüzüne yakın taşı; ilk o fark edilir.",
             "Kolları bir kez kıvır; kombine rahat bir hava katar.",
@@ -239,6 +247,14 @@ TEXT = {
         "titles": ["In Tune", "Gentle Lift"],
         "vibes": ["Matching how you feel", "A small spark of energy"],
         "why": "{c1} and {c2} keep company with your {emo} mood, put together in a {style} way.",
+        "why_colors": [
+            "{c1} and {c2} come from the {emo_l} palette: on average, people link this feeling with these tones, "
+            "and the saturation follows the feeling's energy.",
+            "Rather than mirroring the feeling, this outfit leans to lighter, medium-saturated tones like {c1} and {c2}, "
+            "which people tend to rate as more pleasant.",
+        ],
+        "why_pieces": "The pieces follow a {style} line and suit your day, with at most two vivid colours and the rest neutral.",
+        "weather": " At {temp}°C the layers and shoes follow the weather.",
         "tips": [
             "Keep the one coloured piece close to your face; it's what people notice first.",
             "Roll the sleeves once for an easier, lived-in feel.",
@@ -371,6 +387,10 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         "vibe": t["vibes"][idx],
         "items": items,
         "why": t["why"].format(emo=t["emo"][emo].lower() if lang == "en" else t["emo"][emo], c1=c1, c2=c2, style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix)),
+        "why_colors": t["why_colors"][idx].format(c1=c1[:1].upper() + c1[1:] if idx == 0 else lower_first(c1, lang), c2=c2,
+                                                  emo_l=t["emo"][emo].lower() if lang == "en" else t["emo"][emo].lower()),
+        "why_pieces": t["why_pieces"].format(style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix))
+        + (t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else ""),
         "tip": rng.choice(t["tips"]),
     }
 

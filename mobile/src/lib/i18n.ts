@@ -199,6 +199,11 @@ const tr = {
   savedCount: '{n} kombin',
   unsaveSelected: 'Kaydedilenlerden çıkar ({n})',
   outfitColors: 'Bu kombinin renkleri',
+  whyColors: 'Renkler',
+  whyPieces: 'Parçalar',
+  sourcesTitle: 'Kaynaklar',
+  sourcesNote:
+    'Renk seçimi renk–duygu araştırmalarındaki ortalama eğilimlere dayanır: insanların renkleri duygularla nasıl eşleştirdiği ve renkleri nasıl değerlendirdiği. Bir rengin ruh halini değiştirdiğine dair kesin bir kanıt yoktur; bu bir sağlık ya da terapi önerisi değildir.',
   select: 'Seç',
   done: 'Bitti',
   selectHint: 'Silmek istediğin girişlere dokun.',
@@ -768,6 +773,11 @@ const en: Dict = {
   savedCount: '{n} outfits',
   unsaveSelected: 'Remove from saved ({n})',
   outfitColors: 'Colours in this outfit',
+  whyColors: 'Colours',
+  whyPieces: 'Pieces',
+  sourcesTitle: 'Sources',
+  sourcesNote:
+    "The colours follow average tendencies from colour–emotion research: how people link colours with feelings and how they rate them. There is no firm evidence that a colour changes your mood; this is not health or therapy advice.",
   select: 'Select',
   done: 'Done',
   selectHint: 'Tap the entries you want to delete.',

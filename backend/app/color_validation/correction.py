@@ -106,10 +106,10 @@ def correct(outfit: Outfit, palette: list[str], avoid: set[str] = frozenset(), l
         used_fallback = True
 
     new_items = items
-    why, tip = outfit.why, outfit.tip
+    texts = {k: getattr(outfit, k) for k in ("why", "why_colors", "why_pieces", "tip")}
     for n in changed:
-        why, tip = _fix_text(why, outfit.items[n], new_items[n]), _fix_text(tip, outfit.items[n], new_items[n])
-    fixed = outfit.model_copy(update={"items": new_items, "why": why, "tip": tip})
+        texts = {k: (_fix_text(v, outfit.items[n], new_items[n]) if v else v) for k, v in texts.items()}
+    fixed = outfit.model_copy(update={"items": new_items, **texts})
     return fixed, CorrectionResult(before=before, after=current, changed=sorted(changed), used_fallback=used_fallback)
 
 

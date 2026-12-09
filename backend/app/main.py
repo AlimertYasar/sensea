@@ -363,14 +363,19 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     if tier != "plus":
         req.wardrobe = None
     item = None
-    why = tip = None
+    why = why_colors = why_pieces = tip = None
     if llm_enabled():
         try:
             raw = await swap_with_llm(req)
             item = validate_swap(raw, req)
             if item:
-                w, t = split_leak(raw.get("why"), raw.get("tip"))
-                why, tip = (w[:400] or None), (t[:240] or None)
+                c, t = split_leak(raw.get("why_colors"), raw.get("tip"))
+                p, t = split_leak(raw.get("why_pieces"), t)
+                why_colors, why_pieces, tip = (c[:320] or None), (p[:320] or None), (t[:240] or None)
+                why = " ".join(x for x in (why_colors, why_pieces) if x)[:640] or None
+                if not why:  # an answer in the older one-paragraph shape
+                    w, t = split_leak(raw.get("why"), raw.get("tip"))
+                    why, tip = (w[:400] or None), (t[:240] or None)
         except Exception as exc:
             log.warning("swap LLM failed: %s", type(exc).__name__)
     for attempt in range(4):  # fallback, retrying with new seeds until it yields a valid, different piece
@@ -381,7 +386,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     if not item:
         await _give_back_daily(user, ip, tier, "swap_day")
         raise HTTPException(status_code=422, detail="NO_ALTERNATIVE")
-    return SwapResponse(item=item, why=why, tip=tip)
+    return SwapResponse(item=item, why=why, why_colors=why_colors, why_pieces=why_pieces, tip=tip)
 
 
 @app.post("/v1/render", response_model=RenderResponse)

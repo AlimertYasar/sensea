@@ -41,7 +41,7 @@ def is_cold(req) -> bool:
     return bool(w) and (w.temp_c <= weather_rules.CLOSED_SHOES_C or w.condition == "snow")
 
 
-_MARKUP = re.compile(r"</?\s*(?:parameter|antml:[a-z_]+|invoke|function_calls|why|tip|vibe|title|name)\b[^>]*>?",
+_MARKUP = re.compile(r"</?\s*(?:parameter|antml:[a-z_]+|invoke|function_calls|why(?:_colors|_pieces)?|tip|vibe|title|name)\b[^>]*>?",
                      re.IGNORECASE)
 
 
@@ -55,7 +55,7 @@ def clean_text(s: object) -> str:
 def split_leak(why: object, tip: object) -> tuple[str, str]:
     """If the tip ended up inside 'why' (leaked markup), take it out and use it as the tip."""
     w, t = str(why or ""), str(tip or "")
-    m = re.search(r"</\s*why\s*>|<\s*parameter[^>]*name=[\"']?tip", w, re.IGNORECASE)
+    m = re.search(r"</\s*why(?:_\w+)?\s*>|<\s*parameter[^>]*name=[\"']?tip", w, re.IGNORECASE)
     if m:
         rest = re.sub(r"^[^<>]{0,30}>", "", w[m.end():])  # the rest of a '<parameter name="tip">' tag
         w = w[: m.start()]
@@ -182,13 +182,35 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
     items.sort(key=lambda i: SLOT_ORDER[i.slot])
     tr = req.locale == "tr"
     raw = {**raw}
-    raw["why"], raw["tip"] = split_leak(raw.get("why"), raw.get("tip"))
+    tip_raw = raw.get("tip")
+    colors_raw, pieces_raw = str(raw.get("why_colors") or ""), str(raw.get("why_pieces") or "")
+    # why_pieces leaked into why_colors ('</why_colors> <parameter name="why_pieces">...'): split it back out
+    m = re.search(r"</\s*why_colors\s*>|<\s*parameter[^>]*name=[\"']?why_pieces", colors_raw, re.IGNORECASE)
+    if m:
+        rest = re.sub(r"^[^<>]{0,30}>", "", colors_raw[m.end():])
+        colors_raw = colors_raw[: m.start()]
+        pieces_raw = pieces_raw or rest
+    colors_txt, tip_a = split_leak(colors_raw, tip_raw)
+    pieces_txt, tip_b = split_leak(pieces_raw, tip_a)
+    colors_txt, pieces_txt = _clip(colors_txt, 320), _clip(pieces_txt, 320)
+    if colors_txt or pieces_txt:  # never show one of the two parts empty
+        colors_txt = colors_txt or (
+            "Renkler bu duygunun paletinden: insanlar bu duyguyu ortalamada bu tonlarla eşleştiriyor." if tr
+            else "The colours come from this feeling's palette: on average, people link this feeling with these tones.")
+        pieces_txt = pieces_txt or (
+            "Parçalar stiline, gününe ve havaya göre seçildi; canlı renk en fazla iki parçada." if tr
+            else "The pieces follow your style, your day and the weather, with at most two vivid colours.")
+        raw["why"], raw["tip"] = " ".join(x for x in (colors_txt, pieces_txt) if x), tip_b
+    else:  # an older answer with a single 'why'
+        raw["why"], raw["tip"] = split_leak(raw.get("why"), tip_raw)
     return Outfit(
         title=_clip(raw.get("title"), 40) or "Sensea",
         vibe=_clip(raw.get("vibe"), 60),
         items=items[:7],
         # The model sometimes leaves these empty (eval: ~1 in 4 outfits); never show a blank section.
-        why=_clip(raw.get("why"), 280) or (
+        why_colors=colors_txt or None,
+        why_pieces=pieces_txt or None,
+        why=_clip(raw.get("why"), 640) or (
             "Renkler bugünkü ruh hâlinin paletinden; parçalar stiline ve gününe göre seçildi." if tr
             else "The colours come from today's mood palette; the pieces follow your style and your day."),
         tip=_clip(raw.get("tip"), 180) or (

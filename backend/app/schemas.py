@@ -125,7 +125,11 @@ class Outfit(BaseModel):
     title: str
     vibe: str
     items: list[OutfitItem] = Field(min_length=3, max_length=7)
+    # "Why this outfit" in two parts: the colours (colour-emotion research) and the pieces (weather, occasion,
+    # cut, comfort, colour balance). `why` = both joined, for app versions that only know one paragraph.
     why: str
+    why_colors: Optional[str] = None
+    why_pieces: Optional[str] = None
     tip: str
 
 
@@ -226,4 +230,6 @@ class SwapResponse(BaseModel):
     item: OutfitItem
     # the outfit's explanation and tip rewritten for the new piece (None: keep the old ones)
     why: Optional[str] = None
+    why_colors: Optional[str] = None
+    why_pieces: Optional[str] = None
     tip: Optional[str] = None

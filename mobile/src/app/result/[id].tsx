@@ -44,6 +44,7 @@ export default function Result() {
   const [swapping, setSwapping] = useState<number | null>(null);
   const [swapMsg, setSwapMsg] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
   const { width } = useWindowDimensions();
   const textScale = useTextScale();
@@ -108,6 +109,10 @@ export default function Result() {
   };
   const renderUri = entry.renders?.[idx];
   const text = splitLeak(outfit.why ?? '', outfit.tip);
+  const parts =
+    outfit.why_colors && outfit.why_pieces
+      ? { colors: splitLeak(outfit.why_colors).why, pieces: splitLeak(outfit.why_pieces).why }
+      : null;
 
   const giveFeedback = (v: 'like' | 'dislike') => {
     tap();
@@ -206,7 +211,7 @@ export default function Result() {
         },
         installId,
       );
-      replaceItem(entry.id, idx, itemIndex, r.item, { why: r.why, tip: r.tip });
+      replaceItem(entry.id, idx, itemIndex, r.item, { why: r.why, why_colors: r.why_colors, why_pieces: r.why_pieces, tip: r.tip });
       track('swap');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
@@ -455,23 +460,68 @@ export default function Result() {
         </Txt>
       )}
 
-      <View style={[styles.notes, narrow && { flexDirection: 'column' }]}>
-        <View style={{ flex: 1 }}>
-          <Txt v="bodySemi">{t.why}</Txt>
-          <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
-            {text.why}
-          </Txt>
-        </View>
-        {!!text.tip && (
+      <View style={styles.notes}>
+        <Txt v="h3" accessibilityRole="header">
+          {t.why}
+        </Txt>
+        {parts ? (
           <>
-            <View style={narrow ? styles.noteRuleH : styles.noteRule} />
-            <View style={{ flex: 1 }}>
-              <Txt v="bodySemi">{t.tip}</Txt>
-              <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
-                {text.tip}
+            <View style={styles.whyPart}>
+              <View style={styles.whyHead}>
+                <Feather name="droplet" size={15} color={C.text} />
+                <Txt v="bodySemi">{t.whyColors}</Txt>
+              </View>
+              <Txt v="body" color={C.textDim}>
+                {parts.colors}
+              </Txt>
+            </View>
+            <View style={styles.whyPart}>
+              <View style={styles.whyHead}>
+                <Feather name="layers" size={15} color={C.text} />
+                <Txt v="bodySemi">{t.whyPieces}</Txt>
+              </View>
+              <Txt v="body" color={C.textDim}>
+                {parts.pieces}
               </Txt>
             </View>
           </>
+        ) : (
+          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }}>
+            {text.why}
+          </Txt>
+        )}
+        {!!text.tip && (
+          <View style={styles.tipBox}>
+            <Txt v="smallSemi">{t.tip}</Txt>
+            <Txt v="small" color={C.textDim} style={{ marginTop: 2 }}>
+              {text.tip}
+            </Txt>
+          </View>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: sourcesOpen }}
+          onPress={() => setSourcesOpen(!sourcesOpen)}
+          hitSlop={6}
+          style={styles.sourcesHead}>
+          <Txt v="smallSemi" color={C.textDim}>
+            {t.sourcesTitle}
+          </Txt>
+          <Feather name={sourcesOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textDim} />
+        </Pressable>
+        {sourcesOpen && (
+          <View style={{ gap: 6 }}>
+            <Txt v="tiny" color={C.textDim}>
+              {t.sourcesNote}
+            </Txt>
+            {SOURCES.map((s) => (
+              <Pressable key={s.url} accessibilityRole="link" onPress={() => Linking.openURL(s.url)} hitSlop={4}>
+                <Txt v="tiny" color={C.textDim} style={{ textDecorationLine: 'underline' }}>
+                  {s.label}
+                </Txt>
+              </Pressable>
+            ))}
+          </View>
         )}
       </View>
 
@@ -558,6 +608,22 @@ export default function Result() {
   );
 }
 
+/** The studies the colour palettes rest on (see backend/app/color_science.py). */
+const SOURCES = [
+  {
+    label: 'Jonauskaite, D. et al. (2020). Universal patterns in color-emotion associations. Psychological Science, 31(10).',
+    url: 'https://doi.org/10.1177/0956797620948810',
+  },
+  {
+    label: 'Wilms, L. & Oberfeld, D. (2018). Color and emotion: effects of hue, saturation, and brightness. Psychological Research, 82.',
+    url: 'https://doi.org/10.1007/s00426-017-0880-8',
+  },
+  {
+    label: 'Valdez, P. & Mehrabian, A. (1994). Effects of color on emotions. J. of Experimental Psychology: General, 123(4).',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/7996122/',
+  },
+];
+
 /** Calls `run` once when it first appears. */
 function RunOnce({ run }: { run: () => void }) {
   const first = useRef(run);
@@ -608,9 +674,11 @@ const useStyles = makeStyles((C) =>
     itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
     itemDot: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
     swapLink: { fontFamily: F.bodySemi, textDecorationLine: 'underline' },
-    notes: { flexDirection: 'row', gap: S.lg, marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
-    noteRule: { width: 1, backgroundColor: C.line },
-    noteRuleH: { height: 1, backgroundColor: C.line },
+    notes: { marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
+    whyPart: { marginTop: S.md, gap: 4 },
+    whyHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    tipBox: { marginTop: S.lg, padding: S.md, borderRadius: R.input, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+    sourcesHead: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: S.lg, paddingVertical: 4 },
     actions: { flexDirection: 'row', gap: S.sm, marginTop: S.xl },
     photo: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, backgroundColor: C.board },
     photoWait: { alignItems: 'center', justifyContent: 'center', gap: S.md, borderWidth: 1, borderColor: C.line, borderStyle: 'dashed' },

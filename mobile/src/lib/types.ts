@@ -24,7 +24,9 @@ export interface Outfit {
   title: string;
   vibe: string;
   items: OutfitItem[];
-  why: string;
+  why: string; // both parts joined (older entries only have this)
+  why_colors?: string | null; // why these colours suit the feeling (colour-emotion research)
+  why_pieces?: string | null; // why these pieces (weather, occasion, cut, comfort, colour balance)
   tip: string;
 }
 
