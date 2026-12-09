@@ -1,81 +1,159 @@
-# Mağaza metinleri
+# Sensea mağaza içerikleri
+
+Görseller bu klasörde:
+
+- `screenshots/<tr|en>/android-1080x1920/` ve `android-1080x2400/`: Google Play telefon ekran görüntüleri (6 adet: Bugün, kombin, günlük, aylık rapor, gardırop, Premium)
+- `screenshots/<tr|en>/ios-6.9-1320x2868/`: App Store 6.9" iPhone ekran görüntüleri
+- `play-feature-graphic-tr.png`, `play-feature-graphic-en.png`: Google Play tanıtım görseli (1024×500)
+- `play-icon-512.png`: Google Play uygulama simgesi (512×512)
+
+Kategori: Yaşam Tarzı / Lifestyle. İçerik derecelendirmesi: herkese uygun (kullanıcı metni yapay zekaya gider; kullanıcılar arası mesajlaşma yok).
+
+---
 
 ## Türkçe
 
-**Uygulama adı:** Sensea: Hislerine Göre Kombin
+**Uygulama adı (≤30):** Sensea: Ruh Haline Göre Stil
 
-**Kısa açıklama (≤80):** Nasıl hissettiğini yaz, ruh haline ve stiline uygun kombini al.
+**App Store alt başlığı (≤30):** Hissettiğin gibi giyin
 
-**Tam açıklama:**
+**Kısa açıklama (≤80):** Nasıl hissettiğini yaz; ruh haline ve stiline uygun renkleri ve kombini al.
 
-Bazı sabahlar ne giyeceğini değil, nasıl hissettiğini biliyorsun. Sensea bu ikisini birleştirir.
+**Uzun açıklama:**
 
-Birkaç kelimeyle bugün nasıl hissettiğini yaz: "Uykusuzum ama akşamki konser için heyecanlıyım." Sensea duygularının karışımını okur, onları bir renk hikâyesine dönüştürür ve stiline uygun iki kombin önerir:
+Bazı sabahlar ne giyeceğini bilmezsin ama nasıl hissettiğini bilirsin. Sensea ikisini buluşturur.
 
-• Uyumlu: Hissettiğinle aynı frekansta bir görünüm
-• Moral yükselt: Gününe küçük bir enerji katan alternatif
+Bugün nasıl hissettiğini birkaç kelimeyle yaz: "Uykusuz kalktım ama akşamki konser için heyecanlıyım." Sensea yazdığındaki duygu karışımını okur, bunu bir renk paletine dönüştürür ve stiline uygun iki kombin önerir:
+
+• Uyumlu: Hissettiğinle aynı tonda bir görünüm
+• Moral yükselt: Gününe biraz enerji katan bir alternatif
 
 Neler var:
-• Türkçe ve İngilizce, karışık duyguları anlayan yapay zekâ
-• Renk–duygu araştırmalarından ilham alan, her okumada sana özel renk paleti
+• Karışık duyguları anlayan, Türkçe ve İngilizce yazılabilen yapay zeka
+• Her okumada sana özel bir renk paleti
 • Casual, Sportif, Old Money, Klasik, Minimal ve Streetwear stilleri
-• Etkinliğe göre öneri: iş, buluşma, spor, gece, seyahat
-• İsteğe bağlı yerel hava durumu desteği
-• Duygu günlüğü: Son haftalarını renklerle gör, sevdiğin kombinleri kaydet
+• İş, buluşma, spor, gece ve seyahat için öneriler
+• Hava durumuna göre kombin (soğukta dış giyim eklenir)
+• Beğenmediğin parçayı tek dokunuşla değiştirme
+• Duygu günlüğü: haftalarını renklerle gör, aylık raporunu oku
+• Arkadaşlarına sor: kombinini paylaş, giriş yapmadan oy versinler
 
-Sensea Premium:
-• Sınırsız kombin önerisi
-• Kombinlerinin gerçekçi yapay zekâ fotoğrafları
+Sensea Premium (aylık):
+• Günde 60 kombin önerisi
+• Kombinlerinin gerçekçi yapay zeka fotoğrafları (ayda 30)
 
-Sensea Premium Plus:
+Sensea Premium Plus (aylık):
+• Premium'daki her şey
 • Dijital gardırop: kıyafetlerini fotoğrafla, Sensea türünü ve rengini tanısın
-• Her gün ruh haline uygun kombin, kendi dolabından
-• Yapay zekâ fotoğrafları kendi parçalarınla
+• Kombinler kendi dolabından kurulsun
+• Kendi parçalarınla yapay zeka fotoğrafları (ayda 60)
 
-Hesap yok. Günlüğün ve gardırop fotoğrafların sadece senin telefonunda kalır.
+Abonelikler aylık otomatik yenilenir; istediğin zaman Google Play ya da App Store'dan iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 3 gerçekçi görsel hakkın var.
 
-Sensea bir stil asistanıdır; tıbbi ya da psikolojik destek yerine geçmez.
+Günlüğün ve gardırobun hesabında saklanır, tüm cihazlarında görünür. Hesabını ve verilerini uygulamadan tek adımda silebilirsin.
 
-**Anahtar kelimeler (App Store, ≤100 karakter):** kombin,stil,moda,ruh hali,duygu,kıyafet,renk,günlük,outfit,giyim
+Sensea bir stil uygulamasıdır. Öneriler yapay zekayla üretilir ve tavsiye niteliğindedir; tıbbi ya da psikolojik destek yerine geçmez.
+
+Kullanım Koşulları: https://sensea-api.onrender.com/terms
+Gizlilik Politikası: https://sensea-api.onrender.com/privacy
+
+**App Store anahtar kelimeleri (≤100):** kombin,stil,moda,ruh hali,kıyafet,renk,gardırop,günlük,outfit,giyim,palet
+
+**Yenilikler:**
+Sensea mağazada! Bu sürümde:
+• Ruh haline göre iki kombin ve sana özel renk paleti
+• Hava durumuna göre kombin
+• Duygu günlüğü ve aylık rapor
+• Premium ve Premium Plus abonelikleri
+• Yapay zeka içeriğini "Bildir" ile bize iletebilirsin
+
+---
 
 ## English
 
-**Name:** Sensea: Outfits for Your Mood
+**App name (≤30):** Sensea: Style for Your Mood
 
-**Subtitle (iOS, ≤30):** Wear how you feel
+**App Store subtitle (≤30):** Wear how you feel
 
-**Short description (≤80):** Write how you feel and get an outfit that fits your mood and style.
+**Short description (≤80):** Write how you feel and get colours and an outfit that fit your mood and style.
 
 **Full description:**
 
-Some mornings you don't know what to wear, but you do know how you feel. Sensea connects the two.
+Some mornings you don't know what to wear, but you do know how you feel. Sensea brings the two together.
 
-Write a few words about your day — "slept badly, but excited about tonight's concert." Sensea reads your mix of feelings, turns it into a colour story and suggests two outfits in your style:
+Write a few words about your day: "Slept badly, but excited about tonight's concert." Sensea reads your mix of feelings, turns it into a colour palette and suggests two outfits in your style:
 
 • In tune: a look that matches how you feel
 • Lift: an alternative that adds a little energy to your day
 
 What's inside:
-• AI that understands mixed feelings in English and Turkish
-• A personal palette for every reading, inspired by colour–emotion research
+• AI that understands mixed feelings, in English and Turkish
+• A personal colour palette for every reading
 • Casual, Sporty, Old Money, Classic, Minimal and Streetwear styles
-• Suggestions by occasion: work, date, sport, night out, travel
-• Optional local weather
-• Mood journal: see your last weeks in colour and save outfits you love
+• Suggestions for work, dates, sport, nights out and travel
+• Weather-aware outfits (an outer layer when it's cold)
+• Swap any piece you don't like with one tap
+• Mood journal: see your weeks in colour and read your monthly report
+• Ask friends: share an outfit and let them vote without signing in
 
-Sensea Premium:
-• Unlimited outfit suggestions
-• Realistic AI photos of your outfits
+Sensea Premium (monthly):
+• Up to 60 outfit suggestions a day
+• Realistic AI photos of your outfits (30 a month)
 
-Sensea Premium Plus:
+Sensea Premium Plus (monthly):
+• Everything in Premium
 • Digital wardrobe: photograph your clothes and Sensea recognises type and colour
-• A daily outfit for your mood, from your own closet
-• AI photos featuring your own pieces
+• Outfits built from your own closet
+• AI photos with your own pieces (60 a month)
 
-No account. Your journal and wardrobe photos stay on your phone.
+Subscriptions renew monthly; cancel any time in Google Play or the App Store. The free plan includes 3 outfits a day and 3 realistic photos a week.
 
-Sensea is a style assistant and not a substitute for medical or psychological support.
+Your journal and wardrobe are kept with your account and appear on all your devices. You can delete your account and data from the app in one step.
 
-**Keywords (≤100):** outfit,style,fashion,mood,emotion,clothes,colour,wardrobe,journal,ootd
+Sensea is a style app. Suggestions are made by AI and are for guidance only; it is not a substitute for medical or psychological support.
 
-**Kategori / Category:** Lifestyle (Yaşam Tarzı)
+Terms of Use: https://sensea-api.onrender.com/terms
+Privacy Policy: https://sensea-api.onrender.com/privacy
+
+**App Store keywords (≤100):** outfit,style,fashion,mood,clothes,colour,wardrobe,journal,ootd,palette,what to wear
+
+**What's new:**
+Sensea is here! In this version:
+• Two outfits and a personal colour palette for your mood
+• Weather-aware outfits
+• Mood journal and monthly report
+• Premium and Premium Plus subscriptions
+• Report AI content with "Report"
+
+---
+
+## Google Play Veri Güvenliği formu
+
+Genel cevaplar:
+
+- **Uygulama kullanıcı verisi topluyor veya paylaşıyor mu?** Evet.
+- **Aktarım sırasında şifreleniyor mu?** Evet (tüm bağlantılar HTTPS).
+- **Kullanıcı verilerinin silinmesini isteyebilir mi?** Evet. Uygulamada Profil > Hesap > Hesabı sil; web: https://sensea-api.onrender.com/account-deletion
+- **Paylaşım (sharing):** Hayır. Veriler yalnızca hizmeti bizim adımıza sunan sağlayıcılara (Anthropic, fal.ai, Google Gemini, Cloudflare, Render, Resend, RevenueCat, Sentry, Open-Meteo) gider; Google'ın tanımına göre bu "paylaşım" sayılmaz. Reklam ağı veya veri satışı yok.
+- **Hesap oluşturma:** E-posta/şifre, Google veya Apple ile. Hesap silme bağlantısı yukarıda.
+
+Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam için kullanılmaz):
+
+| Kategori (Play) | Veri | Neden | Zorunlu mu | Silinebilir mi |
+|---|---|---|---|---|
+| Kişisel bilgiler > E-posta adresi | Hesap e-postası | Hesap yönetimi, şifre sıfırlama | Zorunlu | Evet, hesap silinince |
+| Kişisel bilgiler > Ad | Kullanıcının yazdığı ad | Hesap yönetimi, kişiselleştirme | İsteğe bağlı | Evet |
+| Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası | Hesap yönetimi | Zorunlu | Evet |
+| Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
+| Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
+| Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | Zorunlu (kombin için) | Evet |
+| Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
+| Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Evet (mağaza kayıtları mağazada kalır) |
+| Uygulama bilgileri ve performans > Kilitlenme günlükleri, Teşhis | Sentry çökme raporu (cihaz modeli, sistem sürümü, hata); metin ve fotoğraf eklenmez | Uygulama işlevi, hata ayıklama | Zorunlu | Sentry'de süre dolunca silinir |
+| Cihaz veya diğer kimlikler | Rastgele uygulama kurulum kimliği (kullanım sınırları ve abonelik eşleşmesi) | Uygulama işlevi, kötüye kullanımı önleme | Zorunlu | Evet |
+
+Notlar:
+- IP adresi saklanmaz; yalnızca tuzlanmış ve geri çevrilemez özeti kullanım sayaçları ve 30 günlük güvenlik kaydı için tutulur.
+- His metinleri ruh haline dair bilgi içerebilir. Sensea sağlık uygulaması değildir; bu metinler yalnızca kombin önerisi için işlenir. Formda "Sağlık bilgisi" yerine "Diğer kullanıcı tarafından oluşturulan içerik" olarak işaretlenmesi önerilir.
+- Gerçekçi görseller yalnızca cihazda kalır; sunucuda saklanmaz.
+- "Arkadaşına sor" ile kullanıcı kendi isteğiyle paylaştığı kombin 30 gün herkese açık bir sayfada durur (kullanıcının başlattığı paylaşım).
