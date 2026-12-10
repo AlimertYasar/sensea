@@ -60,7 +60,7 @@ export function ModePicker({
     <View style={styles.section}>
       <Head label={t.modeLabel} />
       <View style={styles.seg} accessibilityRole="radiogroup">
-        {(['drawing', 'real', 'wardrobe'] as OutfitMode[]).map((m) => {
+        {(['drawing', 'wardrobe', 'real'] as OutfitMode[]).map((m) => {
           const on = m === value;
           const fg = on ? C.onBrand : locks[m] ? C.textDim : C.text;
           const icon = MODE_ICON[m];

@@ -117,6 +117,8 @@ class OutfitItem(BaseModel):
     color_hex: str
     color_name: str
     wardrobe_id: Optional[str] = None  # set when the piece comes from the user's wardrobe
+    # where the piece comes from: the user's wardrobe or a suggestion (None in answers from older servers)
+    source: Optional[Literal["wardrobe", "ai"]] = None
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 

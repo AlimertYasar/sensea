@@ -1,5 +1,5 @@
 // Journal calendar and "Saved" list: pure logic (no React Native imports) so it can be tested with `node --test`.
-import type { EmotionKey, Entry } from './types';
+import type { EmotionKey, Entry, Occasion, OutfitItem, Slot, WardrobeItem } from './types';
 
 /** Local calendar day of a timestamp, e.g. "2026-11-9" (month is 0-based, only used as a map key). */
 export const dayKey = (ts: number) => {
@@ -113,4 +113,129 @@ export function savedOutfits(entries: Entry[]): { entry: Entry; index: number }[
       if (isSaved(e, i)) out.push({ entry: e, index: i });
     });
   return out;
+}
+
+// ---------------------------------------------------------------- "My outfits": every outfit, filters, search
+export interface OutfitRef {
+  entry: Entry;
+  index: number;
+}
+
+/** Every outfit of every journal entry (guest trial outfits too), newest first: one card per (entry, outfit). */
+export function allOutfits(entries: Entry[]): OutfitRef[] {
+  const out: OutfitRef[] = [];
+  for (const e of [...entries].sort((a, b) => b.createdAt - a.createdAt)) e.rec.outfits.forEach((_, i) => out.push({ entry: e, index: i }));
+  return out;
+}
+
+/** Is this piece one of the user's own clothes? (`source` is new; older outfits only carry `wardrobe_id`.) */
+export const isOwnPiece = (it: Pick<OutfitItem, 'source' | 'wardrobe_id'>) =>
+  it.source ? it.source === 'wardrobe' : !!it.wardrobe_id;
+
+export const hasPhoto = (r: OutfitRef) => !!r.entry.renders?.[r.index];
+export const fromWardrobe = (r: OutfitRef) => !!r.entry.rec.outfits[r.index]?.items.some(isOwnPiece);
+
+export interface OutfitFilter {
+  emotions: EmotionKey[];
+  occasions: Occasion[];
+  photo: boolean;
+  wardrobe: boolean;
+}
+
+export const NO_FILTER: OutfitFilter = { emotions: [], occasions: [], photo: false, wardrobe: false };
+
+export const filterActive = (f: OutfitFilter) => f.emotions.length > 0 || f.occasions.length > 0 || f.photo || f.wardrobe;
+
+/** Several chips may be on: any of the chosen feelings AND any of the chosen occasions AND each on/off chip. */
+export function filterOutfits(list: OutfitRef[], f: OutfitFilter): OutfitRef[] {
+  return list.filter(
+    (r) =>
+      (!f.emotions.length || f.emotions.includes(r.entry.rec.dominant)) &&
+      (!f.occasions.length || f.occasions.includes(r.entry.occasion)) &&
+      (!f.photo || hasPhoto(r)) &&
+      (!f.wardrobe || fromWardrobe(r)),
+  );
+}
+
+/** Lower case without accents, Turkish-aware: "Şık İpek ÇANTA" -> "sik ipek canta", "ı" and "i" both -> "i". */
+export function fold(s: string): string {
+  return s
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'ı')
+    .toLowerCase()
+    .replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c] ?? c)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+}
+
+/** Search in the outfit's name and its pieces' names and colour names. Every word of the query must match. */
+export function searchOutfits(list: OutfitRef[], query: string): OutfitRef[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return list;
+  return list.filter((r) => {
+    const o = r.entry.rec.outfits[r.index];
+    if (!o) return false;
+    const hay = fold([o.title, ...o.items.flatMap((it) => [it.name, it.color_name])].join(' '));
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Feelings and occasions that appear in the list (only these get a chip), most common first. */
+export function facets(list: OutfitRef[]): { emotions: EmotionKey[]; occasions: Occasion[]; photo: boolean; wardrobe: boolean } {
+  const count = <K extends string>(keys: K[]) => {
+    const m = new Map<K, number>();
+    keys.forEach((k) => m.set(k, (m.get(k) ?? 0) + 1));
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  };
+  return {
+    emotions: count(list.map((r) => r.entry.rec.dominant)),
+    occasions: count(list.map((r) => r.entry.occasion)),
+    photo: list.some(hasPhoto),
+    wardrobe: list.some(fromWardrobe),
+  };
+}
+
+export type GridRow =
+  | { kind: 'month'; key: string; ts: number }
+  | { kind: 'cards'; key: string; cards: OutfitRef[] };
+
+/** Month headers ("December 2026") and rows of `cols` cards, for a FlatList. The list is already newest first. */
+export function monthRows(list: OutfitRef[], cols = 2): GridRow[] {
+  const rows: GridRow[] = [];
+  let month = '';
+  let row: OutfitRef[] = [];
+  const flush = () => {
+    if (row.length) rows.push({ kind: 'cards', key: row.map((r) => `${r.entry.id}:${r.index}`).join('|'), cards: row });
+    row = [];
+  };
+  for (const r of list) {
+    const d = new Date(r.entry.createdAt);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    if (key !== month) {
+      flush();
+      month = key;
+      rows.push({ kind: 'month', key: `m:${key}`, ts: new Date(d.getFullYear(), d.getMonth(), 1).getTime() });
+    }
+    row.push(r);
+    if (row.length === cols) flush();
+  }
+  flush();
+  return rows;
+}
+
+// ---------------------------------------------------------------- wardrobe gaps on the result screen
+const GAP_SLOTS: Slot[] = ['top', 'bottom', 'one_piece', 'shoes', 'outer'];
+
+/**
+ * "You have no T-shirts · Add": a suggested piece filled a place because the wardrobe has nothing of that kind
+ * (no piece in that slot at all). 'empty' when the wardrobe is empty; null when nothing is missing.
+ */
+export function wardrobeGap(
+  items: Pick<OutfitItem, 'slot' | 'source' | 'wardrobe_id'>[],
+  wardrobe: Pick<WardrobeItem, 'slot'>[],
+): Slot | 'empty' | null {
+  if (!wardrobe.length) return 'empty';
+  const owned = new Set(wardrobe.map((w) => w.slot));
+  const gap = items.find((it) => !isOwnPiece(it) && GAP_SLOTS.includes(it.slot) && !owned.has(it.slot));
+  return gap ? gap.slot : null;
 }

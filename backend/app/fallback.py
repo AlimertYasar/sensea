@@ -13,7 +13,8 @@ import uuid
 
 from .catalog import EMOTIONS
 from .color_science import color_distance, in_tune_palette, lift_palette
-from .postprocess import filter_palette, finalize
+from .postprocess import filter_palette, finalize, swap_candidates
+from .wardrobe_first import recency_penalty
 from .schemas import Recommendation, RecommendRequest, Swatch, WardrobeItem
 
 # --------------------------------------------------------------------------- lexicon
@@ -305,18 +306,6 @@ def _closest_owned(slot: str, target: str, owned: list[WardrobeItem], used: set[
     return min(cands, key=lambda w: color_distance(w.color_hex, target) + recency_penalty(w), default=None)
 
 
-def recency_penalty(w: WardrobeItem) -> float:
-    """Prefer pieces that haven't been worn for a while; avoid repeating yesterday's clothes."""
-    d = w.days_since_worn
-    if d is None:
-        return -15.0  # never worn yet: nudge it in
-    if d <= 2:
-        return 160.0
-    if d >= 21:
-        return -25.0
-    return 0.0
-
-
 def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int, avoid: set[str],
                   pal: list, owned: list[WardrobeItem], used: set[str]) -> dict:
     lang = req.locale
@@ -435,15 +424,13 @@ def swap_fallback(req) -> dict:
     rng = random.Random(req.seed * 7919 + req.index)
     target = req.outfit.items[req.index]
     slot = target.slot
-    others = [i for j, i in enumerate(req.outfit.items) if j != req.index]
-    in_use = {i.wardrobe_id for i in others if i.wardrobe_id} | ({target.wardrobe_id} if target.wardrobe_id else set())
     palette = [p.hex for p in req.palette] or [target.color_hex]
     name_i = 2 if req.locale == "tr" else 1
 
-    owned = [w for w in (req.wardrobe or []) if w.slot == slot and w.id not in in_use]
+    # wardrobe first: an owned piece that fits today (weather, occasion, colours) before any suggestion
+    owned = swap_candidates(req)
     if owned:
-        ranked = sorted(owned, key=lambda w: min(color_distance(w.color_hex, p) for p in palette) + recency_penalty(w))
-        w = rng.choice(ranked[:2])
+        w = rng.choice(owned[:2])
         return {"slot": slot, "type": w.type, "name": w.name, "color_hex": w.color_hex,
                 "color_name": w.color_name or w.name, "wardrobe_id": w.id}
 

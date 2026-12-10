@@ -33,6 +33,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `color_science.py`, `catalog.py` | Duygu → renk paleti, parça türleri |
 | `color_validation/` | Deterministik renk doğrulama ve düzeltme (OKLCH): duygu rengi korunur, en fazla 2 canlı renk, uyumsuz canlı çiftler, birbirine çok yakın koyu tonlar, kaçınılan renkler, renk adı–hex uyumu |
 | `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
+| `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
 | `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, arka plan temizleme, demo görseller |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
@@ -76,10 +77,21 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Açılışta "Bugünün planı: Toplantı · 8°C" kartı. Kombin **asla** kendiliğinden üretilmez; sadece "Kombinimi oluştur" ile (planın etkinliği `OCCASION_FOR` ile kombin türüne çevrilir).
   - Planlar `t:<YYYY-MM-DD>` anahtarıyla senkronlanır; geçmiş günler budanır. Tahmin `weather.getForecast()` (Open-Meteo, sadece izin varsa).
   - Saf mantık testleri: `mobile/tests/*.test.mjs`, `npm test` (Node 22 `node --test`).
-- **Günlük ve Kaydettiklerim (`journal.tsx`, `saved.tsx`, saf mantık `src/lib/journal.ts`):**
+- **Günlük ve Kombinlerim (`journal.tsx`, `saved.tsx`, saf mantık `src/lib/journal.ts`):**
   - Günlük takvim odaklı: ay takvimi, her gün o günün baskın duygusunun rengiyle (`dayDominant`: en sık duygu, eşitlikte toplam oran). Birden çok kayıt olan günde küçük noktalar.
   - Güne dokununca: tek kayıt varsa kombin açılır, birden çoksa takvimin altında o günün listesi (seç/sil). Gün seçili değilken ayın özeti ve aylık rapor bağlantısı.
-  - Kaydettiklerim: günlük başlığındaki kalp ve Profil'deki satırla açılır, iki sütunlu ızgara. Seçim modunda "Kaydedilenlerden çıkar" (`unsave`) ve "Sil". Kart `o` parametresiyle doğru kombini açar.
+  - Kombinlerim (`/saved` rotası, ekran adı "Kombinlerim"): üstte "Tümü" (varsayılan) ve "Kaydedilenler" sekmesi (`?tab=saved`). Tümü = her girişin her kombini (deneme dahil), en yeni üstte, ay başlıklı iki sütunlu FlatList (`allOutfits`, `monthRows`).
+  - Kart (`components/OutfitCard.tsx`): render fotoğrafı varsa o, yoksa parça çizimleri; üstte duygu şeridi, altta parça renk şeridi, gardırop/kalp rozetleri; ad + kısa tarih. `o` parametresiyle doğru kombini açar.
+  - Filtre çipleri (sadece listede olanlar, `facets`): duygu (renk noktalı, baskın duygu), etkinlik, "Görselli", "Gardırobumdan"; çoklu seçim, "Temizle" (`filterOutfits`: kategori içinde VEYA, kategoriler arası VE). Arama: kombin adı, parça adı, renk adı; büyük/küçük harf ve Türkçe karakter duyarsız (`fold`, `searchOutfits`).
+  - Seçim modu iki sekmede: Kaydet (`saveMany`), Kaydedilenlerden çıkar (`unsave`), Sil (onaylı `removeEntries`, girişin tamamı).
+  - Giriş noktaları: Günlük başlığındaki ızgara ikonu, Profil'deki "Kombinlerim" satırı, Bugün ekranının altındaki "Son kombinlerin" şeridi (son 6 + "Tümünü gör"; kombin yoksa gizli). Testler `mobile/tests/outfits.test.mjs`.
+- **Gardırop modu (Premium Plus, `wardrobe_first.py`):**
+  - Bugün ekranında mod sırası Çizim / Gardırop / Gerçekçi. Gardırop seçilince gardırop ekranı açılmaz; Plus'ta gardırop (boş bile olsa) isteğe eklenir ve kombin doğrudan üretilir. Plus değilse paywall.
+  - Gardırop parçası şu durumda kullanılır: türü havaya (`weather_rules`) ve etkinliğe (`OCCASION_BLOCK`) uyuyor, sıcaklığa göre kalınlığı uygun, rengi nötr/yumuşak ya da palete yakın (`PALETTE_NEAR`) ve diğer gardırop parçalarıyla çakışmıyor. Uymazsa başka uygun gardırop parçası, yoksa öneri (`suggest`: stil kataloğundan belirli bir parça, palet renginde; "düz beyaz tişört" gibi varsayılan parça yok).
+  - Modelin önerdiği parça yerine uyan gardırop parçası varsa o kullanılır; iki kombin mümkünse farklı gardırop parçası kullanır. Hepsi gardıroptan ve duygu rengi yoksa vurgu renginde öneri aksesuar eklenir. Uydurma `wardrobe_id` = öneri.
+  - Her parçada `source: "wardrobe" | "ai"` (eski kayıtlarda yok; uygulama `wardrobe_id`'den çıkarır, `isOwnPiece`). Sonuç ekranında "Gardırobundan" / "Öneri" etiketi ve galeride parça altyazısı.
+  - Eksik tür notu (`wardrobeGap`): öneri, gardıropta o yuvada hiç parça olmadığı için geldiyse "Gardırobunda ayakkabı yok · Ekle" (`/wardrobe/add`); gardırop boşsa "Gardırobuna parça ekle".
+  - Parça değiştirme: önce uygun gardırop alternatifleri (`swap_candidates`; model bunlardan birini seçmek zorunda, seçmezse kod seçer), yoksa öneri. Yedek motor da `finalize` içinden aynı kuralları uygular. Testler `backend/tests/test_wardrobe_first.py`.
 - **Premium 7 gün deneme teklifi (`mobile/src/lib/trialOffer.ts`, `paywall?offer=trial`):**
   - Ücretsiz kullanıcı haftalık görsel sınırına (`RENDER_LIMIT` → `quota`) takılınca, haftada en fazla bir kez (`profile.trialOfferWeek`, cihaza özel) "Bu haftaki ücretsiz görsellerin bitti. Premium'u 7 gün ücretsiz dene." ekranı. Ücretli kullanıcıya hiç gösterilmez.
   - Deneme sadece mağaza gerçekten veriyorsa vaat edilir: iOS'ta Premium aylık ürünün ücretsiz 7 günlük tanıtım teklifi + RevenueCat `checkTrialOrIntroductoryPriceEligibility` = ELIGIBLE (UNKNOWN sayılmaz); Android'de Play'in listelediği ücretsiz 7 günlük teklif (ölçüt "Yeni müşteri edinme" olmalı; `rc-ignore-offer` etiketli teklifler atlanır). Yoksa normal paywall açılır.
@@ -87,9 +99,9 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Olaylar (sadece sayaç, ödeme bilgisi yok): `trial_offer_view`, `trial_offer_select`, `trial_purchase_start`, `trial_purchase_done`, `trial_purchase_cancel`, `trial_purchase_fail`, `trial_converted`, `trial_expired` (son ikisi uygulama açılınca RevenueCat `periodType` TRIAL'dan çıkınca, `profile.inTrial`).
   - Sunucu planı RevenueCat'ten doğrular; deneme süresince Premium sayılır. "free" yanıtı 20 sn, ücretli yanıt 5 dk önbellekte durur (satın alma sonrası hemen geçerli olsun diye).
 - **Kalp = kaydet + beğen (`src/lib/journal.ts`, `HeartButton`):**
-  - Tek kalp: dolu kalp = Kaydettiklerim'de VE "beğendim" sinyali. Veride `feedback[idx] = 'like'`; `favorite` = ilk kaydedilen kombinin indeksi (eski kod ve eski sürümler için, `withFeedback` hep eşitler). Tekrar dokununca ikisi de geri alınır.
+  - Tek kalp: dolu kalp = Kombinlerim > Kaydedilenler'de VE "beğendim" sinyali. Veride `feedback[idx] = 'like'`; `favorite` = ilk kaydedilen kombinin indeksi (eski kod ve eski sürümler için, `withFeedback` hep eşitler). Tekrar dokununca ikisi de geri alınır.
   - Üç nokta menüsü: Bunu bana önerme (`dislike`, kalbi kaldırır), Bildir, Paylaş, Sil.
-  - Taşıma (`normalizeEntry`): eski favori → kaydedildi + beğenildi (aynı kombindeki beğenmeme yerine kaydetme korunur), eski beğeni → Kaydettiklerim, beğenmeme aynen kalır. Persist `migrate` (v13) ve senkronla gelen her kayıtta çalışır; D1'de şema değişikliği yok (kayıtlar `user_data` içinde JSON).
+  - Taşıma (`normalizeEntry`): eski favori → kaydedildi + beğenildi (aynı kombindeki beğenmeme yerine kaydetme korunur), eski beğeni → Kaydedilenler, beğenmeme aynen kalır. Persist `migrate` (v13) ve senkronla gelen her kayıtta çalışır; D1'de şema değişikliği yok (kayıtlar `user_data` içinde JSON).
 - **"Neden bu kombin" (`why_colors` + `why_pieces`):**
   - Claude her kombin için iki kısa bölüm yazar: Renkler (renk–duygu çağrışımı, doygunluk–uyarılma, açıklık–hoşluk; "uyumlu" duyguyu yansıtır, "moral yükselt" daha açık/orta doygun tonlara yönelir) ve Parçalar (hava, etkinlik, kesim/doku, rahatlık, renk dengesi).
   - Dil dürüst: ortalama eğilim, sağlık/terapi iddiası yok, çalışma adı yazılmaz. Kaynaklar uygulamada "Kaynaklar" açılırında (Jonauskaite 2020, Wilms & Oberfeld 2018, Valdez & Mehrabian 1994).
@@ -111,13 +123,13 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 ### Mobil (`mobile/`, Expo SDK 58, expo-router, zustand persist)
 - **Önce oku:** `mobile/AGENTS.md`. Expo API'leri sürümden sürüme değişiyor, ezberden yazma.
 - **Ekranlar `src/app/`:**
-  - `(tabs)/`: `index` (Bugün), `journal`, `saved` (Kaydettiklerim), `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
+  - `(tabs)/`: `index` (Bugün), `journal`, `saved` (Kombinlerim), `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
   - Sonuç ekranı üstü: kısa duygu bandı (baskın duygu + oran + özet), altında duygu karışımı tek orantılı şerit + etiketler (oranlar gösterilen duygular içinde normalize). Kombinin paleti ayrı: "Bu kombinin renkleri" yuvarlak örnekler.
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
 - **Bugün ekranı seçimleri (`components/OutfitOptions.tsx`):**
   - Hızlı duygu çipleri yazı kutusunun hemen altında. Altında hava satırı, sonra üç bölüm (küçük büyük harf başlıklı, açılır liste yok):
-  - Kombin: ikonlu üçlü anahtar (`ModePicker`, `modeShort` metinleri; kilitli modda küçük kilit/hediye ikonu, seçilinin açıklaması altta).
+  - Kombin: ikonlu üçlü anahtar, sıra Çizim / Gardırop / Gerçekçi (`ModePicker`, `modeShort` metinleri; kilitli modda küçük kilit/hediye ikonu, seçilinin açıklaması altta).
   - Etkinlik: yana kayan ikonlu kutular (`OccasionPicker`, ikonlar `OCCASION_ICON`).
   - Stil: yana kayan kıyafet çizimli kartlar (`TodayStylePicker`); ilk kart "Benim stilim", önizlemesi kayıtlı stillerin karışımı.
   - Kıyafet çizimleri (`garments.tsx`): taban siluet + `EXTRA` katmanı (dikiş, kıvrım, ribana, düğme) + hacim gölgesi. Yeni parça türü eklersen `EXTRA`'ya da detay ekle.

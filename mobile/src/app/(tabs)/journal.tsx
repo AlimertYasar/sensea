@@ -66,7 +66,7 @@ export default function Journal() {
 
   return (
     <Screen>
-      <TopBar right={<IconButton icon="heart" label={t.favorites} onPress={() => router.push('/saved')} />} />
+      <TopBar right={<IconButton icon="grid" label={t.myOutfits} onPress={() => router.push('/saved')} />} />
       <Txt v="h1" accessibilityRole="header" style={{ marginBottom: S.lg }}>
         {t.tabJournal}
       </Txt>
