@@ -5,6 +5,7 @@ import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { useT } from '@/lib/i18n';
+import { isOwnPiece } from '@/lib/journal';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Outfit } from '@/lib/types';
 
@@ -14,6 +15,7 @@ interface Page {
   kind: 'model' | 'piece';
   name?: string;
   hex?: string;
+  mine?: boolean;
 }
 
 /** Model photo + each piece. Missing pieces = the photo was made before piece shots existed. */
@@ -30,11 +32,14 @@ export function LookGallery({
   outfit,
   pieces,
   own,
+  tags,
 }: {
   model: string;
   outfit: Outfit;
   pieces?: (string | null)[];
   own: Record<string, string>; // wardrobe id -> cut-out (or photo) of the user's own piece
+  /** label each piece "From your wardrobe" / "Suggestion" (wardrobe outfits) */
+  tags?: boolean;
 }) {
   const C = useColors();
   const styles = useStyles();
@@ -47,7 +52,7 @@ export function LookGallery({
   const pages: Page[] = [{ key: 'model', uri: model, kind: 'model' }];
   outfit.items.forEach((it, i) => {
     const uri = pieces?.[i] ?? (it.wardrobe_id ? own[it.wardrobe_id] : undefined);
-    if (uri) pages.push({ key: `p${i}`, uri, kind: 'piece', name: it.name, hex: it.color_hex });
+    if (uri) pages.push({ key: `p${i}`, uri, kind: 'piece', name: it.name, hex: it.color_hex, mine: isOwnPiece(it) });
   });
 
   const go = (to: number) => {
@@ -93,6 +98,11 @@ export function LookGallery({
                       <Txt v="smallSemi" color="#141414" numberOfLines={1} style={{ flex: 1 }}>
                         {p.name}
                       </Txt>
+                      {tags && (
+                        <Txt v="tiny" color="#5C5A55" numberOfLines={1}>
+                          {p.mine ? t.pieceOwn : t.pieceAi}
+                        </Txt>
+                      )}
                     </View>
                   )}
                 </View>

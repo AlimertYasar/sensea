@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import type React from 'react';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -13,16 +13,18 @@ import { HangerIcon } from '@/components/HangerIcon';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, TodayStylePicker } from '@/components/OutfitOptions';
+import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Screen, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { allOutfits } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
 import { useChallenges } from '@/lib/useChallenges';
-import { useGenerate, wardrobeReady } from '@/lib/useGenerate';
+import { useGenerate } from '@/lib/useGenerate';
 import { getWeather } from '@/lib/weather';
 
 const MAX = 600;
@@ -46,13 +48,13 @@ export default function Home() {
   const tier = useStore((s) => s.tier);
   const wardrobe = useStore((s) => s.wardrobe);
   const setProfile = useStore((s) => s.setProfile);
-  const canUseWardrobe = tier === 'plus' && wardrobeReady(wardrobe);
+  // Premium Plus builds from the wardrobe right away; missing kinds are filled with suggestions
+  const canUseWardrobe = tier === 'plus';
   // what this account may pick; a saved choice it can no longer use falls back to drawings
   const modeOk = (m: OutfitMode) => m === 'drawing' || m === 'real' || (m === 'wardrobe' && canUseWardrobe);
   const mode: OutfitMode = modeOk(savedMode) ? savedMode : 'drawing';
   const pickMode = (m: OutfitMode) => {
     if (modeOk(m)) return setProfile({ outfitMode: m });
-    if (m === 'wardrobe' && tier === 'plus') return router.push('/wardrobe'); // add a few pieces first
     router.push('/paywall');
   };
   const { anchor, focus, ask, plan: planParam } = useLocalSearchParams<{ anchor?: string; focus?: string; ask?: string; plan?: string }>();
@@ -402,9 +404,57 @@ export default function Home() {
 
       {last && <ChallengesRow />}
 
+      {/* the latest outfits, a swipe away; hidden until there is one */}
+      <RecentOutfits />
+
       {/* ask to install only once they've seen what Sensea does */}
       {last && <InstallHint />}
     </Screen>
+  );
+}
+
+const RECENT_W = 124;
+
+/** "Son kombinlerin": the last six outfits sideways, then "See all" (My outfits). */
+function RecentOutfits() {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const entries = useStore((s) => s.entries);
+  const recent = useMemo(() => allOutfits(entries).slice(0, 6), [entries]);
+  if (!recent.length) return null;
+  return (
+    <View style={{ marginTop: S.xl }}>
+      <View style={styles.recentHead}>
+        <Txt v="label" color={C.textDim} accessibilityRole="header">
+          {t.recentOutfits.toLocaleUpperCase()}
+        </Txt>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/saved')} hitSlop={8}>
+          <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+            {t.seeAll}
+          </Txt>
+        </Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recentRail} contentContainerStyle={styles.recentIn}>
+        {recent.map((r) => (
+          <OutfitCard
+            key={`${r.entry.id}:${r.index}`}
+            item={r}
+            width={RECENT_W}
+            compact
+            onPress={() => router.push({ pathname: '/result/[id]', params: { id: r.entry.id, o: String(r.index) } })}
+          />
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.seeAll}
+          onPress={() => router.push('/saved')}
+          style={({ pressed }) => [styles.recentAll, pressed && { opacity: 0.7 }]}>
+          <Feather name="grid" size={20} color={C.text} />
+          <Txt v="smallSemi">{t.seeAll}</Txt>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -439,6 +489,19 @@ function ChallengesRow() {
 
 const useStyles = makeStyles((C) => StyleSheet.create({
   glow: { position: 'absolute', top: -140, right: -170, width: 420, height: 420 },
+  recentHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: S.md },
+  recentRail: { marginHorizontal: -S.gutter },
+  recentIn: { gap: 12, paddingHorizontal: S.gutter },
+  recentAll: {
+    width: RECENT_W,
+    height: Math.round(RECENT_W * 1.1),
+    borderRadius: R.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: S.sm,
+  },
   header: { flexDirection: 'row', alignItems: 'center', marginTop: S.sm, minHeight: 48 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   brand: { textAlign: 'center' },

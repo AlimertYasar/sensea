@@ -14,7 +14,7 @@ import json
 
 import logging
 
-from . import color_validation, weather_rules
+from . import color_validation, wardrobe_first, weather_rules
 from .catalog import EMOTIONS, GARMENTS
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -155,25 +155,24 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
         items = [i for i in items if i.slot != "one_piece"]
         has.discard("one_piece")
     if "one_piece" not in has and ("top" in has) != ("bottom" in has) and len(items) >= 2:
-        # One half is missing: complete it with a quiet basic in a palette neutral instead of dropping the outfit.
+        # One half is missing: complete it with a specific suggested piece instead of dropping the outfit
+        # (never a generic "plain basic": a piece from the style catalogue in a palette colour).
         missing = "bottom" if "top" in has else "top"
-        gtype = "trousers" if missing == "bottom" else "tshirt"
-        if gtype in avoid_t:
-            gtype = next((t for t, s in GARMENTS.items() if s == missing and t not in avoid_t), gtype)
-        neutrals = [h for h in options[3:] or options] or ["#1C1C22"]
-        hx = avoid_safe(neutrals[-1] if missing == "bottom" else neutrals[0], avoid_c, options)
-        label = {"trousers": ("Düz pantolon", "Straight trousers"), "tshirt": ("Basic tişört", "Basic T-shirt")}
-        nm = label.get(gtype, (gtype, gtype))[0 if req.locale == "tr" else 1]
-        items.append(OutfitItem(slot=missing, type=gtype, name=nm, color_hex=hx, color_name=name_for(hx, req.locale)))
-        has.add(missing)
+        piece = wardrobe_first.suggest(missing, req, options, avoid_c=avoid_c, avoid_t=avoid_t, salt=raw.get("title") or "")
+        if piece is not None:
+            items.append(piece)
+            has.add(missing)
     if "one_piece" not in has and not ("top" in has and "bottom" in has):
         return None
     if "shoes" not in has:
-        shoe = next((t for t in ("sneakers", "loafers", "boots", "sandals") if t not in avoid_t), "sneakers")
-        hx = avoid_safe("#F5F5F4", avoid_c, options)
-        name = {"sneakers": ("Sneaker", "Sneakers"), "loafers": ("Loafer", "Loafers"), "boots": ("Bot", "Boots"),
-                "sandals": ("Sandalet", "Sandals")}[shoe][0 if req.locale == "tr" else 1]
-        items.append(OutfitItem(slot="shoes", type=shoe, name=name, color_hex=hx, color_name=name_for(hx, req.locale)))
+        piece = wardrobe_first.suggest("shoes", req, options, avoid_c=avoid_c, avoid_t=avoid_t, salt=raw.get("title") or "")
+        if piece is None:
+            shoe = next((t for t in ("sneakers", "loafers", "boots") if t not in avoid_t), "sneakers")
+            hx = avoid_safe(options[3] if len(options) > 3 else "#F5F5F4", avoid_c, options)
+            name = {"sneakers": ("Sneaker", "Sneakers"), "loafers": ("Loafer", "Loafers"),
+                    "boots": ("Bot", "Boots")}[shoe][0 if req.locale == "tr" else 1]
+            piece = OutfitItem(slot="shoes", type=shoe, name=name, color_hex=hx, color_name=name_for(hx, req.locale))
+        items.append(piece)
     # weather is a hard rule, not a hint (see weather_rules.py): outer layer by preference, closed shoes, no shorts
     items = weather_rules.apply(items, weather=req.weather, prefs=req.prefs, locale=req.locale, style_mix=req.style_mix,
                                 occasion=req.occasion, wardrobe=wardrobe, options=options, avoid_c=avoid_c,
@@ -280,12 +279,34 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
                 o.items = [i for i in o.items if i.slot not in ("top", "bottom")]
             o.items.sort(key=lambda i: SLOT_ORDER[i.slot])
 
+    # Wardrobe first (only when a wardrobe was sent): owned pieces that fit the weather, occasion and palette are
+    # used; the rest is filled with suggestions. The second outfit avoids the first one's pieces when it can.
+    wardrobe_mode = bool(by_id)
+    if wardrobe_mode:
+        taken: set[str] = set()
+        anchor_ids = set(req.anchor_ids or [])
+        for n, o in enumerate(outfits):
+            pal = [p.hex for p in (tune if n == 0 else lift)]
+            items = wardrobe_first.arrange(o.items, req, by_id, pal, taken, anchor_ids)
+            items.sort(key=lambda i: SLOT_ORDER[i.slot])
+            outfits[n] = o.model_copy(update={"items": items[:7]})
+            taken |= {i.wardrobe_id for i in items if i.wardrobe_id and i.wardrobe_id not in anchor_ids}
+
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
     for n, o in enumerate(outfits):
         pal = [p.hex for p in (tune if n == 0 else lift)]
         fixed, result = color_validation.correct(o, pal, avoid_c, req.locale)
+        if wardrobe_mode and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
+            # all their own clothes and none carries the feeling's colour: an accessory in the lead accent does
+            acc = [a for a in color_validation.accents(pal)]
+            items = wardrobe_first.add_accent([i for i in fixed.items], req, pal, acc[0] if acc else None)
+            items.sort(key=lambda i: SLOT_ORDER[i.slot])
+            fixed = fixed.model_copy(update={"items": items})
+            result = color_validation.CorrectionResult(before=result.before, after=color_validation.validate(items, pal, avoid_c))
+        fixed = fixed.model_copy(update={"items": [i.model_copy(update={"source": "wardrobe" if i.wardrobe_id else "ai"})
+                                                    for i in fixed.items]})
         outfits[n] = fixed
         w_issues = weather_rules.issues(fixed.items, req.weather, req.prefs, set(req.anchor_ids or []))
         if not result.ok or w_issues:
@@ -327,7 +348,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     if wid and wid in owned and owned[wid].slot == target.slot and wid not in in_use and wid != target.wardrobe_id:
         w = owned[wid]
         return OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
-                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id)
+                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe")
     gtype = str(raw.get("type", "")).lower()
     if gtype not in GARMENTS or GARMENTS[gtype] != target.slot or gtype in avoid_t:
         return None
@@ -346,4 +367,25 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     same = name.lower() == target.name.lower() and safe == target.color_hex.upper()
     if not name or same:
         return None
-    return OutfitItem(slot=target.slot, type=gtype, name=name, color_hex=safe, color_name=cname or name_for(safe, req.locale))
+    return OutfitItem(slot=target.slot, type=gtype, name=name, color_hex=safe, color_name=cname or name_for(safe, req.locale),
+                      source="ai")
+
+
+def swap_candidates(req) -> list[WardrobeItem]:
+    """Owned pieces that could take the swapped piece's place today (best first); empty without a wardrobe."""
+    if not req.wardrobe:
+        return []
+    target = req.outfit.items[req.index]
+    items = list(req.outfit.items)
+    in_use = {i.wardrobe_id for j, i in enumerate(items) if i.wardrobe_id and j != req.index}
+    palette = [p.hex for p in req.palette]
+    out = []
+    for w in req.wardrobe:
+        if w.slot != target.slot or w.id in in_use or w.id == target.wardrobe_id:
+            continue
+        if not wardrobe_first.piece_fits(w, req):
+            continue
+        trial = items[: req.index] + [wardrobe_first.owned_item(w)] + items[req.index + 1:]
+        if wardrobe_first.colour_fits(trial, req.index, palette):
+            out.append(w)
+    return sorted(out, key=lambda w: wardrobe_first._rank(w, palette, None))

@@ -39,7 +39,8 @@ export function useGenerate() {
       // location is asked on the first outfit; a refusal never blocks it
       const weather = await outfitWeather();
       const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
-      const sendWardrobe = tier === 'plus' && (anchors.length > 0 || (mode === 'wardrobe' && wardrobeReady(wardrobe)));
+      // wardrobe mode: always send the wardrobe (even an empty one); the server uses what fits and suggests the rest
+      const sendWardrobe = tier === 'plus' && (anchors.length > 0 || mode === 'wardrobe');
       const rec = await recommend(
         {
           text: clean,

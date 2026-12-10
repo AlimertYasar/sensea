@@ -60,6 +60,7 @@ interface State {
   toggleHeart: (id: string, outfitIndex: number) => void;
   /** take outfits out of "Saved" (the journal entries stay) */
   unsave: (list: { id: string; index: number }[]) => void;
+  saveMany: (list: { id: string; index: number }[]) => void;
   setRender: (id: string, outfitIndex: number, uri: string, pieces?: (string | null)[]) => void;
   setFeedback: (id: string, outfitIndex: number, v: 'like' | 'dislike' | null) => void;
   setWorn: (id: string, outfitIndex: number) => void;
@@ -150,6 +151,13 @@ export const useStore = create<State>()(
           entries: s.entries.map((e) => {
             const mine = list.filter((x) => x.id === e.id).map((x) => x.index);
             return mine.reduce((acc, i) => (acc.feedback?.[i] === 'like' ? withFeedback(acc, i, null) : acc), e);
+          }),
+        })),
+      saveMany: (list) =>
+        set((s) => ({
+          entries: s.entries.map((e) => {
+            const mine = list.filter((x) => x.id === e.id).map((x) => x.index);
+            return mine.reduce((acc, i) => (acc.feedback?.[i] === 'like' ? acc : withFeedback(acc, i, 'like')), e);
           }),
         })),
       setRender: (id, idx, uri, pieces) =>
