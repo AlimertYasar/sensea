@@ -18,6 +18,7 @@ export interface OutfitItem {
   color_hex: string;
   color_name: string;
   wardrobe_id?: string | null;
+  source?: 'wardrobe' | 'ai' | null; // where the piece comes from (older outfits: derive from wardrobe_id)
 }
 
 export interface Outfit {

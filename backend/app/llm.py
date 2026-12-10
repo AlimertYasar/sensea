@@ -16,7 +16,7 @@ from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
 from . import weather_rules
-from .postprocess import _hex, finalize
+from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse
 
 log = logging.getLogger("sensea.llm")
@@ -176,11 +176,15 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Respect weather when given: follow the "Weather rules" line; snow -> boots, rain -> closed shoes, hot (>=26C) -> no outer layer.
 - Respect the occasion: {", ".join(OCCASIONS)}.
 
-WARDROBE MODE (only when a <wardrobe> list is given):
-- Build both outfits from the user's own pieces, referencing them by "wardrobe_id" and copying their type/slot/colour.
-- Choose owned pieces whose colours are closest to the palette for that outfit.
-- At most ONE suggested piece the user does not own per outfit (wardrobe_id null), only if it clearly completes the look.
-- Never use the same owned piece in both outfits if alternatives exist.
+WARDROBE MODE (only when a <wardrobe> list is given) - the user's own clothes come FIRST:
+- For every place in the outfit (top, bottom or one piece, shoes, outer layer, accessory) use an owned piece when
+  one fits: its colour suits that outfit's palette and the other pieces, and its type suits the weather rules and
+  the occasion. Reference it by its exact "wardrobe_id" and copy its slot, type and colour. Never invent an id.
+- Only where no owned piece fits (wrong colour, wrong for the weather or occasion) or they own nothing of that kind
+  (e.g. no T-shirts or trousers at all), suggest a new piece with wardrobe_id null: a specific piece in the
+  palette's colours, the way you would in a normal outfit. Never fill a gap with a generic plain white/black basic.
+- Every outfit is still complete: top + bottom (or one piece) and shoes, plus the outer layer the weather rules ask for.
+- The two outfits use different owned pieces where the wardrobe allows it (not the same trousers in both).
 - When pieces suit equally well, prefer ones not worn for a while (high days_since_worn, or null = never worn);
   avoid pieces worn in the last 2 days.
 
@@ -252,11 +256,15 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Weather, occasion and fit rules apply to BOTH outfits. Fabric sense: no linen, shorts or sandals under 15C;
   no wool, heavy denim, suede or boots over 28C; closed shoes in rain.
 
-WARDROBE MODE (only when a <wardrobe> list is given):
-- Build both outfits from the user's own pieces, referencing them by "wardrobe_id" and copying their type/slot/colour.
-- Choose owned pieces whose colours are closest to the palette for that outfit.
-- At most ONE suggested piece the user does not own per outfit (wardrobe_id null), only if it clearly completes the look.
-- Never use the same owned piece in both outfits if alternatives exist.
+WARDROBE MODE (only when a <wardrobe> list is given) - the user's own clothes come FIRST:
+- For every place in the outfit (top, bottom or one piece, shoes, outer layer, accessory) use an owned piece when
+  one fits: its colour suits that outfit's palette and the other pieces, and its type suits the weather rules and
+  the occasion. Reference it by its exact "wardrobe_id" and copy its slot, type and colour. Never invent an id.
+- Only where no owned piece fits (wrong colour, wrong for the weather or occasion) or they own nothing of that kind
+  (e.g. no T-shirts or trousers at all), suggest a new piece with wardrobe_id null: a specific piece in the
+  palette's colours, the way you would in a normal outfit. Never fill a gap with a generic plain white/black basic.
+- Every outfit is still complete: top + bottom (or one piece) and shoes, plus the outer layer the weather rules ask for.
+- The two outfits use different owned pieces where the wardrobe allows it (not the same trousers in both).
 - When pieces suit equally well, prefer ones not worn for a while (high days_since_worn, or null = never worn);
   avoid pieces worn in the last 2 days.
 
@@ -328,7 +336,8 @@ def _user_prompt(req: RecommendRequest) -> str:
         if lines:
             parts.append("User preferences:\n" + "\n".join(lines))
     if req.wardrobe:
-        compact = [{"id": w.id, "slot": w.slot, "type": w.type, "name": w.name, "color": w.color_hex, "warmth": w.warmth,
+        compact = [{"id": w.id, "slot": w.slot, "type": w.type, "name": w.name, "color": w.color_hex,
+                    "color_name": w.color_name, "warmth": w.warmth,
                     "days_since_worn": w.days_since_worn, "times_worn": w.wear_count}
                    for w in req.wardrobe]
         parts.append(f"<wardrobe>\n{json.dumps(compact, ensure_ascii=False)}\n</wardrobe>")
@@ -439,10 +448,10 @@ async def swap_with_llm(req) -> dict:
             lines.append(f"Weather rules: {weather_prompt(req)}")
     if req.prefs and (req.prefs.avoid_colors or req.prefs.avoid_types):
         lines.append(f"NEVER use colour families {req.prefs.avoid_colors} or types {req.prefs.avoid_types}.")
-    used = {i.wardrobe_id for i in req.outfit.items if i.wardrobe_id}
-    owned = [w for w in (req.wardrobe or []) if w.slot == target.slot and w.id not in used]
+    owned = swap_candidates(req)
     if owned:
-        lines.append("Pick from the user's own pieces (set wardrobe_id), prefer ones not worn for a while: " + json.dumps(
+        lines.append("The user owns pieces that fit this place: you MUST pick one of them (set its exact wardrobe_id "
+                     "and copy its type and colour), preferring ones not worn for a while: " + json.dumps(
             [{"id": w.id, "type": w.type, "name": w.name, "color": w.color_hex, "days_since_worn": w.days_since_worn}
              for w in owned], ensure_ascii=False))
     lines.append(f"Variation seed: {req.seed}")

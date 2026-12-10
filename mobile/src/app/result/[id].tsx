@@ -14,7 +14,8 @@ import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { isSaved } from '@/lib/journal';
+import { isOwnPiece, isSaved, wardrobeGap } from '@/lib/journal';
+import { HangerIcon } from '@/components/HangerIcon';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
@@ -93,6 +94,9 @@ export default function Result() {
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
   const shownTotal = shown.reduce((n, e) => n + e.score, 0) || 1;
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
+  // a wardrobe outfit labels each piece "from your wardrobe" / "suggestion" and points out missing kinds
+  const wardrobeLook = entry.mode === 'wardrobe' || !!rec.uses_wardrobe || outfit.items.some((i) => i.source === 'wardrobe');
+  const gap = wardrobeLook && tier === 'plus' ? wardrobeGap(outfit.items, wardrobe) : null;
   const removeThis = () => {
     const go = () => {
       useStore.getState().removeEntries([entry.id]);
@@ -202,7 +206,7 @@ export default function Result() {
     setSwapMsg(null);
     try {
       const { profile, entries, wardrobe: w } = useStore.getState();
-      const useMine = tier === 'plus' && (rec.uses_wardrobe || profile.useWardrobe) && w.length > 0;
+      const useMine = tier === 'plus' && (entry.mode === 'wardrobe' || rec.uses_wardrobe || profile.useWardrobe) && w.length > 0;
       const r = await swapPiece(
         {
           outfit,
@@ -373,7 +377,7 @@ export default function Result() {
       {photoMode && (
         <View style={{ marginBottom: S.lg }}>
           {renderUri && !rendering ? (
-            <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} />
+            <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
           ) : rendering ? (
             <View style={[styles.photo, styles.photoWait]}>
               <ActivityIndicator color={C.text} />
@@ -435,8 +439,15 @@ export default function Result() {
                 </Txt>
                 <Txt v="tiny" color={C.textDim} numberOfLines={2}>
                   {it.color_name}
-                  {rec.uses_wardrobe ? ` · ${it.wardrobe_id ? t.owned : t.suggestion}` : ''}
                 </Txt>
+                {wardrobeLook && (
+                  <View style={[styles.source, isOwnPiece(it) && styles.sourceOwn]}>
+                    {isOwnPiece(it) && <HangerIcon size={11} color={C.text} />}
+                    <Txt v="tiny" color={isOwnPiece(it) ? C.text : C.textDim}>
+                      {isOwnPiece(it) ? t.pieceOwn : t.pieceAi}
+                    </Txt>
+                  </View>
+                )}
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -457,6 +468,20 @@ export default function Result() {
           ))}
         </View>
       </View>
+      {gap && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/wardrobe/add')}
+          style={({ pressed }) => [styles.gap, pressed && { opacity: 0.7 }]}>
+          <HangerIcon size={18} color={C.text} />
+          <Txt v="small" style={{ flex: 1 }}>
+            {gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })}
+          </Txt>
+          <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+            {t.gapAdd}
+          </Txt>
+        </Pressable>
+      )}
       {swapMsg && (
         <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
           {swapMsg}
@@ -550,7 +575,7 @@ export default function Result() {
 
       {photoMode ? null : renderUri && !rendering ? (
         <View style={{ marginTop: S.lg }}>
-          <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} />
+          <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
           <View style={styles.photoLinks}>
             {!hasPieces(entry.pieces?.[idx]) ? (
               <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8}>
@@ -677,6 +702,30 @@ const useStyles = makeStyles((C) =>
     itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
     itemDot: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
     swapLink: { fontFamily: F.bodySemi, textDecorationLine: 'underline' },
+    source: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: R.chip,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    sourceOwn: { backgroundColor: C.surfaceHigh, borderColor: C.surfaceHigh },
+    gap: {
+      marginTop: S.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: S.md,
+      padding: S.md,
+      borderRadius: R.card,
+      borderWidth: 1,
+      borderColor: C.line,
+      backgroundColor: C.surface,
+    },
     notes: { marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
     whyPart: { marginTop: S.md, gap: 4 },
     whyHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },

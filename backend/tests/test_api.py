@@ -305,7 +305,8 @@ def test_outfits_from_wardrobe_for_plus_only():
 
 
 def test_llm_wardrobe_ids_are_mapped_to_real_items():
-    req = RecommendRequest(text="x", wardrobe=WARDROBE, locale="tr")
+    # no shoes in this wardrobe, so the invented id's piece can only stay a suggestion
+    req = RecommendRequest(text="x", wardrobe=[w for w in WARDROBE if w["slot"] != "shoes"], locale="tr")
     raw = {
         "emotions": {"happy": 1},
         "outfits": [{"title": "A", "vibe": "v", "why": "w", "tip": "t", "items": [
@@ -318,6 +319,7 @@ def test_llm_wardrobe_ids_are_mapped_to_real_items():
     items = {i.slot: i for i in rec.outfits[0].items}
     assert items["top"].name == "Sarı tişört" and items["top"].type == "tshirt" and items["top"].color_hex == "#F2C230"
     assert items["shoes"].wardrobe_id is None and items["shoes"].type == "loafers"   # unknown id -> suggestion
+    assert items["shoes"].source == "ai" and items["top"].source == "wardrobe"
 
 
 def test_wardrobe_mode_suggests_at_most_one_missing_piece():
@@ -736,7 +738,9 @@ def test_finalize_completes_outfits_and_fills_text():
     rec = finalize(raw, req, source="ai", rec_id="x")
     o = rec.outfits[0]
     types = {i.type for i in o.items}
-    assert {"jacket", "tshirt", "sneakers", "trousers"} <= types
+    assert {"jacket", "tshirt", "sneakers"} <= types
+    bottom = next(i for i in o.items if i.slot == "bottom")  # completed with a specific piece, not a "plain basic"
+    assert bottom.source == "ai" and bottom.name not in ("Düz pantolon", "Basic tişört")
     assert o.why and o.tip
 
 

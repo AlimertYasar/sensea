@@ -1,145 +1,292 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router } from 'expo-router';
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
-import { Garment } from '@/components/garments';
-import { MoodSwatch } from '@/components/MoodSwatch';
-import { Check, confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
-import { Button, Screen, TopBar, Txt } from '@/components/ui';
+import { OutfitCard } from '@/components/OutfitCard';
+import { confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
+import { Button, Chip, Screen, Segmented, TopBar, Txt } from '@/components/ui';
+import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { savedOutfits } from '@/lib/journal';
+import {
+  allOutfits,
+  facets,
+  filterActive,
+  filterOutfits,
+  isSaved,
+  monthRows,
+  NO_FILTER,
+  type GridRow,
+  type OutfitFilter,
+  type OutfitRef,
+  searchOutfits,
+} from '@/lib/journal';
 import { useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors } from '@/lib/theme';
-import type { Outfit } from '@/lib/types';
+import { F, R, S, T, makeStyles, useColors } from '@/lib/theme';
+import type { EmotionKey, Occasion } from '@/lib/types';
 
 const GAP = 12;
-const ORDER = ['outer', 'top', 'one_piece', 'bottom', 'shoes', 'accessory'];
+type Tab = 'all' | 'saved';
 
-/** "Saved": every outfit with a filled heart, as a two-column grid. */
-export default function Saved() {
+const keyOf = (r: OutfitRef) => `${r.entry.id}:${r.index}`;
+const parseKey = (k: string) => ({ id: k.split(':')[0], index: Number(k.split(':')[1]) });
+const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+/** "My outfits": every outfit (All) or only the saved ones (Saved), with filters, search and select mode. */
+export default function MyOutfits() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   const locale = useLocale();
   const lc = locale === 'tr' ? 'tr-TR' : 'en-GB';
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(params.tab === 'saved' ? 'saved' : 'all');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<OutfitFilter>(NO_FILTER);
   const entries = useStore((s) => s.entries);
   const unsave = useStore((s) => s.unsave);
-  const list = useMemo(() => savedOutfits(entries), [entries]);
+  const saveMany = useStore((s) => s.saveMany);
   const sel = useSelection();
   const { width } = useWindowDimensions();
   const cardW = Math.floor((Math.min(width, 640) - S.gutter * 2 - GAP) / 2);
-  const keyOf = (id: string, i: number) => `${id}:${i}`;
 
-  const pickedEntries = [...new Set(sel.picked.map((k) => k.split(':')[0]))];
+  const all = useMemo(() => allOutfits(entries), [entries]);
+  const base = useMemo(() => (tab === 'saved' ? all.filter((r) => isSaved(r.entry, r.index)) : all), [all, tab]);
+  const chips = useMemo(() => facets(base), [base]);
+  const list = useMemo(() => searchOutfits(filterOutfits(base, filter), query), [base, filter, query]);
+  const rows = useMemo(() => monthRows(list), [list]);
+  const narrowed = filterActive(filter) || query.trim().length > 0;
 
-  return (
-    <Screen>
-      <TopBar
-        right={list.length > 0 ? <SelectToggle on={sel.selecting} onPress={() => (sel.selecting ? sel.stop() : sel.start())} /> : undefined}
-      />
+  const switchTab = (k: Tab) => {
+    setTab(k);
+    sel.stop();
+  };
+  const clear = () => {
+    setFilter(NO_FILTER);
+    setQuery('');
+  };
+  const open = (r: OutfitRef) => router.push({ pathname: '/result/[id]', params: { id: r.entry.id, o: String(r.index) } });
+
+  const picked = sel.picked.map(parseKey);
+  const pickedEntries = [...new Set(picked.map((p) => p.id))];
+  const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const pickedSaved = picked.filter((p) => {
+    const e = byId.get(p.id);
+    return !!e && isSaved(e, p.index);
+  });
+  const pickedUnsaved = picked.length - pickedSaved.length;
+
+  const renderRow = ({ item }: { item: GridRow }) =>
+    item.kind === 'month' ? (
+      <Txt v="label" color={C.textDim} style={styles.month} accessibilityRole="header">
+        {new Date(item.ts).toLocaleDateString(lc, { month: 'long', year: 'numeric' }).toLocaleUpperCase(locale)}
+      </Txt>
+    ) : (
+      <View style={styles.row}>
+        {item.cards.map((r) => {
+          const k = keyOf(r);
+          return (
+            <OutfitCard
+              key={k}
+              item={r}
+              width={cardW}
+              selecting={sel.selecting}
+              picked={sel.picked.includes(k)}
+              onPress={() => (sel.selecting ? sel.toggle(k) : open(r))}
+              onLongPress={() => sel.start(k)}
+            />
+          );
+        })}
+      </View>
+    );
+
+  const header = (
+    <View>
+      <TopBar right={base.length > 0 ? <SelectToggle on={sel.selecting} onPress={() => (sel.selecting ? sel.stop() : sel.start())} /> : undefined} />
       <Txt v="h1" accessibilityRole="header">
-        {t.favorites}
+        {t.myOutfits}
       </Txt>
-      <Txt v="small" color={C.textDim} style={{ marginTop: S.xs, marginBottom: S.lg }}>
-        {list.length ? fmt(t.savedCount, { n: list.length }) : ''}
-      </Txt>
-      {sel.selecting && (
-        <SelectBar
-          count={sel.picked.length}
-          total={list.length}
-          onAll={(all) => sel.setPicked(all ? list.map((x) => keyOf(x.entry.id, x.index)) : [])}
+      <View style={{ marginTop: S.lg }}>
+        <Segmented<Tab>
+          options={[
+            { key: 'all', label: t.outfitsAll },
+            { key: 'saved', label: t.outfitsSaved },
+          ]}
+          value={tab}
+          onChange={switchTab}
         />
-      )}
+      </View>
 
-      {list.length === 0 ? (
-        <View style={styles.empty}>
-          <Feather name="heart" size={24} color={C.textFaint} />
-          <Txt v="body" color={C.textDim} style={{ textAlign: 'center' }}>
-            {t.favEmpty}
-          </Txt>
-        </View>
-      ) : (
-        <View style={styles.grid}>
-          {list.map(({ entry, index }) => {
-            const o = entry.rec.outfits[index];
-            const k = keyOf(entry.id, index);
-            const on = sel.picked.includes(k);
-            return (
-              <Pressable
-                key={k}
-                onPress={() =>
-                  sel.selecting ? sel.toggle(k) : router.push({ pathname: '/result/[id]', params: { id: entry.id, o: String(index) } })
-                }
-                onLongPress={() => sel.start(k)}
-                accessibilityState={sel.selecting ? { checked: on } : undefined}
-                accessibilityLabel={`${t.emotion[entry.rec.dominant]}, ${o.title}`}
-                style={({ pressed }) => [{ width: cardW }, pressed && { opacity: 0.8 }]}>
-                <View style={[styles.board, { height: cardW * 1.1 }, on && styles.boardOn]}>
-                  <MiniBoard outfit={o} size={cardW} />
-                  <MoodSwatch emotions={entry.rec.emotions} height={6} radius={0} style={styles.mood} />
-                  {sel.selecting && (
-                    <View style={styles.check}>
-                      <Check on={on} />
-                    </View>
-                  )}
-                </View>
-                <Txt v="smallSemi" numberOfLines={1} style={{ marginTop: S.sm }}>
-                  {o.title}
-                </Txt>
-                <Txt v="tiny" color={C.textDim} numberOfLines={1}>
-                  {t.emotion[entry.rec.dominant]} · {new Date(entry.createdAt).toLocaleDateString(lc, { day: 'numeric', month: 'short' })}
-                </Txt>
+      {base.length > 0 && (
+        <>
+          <View style={styles.search}>
+            <Feather name="search" size={18} color={C.textFaint} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t.outfitsSearch}
+              placeholderTextColor={C.textFaint}
+              style={styles.searchInput}
+              accessibilityLabel={t.outfitsSearch}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+            {query ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t.outfitsClear} onPress={() => setQuery('')} hitSlop={8}>
+                <Feather name="x" size={18} color={C.textDim} />
               </Pressable>
-            );
-          })}
-        </View>
+            ) : null}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.rail}
+            contentContainerStyle={styles.railIn}
+            accessibilityLabel={t.outfitsFilters}>
+            {filterActive(filter) && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setFilter(NO_FILTER)}
+                style={({ pressed }) => [styles.clear, pressed && { opacity: 0.7 }]}>
+                <Feather name="x" size={14} color={C.text} />
+                <Txt v="smallSemi">{t.outfitsClear}</Txt>
+              </Pressable>
+            )}
+            {chips.emotions.map((k: EmotionKey) => (
+              <Chip
+                key={k}
+                label={t.emotion[k]}
+                dot={EMOTION_COLOR[k]}
+                selected={filter.emotions.includes(k)}
+                onPress={() => setFilter((f) => ({ ...f, emotions: toggle(f.emotions, k) }))}
+              />
+            ))}
+            {chips.occasions.map((k: Occasion) => (
+              <Chip
+                key={k}
+                label={t.occasion[k]}
+                selected={filter.occasions.includes(k)}
+                onPress={() => setFilter((f) => ({ ...f, occasions: toggle(f.occasions, k) }))}
+              />
+            ))}
+            {(chips.photo || filter.photo) && (
+              <Chip label={t.outfitsPhoto} selected={filter.photo} onPress={() => setFilter((f) => ({ ...f, photo: !f.photo }))} />
+            )}
+            {(chips.wardrobe || filter.wardrobe) && (
+              <Chip
+                label={t.outfitsWardrobe}
+                selected={filter.wardrobe}
+                onPress={() => setFilter((f) => ({ ...f, wardrobe: !f.wardrobe }))}
+              />
+            )}
+          </ScrollView>
+          <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
+            {fmt(t.savedCount, { n: list.length })}
+          </Txt>
+        </>
       )}
+      {sel.selecting && (
+        <SelectBar count={sel.picked.length} total={list.length} onAll={(on) => sel.setPicked(on ? list.map(keyOf) : [])} />
+      )}
+    </View>
+  );
 
-      {sel.selecting && sel.picked.length > 0 && (
-        <View style={{ gap: S.sm, marginTop: S.xl }}>
+  const empty =
+    base.length === 0 ? (
+      <View style={styles.empty}>
+        <Feather name={tab === 'saved' ? 'heart' : 'grid'} size={24} color={C.textFaint} />
+        <Txt v="body" color={C.textDim} style={{ textAlign: 'center' }}>
+          {tab === 'saved' ? t.favEmpty : t.outfitsEmpty}
+        </Txt>
+        {tab === 'all' && <Button label={t.outfitsCreate} kind="ghost" onPress={() => router.push('/')} style={{ alignSelf: 'stretch' }} />}
+      </View>
+    ) : (
+      <View style={styles.empty}>
+        <Feather name="search" size={24} color={C.textFaint} />
+        <Txt v="body" color={C.textDim} style={{ textAlign: 'center' }}>
+          {t.outfitsNoMatch}
+        </Txt>
+        {narrowed && <Button label={t.outfitsClear} kind="ghost" onPress={clear} style={{ alignSelf: 'stretch' }} />}
+      </View>
+    );
+
+  const footer =
+    sel.selecting && sel.picked.length > 0 ? (
+      <View style={{ gap: S.sm }}>
+        {pickedUnsaved > 0 && (
           <Button
-            label={fmt(t.unsaveSelected, { n: sel.picked.length })}
+            label={fmt(t.saveSelected, { n: pickedUnsaved })}
             icon="heart"
             kind="ghost"
             onPress={() => {
-              unsave(sel.picked.map((k) => ({ id: k.split(':')[0], index: Number(k.split(':')[1]) })));
+              saveMany(picked);
               sel.stop();
             }}
           />
+        )}
+        {pickedSaved.length > 0 && (
           <Button
-            label={fmt(t.deleteSelected, { n: pickedEntries.length })}
-            icon="trash-2"
-            onPress={() => confirmDelete(pickedEntries, t, sel.stop)}
+            label={fmt(t.unsaveSelected, { n: pickedSaved.length })}
+            icon="heart"
+            kind="ghost"
+            onPress={() => {
+              unsave(pickedSaved);
+              sel.stop();
+            }}
           />
-        </View>
-      )}
-    </Screen>
-  );
-}
+        )}
+        <Button label={fmt(t.deleteSelected, { n: pickedEntries.length })} icon="trash-2" onPress={() => confirmDelete(pickedEntries, t, sel.stop)} />
+      </View>
+    ) : undefined;
 
-/** The outfit's pieces laid out small: up to four, two by two. */
-function MiniBoard({ outfit, size }: { outfit: Outfit; size: number }) {
-  const items = [...outfit.items].sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot)).slice(0, 4);
-  const g = Math.floor(size * 0.4);
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', flex: 1, padding: 6 }}>
-      {items.map((it, i) => (
-        <View key={i} style={{ width: g + 4, height: g + 4, alignItems: 'center', justifyContent: 'center' }}>
-          <Garment type={it.type} color={it.color_hex} size={g} />
-        </View>
-      ))}
-    </View>
+    <Screen scroll={false} contentStyle={{ paddingBottom: 0, paddingHorizontal: 0 }} footer={footer}>
+      <FlatList
+        data={rows}
+        keyExtractor={(r) => r.key}
+        renderItem={renderRow}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        contentContainerStyle={{ paddingBottom: 48, paddingHorizontal: S.gutter }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        initialNumToRender={8}
+        windowSize={7}
+      />
+    </Screen>
   );
 }
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: S.lg },
-    board: { borderRadius: R.card, backgroundColor: C.board, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent' },
-    boardOn: { borderColor: C.text },
-    mood: { position: 'absolute', left: 0, right: 0, top: 0 },
-    check: { position: 'absolute', top: 10, right: 10 },
+    row: { flexDirection: 'row', columnGap: GAP, marginBottom: S.lg },
+    month: { marginTop: S.md, marginBottom: S.md },
+    search: {
+      marginTop: S.lg,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      borderRadius: R.input,
+      borderWidth: 1,
+      borderColor: C.line,
+      backgroundColor: C.surface,
+    },
+    searchInput: { flex: 1, minHeight: 46, color: C.text, ...T.body, fontFamily: F.body },
+    rail: { marginTop: S.md, marginHorizontal: -S.gutter, flexGrow: 0 },
+    railIn: { gap: 8, paddingHorizontal: S.gutter },
+    clear: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 40,
+      paddingHorizontal: 14,
+      borderRadius: R.chip,
+      borderWidth: 1,
+      borderColor: C.text,
+    },
     empty: { alignItems: 'center', gap: S.md, paddingVertical: 64, paddingHorizontal: S.xl },
   }),
 );
