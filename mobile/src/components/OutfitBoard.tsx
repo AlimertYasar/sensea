@@ -4,94 +4,68 @@ import { StyleSheet, View } from 'react-native';
 
 import { R, makeStyles } from '@/lib/theme';
 import type { Outfit, OutfitItem } from '@/lib/types';
+import { TOP_ROW, trayRows } from '@/lib/tray';
 import { Garment } from './garments';
+import { Tray } from './Tray';
 
-// Flat-lay composition: pieces arranged on a chalk board the way you'd lay
-// clothes out on a bed, with a little rotation so it doesn't feel like a grid.
+// The pieces on a lit tray, in two rows: clothes on the taller top row, shoes and accessories below.
 
-type Spot = { left: number; top: number; size: number; rot: number };
-
-function layout(items: OutfitItem[]): { item: OutfitItem; spot: Spot }[] {
-  const by = (s: string) => items.filter((i) => i.slot === s);
-  const [onePiece] = by('one_piece');
-  const [top] = by('top');
-  const [bottom] = by('bottom');
-  const [outer] = by('outer');
-  const [shoes] = by('shoes');
-  const acc = by('accessory');
-  const out: { item: OutfitItem; spot: Spot }[] = [];
-
-  if (onePiece) out.push({ item: onePiece, spot: { left: 0.05, top: 0.05, size: 0.56, rot: -2 } });
-  if (top) out.push({ item: top, spot: { left: 0.04, top: 0.03, size: 0.48, rot: -3 } });
-  if (outer) out.push({ item: outer, spot: { left: 0.5, top: 0.02, size: 0.46, rot: 5 } });
-  if (bottom) out.push({ item: bottom, spot: { left: 0.07, top: 0.5, size: 0.48, rot: 2 } });
-  // top is a fraction of board height (1.08 x width), size a fraction of width
-  if (shoes) out.push({ item: shoes, spot: outer ? { left: 0.56, top: 0.48, size: 0.32, rot: -6 } : { left: 0.56, top: 0.46, size: 0.36, rot: -6 } });
-  const accSpots: Spot[] = outer
-    ? [
-        { left: 0.56, top: 0.79, size: 0.2, rot: 8 },
-        { left: 0.78, top: 0.8, size: 0.19, rot: -10 },
-      ]
-    : [
-        { left: 0.62, top: 0.08, size: 0.3, rot: 8 },
-        { left: 0.68, top: 0.81, size: 0.18, rot: -8 },
-      ];
-  acc.slice(0, 2).forEach((a, i) => out.push({ item: a, spot: accSpots[i] }));
-  return out;
-}
+const PAD_X = 0.03;
+const PAD_Y = 0.02;
 
 export function OutfitBoard({
   outfit,
   photos = {},
   cutouts = {},
-  fill = false,
 }: {
   outfit: Outfit;
   photos?: Record<string, string>;
   cutouts?: Record<string, string>;
-  /** take the height of the parent (e.g. to line up with the pieces list) and centre the lay-out in it */
-  fill?: boolean;
 }) {
   const styles = useStyles();
-  const [box, setBox] = useState({ w: 0, h: 0 });
-  // the composition is drawn in a u x 1.08u area, centred in the board
-  const u = fill ? Math.min(box.w, box.h / 1.08) : box.w;
-  const w = u;
-  const h = u * 1.08;
-  const offX = (box.w - w) / 2;
-  const offY = fill ? (box.h - h) / 2 : 0;
+  const [w, setW] = useState(0);
+  const h = Math.round(w * 0.9);
+  const rows = trayRows(outfit.items);
+  const innerW = w * (1 - 2 * PAD_X);
+  const innerH = h - 2 * PAD_Y * w;
   return (
-    <View
-      style={[styles.board, fill ? { flex: 1, minHeight: 220 } : { height: h || 340 }]}
-      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      {w > 0 &&
-        layout(outfit.items).map(({ item, spot }) => (
-          <View
-            key={`${item.slot}-${item.type}-${item.color_hex}`}
-            style={{
-              position: 'absolute',
-              left: offX + spot.left * w,
-              top: offY + spot.top * h,
-              transform: [{ rotate: `${spot.rot}deg` }],
-            }}>
-            {item.wardrobe_id && cutouts[item.wardrobe_id] ? (
-              // background-removed piece: lies on the board like the illustrated garments
-              <Image
-                source={{ uri: cutouts[item.wardrobe_id] }}
-                style={[styles.cutout, { width: spot.size * w, height: spot.size * w }]}
-                contentFit="contain"
-              />
-            ) : item.wardrobe_id && photos[item.wardrobe_id] ? (
-              <View style={[styles.polaroid, { width: spot.size * w * 0.9 }]}>
-                <Image source={{ uri: photos[item.wardrobe_id] }} style={styles.photo} contentFit="cover" />
+    <Tray style={[styles.board, { height: h || 320 }]}>
+      <View style={{ flex: 1, paddingHorizontal: PAD_X * w, paddingVertical: PAD_Y * w }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {w > 0 &&
+          rows.map((row, r) => {
+            if (!row.length) return null;
+            const rowH = innerH * (rows[1 - r].length ? (r === 0 ? TOP_ROW : 1 - TOP_ROW) : 1);
+            const cellW = innerW / row.length;
+            const s = Math.min(cellW, rowH);
+            return (
+              <View key={r} style={{ height: rowH, flexDirection: 'row' }}>
+                {row.map((item) => (
+                  <View key={`${item.slot}-${item.type}-${item.color_hex}`} style={{ width: cellW, height: rowH, alignItems: 'center', justifyContent: 'center' }}>
+                    <Piece item={item} size={s} photos={photos} cutouts={cutouts} />
+                  </View>
+                ))}
               </View>
-            ) : (
-              <Garment type={item.type} color={item.color_hex} size={spot.size * w} />
-            )}
-          </View>
-        ))}
-    </View>
+            );
+          })}
+      </View>
+    </Tray>
   );
+}
+
+function Piece({ item, size, photos, cutouts }: { item: OutfitItem; size: number; photos: Record<string, string>; cutouts: Record<string, string> }) {
+  const styles = useStyles();
+  if (item.wardrobe_id && cutouts[item.wardrobe_id]) {
+    // background-removed piece: lies on the tray like the drawn ones
+    return <Image source={{ uri: cutouts[item.wardrobe_id] }} style={[styles.cutout, { width: size * 0.92, height: size * 0.92 }]} contentFit="contain" />;
+  }
+  if (item.wardrobe_id && photos[item.wardrobe_id]) {
+    return (
+      <View style={[styles.polaroid, { width: size * 0.78 }]}>
+        <Image source={{ uri: photos[item.wardrobe_id] }} style={styles.photo} contentFit="cover" />
+      </View>
+    );
+  }
+  return <Garment type={item.type} color={item.color_hex} size={size} tight />;
 }
 
 const useStyles = makeStyles((C) => StyleSheet.create({
@@ -108,9 +82,5 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   },
   photo: { width: '100%', aspectRatio: 0.85, borderRadius: 7 },
   cutout: { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
-  board: {
-    backgroundColor: C.board,
-    borderRadius: R.board,
-    overflow: 'hidden',
-  },
+  board: { borderRadius: R.board },
 }));

@@ -49,6 +49,8 @@ export type Palette = {
   board: string; // surface outfits are laid on: light in both themes so white pieces show
   photoFrame: string; // photo frames on the board
   boardInk: string;
+  trayHi: string; // drawn-pieces tray: radial, lit at the top
+  trayLo: string;
   glow: string;
   danger: string;
 };
@@ -126,6 +128,8 @@ export const LIGHT: Palette = {
   board: BOARD,
   photoFrame: '#FFFFFF',
   boardInk: '#2A2622',
+  trayHi: '#EFEAE1',
+  trayLo: '#E4DED3',
   glow: DAWN.accentSoft,
   danger: '#B42318',
 };
@@ -146,6 +150,8 @@ export const DARK: Palette = {
   board: BOARD,
   photoFrame: '#FFFFFF',
   boardInk: '#2A2622',
+  trayHi: '#1B2431',
+  trayLo: '#0E1520',
   glow: NIGHT.accentSoft,
   danger: '#FF8A80',
 };

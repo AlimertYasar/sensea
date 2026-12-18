@@ -1,36 +1,46 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
+import { TOP_ROW, trayRows } from '@/lib/tray';
 import type { Outfit } from '@/lib/types';
 import { Garment } from './garments';
 import { HangerIcon } from './HangerIcon';
 import { MoodLight } from './MoodLight';
 import { Check } from './Selection';
+import { Tray } from './Tray';
 import { Txt } from './ui';
 
-const ORDER = ['outer', 'top', 'one_piece', 'bottom', 'shoes', 'accessory'];
-
-/** The outfit's pieces laid out small: up to four, two by two. */
-export function MiniBoard({ outfit, size }: { outfit: Outfit; size: number }) {
-  const items = [...outfit.items].sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot)).slice(0, 4);
-  const g = Math.floor(size * 0.4);
+/** The outfit's pieces laid out small on the tray: up to four, two by two, the top row a little taller. */
+export const MiniBoard = memo(function MiniBoard({ outfit, size }: { outfit: Outfit; size: number }) {
+  const rows = trayRows(outfit.items, 4);
+  const innerW = size * 0.94;
+  const innerH = size * 0.86 - size * 0.04;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', flex: 1, padding: 6 }}>
-      {items.map((it, i) => (
-        <View key={i} style={{ width: g + 4, height: g + 4, alignItems: 'center', justifyContent: 'center' }}>
-          <Garment type={it.type} color={it.color_hex} size={g} />
-        </View>
-      ))}
+    <View style={{ flex: 1, paddingHorizontal: size * 0.03, paddingVertical: size * 0.02 }}>
+      {rows.map((row, r) => {
+        if (!row.length) return null;
+        const rowH = innerH * (rows[1 - r].length ? (r === 0 ? TOP_ROW : 1 - TOP_ROW) : 1);
+        const cellW = innerW / row.length;
+        return (
+          <View key={r} style={{ height: rowH, flexDirection: 'row' }}>
+            {row.map((it, i) => (
+              <View key={i} style={{ width: cellW, height: rowH, alignItems: 'center', justifyContent: 'center' }}>
+                <Garment type={it.type} color={it.color_hex} size={Math.min(cellW, rowH)} tight />
+              </View>
+            ))}
+          </View>
+        );
+      })}
     </View>
   );
-}
+});
 
 /** Short date: "9 Ara" / "9 Dec". */
 export function shortDate(ts: number, locale: string) {
@@ -81,7 +91,7 @@ export function OutfitCard({
       <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />
       {/* the outfit's feelings as a small strip of light */}
       <MoodLight moods={moods} seed={seedOf(`${entry.id}:${index}`)} horizon={0.75} height={compact ? 48 : 56} animate={false} />
-      <View style={[styles.board, { height: Math.round(width * 0.86) }]}>
+      <Tray style={[styles.board, { height: Math.round(width * 0.86) }]}>
         {photo ? (
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />
         ) : (
@@ -106,7 +116,7 @@ export function OutfitCard({
             <Check on={!!picked} />
           </View>
         )}
-      </View>
+      </Tray>
       <View style={styles.meta}>
         <Txt v="title" numberOfLines={1}>
           {o.title}
@@ -128,7 +138,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     card: { zIndex: 0, borderRadius: R.card, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', ...lit(C) },
     cardOn: { borderColor: C.accent },
-    board: { backgroundColor: C.board, overflow: 'hidden' },
+    board: { overflow: 'hidden' },
     meta: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 14 },
     sub: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 2 },
     badges: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', gap: 4 },
