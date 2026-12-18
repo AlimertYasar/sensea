@@ -71,7 +71,7 @@ export default function Invite() {
         <>
           <View style={styles.codeBox}>
             <Txt v="label" color={C.textFaint}>
-              {t.inviteCode.toLocaleUpperCase('tr')}
+              {t.inviteCode}
             </Txt>
             <Txt style={styles.code} selectable accessibilityLabel={info.code.split('').join(' ')}>
               {info.code}

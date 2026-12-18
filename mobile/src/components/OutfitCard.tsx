@@ -1,33 +1,46 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
-import { HEART, R, S, makeStyles, useColors } from '@/lib/theme';
+import { moodsOf, seedOf } from '@/lib/moodLight';
+import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
+import { TOP_ROW, trayRows } from '@/lib/tray';
 import type { Outfit } from '@/lib/types';
 import { Garment } from './garments';
 import { HangerIcon } from './HangerIcon';
-import { MoodSwatch } from './MoodSwatch';
+import { MoodLight } from './MoodLight';
 import { Check } from './Selection';
+import { Tray } from './Tray';
 import { Txt } from './ui';
 
-const ORDER = ['outer', 'top', 'one_piece', 'bottom', 'shoes', 'accessory'];
-
-/** The outfit's pieces laid out small: up to four, two by two. */
-export function MiniBoard({ outfit, size }: { outfit: Outfit; size: number }) {
-  const items = [...outfit.items].sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot)).slice(0, 4);
-  const g = Math.floor(size * 0.4);
+/** The outfit's pieces laid out small on the tray: up to four, two by two, the top row a little taller. */
+export const MiniBoard = memo(function MiniBoard({ outfit, size }: { outfit: Outfit; size: number }) {
+  const rows = trayRows(outfit.items, 4);
+  const innerW = size * 0.94;
+  const innerH = size * 0.86 - size * 0.04;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', flex: 1, padding: 6 }}>
-      {items.map((it, i) => (
-        <View key={i} style={{ width: g + 4, height: g + 4, alignItems: 'center', justifyContent: 'center' }}>
-          <Garment type={it.type} color={it.color_hex} size={g} />
-        </View>
-      ))}
+    <View style={{ flex: 1, paddingHorizontal: size * 0.03, paddingVertical: size * 0.02 }}>
+      {rows.map((row, r) => {
+        if (!row.length) return null;
+        const rowH = innerH * (rows[1 - r].length ? (r === 0 ? TOP_ROW : 1 - TOP_ROW) : 1);
+        const cellW = innerW / row.length;
+        return (
+          <View key={r} style={{ height: rowH, flexDirection: 'row' }}>
+            {row.map((it, i) => (
+              <View key={i} style={{ width: cellW, height: rowH, alignItems: 'center', justifyContent: 'center' }}>
+                <Garment type={it.type} color={it.color_hex} size={Math.min(cellW, rowH)} tight />
+              </View>
+            ))}
+          </View>
+        );
+      })}
     </View>
   );
-}
+});
 
 /** Short date: "9 Ara" / "9 Dec". */
 export function shortDate(ts: number, locale: string) {
@@ -35,8 +48,8 @@ export function shortDate(ts: number, locale: string) {
 }
 
 /**
- * One outfit as a card: the model photo when there is one, otherwise the drawn pieces; the feeling's colours on
- * top, the pieces' colours as a strip at the bottom, its name and a short date under it.
+ * One outfit as a card: a small strip of light in the outfit's feelings on top, then the model photo or the drawn
+ * pieces on the board, then its name, feeling and short date.
  */
 export function OutfitCard({
   item,
@@ -53,7 +66,7 @@ export function OutfitCard({
   onLongPress?: () => void;
   selecting?: boolean;
   picked?: boolean;
-  /** smaller text and no badges (the Today strip) */
+  /** smaller and no badges (the Today strip) */
   compact?: boolean;
 }) {
   const C = useColors();
@@ -61,6 +74,7 @@ export function OutfitCard({
   const t = useT();
   const locale = useLocale();
   const { entry, index } = item;
+  const moods = useMemo(() => moodsOf(entry.rec.emotions), [entry.rec.emotions]);
   const o = entry.rec.outfits[index];
   if (!o) return null;
   const photo = entry.renders?.[index];
@@ -73,24 +87,21 @@ export function OutfitCard({
       accessibilityRole="button"
       accessibilityState={selecting ? { checked: !!picked } : undefined}
       accessibilityLabel={`${o.title}, ${t.emotion[entry.rec.dominant]}, ${shortDate(entry.createdAt, locale)}`}
-      style={({ pressed }) => [{ width }, pressed && { opacity: 0.8 }]}>
-      <View style={[styles.board, { height: Math.round(width * 1.1) }, picked && styles.boardOn]}>
+      style={({ pressed }) => [styles.card, { width }, picked && styles.cardOn, pressed && { opacity: 0.85 }]}>
+      <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />
+      {/* the outfit's feelings as a small strip of light */}
+      <MoodLight moods={moods} seed={seedOf(`${entry.id}:${index}`)} horizon={0.75} height={compact ? 48 : 56} animate={false} />
+      <Tray style={[styles.board, { height: Math.round(width * 0.86) }]}>
         {photo ? (
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />
         ) : (
           <MiniBoard outfit={o} size={width} />
         )}
-        <MoodSwatch emotions={entry.rec.emotions} height={6} radius={0} style={styles.mood} />
-        <View style={styles.strip}>
-          {o.items.map((it, i) => (
-            <View key={i} style={{ flex: 1, backgroundColor: it.color_hex }} />
-          ))}
-        </View>
         {!compact && (own || (saved && !selecting)) ? (
           <View style={styles.badges}>
             {own && (
               <View style={styles.badge}>
-                <HangerIcon size={13} color={C.text} />
+                <HangerIcon size={13} color={C.boardInk} />
               </View>
             )}
             {saved && !selecting && (
@@ -105,32 +116,40 @@ export function OutfitCard({
             <Check on={!!picked} />
           </View>
         )}
+      </Tray>
+      <View style={styles.meta}>
+        <Txt v="title" numberOfLines={1}>
+          {o.title}
+        </Txt>
+        <View style={styles.sub}>
+          <Txt v="tiny" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {t.emotion[entry.rec.dominant]}
+          </Txt>
+          <Txt v="tiny" color={C.muted} numberOfLines={1}>
+            {shortDate(entry.createdAt, locale)}
+          </Txt>
+        </View>
       </View>
-      <Txt v={compact ? 'tiny' : 'smallSemi'} numberOfLines={1} style={{ marginTop: S.sm }}>
-        {o.title}
-      </Txt>
-      <Txt v="tiny" color={C.textDim} numberOfLines={1}>
-        {compact ? shortDate(entry.createdAt, locale) : `${t.emotion[entry.rec.dominant]} · ${shortDate(entry.createdAt, locale)}`}
-      </Txt>
     </Pressable>
   );
 }
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    board: { borderRadius: R.card, backgroundColor: C.board, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent' },
-    boardOn: { borderColor: C.text },
-    mood: { position: 'absolute', left: 0, right: 0, top: 0 },
-    strip: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 6, flexDirection: 'row' },
-    badges: { position: 'absolute', top: 12, left: 8, flexDirection: 'row', gap: 4 },
+    card: { zIndex: 0, borderRadius: R.card, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', ...lit(C) },
+    cardOn: { borderColor: C.accent },
+    board: { overflow: 'hidden' },
+    meta: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 14 },
+    sub: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+    badges: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', gap: 4 },
     badge: {
       width: 24,
       height: 24,
       borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: C.surface,
+      backgroundColor: C.photoFrame,
     },
-    check: { position: 'absolute', top: 12, right: 10 },
+    check: { position: 'absolute', top: 8, right: 8 },
   }),
 );
