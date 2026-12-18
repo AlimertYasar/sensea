@@ -78,10 +78,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Planlar `t:<YYYY-MM-DD>` anahtarıyla senkronlanır; geçmiş günler budanır. Tahmin `weather.getForecast()` (Open-Meteo, sadece izin varsa).
   - Saf mantık testleri: `mobile/tests/*.test.mjs`, `npm test` (Node 22 `node --test`).
 - **Günlük ve Kombinlerim (`journal.tsx`, `saved.tsx`, saf mantık `src/lib/journal.ts`):**
-  - Günlük takvim odaklı: ay takvimi, her gün o günün baskın duygusunun rengiyle (`dayDominant`: en sık duygu, eşitlikte toplam oran). Birden çok kayıt olan günde küçük noktalar.
+  - Günlük takvim odaklı: ay takvimi, kayıtlı günler o günün baskın duygusunun renginde dolu, hafif parlayan daireler (`dayDominant`: en sık duygu, eşitlikte toplam oran; yazı rengi `inkOn`). Bugün vurgu renginde halka, gelecek günler soluk. Birden çok kayıt olan günde küçük noktalar. Altında "ayın ışığı" bandı (ayın bütün duygularıyla `MoodLight`, `monthMoods`) ve üç rakam: en sık duygu, duygu kaydı, gün.
   - Güne dokununca: tek kayıt varsa kombin açılır, birden çoksa takvimin altında o günün listesi (seç/sil). Gün seçili değilken ayın özeti ve aylık rapor bağlantısı.
   - Kombinlerim (`/saved` rotası, ekran adı "Kombinlerim"): üstte "Tümü" (varsayılan) ve "Kaydedilenler" sekmesi (`?tab=saved`). Tümü = her girişin her kombini (deneme dahil), en yeni üstte, ay başlıklı iki sütunlu FlatList (`allOutfits`, `monthRows`).
-  - Kart (`components/OutfitCard.tsx`): render fotoğrafı varsa o, yoksa parça çizimleri; üstte duygu şeridi, altta parça renk şeridi, gardırop/kalp rozetleri; ad + kısa tarih. `o` parametresiyle doğru kombini açar.
+  - Kart (`components/OutfitCard.tsx`): üstte o kombinin duygularından küçük, durağan ışık şeridi (`MoodLight`, 56px), altında render fotoğrafı ya da parça çizimleri (pano), gardırop/kalp rozetleri; ad, duygu, kısa tarih. `o` parametresiyle doğru kombini açar.
   - Filtre çipleri (sadece listede olanlar, `facets`): duygu (renk noktalı, baskın duygu), etkinlik, "Görselli", "Gardırobumdan"; çoklu seçim, "Temizle" (`filterOutfits`: kategori içinde VEYA, kategoriler arası VE). Arama: kombin adı, parça adı, renk adı; büyük/küçük harf ve Türkçe karakter duyarsız (`fold`, `searchOutfits`).
   - Seçim modu iki sekmede: Kaydet (`saveMany`), Kaydedilenlerden çıkar (`unsave`), Sil (onaylı `removeEntries`, girişin tamamı).
   - Giriş noktaları: Günlük başlığındaki ızgara ikonu, Profil'deki "Kombinlerim" satırı, Bugün ekranının altındaki "Son kombinlerin" şeridi (son 6 + "Tümünü gör"; kombin yoksa gizli). Testler `mobile/tests/outfits.test.mjs`.
@@ -111,7 +111,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Oylama sayfası (`/s/<id>`, `admin.share_page`) ve "Arkadaşlarına sor":**
   - Sayfa: büyük model fotoğrafı (yoksa duygu bandı + parça renkleri şeridinden oluşan kombin kartı), yatay kaydırılan parça kartları, iki büyük oy düğmesi. Kombin başlığı bilerek gösterilmez.
   - Oydan sonra teşekkür, animasyonlu yüzde çubukları ("Giysin %75 · 9 oy"), toplam oy ve "Sen de dene" (davet kodlu bağlantı). Açık/koyu tema `prefers-color-scheme`, Geist, uygulama renkleri. Aynı tarayıcıdan daha önce oy verildiyse doğrudan sonuçlar açılır.
-  - Uygulamadaki "Arkadaşlarına sor" kartı aynı çubukları gösterir (`AskFriends` > `VoteBars`).
+  - Uygulamadaki "Arkadaşlarına sor" düğmesi (Sonuç'ta "Bunu giydim"in yanında) aynı çubukları altında gösterir (`AskFriends` > `VoteBars`).
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
 - **Gerçekçi görsel akışı:**
   1. Parçalar Claude ile İngilizce açıklamaya çevrilir.
@@ -125,26 +125,33 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Ekranlar `src/app/`:**
   - `(tabs)/`: `index` (Bugün), `journal`, `saved` (Kombinlerim), `wardrobe`, `profile`, `settings/*`, `report`, `challenges`, `capsule`
   - `result/[id]`, `auth`, `onboarding`, `trial`, `paywall`
-  - Sonuç ekranı üstü: kısa duygu bandı (baskın duygu + oran + özet), altında duygu karışımı tek orantılı şerit + etiketler (oranlar gösterilen duygular içinde normalize). Kombinin paleti ayrı: "Bu kombinin renkleri" yuvarlak örnekler.
+  - Sonuç ekranı: yüksek gece alanında ışık, altında "Bugünkü duygu, 19 Aralık", büyük duygu adı (`T.mood`/`moodLg`) ve tek cümle özet. Duygu karışımı seviye satırları (ad, sayı, duygu rengiyle dolan ince yuva; oranlar gösterilen duygular içinde normalize). Kombin paneli: Uyumlu/Moral yükselt segmenti, başlık, vibe, pano, renkler kabarık yuvarlak kapaklar. Parçalar: renk kapağı + ad + renk adı + "Değiştir" hapı. "Neden bu kombin": ilk cümle `T.lead`, devamı düz metin. Altta "Bunu giydim" + "Arkadaşlarına sor" (`AskFriends` `lead`). Üç nokta menüsü sağ üstte açılan panel.
   - Paywall'da fiyat (mağazadan, yoksa 149/299 TL), "aylık otomatik yenilenir" notu, "Satın alımları geri yükle" düğmesi, `/terms` ve `/privacy` bağlantıları zorunlu; kayıt onayı `/terms` ve `/kvkk`'ya bağlanır.
-- **Bugün ekranı seçimleri (`components/OutfitOptions.tsx`):**
-  - Hızlı duygu çipleri yazı kutusunun hemen altında. Altında hava satırı, sonra üç bölüm (küçük büyük harf başlıklı, açılır liste yok):
-  - Kombin: ikonlu üçlü anahtar, sıra Çizim / Gardırop / Gerçekçi (`ModePicker`, `modeShort` metinleri; kilitli modda küçük kilit/hediye ikonu, seçilinin açıklaması altta).
-  - Etkinlik: yana kayan ikonlu kutular (`OccasionPicker`, ikonlar `OCCASION_ICON`).
-  - Stil: yana kayan kıyafet çizimli kartlar (`TodayStylePicker`); ilk kart "Benim stilim", önizlemesi kayıtlı stillerin karışımı.
+- **Bugün ekranı (`(tabs)/index.tsx`, `components/OutfitOptions.tsx`):**
+  - Üstte gece + ışık (son kaydın duyguları; kayıt yoksa sakin, nötr şeritler). Üst bar: "Sensea", Günlük, gardırop, avatar. Tarih ("Cumartesi, 19 Aralık", selamlama yok) ve büyük soru; şeritler sorunun altında.
+  - Yazı alanı + duygu hapları (renkli parlayan nokta) gecenin üstüne binen panelde. Altında ayar paneli: Görünüm (`ModePicker`: Çizim / Gardırop / Gerçekçi segmenti; kilitli modda kilit/hediye ikonu, seçilinin açıklaması altta), Etkinlik ve Stil satırları (`OptionRow`; dokununca `Sheet` içinde `OccasionPicker` ızgarası / `TodayStylePicker` kartları), Hava satırı (kapalıysa "Kapalı · Aç").
+  - Sonra plan/görev satırları, "Son kombinlerin" şeridi (`OutfitCard`), altta sabit "Kombinimi oluştur".
   - Kıyafet çizimleri (`garments.tsx`): taban siluet + `EXTRA` katmanı (dikiş, kıvrım, ribana, düğme) + hacim gölgesi. Yeni parça türü eklersen `EXTRA`'ya da detay ekle.
 - **Durum ve çeviri:**
   - Durum `src/lib/store.ts`'de (persist sürümü 13). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`, `t:` (planlar). Render fotoğrafları (`renders`, `pieces`) sadece cihazda kalır.
-- **Tasarım:**
-  - Açık tema: bg `#F5F2ED`, surface `#FBFAF7`, line `#E2DDD4`, text `#141414`, brand `#1A1A1A`.
-  - Koyu tema: bg `#111111`, brand `#F3F1EC`.
-  - İkonlar Feather (20–22 px). Gardırop ikonu `components/HangerIcon.tsx` (Feather çizgisinde askı SVG'si).
-  - Yazı ölçeği (`theme.ts` `T`, boyut/satır): display 32/36, h1 26/32, h2 21/26, h3 17/22, body 16/22, small 14/19, tiny 12/16, label 12/16 (büyük harf). Ham `fontSize` yazma, `<Txt v=...>` ya da `...T.x` kullan. `adjustsFontSizeToFit` kullanma.
-  - Sistem yazı boyutu: `Txt` `MAX_SCALE` kadar büyür (başlıklar 1.35–1.6, metin 2). Yan yana sütunlar `useTextScale() > 1.2` ise alt alta geçer. Web'de denemek için derlemede `EXPO_PUBLIC_TEST_FONT_SCALE=1.5` (sadece yerel).
-  - Font Geist. Köşe yarıçapları: chip 999, button 12, input 14, card 16.
-  - Sade ve minimal; renkleri `useColors()` ve `makeStyles` ile kullan, sabit `#fff` yazma.
+- **Tasarım ("atmosferik", `src/lib/theme.ts`):**
+  - Fikir: duygu ışığa dönüşür. Bugün ve Sonuç gece mavisi bir zeminle açılır; duygular kendi renginde ışık şeritleri olarak akar. Gece zemini açık temada da koyu kalır, altta sayfa rengine erir.
+  - Koyu tema ("gece iki"): paper `#040810`, paper2 `#080E18`, paper3 `#0D1521`, ink `#EDE9E1`, ink2 `#D5D0C7`, muted `#9CA5B1`, rule `#1F2732`, accent `#EDB980` (amber), accentInk `#201307`, accentSoft `#49331A`, metalHi `#4E5359`, metalLo `#1D2228`, nightTop `#02040C`, nightLow `#040C17`.
+  - Açık tema ("şafak"): paper `#FCF9F3`, paper2 `#F5F1E9`, paper3 `#EAE5DB`, ink `#13110F`, ink2 `#302D29`, muted `#5E5A53`, rule `#E0DCD4`, accent `#035F5C` (koyu turkuaz), accentInk `#FAF8F4`, accentSoft `#D1EBE9`, metalHi `#F7F5F1`, metalLo `#D1CDC7`, nightTop `#040913`, nightLow `#091521`. Gece üstünde metin nightInk `#EFEBE2` / nightMuted `#A9B2BE`.
+  - Eski adlar (`bg`, `surface`, `line`, `text`, `textDim`, `textFaint`, `brand`, `onBrand`) yeni değerlere bağlı; diğer ekranlar da yeni paleti alır. Kıyafet panosu (`board`) iki temada da `#EFEBE4`.
+  - Tek vurgu rengi (accent) sadece birincil düğme, odak halkası ve seçimde. Web odak halkası `public/index.html`'de `--sensea-accent` ile.
+  - Yazı: başlıklar Instrument Sans 400 (küçük başlık 500), harf aralığı -0.035em; metin Figtree 400/500 (`@expo-google-fonts/instrument-sans`, `@expo-google-fonts/figtree`). Büyük harfli aralıklı etiket, italik, emoji yok.
+  - Yazı ölçeği (`T`, boyut/satır): moodLg 72/76, mood 64/68, display 40/43, h1 30/33, h2 26/29, h3 19/23 (500), title 20/24, lead 22/29, input 18/27, body 16/24, small 14/20, tiny 13/17, label 13/17. Ham `fontSize` yazma, `<Txt v=...>` ya da `...T.x` kullan. `adjustsFontSizeToFit` kullanma.
+  - Sistem yazı boyutu: `Txt` `MAX_SCALE` kadar büyür (büyük başlıklar 1.1–1.45, metin 2). Web'de denemek için derlemede `EXPO_PUBLIC_TEST_FONT_SCALE=1.5` (sadece yerel).
+  - Yüzeyler: paneller radius 20, üstten ışık (`lit(C)`: üstte 1px `edge` çizgisi + yumuşak gölge, paper2→paper3 gradyan; `Panel` bileşeni). Düğmeler ve haplar tam yuvarlak; birincil düğme 52px (`BUTTON_H`). Seçili segment kabarık "metal" kapak (`SegmentItem`, metalHi→metalLo). Okunan bölümlerde kutu yerine 1px çizgi. `Sheet` = alt sayfa (Bugün'de Etkinlik/Stil seçimi).
+  - İkonlar Feather (20–22 px). Gardırop ikonu `components/HangerIcon.tsx`. Dokunma alanı en az 44px.
+  - Renkleri `useColors()` ve `makeStyles` ile kullan, ham hex ve sabit `#fff` yazma.
+- **Işık (`components/MoodLight.tsx`, imza):**
+  - Props: `moods` ({key, share}[]), `seed`, `horizon`, `height`, `fadeTo` (alt kısım sayfa rengine erir), `animate`, `radius`. Şerit sayısı pay×10 (en az 2), en fazla 4 duygu; koyu duygu renkleri gecede görünsün diye açılır (`glowColor`).
+  - Telefonda `@shopify/react-native-skia` (Reanimated `useFrameCallback`, 30 fps sınırı, ekran odakta değilken ya da uygulama arka plandayken durur, "Hareketi azalt" açıksa tek kare). Web'de `MoodLight.web.tsx` tarayıcının 2D canvas'ı (CanvasKit yüklenmez: ~7 MB wasm, gzip 2,9 MB tasarruf); görünmezken ve arka plan sekmesinde durur.
+  - Saf hesap `src/lib/moodLight.ts` (`buildRibbons`, `ribbonY`, `moodsOf`, `monthMoods`, `seedOf`, `CALM_MOODS`), testler `mobile/tests/moodLight.test.mjs`. Kartlarda (Kombinlerim, Son kombinler) ışık durağan (`animate={false}`).
 - **ESLint (React Compiler kuralları):**
   - Render sırasında `ref.current` yazma.
   - Bileşeni başka bir bileşenin içinde tanımlama.

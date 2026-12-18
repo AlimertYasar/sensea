@@ -62,7 +62,7 @@ export default function Report() {
         <>
           <View style={[styles.hero, { backgroundColor: EMOTION_COLOR[r.top] }]}>
             <Txt v="label" color={readableOn(EMOTION_COLOR[r.top])} style={{ opacity: 0.75 }}>
-              {cap(month).toLocaleUpperCase(locale)}
+              {cap(month)}
             </Txt>
             <Txt style={[styles.headline, { color: readableOn(EMOTION_COLOR[r.top]) }]}>
               {fmt(t.reportHeadline, { month: cap(monthName), emotion: t.emotion[r.top].toLocaleLowerCase(locale) })}

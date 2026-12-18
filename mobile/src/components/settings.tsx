@@ -14,7 +14,7 @@ export function Section({ title, children, note }: { title?: string; children: R
     <View style={styles.section}>
       {title && (
         <Txt style={[T.label, { color: C.textFaint, marginBottom: S.xs }]} accessibilityRole="header">
-          {title.toLocaleUpperCase('tr')}
+          {title}
         </Txt>
       )}
       <View style={styles.list}>{children}</View>

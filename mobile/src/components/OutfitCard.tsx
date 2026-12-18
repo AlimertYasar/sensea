@@ -1,14 +1,17 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
-import { HEART, R, S, makeStyles, useColors } from '@/lib/theme';
+import { moodsOf, seedOf } from '@/lib/moodLight';
+import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
 import type { Outfit } from '@/lib/types';
 import { Garment } from './garments';
 import { HangerIcon } from './HangerIcon';
-import { MoodSwatch } from './MoodSwatch';
+import { MoodLight } from './MoodLight';
 import { Check } from './Selection';
 import { Txt } from './ui';
 
@@ -35,8 +38,8 @@ export function shortDate(ts: number, locale: string) {
 }
 
 /**
- * One outfit as a card: the model photo when there is one, otherwise the drawn pieces; the feeling's colours on
- * top, the pieces' colours as a strip at the bottom, its name and a short date under it.
+ * One outfit as a card: a small strip of light in the outfit's feelings on top, then the model photo or the drawn
+ * pieces on the board, then its name, feeling and short date.
  */
 export function OutfitCard({
   item,
@@ -53,7 +56,7 @@ export function OutfitCard({
   onLongPress?: () => void;
   selecting?: boolean;
   picked?: boolean;
-  /** smaller text and no badges (the Today strip) */
+  /** smaller and no badges (the Today strip) */
   compact?: boolean;
 }) {
   const C = useColors();
@@ -61,6 +64,7 @@ export function OutfitCard({
   const t = useT();
   const locale = useLocale();
   const { entry, index } = item;
+  const moods = useMemo(() => moodsOf(entry.rec.emotions), [entry.rec.emotions]);
   const o = entry.rec.outfits[index];
   if (!o) return null;
   const photo = entry.renders?.[index];
@@ -73,24 +77,21 @@ export function OutfitCard({
       accessibilityRole="button"
       accessibilityState={selecting ? { checked: !!picked } : undefined}
       accessibilityLabel={`${o.title}, ${t.emotion[entry.rec.dominant]}, ${shortDate(entry.createdAt, locale)}`}
-      style={({ pressed }) => [{ width }, pressed && { opacity: 0.8 }]}>
-      <View style={[styles.board, { height: Math.round(width * 1.1) }, picked && styles.boardOn]}>
+      style={({ pressed }) => [styles.card, { width }, picked && styles.cardOn, pressed && { opacity: 0.85 }]}>
+      <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />
+      {/* the outfit's feelings as a small strip of light */}
+      <MoodLight moods={moods} seed={seedOf(`${entry.id}:${index}`)} horizon={0.75} height={compact ? 48 : 56} animate={false} />
+      <View style={[styles.board, { height: Math.round(width * 0.86) }]}>
         {photo ? (
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />
         ) : (
           <MiniBoard outfit={o} size={width} />
         )}
-        <MoodSwatch emotions={entry.rec.emotions} height={6} radius={0} style={styles.mood} />
-        <View style={styles.strip}>
-          {o.items.map((it, i) => (
-            <View key={i} style={{ flex: 1, backgroundColor: it.color_hex }} />
-          ))}
-        </View>
         {!compact && (own || (saved && !selecting)) ? (
           <View style={styles.badges}>
             {own && (
               <View style={styles.badge}>
-                <HangerIcon size={13} color={C.text} />
+                <HangerIcon size={13} color={C.boardInk} />
               </View>
             )}
             {saved && !selecting && (
@@ -106,31 +107,39 @@ export function OutfitCard({
           </View>
         )}
       </View>
-      <Txt v={compact ? 'tiny' : 'smallSemi'} numberOfLines={1} style={{ marginTop: S.sm }}>
-        {o.title}
-      </Txt>
-      <Txt v="tiny" color={C.textDim} numberOfLines={1}>
-        {compact ? shortDate(entry.createdAt, locale) : `${t.emotion[entry.rec.dominant]} · ${shortDate(entry.createdAt, locale)}`}
-      </Txt>
+      <View style={styles.meta}>
+        <Txt v="title" numberOfLines={1}>
+          {o.title}
+        </Txt>
+        <View style={styles.sub}>
+          <Txt v="tiny" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {t.emotion[entry.rec.dominant]}
+          </Txt>
+          <Txt v="tiny" color={C.muted} numberOfLines={1}>
+            {shortDate(entry.createdAt, locale)}
+          </Txt>
+        </View>
+      </View>
     </Pressable>
   );
 }
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    board: { borderRadius: R.card, backgroundColor: C.board, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent' },
-    boardOn: { borderColor: C.text },
-    mood: { position: 'absolute', left: 0, right: 0, top: 0 },
-    strip: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 6, flexDirection: 'row' },
-    badges: { position: 'absolute', top: 12, left: 8, flexDirection: 'row', gap: 4 },
+    card: { zIndex: 0, borderRadius: R.card, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', ...lit(C) },
+    cardOn: { borderColor: C.accent },
+    board: { backgroundColor: C.board, overflow: 'hidden' },
+    meta: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 14 },
+    sub: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+    badges: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', gap: 4 },
     badge: {
       width: 24,
       height: 24,
       borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: C.surface,
+      backgroundColor: C.photoFrame,
     },
-    check: { position: 'absolute', top: 12, right: 10 },
+    check: { position: 'absolute', top: 8, right: 8 },
   }),
 );

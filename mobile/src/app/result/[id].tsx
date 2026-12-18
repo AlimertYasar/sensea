@@ -1,7 +1,10 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartButton } from '@/components/HeartButton';
 import { hasPieces, LookGallery } from '@/components/LookGallery';
@@ -9,7 +12,8 @@ import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
 import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
-import { Button, IconButton, Screen, Segmented, tap, TopBar, Txt, useTextScale } from '@/components/ui';
+import { MoodLight } from '@/components/MoodLight';
+import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { splitLeak } from '@/lib/format';
@@ -20,7 +24,8 @@ import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
-import { F, makeStyles, R, readableOn, S, useColors, withAlpha } from '@/lib/theme';
+import { lit, makeStyles, R, S, useColors } from '@/lib/theme';
+import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs } from '@/lib/prefs';
 import { wardrobePayload } from '@/lib/wear';
@@ -50,9 +55,7 @@ export default function Result() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
   const { width } = useWindowDimensions();
-  const textScale = useTextScale();
-  // iPhone SE and smaller, or a large phone text size: stack the columns
-  const narrow = Math.min(width, 640) < 370 || textScale > 1.2;
+  const insets = useSafeAreaInsets();
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
   const tier = useStore((s) => s.tier);
@@ -90,7 +93,6 @@ export default function Result() {
   const saved = isSaved(entry, idx);
   const fb = entry.feedback?.[idx];
   const worn = entry.worn === idx;
-  const domColor = EMOTION_COLOR[rec.dominant];
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
   const shownTotal = shown.reduce((n, e) => n + e.score, 0) || 1;
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
@@ -243,21 +245,65 @@ export default function Result() {
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 
-  const ink = readableOn(domColor);
-  const dom = rec.emotions.find((e) => e.key === rec.dominant);
+  const moodsHere = moodsOf(rec.emotions);
+  const heroH = insets.top + (width >= 420 ? 470 : 440);
+  const isToday = new Date(entry.createdAt).toDateString() === new Date().toDateString();
+  const dateText = new Date(entry.createdAt).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
+  // the reasoning: its first sentence large, the rest as plain text
+  const whyText = parts ? `${parts.colors} ${parts.pieces}` : text.why;
+  const firstEnd = whyText.search(/[.!?…](\s|$)/);
+  const whyLead = firstEnd > 0 ? whyText.slice(0, firstEnd + 1).trim() : whyText.trim();
+  const whyRest = parts
+    ? [parts.colors.slice(whyLead.length).trim(), parts.pieces].filter(Boolean)
+    : [whyText.slice(whyLead.length).trim()].filter(Boolean);
+
+  const galleryLinks = (
+    <View style={styles.photoLinks}>
+      {!hasPieces(entry.pieces?.[idx]) ? (
+        <Pressable accessibilityRole="button" onPress={doRender} style={styles.linkHit}>
+          <Txt v="smallSemi" style={styles.link}>
+            {t.renderAgain}
+          </Txt>
+        </Pressable>
+      ) : (
+        <View />
+      )}
+      <ReportLink label={t.reportImage} onPress={() => setReporting('image')} />
+    </View>
+  );
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <TopBar
-        right={
-          <>
-            <HeartButton on={saved} label={saved ? t.saved : t.save} onPress={heart} />
-            <IconButton icon="more-horizontal" label={t.more} onPress={() => setMenu(!menu)} />
-          </>
-        }
-      />
+    <Screen edges={['bottom']}>
+      <StatusBar style="light" />
+      {/* the night: today's feelings as light, the feeling's name under it */}
+      <View style={[styles.hero, { height: heroH }]}>
+        <MoodLight moods={moodsHere} seed={seedOf(entry.id)} horizon={0.42} height={heroH} fadeTo={C.paper} style={StyleSheet.absoluteFill} />
+        <TopBar
+          tint={C.nightInk}
+          style={{ marginTop: insets.top }}
+          right={
+            <>
+              <HeartButton on={saved} label={saved ? t.saved : t.save} onPress={heart} color={C.nightInk} />
+              <IconButton icon="more-horizontal" label={t.more} onPress={() => setMenu(!menu)} color={C.nightInk} />
+            </>
+          }
+        />
+        <View style={styles.heroBody}>
+          <Txt v="smallSemi" color={C.nightMuted}>
+            {fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText })}
+          </Txt>
+          <Txt v={width >= 420 ? 'moodLg' : 'mood'} color={C.nightInk} accessibilityRole="header" numberOfLines={1} style={styles.moodName}>
+            {t.emotion[rec.dominant]}
+          </Txt>
+          {!!rec.mood_summary && (
+            <Txt v="body" color={C.nightMuted} style={styles.summary} numberOfLines={3}>
+              {rec.mood_summary}
+            </Txt>
+          )}
+        </View>
+      </View>
       {menu && (
-        <View style={styles.menu}>
+        <Panel padded={false} style={[styles.menu, { top: insets.top + 56 }]}>
           {(
             [
               ['thumbs-down', t.notForMe, fb === 'dislike', notForMe],
@@ -265,7 +311,7 @@ export default function Result() {
               ['share', t.share, false, () => setSharing(true)],
               ['trash-2', t.delete, false, removeThis],
             ] as const
-          ).map(([icon, label, on, press]) => (
+          ).map(([icon, label, on, press], i) => (
             <Pressable
               key={label}
               accessibilityRole="button"
@@ -274,254 +320,216 @@ export default function Result() {
                 setMenu(false);
                 press();
               }}
-              style={({ pressed }) => [styles.menuItem, on && styles.menuOn, pressed && { opacity: 0.7 }]}>
-              <Feather name={icon} size={16} color={on ? C.onBrand : C.text} />
-              <Txt v="smallSemi" color={on ? C.onBrand : C.text}>
+              style={({ pressed }) => [styles.menuItem, i > 0 && styles.menuRule, pressed && { opacity: 0.7 }]}>
+              <Feather name={icon} size={18} color={on ? C.accent : C.ink} />
+              <Txt v="body" color={on ? C.accent : C.ink}>
                 {label}
               </Txt>
             </Pressable>
           ))}
-        </View>
+        </Panel>
       )}
 
       {rec.wellbeing_concern && (
-        <View style={styles.support} accessibilityRole="alert">
-          <Txt v="h3">{t.supportTitle}</Txt>
-          <Txt v="small" color={C.textDim} style={{ marginTop: 6 }}>
-            {t.supportBody}
-          </Txt>
-          <Button label={t.supportCall} icon="phone" kind="ghost" onPress={() => Linking.openURL('tel:112')} style={{ marginTop: S.md, minHeight: 46 }} />
-        </View>
+        <Panel style={styles.support}>
+          <View accessibilityRole="alert">
+            <Txt v="h3">{t.supportTitle}</Txt>
+            <Txt v="small" color={C.muted} style={{ marginTop: 6 }}>
+              {t.supportBody}
+            </Txt>
+          </View>
+          <Button label={t.supportCall} icon="phone" kind="ghost" onPress={() => Linking.openURL('tel:112')} style={{ marginTop: S.md }} />
+        </Panel>
       )}
 
-      {/* The feeling as a compact colour band */}
-      <View style={[styles.hero, { backgroundColor: domColor }]}>
-        <Txt v="label" color={withAlpha(ink, 0.75)}>
-          {t.todayFeeling.toLocaleUpperCase(locale)}
-        </Txt>
-        <View style={styles.heroLine}>
-          <Txt v="display" style={{ color: ink, flexShrink: 1 }} accessibilityRole="header">
-            {t.emotion[rec.dominant]}
+      {/* the mix of feelings as levels: name, number, and a thin slot filled with the feeling's colour */}
+      <View
+        style={styles.levels}
+        accessible
+        accessibilityLabel={`${t.moodMixTitle}: ${shown.map((e) => `${t.emotion[e.key]} ${pct(e.score / shownTotal)}`).join(', ')}`}>
+        {shown.map((e) => {
+          const v = Math.round((e.score / shownTotal) * 100);
+          return (
+            <View key={e.key} style={styles.level}>
+              <View style={styles.levelHead}>
+                <Txt v="title" style={{ flex: 1 }}>
+                  {t.emotion[e.key]}
+                </Txt>
+                <Txt v="h2">{v}</Txt>
+              </View>
+              <View style={styles.slot}>
+                <View
+                  style={[
+                    styles.fill,
+                    { width: `${v}%`, backgroundColor: EMOTION_COLOR[e.key], shadowColor: EMOTION_COLOR[e.key] },
+                  ]}
+                />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      {/* the outfit */}
+      <Panel padded={false} style={styles.outfit}>
+        <View style={styles.outfitTop}>
+          {rec.outfits.length > 1 && (
+            <Segmented
+              options={rec.outfits.map((o, i) => ({ key: String(i), label: i === 0 ? t.inTune : t.lift }))}
+              value={String(idx)}
+              onChange={(k) => setIdx(Number(k))}
+            />
+          )}
+          <Txt v="h1" style={{ marginTop: rec.outfits.length > 1 ? S.lg : 0 }}>
+            {outfit.title}
           </Txt>
-          {dom && (
-            <Txt v="h2" style={{ color: withAlpha(ink, 0.85) }}>
-              {pct(dom.score / shownTotal)}
+          {!!outfit.vibe && (
+            <Txt v="body" color={C.muted} style={{ marginTop: S.xs }}>
+              {outfit.vibe}
             </Txt>
           )}
         </View>
-        {!!rec.mood_summary && (
-          <Txt v="small" color={withAlpha(ink, 0.88)} style={{ marginTop: S.xs }} numberOfLines={3}>
-            {rec.mood_summary}
-          </Txt>
-        )}
-      </View>
 
-      {/* The mix of feelings: one strip, widths in proportion */}
-      <View style={styles.mix} accessible accessibilityLabel={`${t.moodMixTitle}: ${shown.map((e) => `${t.emotion[e.key]} ${pct(e.score)}`).join(', ')}`}>
-        <Txt v="smallSemi" color={C.textDim}>
-          {t.moodMixTitle}
-        </Txt>
-        <View style={styles.strip}>
-          {shown.map((e) => (
-            <View key={e.key} style={{ flex: e.score / shownTotal, backgroundColor: EMOTION_COLOR[e.key] }} />
-          ))}
-        </View>
-        <View style={styles.mixLabels}>
-          {shown.map((e) => (
-            <View key={e.key} style={styles.mixLabel}>
-              <View style={[styles.mixDot, { backgroundColor: EMOTION_COLOR[e.key] }]} />
-              <Txt v="small">
-                {t.emotion[e.key]} <Txt v="smallSemi">{pct(e.score / shownTotal)}</Txt>
-              </Txt>
+        {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit */}
+        {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={doRender} />}
+        <View style={styles.plateWrap}>
+          {photoMode ? (
+            <View>
+              {renderUri && !rendering ? (
+                <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
+              ) : rendering ? (
+                <View style={[styles.photo, styles.photoWait]}>
+                  <ActivityIndicator color={C.boardInk} />
+                  <Txt v="small" color={C.boardInk} style={{ textAlign: 'center', maxWidth: 240 }}>
+                    {t.rendering}
+                  </Txt>
+                </View>
+              ) : (
+                <Pressable accessibilityRole="button" onPress={doRender} style={[styles.photo, styles.photoWait]}>
+                  <Feather name="aperture" size={24} color={C.boardInk} />
+                  <Txt v="bodySemi" color={C.boardInk}>
+                    {t.renderCta}
+                  </Txt>
+                </Pressable>
+              )}
+              {renderMsg && (
+                <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+                  {renderMsg}
+                </Txt>
+              )}
+              {renderUri && !rendering && galleryLinks}
             </View>
-          ))}
+          ) : (
+            <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
+          )}
+          {entry.mode && entry.mode !== 'drawing' && (
+            <Pressable accessibilityRole="button" onPress={() => setShowDraw(!showDraw)} style={[styles.linkHit, { alignSelf: 'flex-start' }]}>
+              <Txt v="smallSemi" style={styles.link}>
+                {showDraw ? t.showPhoto : t.showDrawing}
+              </Txt>
+            </Pressable>
+          )}
         </View>
-      </View>
 
-      {rec.outfits.length > 1 && (
-        <View style={{ marginTop: S.lg }}>
-          <Segmented
-            options={rec.outfits.map((o, i) => ({ key: String(i), label: i === 0 ? t.inTune : t.lift }))}
-            value={String(idx)}
-            onChange={(k) => setIdx(Number(k))}
-          />
-        </View>
-      )}
-
-      <View style={styles.outfitHead}>
-        <Txt v="h3">{outfit.title}</Txt>
-        {!!outfit.vibe && (
-          <Txt v="small" color={C.textDim}>
-            {outfit.vibe}
-          </Txt>
-        )}
-      </View>
-      <View style={styles.paletteBox}>
-        <Txt v="smallSemi" color={C.textDim}>
-          {t.outfitColors}
-        </Txt>
-        <View style={styles.swatches}>
-          {palette.slice(0, 6).map((p) => (
-            <View key={p.hex} style={styles.swatchItem} accessible accessibilityLabel={p.name}>
-              <View style={[styles.swatch, { backgroundColor: p.hex }]} />
-              <Txt v="tiny" color={C.textDim} numberOfLines={2} style={{ textAlign: 'center' }}>
+        {/* the outfit's colours as raised round caps */}
+        <View style={styles.caps} accessibilityLabel={t.outfitColors}>
+          {palette.slice(0, 5).map((p) => (
+            <View key={p.hex} style={styles.capItem} accessible accessibilityLabel={p.name}>
+              <View style={[styles.cap, { backgroundColor: p.hex }]}>
+                <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />
+              </View>
+              <Txt v="tiny" color={C.muted} numberOfLines={2} style={{ textAlign: 'center' }}>
                 {p.name}
               </Txt>
             </View>
           ))}
         </View>
-      </View>
+      </Panel>
 
-      {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit */}
-      {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={doRender} />}
-      {photoMode && (
-        <View style={{ marginBottom: S.lg }}>
-          {renderUri && !rendering ? (
-            <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
-          ) : rendering ? (
-            <View style={[styles.photo, styles.photoWait]}>
-              <ActivityIndicator color={C.text} />
-              <Txt v="small" color={C.textDim} style={{ textAlign: 'center', maxWidth: 240 }}>
-                {t.rendering}
-              </Txt>
-            </View>
-          ) : (
-            <Pressable accessibilityRole="button" onPress={doRender} style={[styles.photo, styles.photoWait]}>
-              <Feather name="aperture" size={24} color={C.text} />
-              <Txt v="bodySemi">{t.renderCta}</Txt>
-            </Pressable>
-          )}
-          {renderMsg && (
-            <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
-              {renderMsg}
-            </Txt>
-          )}
-          {renderUri && !rendering && (
-            <View style={styles.photoLinks}>
-              {!hasPieces(entry.pieces?.[idx]) ? (
-                <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8}>
-                  <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
-                    {t.renderAgain}
-                  </Txt>
-                </Pressable>
-              ) : (
-                <View />
-              )}
-              <ReportLink label={t.reportImage} onPress={() => setReporting('image')} />
-            </View>
-          )}
-        </View>
-      )}
-      {entry.mode && entry.mode !== 'drawing' && (
-        <Pressable accessibilityRole="button" onPress={() => setShowDraw(!showDraw)} style={{ alignSelf: 'flex-start', marginBottom: S.md }} hitSlop={8}>
-          <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
-            {showDraw ? t.showPhoto : t.showDrawing}
-          </Txt>
-        </Pressable>
-      )}
-
-      <View style={[styles.cols, (narrow || photoMode) && { flexDirection: 'column' }]}>
-        {!photoMode && (
-          <View style={narrow ? undefined : { flex: 1.1 }}>
-            <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} fill={!narrow} />
-          </View>
-        )}
-        <View style={narrow && !photoMode ? { marginTop: S.lg } : { flex: 1 }}>
-          <Txt v="smallSemi" style={{ marginBottom: 4 }}>
-            {t.piecesTitle}
-          </Txt>
-          {outfit.items.map((it, ii) => (
-            <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.itemRow}>
-              <View style={[styles.itemDot, { backgroundColor: it.color_hex }]} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Txt v="tiny" style={{ fontFamily: F.bodySemi }} numberOfLines={3}>
-                  {it.name}
-                </Txt>
-                <Txt v="tiny" color={C.textDim} numberOfLines={2}>
-                  {it.color_name}
-                </Txt>
-                {wardrobeLook && (
-                  <View style={[styles.source, isOwnPiece(it) && styles.sourceOwn]}>
-                    {isOwnPiece(it) && <HangerIcon size={11} color={C.text} />}
-                    <Txt v="tiny" color={isOwnPiece(it) ? C.text : C.textDim}>
-                      {isOwnPiece(it) ? t.pieceOwn : t.pieceAi}
-                    </Txt>
-                  </View>
-                )}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${t.swapPiece}: ${it.name}`}
-                disabled={swapping !== null}
-                onPress={() => swap(ii)}
-                hitSlop={8}
-                style={({ pressed }) => [pressed && { opacity: 0.6 }, swapping !== null && swapping !== ii && { opacity: 0.4 }]}>
-                {swapping === ii ? (
-                  <ActivityIndicator size="small" color={C.textDim} />
-                ) : (
-                  <Txt v="tiny" style={styles.swapLink}>
-                    {t.swapShort}
-                  </Txt>
-                )}
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      </View>
-      {gap && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/wardrobe/add')}
-          style={({ pressed }) => [styles.gap, pressed && { opacity: 0.7 }]}>
-          <HangerIcon size={18} color={C.text} />
-          <Txt v="small" style={{ flex: 1 }}>
-            {gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })}
-          </Txt>
-          <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
-            {t.gapAdd}
-          </Txt>
-        </Pressable>
-      )}
-      {swapMsg && (
-        <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-          {swapMsg}
+      {/* the pieces: a colour cap, name and colour, and a small "Swap" pill */}
+      <View style={styles.section}>
+        <Txt v="h2" accessibilityRole="header" style={{ marginBottom: S.md }}>
+          {t.piecesTitle}
         </Txt>
-      )}
+        {outfit.items.map((it, ii) => (
+          <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.piece}>
+            <View style={[styles.cap, styles.pieceCap, { backgroundColor: it.color_hex }]}>
+              <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Txt v="title" numberOfLines={2}>
+                {it.name}
+              </Txt>
+              <Txt v="small" color={C.muted} numberOfLines={1}>
+                {it.color_name}
+              </Txt>
+              {wardrobeLook && (
+                <View style={[styles.source, isOwnPiece(it) && styles.sourceOwn]}>
+                  {isOwnPiece(it) && <HangerIcon size={12} color={C.ink} />}
+                  <Txt v="tiny" color={isOwnPiece(it) ? C.ink : C.muted}>
+                    {isOwnPiece(it) ? t.pieceOwn : t.pieceAi}
+                  </Txt>
+                </View>
+              )}
+            </View>
+            {swapping === ii ? (
+              <View style={styles.swapBusy}>
+                <ActivityIndicator size="small" color={C.muted} />
+              </View>
+            ) : (
+              <View accessible={false}>
+                <Button
+                  small
+                  kind="ghost"
+                  label={t.swapShort}
+                  disabled={swapping !== null}
+                  onPress={() => swap(ii)}
+                  style={swapping !== null ? { opacity: 0.4 } : undefined}
+                />
+              </View>
+            )}
+          </View>
+        ))}
+        {gap && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/wardrobe/add')}
+            style={({ pressed }) => [styles.gap, pressed && { opacity: 0.7 }]}>
+            <HangerIcon size={20} color={C.ink} />
+            <Txt v="small" style={{ flex: 1 }}>
+              {gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })}
+            </Txt>
+            <Txt v="smallSemi" style={styles.link}>
+              {t.gapAdd}
+            </Txt>
+          </Pressable>
+        )}
+        {swapMsg && (
+          <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+            {swapMsg}
+          </Txt>
+        )}
+      </View>
 
-      <View style={styles.notes}>
-        <Txt v="h3" accessibilityRole="header">
+      {/* why this outfit: the first sentence large, the rest as plain text */}
+      <View style={styles.section}>
+        <Txt v="h2" accessibilityRole="header">
           {t.why}
         </Txt>
-        {parts ? (
-          <>
-            <View style={styles.whyPart}>
-              <View style={styles.whyHead}>
-                <Feather name="droplet" size={15} color={C.text} />
-                <Txt v="bodySemi">{t.whyColors}</Txt>
-              </View>
-              <Txt v="body" color={C.textDim}>
-                {parts.colors}
-              </Txt>
-            </View>
-            <View style={styles.whyPart}>
-              <View style={styles.whyHead}>
-                <Feather name="layers" size={15} color={C.text} />
-                <Txt v="bodySemi">{t.whyPieces}</Txt>
-              </View>
-              <Txt v="body" color={C.textDim}>
-                {parts.pieces}
-              </Txt>
-            </View>
-          </>
-        ) : (
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }}>
-            {text.why}
+        {!!whyLead && (
+          <Txt v="lead" style={{ marginTop: S.md }}>
+            {whyLead}
           </Txt>
         )}
+        {whyRest.map((p, i) => (
+          <Txt key={i} v="body" color={C.muted} style={{ marginTop: S.md }}>
+            {p}
+          </Txt>
+        ))}
         {!!text.tip && (
-          <View style={styles.tipBox}>
+          <View style={styles.tip}>
             <Txt v="smallSemi">{t.tip}</Txt>
-            <Txt v="small" color={C.textDim} style={{ marginTop: 2 }}>
+            <Txt v="small" color={C.muted} style={{ marginTop: 2 }}>
               {text.tip}
             </Txt>
           </View>
@@ -530,105 +538,99 @@ export default function Result() {
           accessibilityRole="button"
           accessibilityState={{ expanded: sourcesOpen }}
           onPress={() => setSourcesOpen(!sourcesOpen)}
-          hitSlop={6}
           style={styles.sourcesHead}>
-          <Txt v="smallSemi" color={C.textDim}>
+          <Txt v="smallSemi" color={C.muted}>
             {t.sourcesTitle}
           </Txt>
-          <Feather name={sourcesOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textDim} />
+          <Feather name={sourcesOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
         </Pressable>
         {sourcesOpen && (
           <View style={{ gap: 6 }}>
-            <Txt v="tiny" color={C.textDim}>
+            <Txt v="tiny" color={C.muted}>
               {t.sourcesNote}
             </Txt>
-            {SOURCES.map((s) => (
-              <Pressable key={s.url} accessibilityRole="link" onPress={() => Linking.openURL(s.url)} hitSlop={4}>
-                <Txt v="tiny" color={C.textDim} style={{ textDecorationLine: 'underline' }}>
-                  {s.label}
+            {SOURCES.map((src) => (
+              <Pressable key={src.url} accessibilityRole="link" onPress={() => Linking.openURL(src.url)} hitSlop={4}>
+                <Txt v="tiny" color={C.muted} style={{ textDecorationLine: 'underline' }}>
+                  {src.label}
                 </Txt>
               </Pressable>
             ))}
           </View>
         )}
-      </View>
-
-      <View style={{ marginTop: S.md }}>
-        <ReportLink label={t.reportText} onPress={() => setReporting('text')} />
-      </View>
-
-      <View style={styles.actions}>
-        <Button
-          label={t.worn}
-          icon={worn ? 'check' : undefined}
-          kind={worn ? 'primary' : 'ghost'}
-          onPress={toggleWorn}
-          style={{ flex: 1, minHeight: 50 }}
-        />
-      </View>
-      {thanks && (
-        <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-          {t.feedbackThanks}
-        </Txt>
-      )}
-      <AskFriends entry={entry} outfit={outfit} index={idx} photo={renderUri} />
-
-      {photoMode ? null : renderUri && !rendering ? (
-        <View style={{ marginTop: S.lg }}>
-          <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
-          <View style={styles.photoLinks}>
-            {!hasPieces(entry.pieces?.[idx]) ? (
-              <Pressable accessibilityRole="button" onPress={doRender} hitSlop={8}>
-                <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
-                  {t.renderAgain}
-                </Txt>
-              </Pressable>
-            ) : (
-              <View />
-            )}
-            <ReportLink label={t.reportImage} onPress={() => setReporting('image')} />
-          </View>
+        <View style={{ marginTop: S.sm }}>
+          <ReportLink label={t.reportText} onPress={() => setReporting('text')} />
         </View>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          disabled={rendering}
-          onPress={doRender}
-          style={({ pressed }) => [styles.renderCta, pressed && { opacity: 0.85 }]}>
-          {rendering ? <ActivityIndicator color={C.text} /> : <Feather name="aperture" size={20} color={C.text} />}
-          <View style={{ flex: 1 }}>
-            <Txt v="bodySemi">{rendering ? t.rendering : t.renderCta}</Txt>
-            {tier === 'plus' && outfit.items.some((i) => i.wardrobe_id) && !rendering && (
-              <Txt v="tiny" color={C.textDim}>
-                {t.renderWithMine}
-              </Txt>
-            )}
-          </View>
-          {tier === 'free' && (
-            <View style={styles.badge}>
-              <Txt v="tiny">{t.freeWeekly}</Txt>
-            </View>
-          )}
-        </Pressable>
-      )}
-      {renderMsg && !photoMode && (
-        <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
-          {renderMsg}
-        </Txt>
-      )}
 
-      {error && (
-        <Txt v="small" color={C.danger} style={{ marginTop: S.lg }}>
-          {error}
-        </Txt>
-      )}
-      <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
-      <Pressable accessibilityRole="button" onPress={removeThis} hitSlop={8} style={styles.deleteLink}>
-        <Feather name="trash-2" size={14} color={C.textDim} />
-        <Txt v="small" color={C.textDim} style={{ textDecorationLine: 'underline' }}>
-          {t.deleteEntry}
-        </Txt>
-      </Pressable>
+        <AskFriends
+          entry={entry}
+          outfit={outfit}
+          index={idx}
+          photo={renderUri}
+          lead={
+            <Button
+              label={t.worn}
+              icon={worn ? 'check' : undefined}
+              kind="primary"
+              onPress={toggleWorn}
+              style={{ paddingHorizontal: 12 }}
+            />
+          }
+        />
+        {thanks && (
+          <Txt v="small" color={C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+            {t.feedbackThanks}
+          </Txt>
+        )}
+
+        {photoMode ? null : renderUri && !rendering ? (
+          <View style={{ marginTop: S.xl }}>
+            <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
+            {galleryLinks}
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            disabled={rendering}
+            onPress={doRender}
+            style={({ pressed }) => [styles.renderCta, pressed && { opacity: 0.8 }]}>
+            {rendering ? <ActivityIndicator color={C.ink} /> : <Feather name="aperture" size={20} color={C.ink} />}
+            <View style={{ flex: 1 }}>
+              <Txt v="title">{rendering ? t.rendering : t.renderCta}</Txt>
+              {tier === 'plus' && outfit.items.some((i) => i.wardrobe_id) && !rendering && (
+                <Txt v="small" color={C.muted}>
+                  {t.renderWithMine}
+                </Txt>
+              )}
+            </View>
+            {tier === 'free' ? (
+              <View style={styles.badge}>
+                <Txt v="tiny">{t.freeWeekly}</Txt>
+              </View>
+            ) : (
+              <Feather name="chevron-right" size={22} color={C.muted} />
+            )}
+          </Pressable>
+        )}
+        {renderMsg && !photoMode && (
+          <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+            {renderMsg}
+          </Txt>
+        )}
+
+        {error && (
+          <Txt v="small" color={C.danger} style={{ marginTop: S.lg }}>
+            {error}
+          </Txt>
+        )}
+        <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
+        <Pressable accessibilityRole="button" onPress={removeThis} style={styles.deleteLink}>
+          <Feather name="trash-2" size={14} color={C.muted} />
+          <Txt v="small" color={C.muted} style={{ textDecorationLine: 'underline' }}>
+            {t.deleteEntry}
+          </Txt>
+        </Pressable>
+      </View>
 
       <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} />
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
@@ -664,88 +666,87 @@ function RunOnce({ run }: { run: () => void }) {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     header: { flexDirection: 'row', justifyContent: 'space-between', marginTop: S.sm },
-    menu: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: S.md },
-    photoLinks: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: S.sm },
-    menuItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 12,
-      minHeight: 38,
-      borderRadius: R.chip,
-      borderWidth: 1,
-      borderColor: C.line,
+    hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, overflow: 'hidden' },
+    heroBody: { flex: 1, justifyContent: 'flex-end', paddingBottom: S.xxxl + S.md },
+    moodName: { marginTop: S.xs },
+    summary: { marginTop: S.sm, maxWidth: 320 },
+    menu: { position: 'absolute', right: S.gutter, zIndex: 10, minWidth: 220, paddingVertical: S.xs },
+    menuItem: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48, paddingHorizontal: S.lg },
+    menuRule: { borderTopWidth: 1, borderTopColor: C.rule },
+    support: { marginTop: S.lg },
+    levels: { marginTop: S.lg },
+    level: { paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.rule },
+    levelHead: { flexDirection: 'row', alignItems: 'flex-end', gap: S.md, marginBottom: S.sm },
+    slot: { height: 6, borderRadius: R.pill, backgroundColor: C.paper3, borderWidth: 1, borderColor: C.rule, overflow: 'visible' },
+    fill: {
+      height: '100%',
+      borderRadius: R.pill,
+      shadowOpacity: 0.8,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 0 },
     },
-    menuOn: { backgroundColor: C.brand, borderColor: C.brand },
-    support: {
-      marginBottom: S.lg,
-      padding: S.lg,
-      borderRadius: R.card,
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.line,
+    outfit: { marginTop: S.xl, overflow: 'hidden' },
+    outfitTop: { padding: S.lg },
+    plateWrap: { marginHorizontal: S.lg, borderRadius: R.board, overflow: 'hidden' },
+    caps: { flexDirection: 'row', gap: S.sm, padding: S.lg },
+    capItem: { flex: 1, minWidth: 0, alignItems: 'center', gap: S.sm },
+    cap: {
+      width: '100%',
+      aspectRatio: 1,
+      maxWidth: 64,
+      borderRadius: 999,
+      overflow: 'hidden',
+      ...lit(C, 'part'),
+      borderTopWidth: 0,
     },
-    hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, paddingTop: S.lg, paddingBottom: S.lg },
-    heroLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10, marginTop: S.xs },
-    mix: { paddingVertical: S.lg, borderBottomWidth: 1, borderBottomColor: C.line },
-    strip: { flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', gap: 2, marginTop: S.sm },
-    mixLabels: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: S.sm },
-    mixLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    mixDot: { width: 8, height: 8, borderRadius: 4 },
-    paletteBox: { marginBottom: S.lg },
-    swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: S.sm },
-    swatchItem: { minWidth: 54, maxWidth: 96, alignItems: 'center', gap: 4 },
-    swatch: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
-    outfitHead: { marginTop: S.lg, marginBottom: S.md },
-    cols: { flexDirection: 'row', gap: S.md },
-    deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: S.lg, paddingVertical: 6 },
-    itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-    itemDot: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: withAlpha('#808080', 0.3) },
-    swapLink: { fontFamily: F.bodySemi, textDecorationLine: 'underline' },
+    pieceCap: { width: 44, height: 44 },
+    section: { marginTop: S.xxl },
+    piece: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.rule },
+    swapBusy: { width: 88, alignItems: 'center' },
     source: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      marginTop: 4,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      borderRadius: R.chip,
+      marginTop: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+      borderRadius: R.pill,
       borderWidth: 1,
-      borderColor: C.line,
+      borderColor: C.rule,
     },
-    sourceOwn: { backgroundColor: C.surfaceHigh, borderColor: C.surfaceHigh },
+    sourceOwn: { backgroundColor: C.accentSoft, borderColor: C.accentSoft },
     gap: {
-      marginTop: S.md,
       flexDirection: 'row',
       alignItems: 'center',
       gap: S.md,
-      padding: S.md,
-      borderRadius: R.card,
-      borderWidth: 1,
-      borderColor: C.line,
-      backgroundColor: C.surface,
+      minHeight: 56,
+      paddingVertical: S.md,
+      borderTopWidth: 1,
+      borderTopColor: C.rule,
+      borderBottomWidth: 1,
+      borderBottomColor: C.rule,
     },
-    notes: { marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
-    whyPart: { marginTop: S.md, gap: 4 },
-    whyHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    tipBox: { marginTop: S.lg, padding: S.md, borderRadius: R.input, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-    sourcesHead: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: S.lg, paddingVertical: 4 },
-    actions: { flexDirection: 'row', gap: S.sm, marginTop: S.xl },
+    tip: { marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.rule },
+    sourcesHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: S.md },
+    photoLinks: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: S.xs },
+    linkHit: { minHeight: 44, justifyContent: 'center' },
+    link: { textDecorationLine: 'underline', textDecorationColor: C.rule },
     photo: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, backgroundColor: C.board },
-    photoWait: { alignItems: 'center', justifyContent: 'center', gap: S.md, borderWidth: 1, borderColor: C.line, borderStyle: 'dashed' },
-    render: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, marginTop: S.md, backgroundColor: C.surface },
+    photoWait: { alignItems: 'center', justifyContent: 'center', gap: S.md },
     renderCta: {
-      marginTop: S.md,
+      marginTop: S.xl,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
-      padding: S.lg,
-      borderRadius: R.card,
-      borderWidth: 1,
-      borderColor: C.line,
-      borderStyle: 'dashed',
+      gap: S.md,
+      minHeight: 64,
+      paddingVertical: S.md,
+      borderTopWidth: 1,
+      borderTopColor: C.rule,
+      borderBottomWidth: 1,
+      borderBottomColor: C.rule,
     },
-    badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: R.chip, backgroundColor: C.surfaceHigh },
+    badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: R.pill, backgroundColor: C.paper3 },
+    deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: S.lg, minHeight: 44 },
   }),
 );

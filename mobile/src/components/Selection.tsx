@@ -89,12 +89,12 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     bar: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.sm, marginBottom: S.xs },
     check: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
       borderWidth: 1.5,
-      borderColor: C.textFaint,
-      backgroundColor: C.surface,
+      borderColor: C.muted,
+      backgroundColor: C.photoFrame,
       alignItems: 'center',
       justifyContent: 'center',
     },

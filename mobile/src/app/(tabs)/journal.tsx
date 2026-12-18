@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
+import { MoodLight } from '@/components/MoodLight';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { Check, confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
 import { Button, IconButton, Screen, tap, TopBar, Txt } from '@/components/ui';
@@ -13,7 +14,8 @@ import { summarizeMonth } from '@/lib/insights';
 import { groupByDay, isSaved, monthGrid, type DayCell } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
-import { HEART, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
+import { monthMoods, seedOf } from '@/lib/moodLight';
+import { HEART, R, S, lit, inkOn, makeStyles, useColors } from '@/lib/theme';
 import type { Entry } from '@/lib/types';
 
 const DAY = 86400000;
@@ -40,7 +42,7 @@ export default function Journal() {
   const monthTitle = new Date(month.start).toLocaleDateString(lc, { month: 'long', year: 'numeric' });
   const weekdayNames = useMemo(() => {
     const base = new Date(2024, 0, 1); // a Monday
-    return Array.from({ length: 7 }, (_, i) => new Date(base.getTime() + i * DAY).toLocaleDateString(lc, { weekday: 'narrow' }));
+    return Array.from({ length: 7 }, (_, i) => new Date(base.getTime() + i * DAY).toLocaleDateString(lc, { weekday: 'short' }));
   }, [lc]);
 
   const dayCell = useMemo(() => {
@@ -62,35 +64,32 @@ export default function Journal() {
     sel.stop();
   };
   const time = (ts: number) => new Date(ts).toLocaleTimeString(lc, { hour: '2-digit', minute: '2-digit' });
-  const total = report.feelings.reduce((n, f) => n + f.days, 0);
+  const monthEnd = useMemo(() => {
+    const d = new Date(month.start);
+    return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  }, [month.start]);
+  const lightMoods = useMemo(() => monthMoods(entries, month.start, monthEnd), [entries, month.start, monthEnd]);
+  const monthName = new Date(month.start).toLocaleDateString(lc, { month: 'long' });
 
   return (
     <Screen>
       <TopBar right={<IconButton icon="grid" label={t.myOutfits} onPress={() => router.push('/saved')} />} />
-      <Txt v="h1" accessibilityRole="header" style={{ marginBottom: S.lg }}>
+      <Txt v="display" accessibilityRole="header" style={{ marginTop: S.md }}>
         {t.tabJournal}
       </Txt>
 
       <View style={styles.monthHead}>
-        <Txt v="h3" style={{ flex: 1, textTransform: 'capitalize' }}>
+        <Txt v="h2" style={{ flex: 1, textTransform: 'capitalize' }}>
           {monthTitle}
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel={t.prevMonth} hitSlop={6} onPress={() => goMonth(-1)} style={styles.navBtn}>
-          <Feather name="chevron-left" size={22} color={C.text} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.nextMonth}
-          hitSlop={6}
-          disabled={monthOff >= 0}
-          onPress={() => goMonth(1)}
-          style={[styles.navBtn, monthOff >= 0 && { opacity: 0.3 }]}>
-          <Feather name="chevron-right" size={22} color={C.text} />
-        </Pressable>
+        <IconButton icon="chevron-left" label={t.prevMonth} onPress={() => goMonth(-1)} />
+        <View style={monthOff >= 0 ? { opacity: 0.35 } : undefined} pointerEvents={monthOff >= 0 ? 'none' : 'auto'}>
+          <IconButton icon="chevron-right" label={t.nextMonth} onPress={() => goMonth(1)} />
+        </View>
       </View>
       <View style={styles.calRow}>
         {weekdayNames.map((n, i) => (
-          <Txt key={i} v="tiny" color={C.textDim} style={styles.wd}>
+          <Txt key={i} v="tiny" color={C.muted} style={styles.wd} numberOfLines={1}>
             {n}
           </Txt>
         ))}
@@ -100,10 +99,10 @@ export default function Journal() {
           {row.map((c, ci) => {
             if (!c) return <View key={ci} style={styles.cellWrap} />;
             const color = c.dominant ? EMOTION_COLOR[c.dominant] : null;
-            const ink = color ? readableOn(color) : c.future ? C.textFaint : C.textDim;
+            const ink = color ? inkOn(color) : c.future ? C.rule : C.ink2;
             const on = c.key === picked;
             return (
-              <View key={ci} style={[styles.cellWrap, on && styles.cellPicked]}>
+              <View key={ci} style={[styles.cellWrap, c.today && styles.cellToday, on && !c.today && styles.cellPicked]}>
                 <Pressable
                   disabled={!c.entries.length}
                   onPress={() => pickDay(c)}
@@ -112,17 +111,15 @@ export default function Journal() {
                   accessibilityLabel={
                     c.dominant ? `${c.day}, ${t.emotion[c.dominant]}, ${fmt(t.dayEntries, { n: c.entries.length })}` : String(c.day)
                   }
-                  style={[styles.cell, color ? { backgroundColor: color } : c.future ? styles.cellFuture : styles.cellEmpty]}>
-                  <Txt v="smallSemi" color={ink} maxFontSizeMultiplier={1.3}>
+                  style={[styles.cell, color ? [styles.cellLit, { backgroundColor: color, shadowColor: color }] : null]}>
+                  <Txt v="title" color={ink} maxFontSizeMultiplier={1.3} style={styles.dayNum}>
                     {c.day}
                   </Txt>
-                  {(c.today || c.entries.length > 1) && (
+                  {c.entries.length > 1 && (
                     <View style={styles.dots}>
-                      {c.entries.length > 1 ? (
-                        c.entries.slice(0, 3).map((e) => <View key={e.id} style={[styles.dot, { backgroundColor: ink }]} />)
-                      ) : (
-                        <View style={[styles.dot, { backgroundColor: color ? ink : C.text }]} />
-                      )}
+                      {c.entries.slice(0, 3).map((e) => (
+                        <View key={e.id} style={[styles.dot, { backgroundColor: ink }]} />
+                      ))}
                     </View>
                   )}
                 </Pressable>
@@ -197,45 +194,46 @@ export default function Journal() {
           )}
         </View>
       ) : (
-        <View style={styles.section}>
-          <Txt v="h3">{t.monthSummary}</Txt>
+        <View>
           {report.readings === 0 ? (
-            <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
-              {entries.length ? t.monthEmpty : t.journalEmpty}
-            </Txt>
+            <View style={styles.section}>
+              <Txt v="h3">{t.monthSummary}</Txt>
+              <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+                {entries.length ? t.monthEmpty : t.journalEmpty}
+              </Txt>
+            </View>
           ) : (
             <>
-              <View style={styles.summary}>
-                <View style={{ flex: 1.3, minWidth: 0 }}>
-                  <Txt v="small" color={C.textDim}>
-                    {t.dominantFeeling}
+              {/* the month's light: every feeling of the month drawn as ribbons */}
+              <View style={styles.monthLight}>
+                <MoodLight moods={lightMoods} seed={seedOf(`m${month.start}`)} horizon={0.62} height={150} radius={R.panel} />
+                <Txt v="tiny" color={C.nightMuted} style={styles.lightCaption}>
+                  {fmt(t.monthLight, { month: monthName.charAt(0).toLocaleUpperCase(locale) + monthName.slice(1) })}
+                </Txt>
+              </View>
+              <View style={styles.figs} accessible accessibilityLabel={`${t.mostFrequent}: ${report.top ? t.emotion[report.top] : '—'}. ${t.moodEntries}: ${report.readings}. ${t.daysCount}: ${report.days}`}>
+                <View style={[styles.fig, { flex: 1.5 }]}>
+                  <Txt v="h2" numberOfLines={1}>
+                    {report.top ? t.emotion[report.top] : '—'}
                   </Txt>
-                  <View style={styles.domLine}>
-                    {report.top && <View style={[styles.domDot, { backgroundColor: EMOTION_COLOR[report.top] }]} />}
-                    <Txt v="h2" style={{ flexShrink: 1 }}>
-                      {report.top ? t.emotion[report.top] : '—'}
-                    </Txt>
-                  </View>
+                  <Txt v="tiny" color={C.muted}>
+                    {t.mostFrequent}
+                  </Txt>
                 </View>
-                <View style={styles.vRule} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt v="small" color={C.textDim}>
-                    {t.readingsCount}
+                <View style={[styles.fig, styles.figRule]}>
+                  <Txt v="h2">{report.readings}</Txt>
+                  <Txt v="tiny" color={C.muted}>
+                    {t.moodEntries}
                   </Txt>
-                  <Txt v="h2" style={{ marginTop: 2 }}>
-                    {report.readings}
-                  </Txt>
-                  <Txt v="tiny" color={C.textDim}>
-                    {fmt(t.daysLogged, { n: report.days })}
+                </View>
+                <View style={[styles.fig, styles.figRule]}>
+                  <Txt v="h2">{report.days}</Txt>
+                  <Txt v="tiny" color={C.muted}>
+                    {t.daysCount}
                   </Txt>
                 </View>
               </View>
-              <View style={styles.mixBar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {report.feelings.map((f) => (
-                  <View key={f.key} style={{ flex: f.days / total, backgroundColor: EMOTION_COLOR[f.key] }} />
-                ))}
-              </View>
-              <Txt v="tiny" color={C.textDim} style={{ marginTop: S.sm }}>
+              <Txt v="tiny" color={C.muted} style={{ marginTop: S.md }}>
                 {t.calendarHint}
               </Txt>
             </>
@@ -244,11 +242,10 @@ export default function Journal() {
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/report', params: { m: String(monthOff) } })}
             style={({ pressed }) => [styles.reportRow, pressed && { opacity: 0.7 }]}>
-            <Feather name="bar-chart-2" size={18} color={C.text} />
-            <Txt v="bodySemi" style={{ flex: 1 }}>
+            <Txt v="title" style={{ flex: 1 }}>
               {t.reportOpen}
             </Txt>
-            <Feather name="chevron-right" size={20} color={C.textFaint} />
+            <Feather name="chevron-right" size={22} color={C.muted} />
           </Pressable>
         </View>
       )}
@@ -258,37 +255,34 @@ export default function Journal() {
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    monthHead: { flexDirection: 'row', alignItems: 'center', marginBottom: S.xs },
-    navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-    calRow: { flexDirection: 'row', gap: 4, marginTop: 4 },
+    monthHead: { flexDirection: 'row', alignItems: 'center', marginTop: S.xl, marginBottom: S.sm, marginRight: -10 },
+    calRow: { flexDirection: 'row', gap: 4, marginTop: 6 },
     wd: { flex: 1, textAlign: 'center' },
-    cellWrap: { flex: 1, aspectRatio: 1, borderRadius: 10, padding: 2, borderWidth: 2, borderColor: 'transparent' },
-    cellPicked: { borderColor: C.text },
-    cell: { flex: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-    cellEmpty: { backgroundColor: C.surfaceHigh },
-    cellFuture: { borderWidth: 1, borderColor: C.line },
-    dots: { position: 'absolute', bottom: 5, flexDirection: 'row', gap: 3 },
+    cellWrap: { flex: 1, aspectRatio: 1, borderRadius: R.pill, padding: 3, borderWidth: 2, borderColor: 'transparent' },
+    cellToday: { borderColor: C.accent },
+    cellPicked: { borderColor: C.ink },
+    cell: { flex: 1, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
+    cellLit: { shadowOpacity: 0.55, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, borderTopWidth: 1, borderTopColor: C.capHi },
+    dayNum: { fontVariant: ['tabular-nums'] },
+    dots: { position: 'absolute', bottom: 4, flexDirection: 'row', gap: 3 },
     dot: { width: 4, height: 4, borderRadius: 2 },
-    section: { marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
+    section: { marginTop: S.xl, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.rule },
     dayHead: { flexDirection: 'row', alignItems: 'center', gap: S.xs },
-    summary: { flexDirection: 'row', gap: S.lg, marginTop: S.md },
-    domLine: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-    domDot: { width: 12, height: 12, borderRadius: 6 },
-    vRule: { width: 1, backgroundColor: C.line },
-    mixBar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', marginTop: S.lg, gap: 2 },
+    monthLight: { marginTop: S.xl, borderRadius: R.panel, ...lit(C), borderTopWidth: 0 },
+    lightCaption: { position: 'absolute', left: S.lg, bottom: S.md },
+    figs: { flexDirection: 'row', marginTop: S.lg },
+    fig: { flex: 1, minWidth: 0, gap: 2, paddingRight: S.md },
+    figRule: { borderLeftWidth: 1, borderLeftColor: C.rule, paddingLeft: S.md },
     reportRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: S.md,
       marginTop: S.lg,
-      paddingHorizontal: S.lg,
-      minHeight: 56,
-      borderRadius: R.card,
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.line,
+      minHeight: 60,
+      borderTopWidth: 1,
+      borderTopColor: C.rule,
     },
-    row: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
-    thumb: { width: 50, height: 50, borderRadius: R.input, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center' },
+    row: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.rule },
+    thumb: { width: 50, height: 50, borderRadius: R.board, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center' },
   }),
 );

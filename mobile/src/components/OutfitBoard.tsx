@@ -99,7 +99,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     padding: 4,
     paddingBottom: 10,
     borderRadius: 10,
-    backgroundColor: C.paper,
+    backgroundColor: C.photoFrame,
     shadowColor: '#2A1B38',
     shadowOpacity: 0.18,
     shadowRadius: 8,

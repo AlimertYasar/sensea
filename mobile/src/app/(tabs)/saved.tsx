@@ -22,7 +22,7 @@ import {
   searchOutfits,
 } from '@/lib/journal';
 import { useStore } from '@/lib/store';
-import { F, R, S, T, makeStyles, useColors } from '@/lib/theme';
+import { R, S, T, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion } from '@/lib/types';
 
 const GAP = 12;
@@ -51,6 +51,7 @@ export default function MyOutfits() {
   const cardW = Math.floor((Math.min(width, 640) - S.gutter * 2 - GAP) / 2);
 
   const all = useMemo(() => allOutfits(entries), [entries]);
+  const savedCount = useMemo(() => all.filter((r) => isSaved(r.entry, r.index)).length, [all]);
   const base = useMemo(() => (tab === 'saved' ? all.filter((r) => isSaved(r.entry, r.index)) : all), [all, tab]);
   const chips = useMemo(() => facets(base), [base]);
   const list = useMemo(() => searchOutfits(filterOutfits(base, filter), query), [base, filter, query]);
@@ -78,9 +79,14 @@ export default function MyOutfits() {
 
   const renderRow = ({ item }: { item: GridRow }) =>
     item.kind === 'month' ? (
-      <Txt v="label" color={C.textDim} style={styles.month} accessibilityRole="header">
-        {new Date(item.ts).toLocaleDateString(lc, { month: 'long', year: 'numeric' }).toLocaleUpperCase(locale)}
-      </Txt>
+      <View style={styles.month}>
+        <Txt v="h2" accessibilityRole="header" style={{ textTransform: 'capitalize' }}>
+          {new Date(item.ts).toLocaleDateString(lc, { month: 'long' })}
+        </Txt>
+        <Txt v="small" color={C.muted}>
+          {new Date(item.ts).getFullYear()}
+        </Txt>
+      </View>
     ) : (
       <View style={styles.row}>
         {item.cards.map((r) => {
@@ -103,14 +109,14 @@ export default function MyOutfits() {
   const header = (
     <View>
       <TopBar right={base.length > 0 ? <SelectToggle on={sel.selecting} onPress={() => (sel.selecting ? sel.stop() : sel.start())} /> : undefined} />
-      <Txt v="h1" accessibilityRole="header">
+      <Txt v="display" accessibilityRole="header" style={{ marginTop: S.md }}>
         {t.myOutfits}
       </Txt>
       <View style={{ marginTop: S.lg }}>
         <Segmented<Tab>
           options={[
-            { key: 'all', label: t.outfitsAll },
-            { key: 'saved', label: t.outfitsSaved },
+            { key: 'all', label: `${t.outfitsAll} ${all.length}` },
+            { key: 'saved', label: `${t.outfitsSaved} ${savedCount}` },
           ]}
           value={tab}
           onChange={switchTab}
@@ -120,20 +126,20 @@ export default function MyOutfits() {
       {base.length > 0 && (
         <>
           <View style={styles.search}>
-            <Feather name="search" size={18} color={C.textFaint} />
+            <Feather name="search" size={20} color={C.muted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder={t.outfitsSearch}
-              placeholderTextColor={C.textFaint}
+              placeholderTextColor={C.muted}
               style={styles.searchInput}
               accessibilityLabel={t.outfitsSearch}
               returnKeyType="search"
               autoCorrect={false}
             />
             {query ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t.outfitsClear} onPress={() => setQuery('')} hitSlop={8}>
-                <Feather name="x" size={18} color={C.textDim} />
+              <Pressable accessibilityRole="button" accessibilityLabel={t.outfitsClear} onPress={() => setQuery('')} style={styles.clearX}>
+                <Feather name="x" size={18} color={C.muted} />
               </Pressable>
             ) : null}
           </View>
@@ -148,7 +154,7 @@ export default function MyOutfits() {
                 accessibilityRole="button"
                 onPress={() => setFilter(NO_FILTER)}
                 style={({ pressed }) => [styles.clear, pressed && { opacity: 0.7 }]}>
-                <Feather name="x" size={14} color={C.text} />
+                <Feather name="x" size={14} color={C.ink} />
                 <Txt v="smallSemi">{t.outfitsClear}</Txt>
               </Pressable>
             )}
@@ -180,9 +186,11 @@ export default function MyOutfits() {
               />
             )}
           </ScrollView>
-          <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
-            {fmt(t.savedCount, { n: list.length })}
-          </Txt>
+          {narrowed && (
+            <Txt v="small" color={C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+              {fmt(t.savedCount, { n: list.length })}
+            </Txt>
+          )}
         </>
       )}
       {sel.selecting && (
@@ -194,16 +202,16 @@ export default function MyOutfits() {
   const empty =
     base.length === 0 ? (
       <View style={styles.empty}>
-        <Feather name={tab === 'saved' ? 'heart' : 'grid'} size={24} color={C.textFaint} />
-        <Txt v="body" color={C.textDim} style={{ textAlign: 'center' }}>
+        <Feather name={tab === 'saved' ? 'heart' : 'grid'} size={24} color={C.muted} />
+        <Txt v="body" color={C.muted} style={{ textAlign: 'center' }}>
           {tab === 'saved' ? t.favEmpty : t.outfitsEmpty}
         </Txt>
         {tab === 'all' && <Button label={t.outfitsCreate} kind="ghost" onPress={() => router.push('/')} style={{ alignSelf: 'stretch' }} />}
       </View>
     ) : (
       <View style={styles.empty}>
-        <Feather name="search" size={24} color={C.textFaint} />
-        <Txt v="body" color={C.textDim} style={{ textAlign: 'center' }}>
+        <Feather name="search" size={24} color={C.muted} />
+        <Txt v="body" color={C.muted} style={{ textAlign: 'center' }}>
           {t.outfitsNoMatch}
         </Txt>
         {narrowed && <Button label={t.outfitsClear} kind="ghost" onPress={clear} style={{ alignSelf: 'stretch' }} />}
@@ -260,32 +268,34 @@ export default function MyOutfits() {
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    row: { flexDirection: 'row', columnGap: GAP, marginBottom: S.lg },
-    month: { marginTop: S.md, marginBottom: S.md },
+    row: { flexDirection: 'row', columnGap: GAP, marginBottom: GAP },
+    month: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: S.xl, marginBottom: S.md },
     search: {
       marginTop: S.lg,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
       minHeight: 48,
-      paddingHorizontal: 14,
-      borderRadius: R.input,
+      paddingLeft: S.lg,
+      paddingRight: S.xs,
+      borderRadius: R.pill,
       borderWidth: 1,
-      borderColor: C.line,
-      backgroundColor: C.surface,
+      borderColor: C.rule,
+      backgroundColor: C.paper2,
     },
-    searchInput: { flex: 1, minHeight: 46, color: C.text, ...T.body, fontFamily: F.body },
+    searchInput: { flex: 1, minHeight: 46, color: C.ink, ...T.body },
+    clearX: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     rail: { marginTop: S.md, marginHorizontal: -S.gutter, flexGrow: 0 },
-    railIn: { gap: 8, paddingHorizontal: S.gutter },
+    railIn: { gap: 8, paddingHorizontal: S.gutter, paddingVertical: 2 },
     clear: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      minHeight: 40,
-      paddingHorizontal: 14,
-      borderRadius: R.chip,
+      minHeight: 44,
+      paddingHorizontal: 16,
+      borderRadius: R.pill,
       borderWidth: 1,
-      borderColor: C.text,
+      borderColor: C.ink,
     },
     empty: { alignItems: 'center', gap: S.md, paddingVertical: 64, paddingHorizontal: S.xl },
   }),

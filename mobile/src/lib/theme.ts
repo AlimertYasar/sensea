@@ -2,12 +2,40 @@ import { useColorScheme } from 'react-native';
 
 import { useStore } from './store';
 
-// Sensea design tokens (v3).
-// Warm paper base, near-black ink, no brand colour of its own: the only loud colours
-// come from the user's feelings and outfits. Flat surfaces, thin lines, a little warmth.
+// Sensea design tokens (v4, "atmospheric").
+// The feeling becomes light: screens open on a night-blue sky where the day's feelings run as ribbons of their own
+// colour. Everything else is quiet paper and ink with a single accent (amber at night, deep teal by day), used only
+// for the primary action, the focus ring and selection. Surfaces are lit from above: a hairline of light on top and a
+// soft shadow under.
 
 export type Palette = {
   scheme: 'dark' | 'light';
+  // ---- the atmospheric tokens -------------------------------------------
+  paper: string; // page
+  paper2: string; // panels (top of their gradient), inputs
+  paper3: string; // panels (bottom of their gradient), pressed fills
+  ink: string;
+  ink2: string;
+  muted: string;
+  rule: string; // 1px lines
+  accent: string; // primary button, focus ring, selection
+  accentInk: string; // text on the accent
+  accentSoft: string; // selected pill fill
+  metalHi: string; // raised "machined" caps (selected segment, avatar): top
+  metalLo: string; // ... bottom
+  nightTop: string; // the night the light is drawn on (dark in both themes)
+  nightLow: string;
+  nightInk: string; // text on the night
+  nightMuted: string;
+  edge: string; // the hairline of light on top of panels
+  accentEdge: string; // the same on the accent button
+  shadow: string; // panel shadow colour
+  scrim: string; // behind bottom sheets
+  nightGlass: string; // a faint lit fill on the night (avatar)
+  capHi: string; // light and shade on round colour caps
+  capLo: string;
+  nightEdge: string;
+  // ---- older names, kept so every screen follows the new palette ----------
   bg: string;
   surface: string; // inputs, sheets
   surfaceHigh: string; // pressed / selected fills
@@ -15,52 +43,110 @@ export type Palette = {
   text: string;
   textDim: string;
   textFaint: string;
-  brand: string; // primary action fill (ink)
+  brand: string; // primary action fill (= accent)
   onBrand: string; // text on the primary action
   brandSoft: string; // links and small accents
-  board: string; // surface outfits are laid on
-  paper: string; // photo frames on the board
+  board: string; // surface outfits are laid on: light in both themes so white pieces show
+  photoFrame: string; // photo frames on the board
   boardInk: string;
-  glow: string; // soft warm light in the corner of the home screen
+  glow: string;
   danger: string;
 };
 
-// All text colours pass WCAG AA (>= 4.5:1) on bg and surface.
+// Text colours pass WCAG AA (>= 4.5:1) on paper and on paper2/paper3; nightInk/nightMuted on the night.
+const DAWN = {
+  paper: '#FCF9F3',
+  paper2: '#F5F1E9',
+  paper3: '#EAE5DB',
+  ink: '#13110F',
+  ink2: '#302D29',
+  muted: '#5E5A53',
+  rule: '#E0DCD4',
+  accent: '#035F5C',
+  accentInk: '#FAF8F4',
+  accentSoft: '#D1EBE9',
+  metalHi: '#F7F5F1',
+  metalLo: '#D1CDC7',
+  nightTop: '#040913',
+  nightLow: '#091521',
+  nightInk: '#EFEBE2',
+  nightMuted: '#A9B2BE',
+  edge: 'rgba(255,255,255,0.5)',
+  accentEdge: 'rgba(255,255,255,0.35)',
+  shadow: '#2A231B',
+  scrim: 'rgba(19,17,15,0.38)',
+  nightGlass: 'rgba(255,255,255,0.1)',
+  nightEdge: 'rgba(255,255,255,0.12)',
+  capHi: 'rgba(255,255,255,0.38)',
+  capLo: 'rgba(0,0,0,0.2)',
+};
+
+const NIGHT = {
+  paper: '#040810',
+  paper2: '#080E18',
+  paper3: '#0D1521',
+  ink: '#EDE9E1',
+  ink2: '#D5D0C7',
+  muted: '#9CA5B1',
+  rule: '#1F2732',
+  accent: '#EDB980',
+  accentInk: '#201307',
+  accentSoft: '#49331A',
+  metalHi: '#4E5359',
+  metalLo: '#1D2228',
+  nightTop: '#02040C',
+  nightLow: '#040C17',
+  nightInk: '#EFEBE2',
+  nightMuted: '#A9B2BE',
+  edge: 'rgba(255,255,255,0.08)',
+  accentEdge: 'rgba(255,255,255,0.35)',
+  shadow: '#000000',
+  scrim: 'rgba(0,0,0,0.62)',
+  nightGlass: 'rgba(255,255,255,0.1)',
+  nightEdge: 'rgba(255,255,255,0.12)',
+  capHi: 'rgba(255,255,255,0.38)',
+  capLo: 'rgba(0,0,0,0.2)',
+};
+
+const BOARD = '#EFEBE4';
+
 export const LIGHT: Palette = {
   scheme: 'light',
-  bg: '#F5F2ED',
-  surface: '#FBFAF7',
-  surfaceHigh: '#ECE8E1',
-  line: '#E2DDD4',
-  text: '#141414',
-  textDim: '#57534D',
-  textFaint: '#6E6A63',
-  brand: '#1A1A1A',
-  onBrand: '#FFFFFF',
-  brandSoft: '#141414',
-  board: '#EFEBE4',
-  paper: '#FFFFFF',
+  ...DAWN,
+  bg: DAWN.paper,
+  surface: DAWN.paper2,
+  surfaceHigh: DAWN.paper3,
+  line: DAWN.rule,
+  text: DAWN.ink,
+  textDim: DAWN.ink2,
+  textFaint: DAWN.muted,
+  brand: DAWN.accent,
+  onBrand: DAWN.accentInk,
+  brandSoft: DAWN.ink,
+  board: BOARD,
+  photoFrame: '#FFFFFF',
   boardInk: '#2A2622',
-  glow: '#F7C9A8',
+  glow: DAWN.accentSoft,
   danger: '#B42318',
 };
 
 export const DARK: Palette = {
   scheme: 'dark',
-  bg: '#111111',
-  surface: '#1A1A1A',
-  surfaceHigh: '#262626',
-  line: '#2E2E2E',
-  text: '#F3F1EC',
-  textDim: '#B1ADA6',
-  textFaint: '#97938C',
-  brand: '#F3F1EC',
-  onBrand: '#111111',
-  brandSoft: '#F3F1EC',
-  board: '#1C1C1C',
-  paper: '#2A2A2A',
+  ...NIGHT,
+  bg: NIGHT.paper,
+  surface: NIGHT.paper2,
+  surfaceHigh: NIGHT.paper3,
+  line: NIGHT.rule,
+  text: NIGHT.ink,
+  textDim: NIGHT.ink2,
+  textFaint: NIGHT.muted,
+  brand: NIGHT.accent,
+  onBrand: NIGHT.accentInk,
+  brandSoft: NIGHT.ink,
+  board: BOARD,
+  photoFrame: '#FFFFFF',
   boardInk: '#2A2622',
-  glow: '#5A3A2A',
+  glow: NIGHT.accentSoft,
   danger: '#FF8A80',
 };
 
@@ -87,27 +173,35 @@ export function makeStyles<T>(fn: (c: Palette) => T) {
 }
 
 export const F = {
-  display: 'Geist_700Bold',
-  displayBold: 'Geist_600SemiBold',
-  displayMed: 'Geist_500Medium',
-  body: 'Geist_400Regular',
-  bodyMed: 'Geist_500Medium',
-  bodySemi: 'Geist_600SemiBold',
-  bodyBold: 'Geist_700Bold',
+  display: 'InstrumentSans_400Regular',
+  displayBold: 'InstrumentSans_500Medium',
+  displayMed: 'InstrumentSans_500Medium',
+  body: 'Figtree_400Regular',
+  bodyMed: 'Figtree_500Medium',
+  bodySemi: 'Figtree_500Medium',
+  bodyBold: 'Figtree_600SemiBold',
 } as const;
 
-// Type scale (size / line height), Geist everywhere. Use these through <Txt v="..."> rather than raw font sizes.
+// Instrument Sans for headings (400; small headings 500), tracking -0.035em, tight leading; Figtree for text.
+const track = (size: number) => Math.round(size * -0.035 * 100) / 100;
+
+// Type scale (size / line height). Use these through <Txt v="..."> rather than raw font sizes.
 export const T = {
-  display: { fontFamily: F.display, fontSize: 32, lineHeight: 36, letterSpacing: -0.9 },
-  h1: { fontFamily: F.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6 },
-  h2: { fontFamily: F.displayBold, fontSize: 21, lineHeight: 26, letterSpacing: -0.3 },
-  h3: { fontFamily: F.displayBold, fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
-  body: { fontFamily: F.body, fontSize: 16, lineHeight: 22 },
-  bodySemi: { fontFamily: F.bodySemi, fontSize: 16, lineHeight: 22 },
-  small: { fontFamily: F.body, fontSize: 14, lineHeight: 19 },
-  smallSemi: { fontFamily: F.bodySemi, fontSize: 14, lineHeight: 19 },
-  tiny: { fontFamily: F.bodyMed, fontSize: 12, lineHeight: 16 },
-  label: { fontFamily: F.bodySemi, fontSize: 12, lineHeight: 16, letterSpacing: 0.9 },
+  mood: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: track(64) },
+  moodLg: { fontFamily: F.display, fontSize: 72, lineHeight: 76, letterSpacing: track(72) },
+  display: { fontFamily: F.display, fontSize: 40, lineHeight: 43, letterSpacing: track(40) },
+  h1: { fontFamily: F.display, fontSize: 30, lineHeight: 33, letterSpacing: track(30) },
+  h2: { fontFamily: F.display, fontSize: 26, lineHeight: 29, letterSpacing: track(26) },
+  h3: { fontFamily: F.displayMed, fontSize: 19, lineHeight: 23, letterSpacing: track(19) * 0.6 },
+  title: { fontFamily: F.display, fontSize: 20, lineHeight: 24, letterSpacing: -0.4 },
+  lead: { fontFamily: F.display, fontSize: 22, lineHeight: 29, letterSpacing: -0.45 },
+  input: { fontFamily: F.body, fontSize: 18, lineHeight: 27 },
+  body: { fontFamily: F.body, fontSize: 16, lineHeight: 24 },
+  bodySemi: { fontFamily: F.bodySemi, fontSize: 16, lineHeight: 24 },
+  small: { fontFamily: F.body, fontSize: 14, lineHeight: 20 },
+  smallSemi: { fontFamily: F.bodySemi, fontSize: 14, lineHeight: 20 },
+  tiny: { fontFamily: F.bodyMed, fontSize: 13, lineHeight: 17 },
+  label: { fontFamily: F.bodyMed, fontSize: 13, lineHeight: 17 },
 } as const;
 
 /**
@@ -115,10 +209,15 @@ export const T = {
  * big headings a little less so a screen title never takes the whole width.
  */
 export const MAX_SCALE: Record<keyof typeof T, number> = {
-  display: 1.35,
-  h1: 1.4,
-  h2: 1.5,
+  mood: 1.15,
+  moodLg: 1.1,
+  display: 1.3,
+  h1: 1.35,
+  h2: 1.45,
   h3: 1.6,
+  title: 1.6,
+  lead: 1.6,
+  input: 1.6,
   body: 2,
   bodySemi: 2,
   small: 2,
@@ -130,9 +229,29 @@ export const MAX_SCALE: Record<keyof typeof T, number> = {
 /** The filled heart (saved + liked): the one fixed accent colour in the app. */
 export const HEART = '#E5484D';
 
-export const R = { chip: 999, button: 12, input: 14, card: 16, board: 16, swatch: 0 } as const;
+export const R = { chip: 999, pill: 999, button: 999, input: 20, card: 20, panel: 20, board: 6, swatch: 0 } as const;
 
-export const S = { gutter: 20, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 36 } as const;
+/** Primary button height. */
+export const BUTTON_H = 52;
+
+/**
+ * "Lit from above": a soft shadow under a panel (the hairline of light on top is a 1px top border in `edge`).
+ * Spread into a style: `{ ...lit(C) }`.
+ */
+export function lit(C: Palette, depth: 'panel' | 'part' = 'panel') {
+  const panel = depth === 'panel';
+  return {
+    borderTopWidth: 1,
+    borderTopColor: C.edge,
+    shadowColor: C.shadow,
+    shadowOpacity: C.scheme === 'dark' ? (panel ? 0.7 : 0.6) : panel ? 0.22 : 0.26,
+    shadowRadius: panel ? 24 : 9,
+    shadowOffset: { width: 0, height: panel ? 16 : 6 },
+    elevation: panel ? 6 : 3,
+  } as const;
+}
+
+export const S = { gutter: 20, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 40, xxxl: 64 } as const;
 
 // ---- colour helpers -------------------------------------------------------
 function parse(hex: string): [number, number, number] {
@@ -156,6 +275,11 @@ export function luminance(hex: string) {
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** Dark ink or white on a colour, whichever has more contrast (calendar days, colour fills). */
+export function inkOn(hex: string) {
+  const l = luminance(hex);
+  return (l + 0.05) / (luminance(DAWN.ink) + 0.05) >= 1.05 / (l + 0.05) ? DAWN.ink : '#FFFFFF';
 }
 export const readableOn = (hex: string) => (luminance(hex) > 0.42 ? '#141414' : '#FFFFFF');
 export const withAlpha = (hex: string, a: number) =>
