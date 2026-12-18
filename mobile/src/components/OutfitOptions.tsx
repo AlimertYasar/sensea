@@ -1,13 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import type React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { OCCASIONS, STYLE_PREVIEW, STYLES } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
-import { makeStyles, R, S, useColors } from '@/lib/theme';
+import { lit, makeStyles, R, S, useColors } from '@/lib/theme';
 import type { Occasion, OutfitMode, Style } from '@/lib/types';
 import { Garment } from './garments';
-import { HangerIcon } from './HangerIcon';
-import { tap, Txt } from './ui';
+import { SegmentItem, tap, Txt } from './ui';
 
 export const OCCASION_ICON: Record<Occasion, keyof typeof Feather.glyphMap> = {
   everyday: 'coffee',
@@ -18,31 +18,8 @@ export const OCCASION_ICON: Record<Occasion, keyof typeof Feather.glyphMap> = {
   travel: 'map',
 };
 
-const MODE_ICON: Record<OutfitMode, keyof typeof Feather.glyphMap | 'hanger'> = {
-  drawing: 'edit-3',
-  real: 'camera',
-  wardrobe: 'hanger',
-};
 
-/** "ETKİNLİK" ··· "Günlük": a small section head with the current choice on the right. */
-function Head({ label, value }: { label: string; value?: string }) {
-  const C = useColors();
-  const styles = useStyles();
-  return (
-    <View style={styles.head}>
-      <Txt v="label" color={C.textDim} accessibilityRole="header">
-        {label.toLocaleUpperCase()}
-      </Txt>
-      {value ? (
-        <Txt v="small" color={C.textFaint} numberOfLines={1} style={{ flexShrink: 1 }}>
-          {value}
-        </Txt>
-      ) : null}
-    </View>
-  );
-}
-
-/** Three-way switch for how the outfit is shown, with the chosen mode's one-line hint below. */
+/** "Görünüm": Çizim / Gardırop / Gerçekçi as a pill switch; the chosen one is a raised cap. Its hint sits below. */
 export function ModePicker({
   value,
   locks,
@@ -57,38 +34,32 @@ export function ModePicker({
   const styles = useStyles();
   const t = useT();
   return (
-    <View style={styles.section}>
-      <Head label={t.modeLabel} />
+    <View>
+      <Txt v="label" color={C.muted} accessibilityRole="header" style={{ marginBottom: S.sm }}>
+        {t.lookLabel}
+      </Txt>
       <View style={styles.seg} accessibilityRole="radiogroup">
         {(['drawing', 'wardrobe', 'real'] as OutfitMode[]).map((m) => {
           const on = m === value;
-          const fg = on ? C.onBrand : locks[m] ? C.textDim : C.text;
-          const icon = MODE_ICON[m];
+          const fg = on ? C.ink : C.muted;
           return (
-            <Pressable
+            <SegmentItem
               key={m}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
+              role="radio"
+              on={on}
+              label={t.modeShort[m]}
               accessibilityLabel={`${t.mode[m]}${locks[m] ? `, ${locks[m]}` : ''}`}
-              onPress={() => {
-                tap();
-                onPick(m);
-              }}
-              style={({ pressed }) => [styles.segItem, on && styles.segOn, pressed && !on && { opacity: 0.7 }]}>
-              {icon === 'hanger' ? <HangerIcon size={18} color={fg} /> : <Feather name={icon} size={18} color={fg} />}
+              onPress={() => onPick(m)}
+              style={styles.segItem}>
               <Txt v="smallSemi" color={fg} numberOfLines={1}>
                 {t.modeShort[m]}
               </Txt>
-              {locks[m] && !on ? (
-                <View style={styles.segLock}>
-                  <Feather name={m === 'real' ? 'gift' : 'lock'} size={10} color={C.textDim} />
-                </View>
-              ) : null}
-            </Pressable>
+              {locks[m] && !on ? <Feather name={m === 'real' ? 'gift' : 'lock'} size={11} color={C.muted} /> : null}
+            </SegmentItem>
           );
         })}
       </View>
-      <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }}>
+      <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
         {t.modeHint[value]}
         {locks[value] ? ` · ${locks[value]}` : ''}
       </Txt>
@@ -96,47 +67,93 @@ export function ModePicker({
   );
 }
 
-/** Occasion as a row of icon tiles that scrolls sideways. */
+/** A settings row: small label, big value, and a chevron (or an action word) on the right. */
+export function OptionRow({
+  label,
+  value,
+  onPress,
+  action,
+  icon,
+  testID,
+}: {
+  label: string;
+  value: string;
+  onPress: () => void;
+  /** a word instead of the chevron ("Aç") */
+  action?: string;
+  icon?: React.ReactNode;
+  testID?: string;
+}) {
+  const C = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}${action ? `. ${action}` : ''}`}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
+      <View style={styles.rowText}>
+        <Txt v="label" color={C.muted}>
+          {label}
+        </Txt>
+        <View style={styles.rowValue}>
+          {icon}
+          <Txt v="title" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {value}
+          </Txt>
+        </View>
+      </View>
+      {action ? (
+        <Txt v="smallSemi" style={styles.action}>
+          {action}
+        </Txt>
+      ) : (
+        <Feather name="chevron-right" size={22} color={C.muted} />
+      )}
+    </Pressable>
+  );
+}
+
+/** Occasions as a grid of icon tiles (shown in a bottom sheet). */
 export function OccasionPicker({ value, onPick }: { value: Occasion; onPick: (o: Occasion) => void }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   return (
-    <View style={styles.section}>
-      <Head label={t.occasionLabel} />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.rail}
-        contentContainerStyle={styles.railIn}
-        accessibilityRole="radiogroup">
-        {OCCASIONS.map((o) => {
-          const on = o === value;
-          return (
-            <Pressable
-              key={o}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              onPress={() => {
-                tap();
-                onPick(o);
-              }}
-              style={({ pressed }) => [styles.tile, on && styles.tileOn, pressed && !on && { opacity: 0.7 }]}>
-              <View style={[styles.tileIcon, on && { backgroundColor: 'transparent' }]}>
-                <Feather name={OCCASION_ICON[o]} size={20} color={on ? C.onBrand : C.text} />
-              </View>
-              <Txt v="smallSemi" color={on ? C.onBrand : C.text} numberOfLines={1}>
-                {t.occasion[o]}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+    <View style={styles.grid} accessibilityRole="radiogroup">
+      {OCCASIONS.map((o) => {
+        const on = o === value;
+        return (
+          <Pressable
+            key={o}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            onPress={() => {
+              tap();
+              onPick(o);
+            }}
+            style={({ pressed }) => [styles.tile, on && styles.tileOn, pressed && !on && { opacity: 0.7 }]}>
+            <Feather name={OCCASION_ICON[o]} size={20} color={on ? C.accent : C.ink} />
+            <Txt v="smallSemi" numberOfLines={1}>
+              {t.occasion[o]}
+            </Txt>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
-/** Style as small cards with a drawn preview; "My style" (the saved blend) comes first. */
+/** The current style's name: "Benim stilim" for the saved blend. */
+export function styleName(value: Style | null, t: ReturnType<typeof useT>) {
+  return value === null ? t.myStyle : t.style[value];
+}
+
+/** Style as small cards with a drawn preview, two per row (shown in a bottom sheet); "My style" (the saved blend) first. */
 export function TodayStylePicker({
   value,
   mine,
@@ -162,145 +179,110 @@ export function TodayStylePicker({
     ...STYLES.map((s) => ({ key: s, name: t.style[s], desc: t.styleDesc[s], preview: STYLE_PREVIEW[s] })),
   ];
   return (
-    <View style={styles.section}>
-      <Head label={t.styleLabel} />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.rail}
-        contentContainerStyle={styles.railIn}
-        accessibilityRole="radiogroup">
-        {options.map((o) => {
-          const on = o.key === value;
-          const p = o.preview;
-          return (
-            <Pressable
-              key={o.key ?? 'mine'}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={`${o.name}. ${o.desc}`}
-              onPress={() => {
-                tap();
-                onPick(o.key);
-              }}
-              style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && !on && { opacity: 0.8 }]}>
-              <View style={styles.preview}>
-                {p.garments.map((g, i) => (
-                  <View key={`${g}${i}`} style={{ marginLeft: i ? -10 : 0, transform: [{ rotate: `${(i - 1) * 6}deg` }] }}>
-                    <Garment type={g} color={p.colors[i]} size={i === 2 ? 32 : 44} />
-                  </View>
-                ))}
-                {o.key === null && (
-                  <View style={styles.star}>
-                    <Feather name="star" size={11} color={C.onBrand} />
-                  </View>
-                )}
-              </View>
-              <View style={styles.cardText}>
-                <Txt v="smallSemi" numberOfLines={1}>
-                  {o.name}
-                </Txt>
-                <Txt v="tiny" color={C.textDim} numberOfLines={2}>
-                  {o.desc}
-                </Txt>
-              </View>
-              {on && (
-                <View style={styles.check}>
-                  <Feather name="check" size={12} color={C.onBrand} />
+    <View style={styles.grid} accessibilityRole="radiogroup">
+      {options.map((o) => {
+        const on = o.key === value;
+        const p = o.preview;
+        return (
+          <Pressable
+            key={o.key ?? 'mine'}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${o.name}. ${o.desc}`}
+            onPress={() => {
+              tap();
+              onPick(o.key);
+            }}
+            style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && !on && { opacity: 0.8 }]}>
+            <View style={styles.preview}>
+              {p.garments.map((g, i) => (
+                <View key={`${g}${i}`} style={{ marginLeft: i ? -10 : 0, transform: [{ rotate: `${(i - 1) * 6}deg` }] }}>
+                  <Garment type={g} color={p.colors[i]} size={i === 2 ? 32 : 44} />
                 </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+              ))}
+            </View>
+            <View style={styles.cardText}>
+              <Txt v="title" numberOfLines={1}>
+                {o.name}
+              </Txt>
+              <Txt v="tiny" color={C.muted} numberOfLines={2}>
+                {o.desc}
+              </Txt>
+            </View>
+            {on && (
+              <View style={styles.check}>
+                <Feather name="check" size={13} color={C.accentInk} />
+              </View>
+            )}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    section: { marginTop: S.xl },
-    head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: S.md, marginBottom: S.md },
-    seg: {
+    seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: R.pill, backgroundColor: C.paper, borderWidth: 1, borderColor: C.rule },
+    segItem: { flexDirection: 'row', gap: 6, paddingHorizontal: 6 },
+    row: {
       flexDirection: 'row',
-      padding: 4,
-      gap: 4,
-      borderRadius: R.input,
-      backgroundColor: C.surfaceHigh,
+      alignItems: 'center',
+      gap: S.md,
+      minHeight: 60,
+      paddingVertical: S.sm,
+      borderTopWidth: 1,
+      borderTopColor: C.rule,
     },
-    segItem: {
-      flex: 1,
-      flexDirection: 'row',
+    rowText: { flex: 1, minWidth: 0, gap: 2 },
+    rowValue: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    action: { textDecorationLine: 'underline', textDecorationColor: C.rule, minHeight: 44, lineHeight: 44, paddingHorizontal: 4 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: S.md },
+    tile: {
+      flexBasis: '30%',
+      flexGrow: 1,
+      minHeight: 84,
+      paddingVertical: 14,
+      paddingHorizontal: 10,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 6,
-      minHeight: 44,
-      paddingHorizontal: 6,
-      borderRadius: R.button - 2,
-    },
-    segOn: { backgroundColor: C.brand },
-    segLock: { marginLeft: -2 },
-    rail: { marginHorizontal: -S.gutter },
-    railIn: { gap: 10, paddingHorizontal: S.gutter },
-    tile: {
-      minWidth: 84,
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      alignItems: 'center',
       gap: 8,
       borderRadius: R.card,
       borderWidth: 1,
-      borderColor: C.line,
-      backgroundColor: C.surface,
+      borderColor: C.rule,
+      backgroundColor: C.paper2,
     },
-    tileOn: { backgroundColor: C.brand, borderColor: C.brand },
-    tileIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: C.bg,
-    },
+    tileOn: { backgroundColor: C.accentSoft, borderColor: C.accent },
     card: {
-      width: 140,
+      flexBasis: '46%',
+      flexGrow: 1,
       borderRadius: R.card,
       borderWidth: 1,
-      borderColor: C.line,
-      backgroundColor: C.surface,
+      borderColor: C.rule,
+      backgroundColor: C.paper2,
       overflow: 'hidden',
     },
-    cardOn: { borderColor: C.brand, borderWidth: 2 },
+    cardOn: { borderColor: C.accent, borderWidth: 2, backgroundColor: C.accentSoft },
     preview: {
-      height: 80,
+      height: 84,
       flexDirection: 'row',
       alignItems: 'flex-end',
       justifyContent: 'center',
       paddingBottom: 6,
       backgroundColor: C.board,
     },
-    star: {
-      position: 'absolute',
-      top: 8,
-      left: 8,
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: C.brand,
-    },
-    cardText: { padding: 10, gap: 2 },
+    cardText: { padding: 12, gap: 2 },
     check: {
       position: 'absolute',
       top: 8,
       right: 8,
-      width: 22,
-      height: 22,
-      borderRadius: 11,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: C.brand,
+      backgroundColor: C.accent,
+      ...lit(C, 'part'),
     },
   }),
 );

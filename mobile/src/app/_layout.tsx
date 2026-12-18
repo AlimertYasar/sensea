@@ -1,8 +1,9 @@
 // per-weight imports so only the weights we use end up in the build
-import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
-import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
-import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
-import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold";
+import { Figtree_400Regular } from "@expo-google-fonts/figtree/400Regular";
+import { Figtree_500Medium } from "@expo-google-fonts/figtree/500Medium";
+import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
+import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
+import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
 import { useFonts } from "expo-font";
 import {
   DarkTheme,
@@ -35,11 +36,16 @@ warmUpApi(); // website: wake a sleeping API while the page loads
 function RootLayout() {
   const C = useColors();
   const [fontsLoaded, fontError] = useFonts({
-    Geist_400Regular,
-    Geist_500Medium,
-    Geist_600SemiBold,
-    Geist_700Bold,
+    InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
   });
+  // website: the keyboard focus ring follows the theme's accent (see public/index.html)
+  useEffect(() => {
+    if (typeof document !== "undefined") document.documentElement.style.setProperty("--sensea-accent", C.accent);
+  }, [C.accent]);
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.profile.onboarded);
   // Never wait forever: if fonts fail or are slow (mobile data, Safari), start with system fonts.

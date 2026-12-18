@@ -1,10 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -20,7 +22,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useT } from '@/lib/i18n';
-import { MAX_SCALE, R, S, T, makeStyles, useColors } from '@/lib/theme';
+import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, useColors, type Palette } from '@/lib/theme';
 
 export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
@@ -99,21 +101,29 @@ export function Button({
   disabled,
   kind = 'primary',
   icon,
+  small,
   style,
+  testID,
 }: {
   label: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
+  /** primary: the one accent action; ghost: a quiet pill lit from above */
   kind?: 'primary' | 'ghost';
   icon?: keyof typeof Feather.glyphMap;
+  /** 36px pill (e.g. "Değiştir") */
+  small?: boolean;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
   const C = useColors();
   const styles = useStyles();
   const primary = kind === 'primary';
+  const fg = primary ? C.accentInk : C.ink;
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       disabled={disabled || loading}
@@ -123,20 +133,105 @@ export function Button({
       }}
       style={({ pressed }) => [
         styles.btn,
+        small && styles.btnSmall,
         primary ? styles.btnPrimary : styles.btnGhost,
-        (disabled || loading) && { opacity: 0.45 },
-        pressed && { transform: [{ scale: 0.98 }] },
+        (disabled || loading) && { opacity: 0.55 },
+        pressed && { transform: [{ translateY: 1 }] },
         style,
       ]}>
+      {!primary && <Lit C={C} radius={R.pill} />}
       {loading ? (
-        <ActivityIndicator color={primary ? C.onBrand : C.text} />
+        <ActivityIndicator color={fg} />
       ) : icon ? (
-        <Feather name={icon} size={18} color={primary ? C.onBrand : C.text} />
+        <Feather name={icon} size={small ? 15 : 18} color={fg} />
       ) : null}
-      <Txt v="bodySemi" color={primary ? C.onBrand : C.text}>
+      <Txt v={small ? 'smallSemi' : 'bodySemi'} color={fg} numberOfLines={1}>
         {label}
       </Txt>
     </Pressable>
+  );
+}
+
+/** The paper2 -> paper3 gradient that makes a surface look lit from above (fills its parent). */
+function Lit({ C, radius, from, to }: { C: Palette; radius: number; from?: string; to?: string }) {
+  return (
+    <LinearGradient
+      pointerEvents="none"
+      colors={[from ?? C.paper2, to ?? C.paper3]}
+      style={[StyleSheet.absoluteFill, { borderRadius: radius, zIndex: -1 }]}
+    />
+  );
+}
+
+/** A panel lit from above: radius 20, paper gradient, a hairline of light on top and a soft shadow. */
+export function Panel({
+  children,
+  style,
+  padded = true,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  padded?: boolean;
+}) {
+  const C = useColors();
+  const styles = useStyles();
+  return (
+    <View style={[styles.panel, padded && { padding: S.lg }, style]}>
+      <Lit C={C} radius={R.panel} />
+      {children}
+    </View>
+  );
+}
+
+/** A small round light in a feeling's colour, glowing a little. */
+export function GlowDot({ color, size = 14 }: { color: string; size?: number }) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: color,
+        shadowColor: color,
+        shadowOpacity: 0.75,
+        shadowRadius: size * 0.7,
+        shadowOffset: { width: 0, height: 0 },
+      }}
+    />
+  );
+}
+
+/** A bottom sheet (dimmed backdrop, rounded top). Tap outside or the system back to close. */
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+}) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={[styles.sheetBack, { backgroundColor: C.scrim }]}>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={t.close} onPress={onClose} />
+        <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal>
+          <View style={styles.sheetGrip} />
+          <View style={styles.sheetHead}>
+            <Txt v="h2" style={{ flex: 1 }} accessibilityRole="header">
+              {title}
+            </Txt>
+            <IconButton icon="x" label={t.close} onPress={onClose} />
+          </View>
+          {children}
+        </SafeAreaView>
+      </View>
+    </Modal>
   );
 }
 
@@ -146,32 +241,33 @@ export function Chip({
   onPress,
   dot,
   plus,
+  testID,
 }: {
   label: string;
   selected?: boolean;
   onPress: () => void;
+  /** a feeling's colour: drawn as a small glowing light */
   dot?: string;
   /** "+ Heyecanlı": adds something rather than selecting it */
   plus?: boolean;
+  testID?: string;
 }) {
   const C = useColors();
   const styles = useStyles();
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipOn,
-        pressed && { opacity: 0.8 },
-      ]}>
-      {plus && <Feather name="plus" size={15} color={C.text} />}
-      {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
-      <Txt v="smallSemi" color={selected ? C.onBrand : C.text}>
+      style={({ pressed }) => [styles.chip, dot && styles.chipDot, selected && styles.chipOn, pressed && { transform: [{ translateY: 1 }] }]}>
+      {!selected && <Lit C={C} radius={R.pill} />}
+      {plus && !dot && <Feather name="plus" size={15} color={C.ink} />}
+      {dot && <GlowDot color={dot} />}
+      <Txt v="smallSemi" color={C.ink}>
         {label}
       </Txt>
     </Pressable>
@@ -187,29 +283,62 @@ export function Segmented<K extends string>({
   value: K;
   onChange: (k: K) => void;
 }) {
-  const C = useColors();
   const styles = useStyles();
   return (
     <View style={styles.seg} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.key === value;
         return (
-          <Pressable
-            key={o.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => {
-              tap();
-              onChange(o.key);
-            }}
-            style={[styles.segItem, on && styles.segOn]}>
-            <Txt v="smallSemi" color={on ? C.onBrand : C.text} numberOfLines={1}>
-              {o.label}
-            </Txt>
-          </Pressable>
+          <SegmentItem key={o.key} on={on} label={o.label} onPress={() => onChange(o.key)} role="tab" style={styles.segItem} />
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One option of a segmented control. The chosen one is a raised "metal" cap (metalHi -> metalLo, lit from above).
+ * `children` replace the label (icon + text).
+ */
+export function SegmentItem({
+  on,
+  label,
+  onPress,
+  role = 'tab',
+  style,
+  children,
+  accessibilityLabel,
+  testID,
+}: {
+  on: boolean;
+  label: string;
+  onPress: () => void;
+  role?: 'tab' | 'radio';
+  style?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+  accessibilityLabel?: string;
+  testID?: string;
+}) {
+  const C = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole={role}
+      accessibilityState={role === 'tab' ? { selected: on } : { checked: on }}
+      accessibilityLabel={accessibilityLabel}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.segItem, on && styles.segOn, style, pressed && !on && { opacity: 0.7 }]}>
+      {on && <Lit C={C} radius={R.pill} from={C.metalHi} to={C.metalLo} />}
+      {children ?? (
+        <Txt v="smallSemi" color={on ? C.ink : C.muted} numberOfLines={1}>
+          {label}
+        </Txt>
+      )}
+    </Pressable>
   );
 }
 
@@ -247,16 +376,22 @@ export function TopBar({
   right,
   onBack,
   backIcon = 'chevron-left',
+  tint,
+  style,
 }: {
   title?: string;
   right?: React.ReactNode;
   onBack?: () => void;
   backIcon?: keyof typeof Feather.glyphMap;
+  /** icon and title colour (nightInk on the night) */
+  tint?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   const C = useColors();
   const t = useT();
+  const ink = tint ?? C.text;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, marginTop: S.xs, marginLeft: -10 }}>
+    <View style={[{ flexDirection: 'row', alignItems: 'center', minHeight: 56, marginTop: S.xs, marginLeft: -10 }, style]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t.back}
@@ -268,11 +403,11 @@ export function TopBar({
           else router.replace('/');
         }}
         style={({ pressed }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>
-        <Feather name={backIcon} size={26} color={C.text} />
+        <Feather name={backIcon} size={24} color={ink} />
       </Pressable>
       <View style={{ flex: 1 }}>
         {title ? (
-          <Txt v="bodySemi" numberOfLines={1}>
+          <Txt v="bodySemi" numberOfLines={1} color={ink}>
             {title}
           </Txt>
         ) : null}
@@ -324,10 +459,8 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
 const useStyles = makeStyles((C) => StyleSheet.create({
   footer: {
     paddingHorizontal: S.gutter,
-    paddingTop: 10,
+    paddingTop: 12,
     paddingBottom: 12,
-    borderTopWidth: 1,
-    borderTopColor: C.line,
     backgroundColor: C.bg,
     width: '100%',
     maxWidth: 640,
@@ -335,36 +468,57 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   },
   content: { paddingHorizontal: S.gutter, paddingBottom: 48, width: '100%', maxWidth: 640, alignSelf: 'center' },
   btn: {
-    minHeight: 56,
-    borderRadius: R.button,
+    zIndex: 0,
+    minHeight: BUTTON_H,
+    borderRadius: R.pill,
     paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 8,
   },
-  btnPrimary: { backgroundColor: C.brand },
-  btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line },
+  btnSmall: { minHeight: 36, paddingHorizontal: 16, gap: 6 },
+  btnPrimary: {
+    backgroundColor: C.accent,
+    ...lit(C, 'part'),
+    borderTopColor: C.accentEdge,
+  },
+  btnGhost: { borderWidth: 1, borderColor: C.rule, ...lit(C, 'part'), borderTopColor: C.edge },
+  panel: { zIndex: 0, borderRadius: R.panel, ...lit(C) },
   chip: {
+    zIndex: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    minHeight: 40,
-    borderRadius: R.chip,
-    backgroundColor: C.surface,
+    gap: 8,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    borderRadius: R.pill,
     borderWidth: 1,
-    borderColor: C.line,
+    borderColor: C.rule,
   },
-  chipOn: { borderColor: C.brand, backgroundColor: C.brand },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  seg: { flexDirection: 'row', borderRadius: 10, padding: 3, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-  segItem: { flex: 1, minHeight: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segOn: { backgroundColor: C.brand },
+  chipDot: { paddingLeft: 12 },
+  chipOn: { borderColor: C.accent, backgroundColor: C.accentSoft },
+  seg: { flexDirection: 'row', borderRadius: R.pill, padding: 4, gap: 4, backgroundColor: C.paper, borderWidth: 1, borderColor: C.rule },
+  segItem: { zIndex: 0, flex: 1, minHeight: 44, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segOn: { ...lit(C, 'part') },
+  sheetBack: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  sheet: {
+    width: '100%',
+    maxWidth: 560,
+    maxHeight: '88%',
+    backgroundColor: C.paper,
+    borderTopLeftRadius: R.panel + 4,
+    borderTopRightRadius: R.panel + 4,
+    paddingHorizontal: S.gutter,
+    paddingBottom: S.lg,
+    ...lit(C),
+  },
+  sheetGrip: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.rule, marginTop: 10 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', minHeight: 52, marginTop: S.xs, marginBottom: S.sm },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,8 +1,8 @@
-import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import type React from 'react';
+import { Animated, Easing, Platform, Share, StyleSheet, View } from 'react-native';
 
-import { Txt } from '@/components/ui';
+import { Button, Txt } from '@/components/ui';
 import { API_URL, createShare, shareVotes } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { resizeToBase64 } from '@/lib/media';
@@ -13,7 +13,20 @@ import { R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Entry, Outfit } from '@/lib/types';
 
 /** "Ask your friends": a link where friends vote 👍/👎 on this outfit without signing in. */
-export function AskFriends({ entry, outfit, index, photo }: { entry: Entry; outfit: Outfit; index: number; photo?: string }) {
+export function AskFriends({
+  entry,
+  outfit,
+  index,
+  photo,
+  lead,
+}: {
+  entry: Entry;
+  outfit: Outfit;
+  index: number;
+  photo?: string;
+  /** another action shown first in the same row ("Bunu giydim") */
+  lead?: React.ReactNode;
+}) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
@@ -86,26 +99,25 @@ export function AskFriends({ entry, outfit, index, photo }: { entry: Entry; outf
 
   const total = votes ? votes.up + votes.down : 0;
   return (
-    <Pressable accessibilityRole="button" onPress={ask} style={({ pressed }) => [styles.box, pressed && { opacity: 0.85 }]}>
-      <View style={styles.icon}>
-        {busy ? <ActivityIndicator color={C.text} /> : <Feather name="users" size={18} color={C.text} />}
+    <View style={styles.wrap}>
+      <View style={styles.row}>
+        {lead ? <View style={{ flex: 1 }}>{lead}</View> : null}
+        <View style={{ flex: 1 }}>
+          <Button kind="ghost" label={sid ? t.askFriendsAgain : t.askFriends} onPress={ask} loading={busy} style={{ paddingHorizontal: 12 }} />
+        </View>
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt v="bodySemi">{sid ? t.askFriendsAgain : t.askFriends}</Txt>
-        {msg ? (
-          <Txt v="tiny" color={C.textDim}>
-            {msg}
-          </Txt>
-        ) : total > 0 && votes ? (
-          <VoteBars up={votes.up} down={votes.down} />
-        ) : (
-          <Txt v="tiny" color={C.textDim}>
-            {sid ? t.askFriendsWaiting : t.askFriendsHint}
-          </Txt>
-        )}
-      </View>
-      <Feather name="share" size={16} color={C.textDim} />
-    </Pressable>
+      {msg ? (
+        <Txt v="small" color={C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+          {msg}
+        </Txt>
+      ) : total > 0 && votes ? (
+        <VoteBars up={votes.up} down={votes.down} />
+      ) : (
+        <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+          {sid ? t.askFriendsWaiting : t.askFriendsHint}
+        </Txt>
+      )}
+    </View>
   );
 }
 
@@ -118,8 +130,8 @@ function VoteBars({ up, down }: { up: number; down: number }) {
   const total = up + down;
   const pu = total ? Math.round((up * 100) / total) : 0;
   const rows = [
-    { key: 'up', label: `👍 ${t.voteUp}`, n: up, p: pu, color: C.brand },
-    { key: 'down', label: `👎 ${t.voteDown}`, n: down, p: total ? 100 - pu : 0, color: C.textFaint },
+    { key: 'up', label: t.voteUp, n: up, p: pu, color: C.accent },
+    { key: 'down', label: t.voteDown, n: down, p: total ? 100 - pu : 0, color: C.muted },
   ];
   const [grow] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -128,7 +140,7 @@ function VoteBars({ up, down }: { up: number; down: number }) {
   }, [grow, up, down]);
   const pct = (p: number) => (locale === 'tr' ? `%${p}` : `${p}%`);
   return (
-    <View style={{ gap: 8, marginTop: 4 }} accessible accessibilityLabel={rows.map((r) => `${r.label} ${pct(r.p)}, ${fmt(t.votesN, { n: r.n })}`).join('. ')}>
+    <View style={{ gap: 8, marginTop: S.md }} accessible accessibilityLabel={rows.map((r) => `${r.label} ${pct(r.p)}, ${fmt(t.votesN, { n: r.n })}`).join('. ')}>
       {rows.map((r) => (
         <View key={r.key}>
           <View style={styles.voteHead}>
@@ -155,10 +167,10 @@ function VoteBars({ up, down }: { up: number; down: number }) {
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    box: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md, padding: S.md, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-    icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+    wrap: { marginTop: S.xl },
+    row: { flexDirection: 'row', gap: S.sm },
     voteHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
-    track: { height: 10, borderRadius: 5, backgroundColor: C.surfaceHigh, overflow: 'hidden', marginTop: 4 },
-    fill: { height: '100%', borderRadius: 5 },
+    track: { height: 6, borderRadius: R.pill, backgroundColor: C.paper3, overflow: 'hidden', marginTop: 4 },
+    fill: { height: '100%', borderRadius: R.pill },
   }),
 );

@@ -7,8 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>%WEB_TITLE%</title>
     <meta name="description" content="Nasıl hissettiğini yaz; renk–duygu araştırmalarına dayanan bir paletle sana kombin önerelim." />
-    <meta name="theme-color" content="#F5F2ED" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#040913" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#02040C" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="dark light" />
 
     <!-- Installable web app (Add to Home Screen) -->
@@ -32,15 +32,20 @@
       body {
         height: 100%;
         margin: 0;
-        background: #F5F2ED; /* no flash before the app paints */
+        background: #FCF9F3; /* no flash before the app paints */
       }
       /* Pin the page to the screen. iOS Safari otherwise scrolls the whole document up when the
          keyboard opens and doesn't always scroll it back, which shifts the app under the status bar. */
       @media (prefers-color-scheme: dark) {
         html,
         body {
-          background: #111111;
+          background: #040810;
         }
+      }
+      /* keyboard focus: one ring in the accent colour (the app sets --sensea-accent: deep teal by day, amber at night) */
+      :focus-visible {
+        outline: 2px solid var(--sensea-accent, #035F5C) !important;
+        outline-offset: 2px;
       }
       /* our inputs draw their own border; the browser's focus ring would double it */
       input:focus,

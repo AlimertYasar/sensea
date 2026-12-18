@@ -152,7 +152,7 @@ export default function Onboarding() {
           </Txt>
           <WelcomeDemo compact={compact} />
           <Txt v="smallSemi" color={C.textFaint} style={styles.howTitle}>
-            {t.obHowTitle.toLocaleUpperCase()}
+            {t.obHowTitle}
           </Txt>
           <View style={{ gap: S.md }}>
             {t.obHow.map(([title, body], i) => (

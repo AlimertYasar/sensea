@@ -5,6 +5,17 @@ import type { Condition, EmotionKey, Fit, Locale, Occasion, Slot, Style } from '
 
 const tr = {
   appName: 'Sensea',
+  lookLabel: 'Görünüm',
+  weatherLabel: 'Hava',
+  offShort: 'Kapalı',
+  todayFeelingOn: 'Bugünkü duygu, {date}',
+  feelingOn: 'Duygu, {date}',
+  monthLight: '{month}, ayın duyguları ışık olarak',
+  mostFrequent: 'En sık duygu',
+  moodEntries: 'Duygu kaydı',
+  daysCount: 'Gün',
+  chooseOccasion: 'Etkinlik seç',
+  chooseStyle: 'Stil seç',
   hello: 'Merhaba',
   helloName: 'Merhaba {name}',
   homeTitle: 'Bugün nasıl hissediyorsun?',
@@ -600,6 +611,17 @@ const tr = {
 type Dict = typeof tr;
 
 const en: Dict = {
+  lookLabel: 'Look',
+  weatherLabel: 'Weather',
+  offShort: 'Off',
+  todayFeelingOn: 'Today’s feeling, {date}',
+  feelingOn: 'Feeling, {date}',
+  monthLight: '{month}, the month’s feelings as light',
+  mostFrequent: 'Most frequent',
+  moodEntries: 'Mood entries',
+  daysCount: 'Days',
+  chooseOccasion: 'Choose an occasion',
+  chooseStyle: 'Choose a style',
   appName: 'Sensea',
   hello: 'Hi',
   helloName: 'Hi {name}',
