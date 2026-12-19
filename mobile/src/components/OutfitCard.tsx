@@ -89,8 +89,6 @@ export function OutfitCard({
       accessibilityLabel={`${o.title}, ${t.emotion[entry.rec.dominant]}, ${shortDate(entry.createdAt, locale)}`}
       style={({ pressed }) => [styles.card, { width }, picked && styles.cardOn, pressed && { opacity: 0.85 }]}>
       <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />
-      {/* the outfit's feelings as a small strip of light */}
-      <MoodLight moods={moods} seed={seedOf(`${entry.id}:${index}`)} horizon={0.75} height={compact ? 48 : 56} animate={false} />
       <Tray style={[styles.board, { height: Math.round(width * 0.86) }]}>
         {photo ? (
           <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />
@@ -130,6 +128,8 @@ export function OutfitCard({
           </Txt>
         </View>
       </View>
+      {/* the outfit's feelings as a small strip of light along the bottom */}
+      <MoodLight moods={moods} seed={seedOf(`${entry.id}:${index}`)} horizon={0.75} height={compact ? 48 : 56} animate={false} />
     </Pressable>
   );
 }

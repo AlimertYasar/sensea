@@ -43,14 +43,16 @@
         }
       }
       /* keyboard focus: one ring in the accent colour (the app sets --sensea-accent: deep teal by day, amber at night) */
-      :focus-visible {
+      :focus-visible:not(input):not(textarea) {
         outline: 2px solid var(--sensea-accent, #035F5C) !important;
         outline-offset: 2px;
       }
       /* our inputs draw their own border; the browser's focus ring would double it */
       input:focus,
-      textarea:focus {
-        outline: none;
+      textarea:focus,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: none !important;
       }
       body {
         position: fixed;
