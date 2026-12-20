@@ -506,7 +506,8 @@ def product_prompt(type_: str, color_hex: str, color_name: str = "", details: st
         # no word about sleeves here: FLUX takes "sleeves spread" literally and grows arms on trousers
         pose = ("Lay it flat and symmetrical, front side up, seen straight from above, waistband at the top, "
                 "legs (or hem) straight and neatly aligned, fully in frame, wrinkles smoothed as if freshly "
-                "ironed. It is a bottom garment only: do not add a top, sleeves or any other garment")
+                "ironed. It is a bottom garment only: do not add a top, sleeves or any other garment. Remove any "
+                "belt (or other separate accessory) worn with it, leaving the belt loops empty")
         keep = "waistband, belt loops, pockets, buttons, hems and length"
     elif slot == "one_piece":
         pose = ("Lay it flat and symmetrical, seen straight from above (or as an invisible ghost mannequin), "

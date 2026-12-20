@@ -64,7 +64,7 @@ def test_prompt_is_english_and_built_from_the_tag():
     assert images.PACKSHOT_STYLE in p and images.PACKSHOT_STYLE in images.piece_prompt("tshirt", "#FFFFFF", "unisex")
     pants = images.product_prompt("trousers", "#111111", "black", None, "bottom").lower()
     assert "sleeve" not in pants.replace("do not add a top, sleeves", "") and "waistband" in pants
-    assert "do not add a top, sleeves" in pants
+    assert "do not add a top, sleeves" in pants and "remove any belt" in pants
     shoe = images.product_prompt("sneakers", "#FFFFFF", "white", None, "shoes")
     assert "side profile" in shoe and "sleeves" not in shoe
 

@@ -380,7 +380,8 @@ TAG_TOOL = {
             "warmth": {"type": "string", "enum": ["light", "medium", "warm"]},
             "details": {"type": "string", "description": "In English, max 160 chars: pattern, print, logo or text "
                                                          "(with placement), and notable details (collar, buttons, "
-                                                         "pockets, hood, length). Empty if plain."},
+                                                         "pockets, hood, length) of the garment itself, not of "
+                                                         "separate items worn with it (belt, bag). Empty if plain."},
         },
         "required": ["is_garment", "type", "name", "color_hex", "color_name", "warmth"],
     },
@@ -560,7 +561,8 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
         "6) the whole piece is visible, not cut off by the frame; 7) nothing deformed, duplicated or merged, and no "
         "other clothing.\n"
         "Fine ('minor' at most): a slightly different shade from lighting, smoothed wrinkles, a different pose "
-        "(laid flat or ghost mannequin), small stitching or texture differences, a soft shadow. "
+        "(laid flat or ghost mannequin), small stitching or texture differences, a soft shadow, and a belt or other "
+        "separate accessory from image 1 left out (that is wanted). "
         "Only answer 'wrong' when a hard rule is clearly broken."
     )
     content.append({"type": "text", "text": rules})
