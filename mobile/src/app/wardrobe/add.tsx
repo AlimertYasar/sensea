@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, 
 
 import { Garment } from '@/components/garments';
 import { Button, IconButton, Screen, Segmented, Txt } from '@/components/ui';
-import { ApiError, tagGarment } from '@/lib/api';
+import { ApiError, cutoutGarment, tagGarment } from '@/lib/api';
 import { GARMENT_SLOTS } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, resizeToBase64, saveJpeg, savePng } from '@/lib/media';
@@ -36,6 +36,8 @@ export default function AddPiece() {
 
   const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
+  const [cutFailed, setCutFailed] = useState(false);
+  const [cutting, setCutting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState(false);
@@ -60,6 +62,7 @@ export default function AddPiece() {
     if (res.canceled || !res.assets?.[0]) return;
     setBusy(true);
     setCutout(null);
+    setCutFailed(false);
     try {
       const small = await resizeToBase64(res.assets[0].uri, 768, 0.8);
       setPhoto(small);
@@ -72,11 +75,37 @@ export default function AddPiece() {
       setWarmth(tag.warmth);
       setReview(tag.needs_review);
       setCutout(tag.cutout ?? null);
+      setCutFailed(!tag.cutout && !!tag.cutout_failed);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       setError(code === 'not_garment' ? t.errNotGarment : code === 'network' ? t.errNetwork : code === 'quota' ? t.errQuota : t.errGeneric);
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Background removal alone: a retry for a new photo, or an older piece saved without a cutout.
+  const removeBackground = async () => {
+    const source = photo?.base64 ?? null;
+    if (!source && !existing) return;
+    setError(null);
+    setCutting(true);
+    try {
+      const b64 = source ?? (await resizeToBase64(existing!.photoUri, 768, 0.8)).base64;
+      const res = await cutoutGarment(b64, installId);
+      if (res.cutout) {
+        setCutFailed(false);
+        if (photo) setCutout(res.cutout);
+        else if (existing) update(existing.id, { cutoutUri: savePng('wardrobe', existing.id, res.cutout) });
+      } else {
+        setCutFailed(true);
+      }
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : 'server';
+      setCutFailed(true);
+      setError(code === 'network' ? t.errNetwork : code === 'quota' ? t.errCutoutQuota : code === 'plus' ? t.upgradePlus : t.errGeneric);
+    } finally {
+      setCutting(false);
     }
   };
 
@@ -125,6 +154,8 @@ export default function AddPiece() {
   const shownPhoto = cutout ?? photo?.uri ?? existing?.cutoutUri ?? existing?.photoUri;
   const isCut = !!(cutout || (!photo && existing?.cutoutUri));
   const ready = !!shownPhoto && !busy;
+  // a new photo whose cutout failed, or an older piece that never had one
+  const offerCut = ready && (photo ? cutFailed && !cutout : !!existing && !existing.cutoutUri);
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -154,14 +185,31 @@ export default function AddPiece() {
               </Txt>
             </View>
           )}
-          {busy && (
+          {(busy || cutting) && (
             <View style={styles.busy}>
               <ActivityIndicator color="#fff" />
               <Txt v="smallSemi" color="#fff">
-                {t.analyzing}
+                {busy ? t.analyzing : t.cutoutWorking}
               </Txt>
             </View>
           )}
+        </View>
+      )}
+
+      {offerCut && (
+        <View style={styles.cutRow}>
+          <Txt v="small" color={C.muted} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {photo ? t.cutoutFailed : t.cutoutMissing}
+          </Txt>
+          <Button
+            small
+            kind="ghost"
+            icon={photo ? 'refresh-cw' : 'scissors'}
+            label={photo ? t.cutoutRetry : t.cutoutRemove}
+            onPress={removeBackground}
+            loading={cutting}
+            testID="cutout-btn"
+          />
         </View>
       )}
 
@@ -277,6 +325,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     borderRadius: 99,
     backgroundColor: '#0009',
   },
+  cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },
   typeChip: { width: 76, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 2, borderColor: C.surface },

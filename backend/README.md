@@ -84,7 +84,7 @@ Fiyatlar değişir; aşağıdakiler kabaca hesaplanmış değerler. Güncel fiya
 | Bir AI fotoğraf (FLUX.2 pro, 768×1024) | ~0,03 $ |
 | Bir gardırop etiketi | ~0,003 $ |
 | Bir parça değiştirme (Claude Haiku, kısa) | ~0,002 $ |
-| Arka plan temizleme (fal.ai FeyNobg) | ~0,001 $/görsel (`SENSEA_BG_MODEL` ile değiştirilebilir) |
+| Arka plan temizleme (fal.ai FeyNobg, yedek BiRefNet ve Bria) | ~0,001 $/görsel (sıra `SENSEA_BG_MODELS` ile değiştirilebilir) |
 
 En kötü durumda, kotasını tamamen dolduran kullanıcının aylık maliyeti:
 

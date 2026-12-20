@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import logging
 import os
+import re
 
 import httpx
 from PIL import Image, ImageDraw, ImageFilter
@@ -28,8 +30,6 @@ GEMINI_PIECE_MODEL = os.getenv("SENSEA_GEMINI_PIECE_MODEL", "gemini-3.1-flash-li
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
 FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
-# FeyNobg costs about $0.001 per image (Dec 2026); BiRefNet can be chosen with SENSEA_BG_MODEL.
-FAL_BG_MODEL = os.getenv("SENSEA_BG_MODEL", "fal-ai/feynobg")
 # product shots of single pieces: FLUX.2 [turbo] follows prompts far better than schnell for about
 # $0.008 a shot; schnell is the fallback
 FAL_PIECE_MODEL = os.getenv("SENSEA_PIECE_MODEL", "fal-ai/flux-2/turbo")
@@ -292,25 +292,171 @@ def tag_locally(image_b64: str, locale: str) -> TagResponse:
     return TagResponse(slot="top", type="tshirt", name=cname, color_hex=hx, color_name=cname, needs_review=True)
 
 
+FAL_REST = "https://rest.fal.ai"
+FAL_CDN = "https://v3.fal.media"
+# Uploaded wardrobe photos expire on fal after an hour: they are only needed for the cutout call.
+FAL_UPLOAD_LIFECYCLE = json.dumps({"expiration_duration_seconds": 3600})
+# Background removal models, tried in order until one returns a real cutout (comma separated).
+# FeyNobg ~$0.001, BiRefNet ~$0.003 (Light), Bria ~$0.018 per image (Dec 2026).
+FAL_BG_MODELS = [m.strip() for m in os.getenv(
+    "SENSEA_BG_MODELS", "fal-ai/feynobg,fal-ai/birefnet,fal-ai/bria/background/remove").split(",") if m.strip()]
+MIN_TRANSPARENT = 0.05   # at least 5% of the pixels must be see-through, or nothing was removed
+MIN_VISIBLE = 0.01       # and at least 1% must remain, or the garment was erased too
+CUTOUT_PAD = 0.04        # margin around the garment after trimming, as a share of its longer side
+_DATA_URI = re.compile(r"data:[^\s\"']*")
+
+
+def cutout_enabled() -> bool:
+    return bool(FAL_KEY)
+
+
+def _bg_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=60)
+
+
+def _snippet(text: str) -> str:
+    """First 300 characters of a response for the logs, with any inline image data removed."""
+    return _DATA_URI.sub("data:<removed>", text or "")[:300].replace("\n", " ")
+
+
+def _bg_body(model: str, url: str) -> dict:
+    body: dict = {"image_url": url, "sync_mode": True}  # sync_mode: inline result, nothing kept on fal
+    if "birefnet" in model:
+        body.update(model="General Use (Light)", output_format="png", refine_foreground=True)
+    return body
+
+
+class _FalError(Exception):
+    def __init__(self, what: str, status: int | None = None, text: str = "") -> None:
+        super().__init__(what)
+        self.what, self.status, self.text = what, status, text
+
+
+async def _fal_upload(client: httpx.AsyncClient, data: bytes, content_type: str) -> str:
+    """Put the photo on fal storage and return its URL (fal's REST upload, same flow as fal-client)."""
+    auth = {"Authorization": f"Key {FAL_KEY}", "Accept": "application/json"}
+    r = await client.post(f"{FAL_REST}/storage/auth/token?storage_type=fal-cdn-v3", json={}, headers=auth)
+    if r.status_code == 200:
+        tok = r.json()
+        up = await client.post(f"{FAL_CDN}/files/upload", content=data, headers={
+            "Content-Type": content_type, "X-Fal-File-Name": "garment" + _ext(content_type),
+            "Authorization": f"{tok['token_type']} {tok['token']}", "X-Fal-Object-Lifecycle": FAL_UPLOAD_LIFECYCLE,
+        })
+        if up.status_code < 300 and up.json().get("access_url"):
+            return up.json()["access_url"]
+        log.warning("fal upload (cdn) failed: status=%s body=%s", up.status_code, _snippet(up.text))
+    else:
+        log.warning("fal upload token failed: status=%s body=%s", r.status_code, _snippet(r.text))
+    # fallback: signed upload URL
+    r = await client.post(
+        f"{FAL_REST}/storage/upload/initiate?storage_type=gcs",
+        json={"file_name": "garment" + _ext(content_type), "content_type": content_type},
+        headers={**auth, "X-Fal-Object-Lifecycle-Preference": FAL_UPLOAD_LIFECYCLE},
+    )
+    if r.status_code >= 300:
+        raise _FalError("upload initiate", r.status_code, r.text)
+    init = r.json()
+    put = await client.put(init["upload_url"], content=data, headers={"Content-Type": content_type})
+    if put.status_code >= 300:
+        raise _FalError("upload put", put.status_code, put.text)
+    return init["file_url"]
+
+
+def _ext(content_type: str) -> str:
+    return ".png" if content_type.endswith("png") else ".webp" if content_type.endswith("webp") else ".jpg"
+
+
+def clean_cutout(png: bytes) -> bytes | None:
+    """Accept a cutout only if it is really transparent and not blank; trim it to the garment.
+
+    Returns PNG bytes, or None when the model gave back the photo unchanged, an empty or an all-black image.
+    """
+    im = Image.open(io.BytesIO(png))
+    im.load()
+    has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+    if not has_alpha:
+        return None
+    im = im.convert("RGBA")
+    alpha = im.getchannel("A")
+    hist = alpha.histogram()
+    total = im.width * im.height
+    if sum(hist[:16]) < MIN_TRANSPARENT * total:   # background still there
+        return None
+    if sum(hist[128:]) < MIN_VISIBLE * total:      # nothing left
+        return None
+    solid = alpha.point(lambda a: 255 if a >= 128 else 0)
+    lum = im.convert("RGB").convert("L")
+    hi = max((v for v, c in enumerate(lum.histogram(mask=solid)) if c), default=0)
+    if hi <= 12:                                   # an all-black shape is a failed matte, not a garment
+        return None
+    box = alpha.point(lambda a: 255 if a >= 16 else 0).getbbox()
+    if box:
+        pad = int(max(box[2] - box[0], box[3] - box[1]) * CUTOUT_PAD) + 2
+        box = (max(0, box[0] - pad), max(0, box[1] - pad), min(im.width, box[2] + pad), min(im.height, box[3] + pad))
+        im = im.crop(box)
+    out = io.BytesIO()
+    im.save(out, format="PNG")
+    return out.getvalue()
+
+
+async def _one_cutout(client: httpx.AsyncClient, model: str, url: str) -> bytes:
+    r = await client.post(f"https://fal.run/{model}", json=_bg_body(model, url),
+                          headers={"Authorization": f"Key {FAL_KEY}"})
+    if r.status_code >= 300:
+        raise _FalError("request", r.status_code, r.text)
+    try:
+        out = r.json()["image"]["url"]
+    except Exception as exc:
+        raise _FalError("no image in response", r.status_code, r.text) from exc
+    if out.startswith("data:"):
+        return base64.b64decode(out.split(",", 1)[1])
+    img = await client.get(out)
+    if img.status_code >= 300:
+        raise _FalError("download", img.status_code, "")
+    return img.content
+
+
 async def remove_background(image_b64: str) -> str | None:
-    """Cut the garment out of its background (Premium Plus wardrobe). Returns a PNG data URI or None."""
+    """Cut the garment out of its background (Premium Plus wardrobe). Returns a PNG data URI or None.
+
+    The photo is uploaded to fal storage (the models need a URL they can fetch), then each model in
+    FAL_BG_MODELS is tried until one returns a transparent, non-empty PNG. Every failure is logged with
+    the model, HTTP status and the start of the response; image data is never logged.
+    """
     if not FAL_KEY:
         return None
-    uri = image_b64 if image_b64.startswith("data:") else f"data:image/jpeg;base64,{image_b64}"
-    body: dict = {"image_url": uri, "sync_mode": True}  # sync_mode: inline result, nothing kept on fal
-    if "birefnet" in FAL_BG_MODEL:  # BiRefNet-only options
-        body.update(output_format="png", refine_foreground=True)
+    head, _, data = image_b64.partition(",") if image_b64.startswith("data:") else ("", "", image_b64)
+    content_type = head[5:].split(";")[0] if head else "image/jpeg"
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            r = await client.post(
-                f"https://fal.run/{FAL_BG_MODEL}", json=body, headers={"Authorization": f"Key {FAL_KEY}"},
-            )
-            r.raise_for_status()
-            url = r.json()["image"]["url"]
-            if url.startswith("data:"):
-                return url
-            img = await client.get(url)
-            img.raise_for_status()
-            return "data:image/png;base64," + base64.b64encode(img.content).decode()
+        raw = base64.b64decode(data)
     except Exception:
+        log.warning("cutout: photo is not valid base64")
         return None
+    try:
+        async with _bg_client() as client:
+            try:
+                url = await _fal_upload(client, raw, content_type or "image/jpeg")
+            except _FalError as exc:
+                log.warning("cutout upload failed: %s status=%s body=%s", exc.what, exc.status, _snippet(exc.text))
+                return None
+            except Exception as exc:
+                log.warning("cutout upload failed: %s", type(exc).__name__)
+                return None
+            for model in FAL_BG_MODELS:
+                try:
+                    png = await _one_cutout(client, model, url)
+                    clean = clean_cutout(png)
+                except _FalError as exc:
+                    log.warning("cutout failed: model=%s %s status=%s body=%s",
+                                model, exc.what, exc.status, _snippet(exc.text))
+                    continue
+                except Exception as exc:
+                    log.warning("cutout failed: model=%s error=%s", model, type(exc).__name__)
+                    continue
+                if clean is None:
+                    log.warning("cutout rejected: model=%s result has no transparent background or is blank", model)
+                    continue
+                return "data:image/png;base64," + base64.b64encode(clean).decode()
+    except Exception as exc:
+        log.warning("cutout failed: %s", type(exc).__name__)
+    return None

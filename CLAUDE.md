@@ -34,7 +34,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `color_validation/` | Deterministik renk doğrulama ve düzeltme (OKLCH): duygu rengi korunur, en fazla 2 canlı renk, uyumsuz canlı çiftler, birbirine çok yakın koyu tonlar, kaçınılan renkler, renk adı–hex uyumu |
 | `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
 | `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
-| `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, arka plan temizleme, demo görseller |
+| `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
 | `admin.py` | Panel HTML'i, istatistikler, Bildirimler (çözüldü işareti), mağaza inceleme hesabı kartı, güvenlik/etkinlik görünümü, herkese açık oylama sayfası (`/s/<id>`) |
@@ -47,7 +47,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Limitler (`entitlements.LIMITS`):**
   - Ücretsiz: günde 3 kombin, haftada 3 gerçekçi görsel (`render_week`, sadece giriş yapmış hesaplar).
   - Premium: günde 60 kombin, ayda 30 görsel (`SENSEA_PREMIUM_RENDERS`).
-  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme.
+  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`).
   - Limit değişirse `i18n.ts`'deki paywall metinlerini ve `mobile/store/listing.md`'yi de güncelle. "Sınırsız" yazma.
 - **Bot koruması:**
   - Ağ başına günde 3 yeni hesap (`SENSEA_SIGNUPS_PER_IP`).
@@ -112,6 +112,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Sayfa: büyük model fotoğrafı (yoksa duygu bandı + parça renkleri şeridinden oluşan kombin kartı), yatay kaydırılan parça kartları, iki büyük oy düğmesi. Kombin başlığı bilerek gösterilmez.
   - Oydan sonra teşekkür, animasyonlu yüzde çubukları ("Giysin %75 · 9 oy"), toplam oy ve "Sen de dene" (davet kodlu bağlantı). Açık/koyu tema `prefers-color-scheme`, Geist, uygulama renkleri. Aynı tarayıcıdan daha önce oy verildiyse doğrudan sonuçlar açılır.
   - Uygulamadaki "Arkadaşlarına sor" düğmesi (Sonuç'ta "Bunu giydim"in yanında) aynı çubukları altında gösterir (`AskFriends` > `VoteBars`).
+- **Gardırop arka plan kaldırma (`images.remove_background`):**
+  - Fotoğraf önce fal storage'a yüklenir (REST: `storage/auth/token` → `v3.fal.media/files/upload`, yedek `storage/upload/initiate`; 1 saat sonra silinir), modele URL gider (data URI değil), `sync_mode: true`.
+  - Modeller sırayla: `SENSEA_BG_MODELS` (varsayılan `fal-ai/feynobg,fal-ai/birefnet,fal-ai/bria/background/remove`; BiRefNet "General Use (Light)", png, `refine_foreground`).
+  - Sonuç `clean_cutout` ile doğrulanır: alfa kanalı ve piksellerin en az %5'i şeffaf, boş ya da tamamen siyah değil; şeffaf kenarlar kırpılır (%4 boşluk). Olmazsa sıradaki model.
+  - Her başarısızlık loglanır (model, HTTP durumu, yanıtın ilk 300 karakteri; data URI'ler silinir, görüntü verisi asla loglanmaz).
+  - `TagResponse.cutout_failed`: istendi ama temiz kesim çıkmadı (FAL_KEY yoksa false). Uygulamada (`wardrobe/add.tsx`) "Arka plan kaldırılamadı · Tekrar dene"; eski parçada cutout yoksa "Arka planı kaldır". İkisi de `POST /v1/wardrobe/cutout` (Plus, ayda 200, etiketleme kotasını düşürmez). Testler `backend/tests/test_cutout.py`.
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → süresiz Plus (`INVITE_REWARDS`).
 - **Gerçekçi görsel akışı:**
   1. Parçalar Claude ile İngilizce açıklamaya çevrilir.
@@ -207,7 +213,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 ## Önemli ortam değişkenleri (değerleri Render'da)
 
 - **sensea-api:**
-  - Yapay zeka: `ANTHROPIC_API_KEY`, `FAL_KEY` (ya da `GEMINI_API_KEY`)
+  - Yapay zeka: `ANTHROPIC_API_KEY`, `FAL_KEY` (ya da `GEMINI_API_KEY`), `SENSEA_BG_MODELS` (isteğe bağlı, arka plan modelleri sırası)
   - Admin ve veritabanı: `SENSEA_ADMIN_KEY`, `CF_ACCOUNT_ID` + `CF_D1_DATABASE_ID` + `CF_API_TOKEN` (D1)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
