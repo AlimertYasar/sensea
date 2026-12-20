@@ -28,7 +28,8 @@ from .llm import check_piece, describe_pieces, swap_with_llm
 from .catalog import GARMENTS
 from .postprocess import split_leak, swap_candidates, validate_swap
 from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
-                      SwapRequest, SwapResponse, TagRequest, TagResponse, Weather)
+                      SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
+                      CutoutRequest, CutoutResponse)
 
 log = logging.getLogger("sensea")
 logging.basicConfig(level=logging.INFO)
@@ -484,7 +485,25 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
             await usage().give_back(user, "tag_month")
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
     res.cutout = await cut_task
+    res.cutout_failed = bool(req.remove_bg and images.cutout_enabled() and not res.cutout)
     return res
+
+
+@app.post("/v1/wardrobe/cutout", response_model=CutoutResponse)
+async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None = Header(default=None),
+                 x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
+    """Background removal alone: a retry after a failed cutout, or an older wardrobe piece. Own monthly limit."""
+    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    if tier != "plus":
+        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    limit = LIMITS[tier]["cutout_month"]
+    if not images.cutout_enabled():
+        return CutoutResponse(cutout=None, cutout_failed=True, remaining=await usage().left(user, "cutout_month", limit))
+    if not await usage().take(user, "cutout_month", limit):
+        raise HTTPException(status_code=429, detail="CUTOUT_LIMIT")
+    await usage().log(user, "cutout", client_ip(request))
+    cut = await images.remove_background(req.image_b64)
+    return CutoutResponse(cutout=cut, cutout_failed=cut is None, remaining=await usage().left(user, "cutout_month", limit))
 
 
 EVENTS = {
