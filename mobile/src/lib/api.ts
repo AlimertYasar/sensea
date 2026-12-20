@@ -161,7 +161,18 @@ export interface TagResult {
   warmth: Warmth;
   needs_review: boolean;
   cutout?: string | null; // PNG data URI with the background removed
+  cutout_failed?: boolean; // removal was tried but gave no clean cutout (offer "try again")
 }
+
+export interface CutoutResult {
+  cutout: string | null;
+  cutout_failed: boolean;
+  remaining: number;
+}
+
+/** Background removal alone (retry or an older piece); Plus, own monthly limit, tagging quota untouched. */
+export const cutoutGarment = (image_b64: string, installId: string) =>
+  call<CutoutResult>('/v1/wardrobe/cutout', installId, { image_b64 }, 90000);
 
 export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true) =>
   call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg }, 60000);

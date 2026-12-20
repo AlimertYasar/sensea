@@ -183,6 +183,16 @@ class TagRequest(BaseModel):
     remove_bg: bool = True  # False skips background removal (e.g. if a client already has a cutout)
 
 
+class CutoutRequest(BaseModel):
+    image_b64: str = Field(min_length=100, max_length=700_000)
+
+
+class CutoutResponse(BaseModel):
+    cutout: Optional[str] = None
+    cutout_failed: bool = False
+    remaining: int = 0
+
+
 class TagResponse(BaseModel):
     slot: Slot
     type: str
@@ -192,6 +202,7 @@ class TagResponse(BaseModel):
     warmth: Warmth = "medium"
     needs_review: bool = False
     cutout: Optional[str] = None  # data:image/png;base64 with the background removed (when available)
+    cutout_failed: bool = False  # background removal was asked for but no model gave a clean cutout
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
