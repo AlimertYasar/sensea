@@ -28,13 +28,13 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | Dosya | Görevi |
 |---|---|
 | `main.py` | FastAPI uç noktaları, limitler, bot koruması, KVKK/gizlilik/kullanım koşulları/hesap silme HTML sayfaları, içerik bildirimi, inceleme hesabı |
-| `llm.py` | Claude çağrıları (`claude-haiku-5-5`, tool use): öneri, parça değiştirme, parça açıklaması (EN), fotoğraf kontrolü, gardırop etiketleme |
+| `llm.py` | Claude çağrıları (`claude-haiku-5-5`, tool use): öneri, parça değiştirme, parça açıklaması (EN), fotoğraf kontrolü, ürün fotoğrafı sadakat kontrolü (`check_product`), gardırop etiketleme (`details`: desen/logo, EN) |
 | `postprocess.py` | Model çıktısını doğrulama ve temizleme: duygu normalizasyonu (`MIN_SHARE`), kaçınılan renkler, sızan tool-call etiketlerini temizleme (`clean_text`, `split_leak`) |
 | `color_science.py`, `catalog.py` | Duygu → renk paleti, parça türleri |
 | `color_validation/` | Deterministik renk doğrulama ve düzeltme (OKLCH): duygu rengi korunur, en fazla 2 canlı renk, uyumsuz canlı çiftler, birbirine çok yakın koyu tonlar, kaçınılan renkler, renk adı–hex uyumu |
 | `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
 | `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
-| `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
+| `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, gardırop ürün fotoğrafı (`product_photo`, ortak stil `PACKSHOT_STYLE`), gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
 | `admin.py` | Panel HTML'i, istatistikler, Bildirimler (çözüldü işareti), mağaza inceleme hesabı kartı, güvenlik/etkinlik görünümü, herkese açık oylama sayfası (`/s/<id>`) |
@@ -47,7 +47,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Limitler (`entitlements.LIMITS`):**
   - Ücretsiz: günde 3 kombin, haftada 3 gerçekçi görsel (`render_week`, sadece giriş yapmış hesaplar).
   - Premium: günde 60 kombin, ayda 30 görsel (`SENSEA_PREMIUM_RENDERS`).
-  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`).
+  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 150 ürün fotoğrafı (`product_month`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH`), ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`).
   - Limit değişirse `i18n.ts`'deki paywall metinlerini ve `mobile/store/listing.md`'yi de güncelle. "Sınırsız" yazma.
 - **Bot koruması:**
   - Ağ başına günde 3 yeni hesap (`SENSEA_SIGNUPS_PER_IP`).
@@ -112,6 +112,14 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Sayfa: büyük model fotoğrafı (yoksa duygu bandı + parça renkleri şeridinden oluşan kombin kartı), yatay kaydırılan parça kartları, iki büyük oy düğmesi. Kombin başlığı bilerek gösterilmez.
   - Oydan sonra teşekkür, animasyonlu yüzde çubukları ("Giysin %75 · 9 oy"), toplam oy ve "Sen de dene" (davet kodlu bağlantı). Açık/koyu tema `prefers-color-scheme`, Geist, uygulama renkleri. Aynı tarayıcıdan daha önce oy verildiyse doğrudan sonuçlar açılır.
   - Uygulamadaki "Arkadaşlarına sor" düğmesi (Sonuç'ta "Bunu giydim"in yanında) aynı çubukları altında gösterir (`AskFriends` > `VoteBars`).
+- **Gardırop ürün fotoğrafı (`images.product_photo`, Plus):**
+  - Gardırop fotoğrafı aynı kıyafetin beyaz fonda, insansız (yüz/el/askı yok), düz serilmiş ya da görünmez mankenli, ütülenmiş gibi e-ticaret fotoğrafına dönüşür. Stil cümleleri `render_pieces` ile ortak (`PACKSHOT_FRAME`, `PACKSHOT_STYLE`).
+  - Prompt İngilizce, etiketten: tür, renk adı + hex, `details` (Claude etiketlemesindeki desen/logo/yaka açıklaması). Duruş yuvaya göre: üst/dış giyim kollar iki yana; alt giyimde kol lafı geçmez (FLUX pantolona kol ekliyordu); ayakkabı yandan tek tek; aksesuar dik.
+  - Modeller `SENSEA_PRODUCT_MODELS` sırasıyla (varsayılan `fal-ai/flux-2/flash/edit,fal-ai/nano-banana/edit`; Aralık 2026 karşılaştırması, 9 gerçek fotoğraf: flash 9/9, turbo 8/9, flux-2 9/9, nano-banana 9/9), en fazla 2 model (`PRODUCT_MAX_MODELS`): önce ucuz model, Claude kontrolü (`check_product`: orijinal + sonuç; aynı parça, renk/desen/logo korunmuş, insan yok, parça tam; uydurma logo/yazı = wrong) "wrong" derse ya da istek hata verirse sıradaki (güçlü) model; aynı model tekrar denenmez. Kontrol çağrısı hata verirse fotoğraf verilmez. Fotoğraf fal storage'a yüklenir (URL), 1024x1024, `sync_mode: true`; telefonda 768 px.
+  - Koyu/orta renkli parçada beyaz fon `remove_background` ile şeffaf yapılır (tepside çizimler gibi dursun); çok açık renkte (beyaz üstüne beyaz) beyaz JPEG kalır.
+  - Akış: `/v1/wardrobe/tag` önce etiketler, sonra (`product: true` ise) ürün fotoğrafı; yanıtta `product_image`, `product_failed`, `product_limit`, `product_remaining`, `details`; `product_image` varsa `cutout` = o (eski sürümler). Olmazsa arka plan silmeye düşer (loglanır). Uygulama etiketlemeyi `product: false` ile çağırır, ürün fotoğrafını ayrıca `POST /v1/wardrobe/product` ile ister (iptal edilebilir, "Tekrar dene", eski parçalar). Başarısız dönüşüm sayaçtan düşmez (`give_back`); sınır dolunca etiketleme çalışır, 429 `PRODUCT_LIMIT`. `/v1/me` `products_left` döner.
+  - Sayaç: `events` tablosunda `product_cheap` / `product_fallback` / `product_failed`; admin panelinde "Ürün fotoğrafı · 30 gün" kartı (ucuz %x, yedek %y, başarısız %z).
+  - Uygulama (`wardrobe/add.tsx`): "Ürün fotoğrafı hazırlanıyor" katmanı (Vazgeç), Önce/Sonra paneli ("Bunu kullan" / "Tekrar dene" / "Orijinal fotoğrafı kullan"); seçilen `cutoutUri`, orijinal `photoUri`. Eski parçada "Ürün fotoğrafına çevir" + "Bu ay N hakkın kaldı". Karşılaştırma betiği: `python -m evals.product_compare` (gerçek anahtar ister, ücretli). Testler `backend/tests/test_product_photo.py`.
 - **Gardırop arka plan kaldırma (`images.remove_background`):**
   - Fotoğraf önce fal storage'a yüklenir (REST: `storage/auth/token` → `v3.fal.media/files/upload`, yedek `storage/upload/initiate`; 1 saat sonra silinir), modele URL gider (data URI değil), `sync_mode: true`.
   - Modeller sırayla: `SENSEA_BG_MODELS` (varsayılan `fal-ai/feynobg,fal-ai/birefnet,fal-ai/bria/background/remove`; BiRefNet "General Use (Light)", png, `refine_foreground`).
@@ -213,11 +221,11 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 ## Önemli ortam değişkenleri (değerleri Render'da)
 
 - **sensea-api:**
-  - Yapay zeka: `ANTHROPIC_API_KEY`, `FAL_KEY` (ya da `GEMINI_API_KEY`), `SENSEA_BG_MODELS` (isteğe bağlı, arka plan modelleri sırası)
+  - Yapay zeka: `ANTHROPIC_API_KEY`, `FAL_KEY` (ya da `GEMINI_API_KEY`), `SENSEA_BG_MODELS` (isteğe bağlı, arka plan modelleri sırası), `SENSEA_PRODUCT_MODELS` (isteğe bağlı, ürün fotoğrafı modelleri, ucuzdan güçlüye)
   - Admin ve veritabanı: `SENSEA_ADMIN_KEY`, `CF_ACCOUNT_ID` + `CF_D1_DATABASE_ID` + `CF_API_TOKEN` (D1)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
-  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`
+  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150)
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
@@ -231,6 +239,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 | Parça değiştirme | ~0,02 TL |
 | Tam görünüm (model + 4 parça + kontroller) | ~3,3 TL |
 | Parça değişince yeniden çekim | ~2 TL |
+| Gardırop ürün fotoğrafı (FLUX.2 flash + kontrol + şeffaf fon; gerekirse Nano Banana) | ~0,8 TL (yedekle ~3 TL) |
 
 Fiyatlar ve kur değişir; kullanıcıya rakam vermeden önce güncel değerleri kontrol et.
 

@@ -69,6 +69,10 @@ async def stats(q) -> dict:
                   "LEFT JOIN users u ON u.id = r.inviter GROUP BY r.inviter ORDER BY qn DESC, n DESC LIMIT 5", ())
 
     ev = await q("SELECT name, SUM(n) AS n FROM events WHERE day >= ? GROUP BY name ORDER BY n DESC", (days30[-7],))
+    # wardrobe product shots by outcome (which model made it), to watch the cost
+    prod = {r["name"]: int(r["n"] or 0) for r in await q(
+        "SELECT name, SUM(n) AS n FROM events WHERE day >= ? AND name IN ('product_cheap', 'product_fallback', "
+        "'product_failed') GROUP BY name", (days30[0],))}
 
     return {
         "generated": now,
@@ -87,6 +91,7 @@ async def stats(q) -> dict:
         "invites": {"total": int(ref["n"] or 0), "qualified": int(ref["qn"] or 0),
                     "top": [{"who": _mask(r["email"]), "invited": int(r["n"]), "qualified": int(r["qn"] or 0)} for r in top]},
         "events_7d": [{"name": r["name"], "n": int(r["n"])} for r in ev],
+        "products_30d": {k: prod.get(f"product_{k}", 0) for k in ("cheap", "fallback", "failed")},
     }
 
 
@@ -246,13 +251,15 @@ function chart(series){const W=1000,H=180,P=24,max=Math.max(1,...series.map(s=>M
  '<div class="legend"><span><i style="background:var(--ln)"></i>Kombin</span><span><i style="background:#3F49D8"></i>Aktif kullanıcı</span><span><i style="background:#EF7433"></i>Yeni kayıt</span></div>'}
 function render(d){$('#f').style.display='none';$('#when').textContent='Son güncelleme: '+new Date(d.generated*1000).toLocaleString('tr-TR');
  const k=(label,v,sub)=>'<div class="k"><span>'+label+'</span><b>'+n(v)+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>';
- const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan',content_report:'İçerik bildirimi',entries_deleted:'Günlük silme',trial_view:'Deneme ekranı',trial_outfit:'Deneme kombini',trial_signup:'Denemeden kayıt',trial_offer_view:'7 gün deneme teklifi',trial_offer_select:'Deneme seçildi',trial_purchase_start:'Deneme satın alma başladı',trial_purchase_done:'Deneme başladı',trial_purchase_cancel:'Deneme vazgeçildi',trial_purchase_fail:'Deneme hatası',trial_converted:'Denemeden ücretliye',trial_expired:'Deneme bitti (ücretsiz)'};
+ const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan',content_report:'İçerik bildirimi',entries_deleted:'Günlük silme',trial_view:'Deneme ekranı',trial_outfit:'Deneme kombini',trial_signup:'Denemeden kayıt',trial_offer_view:'7 gün deneme teklifi',trial_offer_select:'Deneme seçildi',trial_purchase_start:'Deneme satın alma başladı',trial_purchase_done:'Deneme başladı',trial_purchase_cancel:'Deneme vazgeçildi',trial_purchase_fail:'Deneme hatası',trial_converted:'Denemeden ücretliye',trial_expired:'Deneme bitti (ücretsiz)',product_cheap:'Ürün fotoğrafı (ucuz model)',product_fallback:'Ürün fotoğrafı (yedek model)',product_failed:'Ürün fotoğrafı (başarısız)'};
+ const pr=d.products_30d||{cheap:0,fallback:0,failed:0},pt=pr.cheap+pr.fallback+pr.failed,pp=v=>pt?Math.round(v*100/pt):0;
  $('#out').innerHTML='<div class="grid">'+k('Toplam kullanıcı',d.users,'+'+n(d.new_7d)+' son 7 gün')+k('Bugün aktif',d.dau)+k('Haftalık aktif',d.wau)+k('Aylık aktif',d.mau,n(d.returning_30d)+' kişi 2+ gün geldi')+
  k('Bugün kombin',d.outfits_today)+k('30 günde kombin',d.outfits_30d)+k('Premium',d.tiers.premium)+k('Premium Plus',d.tiers.plus,n(d.web_subscribers)+' web aboneliği')+'</div>'+
  '<h2>Son 30 gün</h2><div class="card">'+chart(d.series)+'</div>'+
  '<div class="two"><div><h2>Davetler</h2><div class="card"><table><tr><td>Toplam davet</td><td>'+n(d.invites.total)+'</td></tr><tr><td>İlk kombinini yapan</td><td>'+n(d.invites.qualified)+'</td></tr>'+
  d.invites.top.map(t=>'<tr><td class="muted">'+t.who+'</td><td>'+t.qualified+' / '+t.invited+'</td></tr>').join('')+'</table></div></div>'+
- '<div><h2>Son 7 günde olaylar</h2><div class="card"><table>'+(d.events_7d.length?d.events_7d.map(e=>'<tr><td>'+(names[e.name]||e.name)+'</td><td>'+n(e.n)+'</td></tr>').join(''):'<tr><td class="muted">Henüz yok</td><td></td></tr>')+'</table></div></div></div>'}
+ '<div><h2>Ürün fotoğrafı · 30 gün</h2><div class="card"><table><tr><td>Toplam deneme</td><td>'+n(pt)+'</td></tr><tr><td colspan="2">ürün fotoğrafı: ucuz model %'+pp(pr.cheap)+', yedek %'+pp(pr.fallback)+', başarısız %'+pp(pr.failed)+'</td></tr></table></div>'+
+ '<h2>Son 7 günde olaylar</h2><div class="card"><table>'+(d.events_7d.length?d.events_7d.map(e=>'<tr><td>'+(names[e.name]||e.name)+'</td><td>'+n(e.n)+'</td></tr>').join(''):'<tr><td class="muted">Henüz yok</td><td></td></tr>')+'</table></div></div></div>'}
 </script></main></body></html>"""
 
 

@@ -1,0 +1,236 @@
+"""Wardrobe photo -> shop product shot: model cascade, fidelity check, monthly limit, fallbacks, logging."""
+import asyncio
+import base64
+import io
+import logging
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import app.images as images
+import app.main as m
+from app.main import app
+from app.schemas import TagResponse
+from tests.test_cutout import FEY, Fal, _data_uri, _photo_b64, _png
+
+client = TestClient(app)
+CHEAP, STRONG, THIRD = "fal-ai/flux-2/turbo/edit", "fal-ai/nano-banana/edit", "fal-ai/flux-2/edit"
+
+
+def _jpeg_uri(colour=(30, 60, 160)) -> str:
+    im = Image.new("RGB", (200, 200), (255, 255, 255))
+    for x in range(50, 150):
+        for y in range(40, 170):
+            im.putpixel((x, y), colour)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG")
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+SHOT = {"images": [{"url": _jpeg_uri()}], "has_nsfw_concepts": [False]}
+
+
+class Check:
+    """Fake Claude fidelity check: answers verdicts in order and records what it saw."""
+
+    def __init__(self, *verdicts):
+        self.verdicts = list(verdicts)
+        self.calls = []
+
+    async def __call__(self, original, shot, garment, colour, details):
+        self.calls.append((original[:30], shot[:30], garment, colour, details))
+        return self.verdicts.pop(0)
+
+
+def _use(monkeypatch, fal: Fal, models=(CHEAP, STRONG, THIRD)):
+    monkeypatch.setattr(images, "FAL_KEY", "test-key")
+    monkeypatch.setattr(images, "FAL_PRODUCT_MODELS", list(models))
+    mk = lambda: httpx.AsyncClient(transport=httpx.MockTransport(fal))  # noqa: E731
+    monkeypatch.setattr(images, "_product_client", mk)
+    monkeypatch.setattr(images, "_bg_client", mk)
+
+
+def _run(check, **kw):
+    return asyncio.run(images.product_photo("data:image/jpeg;base64," + _photo_b64(), "sweatshirt", "#1F2A44",
+                                            "navy", kw.get("details", "white NASA logo on the chest"), "top", check))
+
+
+def test_prompt_is_english_and_built_from_the_tag():
+    p = images.product_prompt("sweatshirt", "#1F2A44", "Navy", "white NASA logo on the chest", "top")
+    assert "exact same sweatshirt" in p and "navy (#1F2A44)" in p and "NASA logo" in p
+    assert "Remove any person, face, hands, hanger" in p and "spread out to the sides" in p
+    assert images.PACKSHOT_STYLE in p and images.PACKSHOT_STYLE in images.piece_prompt("tshirt", "#FFFFFF", "unisex")
+    pants = images.product_prompt("trousers", "#111111", "black", None, "bottom").lower()
+    assert "sleeve" not in pants.replace("do not add a top, sleeves", "") and "waistband" in pants
+    assert "do not add a top, sleeves" in pants
+    shoe = images.product_prompt("sneakers", "#FFFFFF", "white", None, "shoes")
+    assert "side profile" in shoe and "sleeves" not in shoe
+
+
+def test_first_model_ok_uses_url_square_and_sync_mode(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT)})
+    _use(monkeypatch, fal)
+    shot, idx = _run(Check("ok"))
+    assert shot.startswith("data:image/jpeg;base64,") and idx == 0
+    body = next(b for _, u, b in fal.calls if u.endswith(CHEAP))
+    assert body["image_urls"] == ["https://v3.fal.media/files/x/garment.jpg"]
+    assert body["image_size"] == {"width": 1024, "height": 1024} and body["sync_mode"] is True
+    assert fal.models() == [CHEAP]
+
+
+def test_first_model_error_moves_to_second(monkeypatch, caplog):
+    fal = Fal({CHEAP: (500, {"detail": "overloaded"}), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    with caplog.at_level(logging.WARNING, logger="sensea.images"):
+        shot, idx = _run(Check("minor"))
+    assert shot and idx == 1 and fal.models() == [CHEAP, STRONG]
+    body = next(b for _, u, b in fal.calls if u.endswith(STRONG))
+    assert body["aspect_ratio"] == "1:1" and body["sync_mode"] is True
+    assert "model=fal-ai/flux-2/turbo/edit" in caplog.text and "status=500" in caplog.text and "overloaded" in caplog.text
+
+
+def test_wrong_goes_to_next_model_never_retries_and_stops_after_two(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), THIRD: (200, SHOT)})
+    _use(monkeypatch, fal)
+    check = Check("wrong", "wrong", "ok")
+    shot, idx = _run(check)
+    assert shot is None and idx is None
+    assert fal.models() == [CHEAP, STRONG]  # the third model is never tried, the cheap one never twice
+    assert len(check.calls) == 2
+    assert check.calls[0][2] == "sweatshirt" and "NASA" in check.calls[0][4]
+
+
+def test_wrong_then_ok_on_fallback(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    shot, idx = _run(Check("wrong", "ok"))
+    assert shot and idx == 1
+
+
+def test_check_error_gives_no_photo(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT)})
+    _use(monkeypatch, fal)
+
+    async def broken(*a):
+        raise RuntimeError("api down")
+
+    assert _run(broken) == (None, None)
+
+
+def test_no_image_data_in_logs(monkeypatch, caplog):
+    leaked = _jpeg_uri()
+    fal = Fal({CHEAP: (500, {"detail": "boom", "echo": leaked}), STRONG: (422, {"detail": "bad", "img": leaked})})
+    _use(monkeypatch, fal)
+    photo = _photo_b64()
+    with caplog.at_level(logging.DEBUG):
+        out = asyncio.run(images.product_photo(photo, "tshirt", "#C8323C", "red", None, "top", Check()))
+    assert out == (None, None)
+    assert "base64," not in caplog.text and photo[:40] not in caplog.text and leaked[30:70] not in caplog.text
+
+
+# ---------------------------------------------------------------- endpoints
+@pytest.fixture
+def on(monkeypatch):
+    """Product shots switched on, with a fake tagger and a fake check."""
+    monkeypatch.setattr(m, "_product_on", lambda: True)
+    monkeypatch.setattr(m, "llm_enabled", lambda: True)
+
+    async def fake_tag(image_b64, locale):
+        return TagResponse(slot="top", type="sweatshirt", name="Lacivert sweatshirt", color_hex="#1F2A44",
+                           color_name="lacivert", details="white logo on the chest")
+
+    monkeypatch.setattr(m, "tag_with_llm", fake_tag)
+    state = {"check": Check(*["ok"] * 20)}
+    monkeypatch.setattr(m, "check_product", lambda *a: state["check"](*a))
+    return state
+
+
+def _tag(install: str, **extra):
+    return client.post("/v1/wardrobe/tag", json={"image_b64": _photo_b64(), "locale": "tr", **extra},
+                       headers={"X-Dev-Tier": "plus", "X-Install-Id": install})
+
+
+def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
+    fal = Fal({CHEAP: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    _use(monkeypatch, fal)
+    r = _tag("prod-1")
+    assert r.status_code == 200, r.text
+    js = r.json()
+    assert js["product_image"] and js["cutout"] == js["product_image"] and js["product_failed"] is False
+    assert js["product_remaining"] == 149 and js["details"] == "white logo on the chest"
+    # tagged first, then the product shot (its prompt carries the tag), then the white backdrop made transparent
+    body = next(b for _, u, b in fal.calls if u.endswith(CHEAP))
+    assert "white logo on the chest" in body["prompt"] and "lacivert" in body["prompt"]
+    assert fal.models() == [CHEAP, FEY]
+
+
+def test_failed_product_falls_back_to_background_removal_and_is_given_back(monkeypatch, on, caplog):
+    on["check"] = Check("wrong", "wrong")
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    _use(monkeypatch, fal)
+    with caplog.at_level(logging.WARNING):
+        r = _tag("prod-2")
+    js = r.json()
+    assert js["product_image"] is None and js["product_failed"] is True
+    assert js["cutout"].startswith("data:image/png") and fal.models() == [CHEAP, STRONG, FEY]
+    assert js["product_remaining"] == 150  # a failed shot does not count
+    assert asyncio.run(m.usage().used("prod-2", "product_month")) == 0
+    assert "falling back to background removal" in caplog.text
+
+
+def test_limit_reached_tagging_still_works_without_product(monkeypatch, on):
+    fal = Fal({CHEAP: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    _use(monkeypatch, fal)
+    monkeypatch.setitem(m.LIMITS["plus"], "product_month", 1)
+    assert _tag("prod-3").json()["product_image"]
+    r = _tag("prod-3")
+    assert r.status_code == 200
+    js = r.json()
+    assert js["type"] == "sweatshirt" and js["product_image"] is None and js["product_limit"] is True
+    assert js["product_failed"] is False and js["product_remaining"] == 0
+    assert js["cutout"].startswith("data:image/png")  # background removal as before
+    assert asyncio.run(m.usage().used("prod-3", "tag_month")) == 2
+
+
+def test_product_counts_are_kept_for_admin(monkeypatch, on):
+    on["check"] = Check("wrong", "ok")
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FEY: (500, {})})
+    _use(monkeypatch, fal)
+    before = {r["name"]: r["count"] for r in asyncio.run(m.usage().event_stats(1)) if r["name"].startswith("product_")}
+    r = _tag("prod-4")
+    assert r.json()["product_image"].startswith("data:image/jpeg")  # backdrop removal failed: the white shot stays
+    after = {r["name"]: r["count"] for r in asyncio.run(m.usage().event_stats(1)) if r["name"].startswith("product_")}
+    assert after.get("product_fallback", 0) == before.get("product_fallback", 0) + 1
+
+
+def test_product_endpoint_plus_only_limit_and_no_charge_on_failure(monkeypatch, on):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FEY: (500, {})})
+    _use(monkeypatch, fal)
+    body = {"image_b64": _photo_b64(), "type": "sweatshirt", "color_hex": "#1F2A44", "color_name": "lacivert"}
+    assert client.post("/v1/wardrobe/product", json=body, headers={"X-Dev-Tier": "premium"}).status_code == 402
+    monkeypatch.setitem(m.LIMITS["plus"], "product_month", 2)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-5"}
+    r = client.post("/v1/wardrobe/product", json=body, headers=h)
+    assert r.status_code == 200 and r.json()["product_image"] and r.json()["remaining"] == 1
+    on["check"] = Check("wrong")
+    r = client.post("/v1/wardrobe/product", json=body, headers=h)
+    assert r.json()["product_failed"] is True and r.json()["remaining"] == 1  # given back
+    on["check"] = Check("ok")
+    assert client.post("/v1/wardrobe/product", json=body, headers=h).json()["remaining"] == 0
+    r = client.post("/v1/wardrobe/product", json=body, headers=h)
+    assert r.status_code == 429 and r.json()["detail"] == "PRODUCT_LIMIT"
+    assert asyncio.run(m.usage().used("prod-5", "tag_month")) == 0  # tagging quota untouched
+
+
+def test_me_reports_products_left():
+    r = client.get("/v1/me", headers={"X-Dev-Tier": "plus", "X-Install-Id": "prod-me"})
+    assert r.json()["products_left"] == 150
+
+
+def test_without_keys_tag_behaves_as_before():
+    r = _tag("prod-6")
+    js = r.json()
+    assert r.status_code == 200 and js["product_image"] is None and js["product_failed"] is False
+    assert js["product_limit"] is False and js["cutout_failed"] is False

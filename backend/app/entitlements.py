@@ -36,7 +36,9 @@ LIMITS = {
              "render_month": int(os.getenv("SENSEA_PLUS_RENDERS", "60")),
              "tag_month": int(os.getenv("SENSEA_PLUS_TAGS", "400")), "swap_day": 300,
              # "remove background" retries for wardrobe photos, counted apart from tagging
-             "cutout_month": int(os.getenv("SENSEA_PLUS_CUTOUTS", "200"))},
+             "cutout_month": int(os.getenv("SENSEA_PLUS_CUTOUTS", "200")),
+             # wardrobe photo -> shop product shot, counted apart from tagging; failed shots are given back
+             "product_month": int(os.getenv("SENSEA_PRODUCT_PHOTOS_PER_MONTH", "150"))},
 }
 
 _cache: dict[str, tuple[float, str]] = {}

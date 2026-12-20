@@ -45,6 +45,7 @@ Sensea Premium (aylık):
 Sensea Premium Plus (aylık):
 • Premium'daki her şey
 • Dijital gardırop: kıyafetlerini fotoğrafla, Sensea türünü ve rengini tanısın
+• Gardırop fotoğrafların beyaz fonda, mağaza tarzı ürün fotoğrafına dönüşsün (ayda 150)
 • Kombinler kendi dolabından kurulsun
 • Kendi parçalarınla yapay zeka fotoğrafları (ayda 60)
 
@@ -103,6 +104,7 @@ Sensea Premium (monthly):
 Sensea Premium Plus (monthly):
 • Everything in Premium
 • Digital wardrobe: photograph your clothes and Sensea recognises type and colour
+• Wardrobe photos turned into shop-style product shots on white (150 a month)
 • Outfits built from your own closet
 • AI photos with your own pieces (60 a month)
 
