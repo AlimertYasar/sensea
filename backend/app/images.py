@@ -471,9 +471,10 @@ async def remove_background(image_b64: str) -> str | None:
 # photo: a "wrong" shot moves straight on to the next (stronger) model instead of retrying the same one.
 # Prices (fal, Dec 2026, 1 MP in + 1 MP out): FLUX.2 [flash] edit ~$0.010, [turbo] edit ~$0.016,
 # FLUX.2 [dev] edit ~$0.024, Nano Banana edit $0.039. Dec 2026 comparison on 9 real wardrobe photos (Claude check
-# pass rate): flash 9/9, turbo 8/9, dev 9/9, Nano Banana 9/9 -> flash first, Nano Banana as the fallback.
+# pass rate): flash 9/9, turbo 8/9, dev 9/9, Nano Banana 9/9 -> flash first, FLUX.2 [dev] edit as the fallback
+# (as faithful as Nano Banana at ~60% of the price; a bit slower).
 FAL_PRODUCT_MODELS = [m.strip() for m in os.getenv(
-    "SENSEA_PRODUCT_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/nano-banana/edit").split(",") if m.strip()]
+    "SENSEA_PRODUCT_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit").split(",") if m.strip()]
 PRODUCT_MAX_MODELS = 2
 PRODUCT_SIZE = 1024   # square shot asked from the model
 PRODUCT_KEEP = 768    # size kept on the phone

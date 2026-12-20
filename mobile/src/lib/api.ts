@@ -28,7 +28,7 @@ export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
-  | 'trial_used' | 'cancelled'
+  | 'trial_used' | 'cancelled' | 'product_daily'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED';
@@ -84,6 +84,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   }
   if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
   if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
+  if (res.status === 429 && detail === 'PRODUCT_DAILY_LIMIT') throw new ApiError('product_daily');
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : detail.endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
@@ -170,7 +171,9 @@ export interface TagResult {
   product_image?: string | null;
   product_failed?: boolean;
   product_limit?: boolean;
+  product_daily_limit?: boolean;
   product_remaining?: number | null;
+  product_credits?: number | null;
 }
 
 export interface ProductInput {
@@ -185,11 +188,22 @@ export interface ProductResult {
   product_image: string | null;
   product_failed: boolean;
   remaining: number;
+  credits?: number;
 }
 
 /** Wardrobe photo -> white-background shop product shot (Plus, own monthly limit; a failed shot isn't counted). */
 export const productGarment = (input: ProductInput, installId: string, signal?: AbortSignal) =>
   call<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
+
+export interface CreditsResult {
+  added: number;
+  credits: number;
+  remaining: number;
+}
+
+/** Credits the product shot packs bought in the store (the server checks RevenueCat; each purchase counts once). */
+export const syncProductCredits = (installId: string) =>
+  call<CreditsResult>('/v1/wardrobe/credits', installId, {}, 20000);
 
 export interface CutoutResult {
   cutout: string | null;
@@ -226,7 +240,7 @@ export const swapPiece = (input: SwapInput, installId: string) =>
   call<{ item: OutfitItem; why?: string | null; why_colors?: string | null; why_pieces?: string | null; tip?: string | null }>('/v1/swap', installId, input, 60000);
 
 export const getMe = (installId: string) =>
-  call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number; products_left?: number }>('/v1/me', installId);
+  call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number; products_left?: number; product_credits?: number }>('/v1/me', installId);
 
 // ---------------------------------------------------------------- accounts
 export interface AuthReply {

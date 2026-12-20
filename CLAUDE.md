@@ -47,7 +47,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Limitler (`entitlements.LIMITS`):**
   - Ücretsiz: günde 3 kombin, haftada 3 gerçekçi görsel (`render_week`, sadece giriş yapmış hesaplar).
   - Premium: günde 60 kombin, ayda 30 görsel (`SENSEA_PREMIUM_RENDERS`).
-  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 150 ürün fotoğrafı (`product_month`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH`), ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`).
+  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 150 ürün fotoğrafı (`product_month`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH`), günde 20 ürün fotoğrafı denemesi (`product_day`, `SENSEA_PRODUCT_ATTEMPTS_PER_DAY`; başarısız ve "Tekrar dene" dahil, geri verilmez), ücretli ek paketler, ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`).
   - Limit değişirse `i18n.ts`'deki paywall metinlerini ve `mobile/store/listing.md`'yi de güncelle. "Sınırsız" yazma.
 - **Bot koruması:**
   - Ağ başına günde 3 yeni hesap (`SENSEA_SIGNUPS_PER_IP`).
@@ -115,9 +115,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Gardırop ürün fotoğrafı (`images.product_photo`, Plus):**
   - Gardırop fotoğrafı aynı kıyafetin beyaz fonda, insansız (yüz/el/askı yok), düz serilmiş ya da görünmez mankenli, ütülenmiş gibi e-ticaret fotoğrafına dönüşür. Stil cümleleri `render_pieces` ile ortak (`PACKSHOT_FRAME`, `PACKSHOT_STYLE`).
   - Prompt İngilizce, etiketten: tür, renk adı + hex, `details` (Claude etiketlemesindeki desen/logo/yaka açıklaması). Duruş yuvaya göre: üst/dış giyim kollar iki yana; alt giyimde kol lafı geçmez (FLUX pantolona kol ekliyordu), takılı kemer çıkarılır (kontrol bunu hata saymaz); ayakkabı yandan tek tek; aksesuar dik.
-  - Modeller `SENSEA_PRODUCT_MODELS` sırasıyla (varsayılan `fal-ai/flux-2/flash/edit,fal-ai/nano-banana/edit`; Aralık 2026 karşılaştırması, 9 gerçek fotoğraf: flash 9/9, turbo 8/9, flux-2 9/9, nano-banana 9/9), en fazla 2 model (`PRODUCT_MAX_MODELS`): önce ucuz model, Claude kontrolü (`check_product`: orijinal + sonuç; aynı parça, renk/desen/logo korunmuş, insan yok, parça tam; uydurma logo/yazı = wrong) "wrong" derse ya da istek hata verirse sıradaki (güçlü) model; aynı model tekrar denenmez. Kontrol çağrısı hata verirse fotoğraf verilmez. Fotoğraf fal storage'a yüklenir (URL), 1024x1024, `sync_mode: true`; telefonda 768 px.
+  - Modeller `SENSEA_PRODUCT_MODELS` sırasıyla (varsayılan `fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit`; Aralık 2026 karşılaştırması, 9 gerçek fotoğraf: flash 9/9, turbo 8/9, flux-2 9/9, nano-banana 9/9; yedek flux-2 edit, Nano Banana'nın ~%60 fiyatına aynı sadakat). 1024 px çizim bilerek korunuyor: küçük logo/yazı/düğme daha doğru çıkıyor, 768'de yedeğe düşme riski artar, en fazla 2 model (`PRODUCT_MAX_MODELS`): önce ucuz model, Claude kontrolü (`check_product`: orijinal + sonuç; aynı parça, renk/desen/logo korunmuş, insan yok, parça tam; uydurma logo/yazı = wrong) "wrong" derse ya da istek hata verirse sıradaki (güçlü) model; aynı model tekrar denenmez. Kontrol çağrısı hata verirse fotoğraf verilmez. Fotoğraf fal storage'a yüklenir (URL), 1024x1024, `sync_mode: true`; telefonda 768 px.
   - Koyu/orta renkli parçada beyaz fon `remove_background` ile şeffaf yapılır (tepside çizimler gibi dursun); çok açık renkte (beyaz üstüne beyaz) beyaz JPEG kalır.
-  - Akış: `/v1/wardrobe/tag` önce etiketler, sonra (`product: true` ise) ürün fotoğrafı; yanıtta `product_image`, `product_failed`, `product_limit`, `product_remaining`, `details`; `product_image` varsa `cutout` = o (eski sürümler). Olmazsa arka plan silmeye düşer (loglanır). Uygulama etiketlemeyi `product: false` ile çağırır, ürün fotoğrafını ayrıca `POST /v1/wardrobe/product` ile ister (iptal edilebilir, "Tekrar dene", eski parçalar). Başarısız dönüşüm sayaçtan düşmez (`give_back`); sınır dolunca etiketleme çalışır, 429 `PRODUCT_LIMIT`. `/v1/me` `products_left` döner.
+  - Akış: `/v1/wardrobe/tag` önce etiketler, sonra (`product: true` ise) ürün fotoğrafı; yanıtta `product_image`, `product_failed`, `product_limit`, `product_remaining`, `details`; `product_image` varsa `cutout` = o (eski sürümler). Olmazsa arka plan silmeye düşer (loglanır). Uygulama etiketlemeyi `product: false` ile çağırır, ürün fotoğrafını ayrıca `POST /v1/wardrobe/product` ile ister (iptal edilebilir, "Tekrar dene", eski parçalar). Başarısız dönüşüm aylık haktan/paketten düşmez (`give_back`/`refund_credit`) ama günlük denemeye sayılır. Sıra (`main._take_product`): günlük deneme → aylık hak → paket hakkı. Sınır dolunca etiketleme çalışır (`product_limit` / `product_daily_limit`), uç nokta 429 `PRODUCT_LIMIT` / `PRODUCT_DAILY_LIMIT`. `/v1/me` `products_left` ve `product_credits` döner.
+  - **Ek paketler (tüketilebilir mağaza ürünü, sadece Plus):** `sensea_products_30` (30 fotoğraf, önerilen 49,99 TL) ve `sensea_products_100` (100 fotoğraf, 129,99 TL); `SENSEA_PRODUCT_PACKS` (`id:adet`) ve `mobile/src/lib/purchases.ts` `PRODUCT_PACKS` aynı olmalı. Haklar süresiz, aylık haklar bitince kullanılır. Uygulama satın alır (`buyPack`), sonra `POST /v1/wardrobe/credits` sunucuda RevenueCat `non_subscriptions`'tan okuyup her mağaza işlemini bir kez ekler (`product_credits`, `credit_purchases` tabloları). Gardırop ekranı açılınca da senkronlanır (ödemeden hemen sonra kapanan uygulama için). Paywall paneli aylık hak + paket bittiğinde (günlük sınırda değil) gardırop ekranında çıkar. Web'de mağaza yok; `EXPO_PUBLIC_FAKE_PACKS=1` sadece yerel web derlemesinde örnek paket gösterir. Olay: `product_pack`.
   - Sayaç: `events` tablosunda `product_cheap` / `product_fallback` / `product_failed`; admin panelinde "Ürün fotoğrafı · 30 gün" kartı (ucuz %x, yedek %y, başarısız %z).
   - Uygulama (`wardrobe/add.tsx`): "Ürün fotoğrafı hazırlanıyor" katmanı (Vazgeç), Önce/Sonra paneli ("Bunu kullan" / "Tekrar dene" / "Orijinal fotoğrafı kullan"); seçilen `cutoutUri`, orijinal `photoUri`. Eski parçada "Ürün fotoğrafına çevir" + "Bu ay N hakkın kaldı". Karşılaştırma betiği: `python -m evals.product_compare` (gerçek anahtar ister, ücretli). Testler `backend/tests/test_product_photo.py`.
 - **Gardırop arka plan kaldırma (`images.remove_background`):**
@@ -225,7 +226,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - Admin ve veritabanı: `SENSEA_ADMIN_KEY`, `CF_ACCOUNT_ID` + `CF_D1_DATABASE_ID` + `CF_API_TOKEN` (D1)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
-  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150)
+  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
@@ -239,14 +240,14 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 | Parça değiştirme | ~0,02 TL |
 | Tam görünüm (model + 4 parça + kontroller) | ~3,3 TL |
 | Parça değişince yeniden çekim | ~2 TL |
-| Gardırop ürün fotoğrafı (FLUX.2 flash + kontrol + şeffaf fon; gerekirse Nano Banana) | ~0,8 TL (yedekle ~3 TL) |
+| Gardırop ürün fotoğrafı (FLUX.2 flash + kontrol + şeffaf fon; gerekirse FLUX.2 edit) | ~0,6–0,8 TL (en kötü ~2,8 TL) |
 
 Fiyatlar ve kur değişir; kullanıcıya rakam vermeden önce güncel değerleri kontrol et.
 
 ## Bekleyen işler
 
 - **Alan adı ve e-posta:** Kendi alan adı alınınca Resend'de doğrula ve `SENSEA_MAIL_FROM`'u ayarla. Şu an şifre sıfırlama e-postası sadece sahibine gidebiliyor. Bu yapılınca e-posta doğrulaması da eklenebilir.
-- **Mağaza sürümü:** Play Console kapalı testi (12 test kullanıcısı, 14 gün), RevenueCat ürünleri, Android OAuth istemcisi (SHA-1), ilk EAS derlemesi, App Store.
+- **Mağaza sürümü:** Play Console kapalı testi (12 test kullanıcısı, 14 gün), RevenueCat ürünleri (abonelikler + tüketilebilir `sensea_products_30`, `sensea_products_100`), Android OAuth istemcisi (SHA-1), ilk EAS derlemesi, App Store.
 - **Ürün fikirleri:**
   - Takvim/etkinlik günlerine göre hava durumunu da hesaba katan kombin (ruh hali isteğe bağlı).
   - Renk uyumu kontrolünü koda bağlamak.

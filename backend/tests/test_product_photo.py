@@ -234,3 +234,92 @@ def test_without_keys_tag_behaves_as_before():
     js = r.json()
     assert r.status_code == 200 and js["product_image"] is None and js["product_failed"] is False
     assert js["product_limit"] is False and js["cutout_failed"] is False
+
+
+# ---------------------------------------------------------------- fallback model, daily cap, bought packs
+BODY = {"image_b64": _photo_b64(), "type": "sweatshirt", "color_hex": "#1F2A44", "color_name": "lacivert"}
+
+
+def test_default_models_are_flash_then_flux2_edit():
+    assert images.FAL_PRODUCT_MODELS[:2] == ["fal-ai/flux-2/flash/edit", "fal-ai/flux-2/edit"]
+
+
+def test_daily_attempt_cap_counts_failed_shots_too(monkeypatch, on):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FEY: (500, {})})
+    _use(monkeypatch, fal)
+    monkeypatch.setitem(m.LIMITS["plus"], "product_day", 2)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-day"}
+    on["check"] = Check("wrong")
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["product_failed"] is True
+    on["check"] = Check("ok")
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["product_image"]
+    r = client.post("/v1/wardrobe/product", json=BODY, headers=h)
+    assert r.status_code == 429 and r.json()["detail"] == "PRODUCT_DAILY_LIMIT"
+    assert asyncio.run(m.usage().used("prod-day", "product_month")) == 1  # the failed one was given back
+    # tagging keeps working and says why there is no product shot
+    js = _tag("prod-day").json()
+    assert js["product_daily_limit"] is True and js["product_limit"] is False and js["product_image"] is None
+
+
+def test_credits_are_used_after_the_month_and_refunded_on_failure(monkeypatch, on):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FEY: (500, {})})
+    _use(monkeypatch, fal)
+    monkeypatch.setitem(m.LIMITS["plus"], "product_month", 1)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-cr"}
+    assert asyncio.run(m.usage().add_credits("prod-cr", "tx-cr-1", "sensea_products_30", 2))
+    r = client.post("/v1/wardrobe/product", json=BODY, headers=h).json()
+    assert r["remaining"] == 0 and r["credits"] == 2  # monthly shot first
+    on["check"] = Check("wrong")
+    r = client.post("/v1/wardrobe/product", json=BODY, headers=h).json()
+    assert r["product_failed"] is True and r["credits"] == 2  # a failed shot gives the credit back
+    on["check"] = Check("ok", "ok")
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["credits"] == 1
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["credits"] == 0
+    r = client.post("/v1/wardrobe/product", json=BODY, headers=h)
+    assert r.status_code == 429 and r.json()["detail"] == "PRODUCT_LIMIT"
+    assert asyncio.run(m.usage().used("prod-cr", "product_day")) == 4  # the refused try is not an attempt
+
+
+def test_credits_endpoint_credits_each_store_purchase_once(monkeypatch):
+    bought = [("tx-a", "sensea_products_30")]
+
+    async def fake_rc(rc_id):
+        assert rc_id == "prod-buy"
+        return list(bought)
+
+    monkeypatch.setattr(m, "rc_pack_purchases", fake_rc)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-buy"}
+    r = client.post("/v1/wardrobe/credits", headers=h).json()
+    assert r["added"] == 30 and r["credits"] == 30
+    assert client.post("/v1/wardrobe/credits", headers=h).json() == {"added": 0, "credits": 30, "remaining": 150}
+    bought.append(("tx-b", "sensea_products_100"))
+    assert client.post("/v1/wardrobe/credits", headers=h).json()["credits"] == 130
+    assert client.get("/v1/me", headers=h).json()["product_credits"] == 130
+
+
+def test_rc_pack_purchases_reads_consumables_only(monkeypatch):
+    import app.entitlements as ent
+
+    payload = {"subscriber": {"non_subscriptions": {
+        "sensea_products_30": [{"id": "r1", "store_transaction_id": "GPA.1"}],
+        "some_other_item": [{"id": "r2"}]}}}
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers):
+            assert url.endswith("/subscribers/u1") and headers["Authorization"].startswith("Bearer ")
+            return httpx.Response(200, json=payload)
+
+    monkeypatch.setattr(ent, "RC_SECRET", "test-secret")
+    monkeypatch.setattr(ent.httpx, "AsyncClient", FakeClient)
+    assert asyncio.run(ent.rc_pack_purchases("u1")) == [("r1", "sensea_products_30")]
+    monkeypatch.setattr(ent, "RC_SECRET", "")
+    assert asyncio.run(ent.rc_pack_purchases("u1")) == []

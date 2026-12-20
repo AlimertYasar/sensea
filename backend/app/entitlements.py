@@ -38,8 +38,38 @@ LIMITS = {
              # "remove background" retries for wardrobe photos, counted apart from tagging
              "cutout_month": int(os.getenv("SENSEA_PLUS_CUTOUTS", "200")),
              # wardrobe photo -> shop product shot, counted apart from tagging; failed shots are given back
-             "product_month": int(os.getenv("SENSEA_PRODUCT_PHOTOS_PER_MONTH", "150"))},
+             "product_month": int(os.getenv("SENSEA_PRODUCT_PHOTOS_PER_MONTH", "150")),
+             # every product shot attempt (failed ones and "try again" too, never given back): caps the cost of abuse
+             "product_day": int(os.getenv("SENSEA_PRODUCT_ATTEMPTS_PER_DAY", "20"))},
 }
+
+# Extra product shot packs (store consumables, bought on Plus once the month's shots are used up): product id -> shots.
+# Credits never expire; they are used after the monthly shots, and the daily attempt cap applies to them too.
+PRODUCT_PACKS = {pid.strip(): int(n) for pid, _, n in
+                 (p.partition(":") for p in os.getenv("SENSEA_PRODUCT_PACKS",
+                                                      "sensea_products_30:30,sensea_products_100:100").split(","))
+                 if pid.strip() and n.strip().isdigit()}
+
+
+async def rc_pack_purchases(user_id: str) -> list[tuple[str, str]]:
+    """(transaction id, product id) of every product pack this RevenueCat user bought (consumables are listed under
+    non_subscriptions). Empty without a RevenueCat key or when it is unreachable (the app tries again later)."""
+    if not user_id or not RC_SECRET:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get(f"https://api.revenuecat.com/v1/subscribers/{user_id}",
+                                 headers={"Authorization": f"Bearer {RC_SECRET}"})
+    except httpx.HTTPError:
+        return []
+    if r.status_code != 200:
+        return []
+    out = []
+    for pid, txs in (r.json().get("subscriber", {}).get("non_subscriptions") or {}).items():
+        if pid in PRODUCT_PACKS:
+            out += [(str(t.get("id") or t.get("store_transaction_id")), pid) for t in txs or []
+                    if t.get("id") or t.get("store_transaction_id")]
+    return out
 
 _cache: dict[str, tuple[float, str]] = {}
 _CACHE_S = 300
@@ -97,6 +127,9 @@ class Usage:
         "CREATE TABLE IF NOT EXISTS activity (ts INTEGER, user TEXT, kind TEXT, ip TEXT)",
         "CREATE INDEX IF NOT EXISTS activity_ts ON activity (ts)",
         "CREATE INDEX IF NOT EXISTS activity_user ON activity (user, ts)",
+        # bought product shot credits (never expire) and the store transactions already credited (no double credit)
+        "CREATE TABLE IF NOT EXISTS product_credits (user TEXT PRIMARY KEY, n INTEGER)",
+        "CREATE TABLE IF NOT EXISTS credit_purchases (tx TEXT PRIMARY KEY, user TEXT, product TEXT, n INTEGER, ts INTEGER)",
     ]
 
     def __init__(self, path: str | None = None):
@@ -174,6 +207,30 @@ class Usage:
 
     async def left(self, user: str, kind: str, limit: int) -> int:
         return max(0, limit - await self.used(user, kind))
+
+    async def credits(self, user: str) -> int:
+        await self._ensure()
+        rows = await self._q("SELECT n FROM product_credits WHERE user=?", (user,))
+        return int(rows[0]["n"]) if rows else 0
+
+    async def add_credits(self, user: str, tx: str, product: str, n: int) -> bool:
+        """Credit one store transaction once; False if it was credited before."""
+        await self._ensure()
+        new = await self._q("INSERT INTO credit_purchases (tx, user, product, n, ts) VALUES (?, ?, ?, ?, ?) "
+                            "ON CONFLICT(tx) DO NOTHING RETURNING tx", (tx[:120], user, product[:80], n, int(time.time())))
+        if not new:
+            return False
+        await self._q("INSERT INTO product_credits (user, n) VALUES (?, ?) "
+                      "ON CONFLICT(user) DO UPDATE SET n = n + excluded.n", (user, n))
+        return True
+
+    async def spend_credit(self, user: str) -> bool:
+        await self._ensure()
+        return bool(await self._q("UPDATE product_credits SET n = n - 1 WHERE user=? AND n > 0 RETURNING n", (user,)))
+
+    async def refund_credit(self, user: str) -> None:
+        await self._ensure()
+        await self._q("UPDATE product_credits SET n = n + 1 WHERE user=?", (user,))
 
     async def cleanup(self) -> None:
         """Drop counters older than ~2 months (daily periods sort as YYYY-MM-DD, monthly as YYYY-MM)."""

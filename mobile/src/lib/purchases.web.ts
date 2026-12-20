@@ -32,5 +32,27 @@ export async function restore(): Promise<Tier> {
 
 export const manageUrl = 'https://play.google.com/store/account/subscriptions';
 
+export const PRODUCT_PACKS = [
+  { id: 'sensea_products_30', shots: 30 },
+  { id: 'sensea_products_100', shots: 100 },
+] as const;
+
+export interface Pack {
+  id: string;
+  shots: number;
+  price: string;
+  product: unknown;
+}
+
+/** No store on the web. Local UI checks only: EXPO_PUBLIC_FAKE_PACKS=1 shows sample packs (buying does nothing). */
+export async function getPacks(): Promise<Pack[]> {
+  if (process.env.EXPO_PUBLIC_FAKE_PACKS !== '1') return [];
+  return PRODUCT_PACKS.map((p, i) => ({ id: p.id, shots: p.shots, price: ['49,99 TL', '129,99 TL'][i], product: null }));
+}
+
+export async function buyPack(_pack: Pack): Promise<'done' | 'cancel'> {
+  return 'cancel';
+}
+
 export async function purchasesLogIn(_accountId: string) {}
 export async function purchasesLogOut() {}
