@@ -1,11 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useLocalSearchParams, useScrollToTop } from 'expo-router';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { OutfitCard } from '@/components/OutfitCard';
 import { confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
-import { Button, Chip, Screen, Segmented, TopBar, Txt } from '@/components/ui';
+import { BrandBar } from '@/components/BrandBar';
+import { Button, Chip, Screen, Segmented, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import {
@@ -47,6 +48,8 @@ export default function MyOutfits() {
   const unsave = useStore((s) => s.unsave);
   const saveMany = useStore((s) => s.saveMany);
   const sel = useSelection();
+  const listRef = useRef<FlatList<GridRow>>(null);
+  useScrollToTop(listRef); // tapping the open tab again
   const { width } = useWindowDimensions();
   const cardW = Math.floor((Math.min(width, 640) - S.gutter * 2 - GAP) / 2);
 
@@ -108,7 +111,7 @@ export default function MyOutfits() {
 
   const header = (
     <View>
-      <TopBar right={base.length > 0 ? <SelectToggle on={sel.selecting} onPress={() => (sel.selecting ? sel.stop() : sel.start())} /> : undefined} />
+      <BrandBar right={base.length > 0 ? <SelectToggle on={sel.selecting} onPress={() => (sel.selecting ? sel.stop() : sel.start())} /> : undefined} />
       <Txt v="display" accessibilityRole="header" style={{ marginTop: S.md }}>
         {t.myOutfits}
       </Txt>
@@ -250,6 +253,7 @@ export default function MyOutfits() {
   return (
     <Screen scroll={false} contentStyle={{ paddingBottom: 0, paddingHorizontal: 0 }} footer={footer}>
       <FlatList
+        ref={listRef}
         data={rows}
         keyExtractor={(r) => r.key}
         renderItem={renderRow}

@@ -9,7 +9,7 @@
   "id": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F5F2ED",
+  "background_color": "#02040C",
   "theme_color": "#F5F2ED",
   "categories": ["lifestyle", "shopping"],
   "icons": [

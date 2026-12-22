@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { BrandBar } from '@/components/BrandBar';
 import { Row, Section } from '@/components/settings';
-import { Screen, Segmented, Toggle, TopBar, Txt } from '@/components/ui';
+import { Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { manageUrl, purchasesAvailable } from '@/lib/purchases';
@@ -87,7 +88,7 @@ export default function Profile() {
 
   return (
     <Screen>
-      <TopBar />
+      <BrandBar />
 
       {/* Who you are */}
       <View style={styles.identity}>

@@ -1,8 +1,8 @@
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import React from 'react';
+import { router, useScrollToTop } from 'expo-router';
+import React, { useRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,6 +14,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
   type StyleProp,
   type TextProps,
   type TextStyle,
@@ -74,11 +75,14 @@ export function Screen({
 }) {
   const C = useColors();
   const styles = useStyles();
+  const scroller = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scroller); // tapping the open tab again
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: C.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {scroll ? (
           <ScrollView
+            ref={scroller}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.content, footer ? { paddingBottom: 24 } : null, contentStyle]}
             showsVerticalScrollIndicator={false}>
