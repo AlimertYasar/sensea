@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { batchCounts, createQueue, newRow, processRow } from '../src/lib/batch.ts';
+import { canRetry, dueRows, newRow, processRow } from '../src/lib/batch.ts';
 
 const TAG = { slot: 'top', type: 'tshirt', name: 'Tişört', color_hex: '#112233', color_name: 'mavi', warmth: 'light', needs_review: false };
 const fail = (code) => async () => {
@@ -32,7 +32,6 @@ test('photo is tagged, then becomes a product shot', async () => {
   assert.deepEqual(s.calls, ['resize', 'tag', 'product']);
   assert.equal(s.box.row.stage, 'done');
   assert.equal(s.box.row.madeKind, 'product');
-  assert.equal(s.box.row.use, 'made');
 });
 
 test('failed product shot falls back to background removal and can be retried without tagging again', async () => {
@@ -68,7 +67,7 @@ test('not a garment or no connection: the row fails, nothing is converted', asyn
 test('no product shot and no cutout: the original photo is still usable', async () => {
   const s = setup({ product: fail('network'), cutout: fail('network') });
   await s.run();
-  assert.deepEqual([s.box.row.stage, s.box.row.use, s.box.row.made], ['done', 'photo', null]);
+  assert.deepEqual([s.box.row.stage, s.box.row.madeKind, s.box.row.made], ['done', null, null]);
 });
 
 test('a removed photo stops before its product shot and changes nothing', async () => {
@@ -79,28 +78,20 @@ test('a removed photo stops before its product shot and changes nothing', async 
   assert.ok(!s.calls.includes('product'));
 });
 
-test('queue keeps order, never runs more than the limit, and survives a failing job', async () => {
-  const q = createQueue(2);
-  let now = 0;
-  let peak = 0;
-  const order = [];
-  await new Promise((done) => {
-    for (let i = 0; i < 6; i++) {
-      q.add(async () => {
-        order.push(i);
-        peak = Math.max(peak, ++now);
-        await new Promise((r) => setTimeout(r, 2));
-        now--;
-        if (i === 5) done();
-        if (i === 1) throw new Error('x');
-      });
-    }
-  });
-  assert.equal(peak, 2);
-  assert.deepEqual(order, [0, 1, 2, 3, 4, 5]);
+test('only the card on screen and the next two are prepared', () => {
+  const rows = ['a', 'b', 'c', 'd', 'e'].map((k) => newRow(k, k));
+  const keys = (i, started) => dueRows(rows, i, new Set(started)).map((r) => r.key);
+  assert.deepEqual(keys(0, []), ['a', 'b', 'c']);
+  assert.deepEqual(keys(1, ['a', 'b', 'c']), ['d']);
+  assert.deepEqual(keys(4, ['a', 'b', 'c', 'd', 'e']), []);
 });
 
-test('counts', () => {
-  const r = (stage) => ({ ...newRow(stage, ''), stage });
-  assert.deepEqual(batchCounts([r('done'), r('error'), r('tag'), r('wait')]), { ready: 1, working: 2, failed: 1, total: 4 });
+test('retry is offered only when it can help', () => {
+  const r = (p) => canRetry({ ...newRow('a', ''), ...p });
+  assert.equal(r({ stage: 'error', error: 'network' }), true);
+  assert.equal(r({ stage: 'error', error: 'not_garment' }), false);
+  assert.equal(r({ stage: 'done', note: null }), true);
+  assert.equal(r({ stage: 'done', note: 'failed' }), true);
+  assert.equal(r({ stage: 'done', note: 'day' }), false);
+  assert.equal(r({ stage: 'product' }), false);
 });

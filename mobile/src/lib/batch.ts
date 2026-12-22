@@ -1,11 +1,11 @@
 // Adding several wardrobe photos at once: the steps for one photo (tag -> product shot -> background removal)
-// and a small queue that works on a few photos at a time. Pure: the API calls are passed in, so it can be tested.
+// and which photos to prepare next. Pure: the API calls are passed in, so it can be tested.
 import type { Slot, Warmth } from './types';
 
 /** Photos per batch: the same as the server's daily product shot attempts. */
 export const BATCH_MAX = 20;
-/** Photos worked on at the same time. */
-export const BATCH_PARALLEL = 3;
+/** Photos prepared at a time: the one on screen and the next two. Later ones wait, so leaving early doesn't use up shots. */
+export const BATCH_AHEAD = 3;
 
 export type BatchTag = {
   slot: Slot;
@@ -32,7 +32,6 @@ export type BatchRow = {
   made: string | null; // product shot, or the photo without its background
   madeKind: 'product' | 'bg' | null;
   note: BatchNote;
-  use: 'made' | 'photo'; // which picture goes into the wardrobe
 };
 
 export type BatchDeps = {
@@ -45,7 +44,7 @@ export type BatchDeps = {
 export type BatchLimits = { product: 'day' | 'month' | null };
 
 export const newRow = (key: string, source: string): BatchRow => ({
-  key, source, stage: 'wait', error: null, photo: null, tag: null, made: null, madeKind: null, note: null, use: 'made',
+  key, source, stage: 'wait', error: null, photo: null, tag: null, made: null, madeKind: null, note: null,
 });
 
 const codeOf = (e: unknown): string => {
@@ -85,7 +84,7 @@ export async function processRow(
     set({ stage: 'product', error: null, note: null });
     try {
       const shot = await deps.product(photo.base64, tag, signal);
-      if (shot) return set({ stage: 'done', made: shot, madeKind: 'product', note: null, use: 'made' });
+      if (shot) return set({ stage: 'done', made: shot, madeKind: 'product', note: null });
       note = 'failed';
     } catch (e) {
       const code = codeOf(e);
@@ -102,37 +101,15 @@ export async function processRow(
   try {
     cut = await deps.cutout(photo.base64, signal);
   } catch {}
-  set({ stage: 'done', note, made: cut, madeKind: cut ? 'bg' : null, use: cut ? 'made' : 'photo' });
-}
-
-/** Works through jobs in order, at most `parallel` at a time. New jobs (retries) can be added while it runs. */
-export function createQueue(parallel = BATCH_PARALLEL) {
-  const waiting: (() => Promise<void>)[] = [];
-  let active = 0;
-  const next = () => {
-    while (active < parallel && waiting.length) {
-      const job = waiting.shift()!;
-      active++;
-      job()
-        .catch(() => {})
-        .finally(() => {
-          active--;
-          next();
-        });
-    }
-  };
-  return {
-    add(job: () => Promise<void>) {
-      waiting.push(job);
-      next();
-    },
-  };
+  set({ stage: 'done', note, made: cut, madeKind: cut ? 'bg' : null });
 }
 
 export const isWorking = (r: BatchRow) => r.stage !== 'done' && r.stage !== 'error';
 
-export function batchCounts(rows: BatchRow[]) {
-  const ready = rows.filter((r) => r.stage === 'done').length;
-  const working = rows.filter(isWorking).length;
-  return { ready, working, failed: rows.length - ready - working, total: rows.length };
-}
+/** Rows to start now: not started yet and at most BATCH_AHEAD from the card on screen. */
+export const dueRows = (rows: BatchRow[], index: number, started: ReadonlySet<string>) =>
+  rows.slice(index, index + BATCH_AHEAD).filter((r) => !started.has(r.key));
+
+/** What can be done with a card: retry only when another try can help. */
+export const canRetry = (r: BatchRow) =>
+  r.stage === 'error' ? r.error !== 'not_garment' && r.error !== 'quota' : r.stage === 'done' && r.note !== 'day' && r.note !== 'month';

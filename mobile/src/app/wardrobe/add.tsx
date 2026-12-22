@@ -273,9 +273,11 @@ export default function AddPiece() {
   const chooseOriginal = () => {
     setCandidate(null);
     setNote(null);
-    if (photo) {
-      setCutout(null);
-      setCutKind(null);
+    setCutKind(null);
+    if (photo) setCutout(null);
+    else if (existing?.cutoutUri) {
+      deleteLocal(existing.cutoutUri);
+      update(existing.id, { cutoutUri: undefined });
     }
   };
 
@@ -444,6 +446,10 @@ export default function AddPiece() {
         </View>
       )}
 
+      {!photo && existing?.cutoutUri && ready && !making && !candidate && !cutting && (
+        <Button small kind="ghost" icon="image" label={t.productOriginal} onPress={chooseOriginal} style={styles.toOriginal} testID="use-original" />
+      )}
+
       {offerPacks && (
         <Panel style={{ marginTop: S.md, gap: S.sm }}>
           <Txt v="h3">{t.productPackTitle}</Txt>
@@ -602,6 +608,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   compareAfter: { backgroundColor: '#FFFFFF' },
   packRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
+  toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },
   typeChip: { width: 76, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 2, borderColor: C.surface },

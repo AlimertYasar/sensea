@@ -78,7 +78,6 @@ interface State {
   /** delete some journal entries (synced to the account as deletions) */
   removeEntries: (ids: string[]) => void;
   addWardrobeItem: (w: WardrobeItem) => void;
-  addWardrobeItems: (list: WardrobeItem[]) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
   setPlan: (p: Plan) => void;
@@ -210,7 +209,6 @@ export const useStore = create<State>()(
       clearHistory: () => set({ entries: [] }),
       removeEntries: (ids) => set((s) => ({ entries: s.entries.filter((e) => !ids.includes(e.id)) })),
       addWardrobeItem: (w) => set((s) => ({ wardrobe: [w, ...s.wardrobe] })),
-      addWardrobeItems: (list) => set((s) => ({ wardrobe: [...list, ...s.wardrobe] })),
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
       removeWardrobeItem: (id) => set((s) => ({ wardrobe: s.wardrobe.filter((w) => w.id !== id) })),
