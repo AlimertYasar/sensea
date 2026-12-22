@@ -50,6 +50,7 @@ class Check:
 def _use(monkeypatch, fal: Fal, models=(CHEAP, STRONG, THIRD)):
     monkeypatch.setattr(images, "FAL_KEY", "test-key")
     monkeypatch.setattr(images, "FAL_PRODUCT_MODELS", list(models))
+    monkeypatch.setattr(images, "FAL_BG_MODELS", [FIRST])
     mk = lambda: httpx.AsyncClient(transport=httpx.MockTransport(fal))  # noqa: E731
     monkeypatch.setattr(images, "_product_client", mk)
     monkeypatch.setattr(images, "_bg_client", mk)

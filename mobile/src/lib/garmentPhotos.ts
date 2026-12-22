@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Metro needs literal require() calls */
 // The two layers of every garment photo: [cloth, light]. Files are made by backend/evals/build_garments.py.
 export const GARMENT_PHOTOS: Record<string, [number, number]> = {
   tshirt: [require('../../assets/garments/tshirt-cloth.webp'), require('../../assets/garments/tshirt-light.webp')],
