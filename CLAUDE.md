@@ -130,7 +130,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Cihaz kaydı (`src/lib/bigStorage*.ts`):** Telefonda AsyncStorage, web'de IndexedDB (`sensea` / `kv`), çünkü web'de gardırop fotoğrafları kaydın içinde durur ve localStorage ~5 MB'ta dolup hiçbir şeyi kaydedemez. Eski localStorage kaydı ilk açılışta taşınır ve silinir. IndexedDB okunamazsa o oturumda yazılmaz (boş kayıt eskisinin üstüne geçmesin).
 - **Gardırop arka plan kaldırma (`images.remove_background`):**
   - Fotoğraf önce fal storage'a yüklenir (REST: `storage/auth/token` → `v3.fal.media/files/upload`, yedek `storage/upload/initiate`; 1 saat sonra silinir), modele URL gider (data URI değil), `sync_mode: true`.
-  - Modeller sırayla: `SENSEA_BG_MODELS` (varsayılan `fal-ai/feynobg,fal-ai/birefnet,fal-ai/bria/background/remove`; BiRefNet "General Use (Light)", png, `refine_foreground`).
+  - Modeller sırayla: `SENSEA_BG_MODELS` (varsayılan `fal-ai/birefnet,fal-ai/bria/background/remove`; BiRefNet "General Use (Light)", png, `refine_foreground`).
   - Sonuç `clean_cutout` ile doğrulanır: alfa kanalı ve piksellerin en az %5'i şeffaf, boş ya da tamamen siyah değil; şeffaf kenarlar kırpılır (%4 boşluk). Olmazsa sıradaki model.
   - Her başarısızlık loglanır (model, HTTP durumu, yanıtın ilk 300 karakteri; data URI'ler silinir, görüntü verisi asla loglanmaz).
   - `TagResponse.cutout_failed`: istendi ama temiz kesim çıkmadı (FAL_KEY yoksa false). Uygulamada (`wardrobe/add.tsx`) "Arka plan kaldırılamadı · Tekrar dene"; eski parçada cutout yoksa "Arka planı kaldır". İkisi de `POST /v1/wardrobe/cutout` (Plus, ayda 200, etiketleme kotasını düşürmez). Testler `backend/tests/test_cutout.py`.

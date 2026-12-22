@@ -13,7 +13,7 @@ import app.images as images
 import app.main as m
 from app.main import app
 from app.schemas import TagResponse
-from tests.test_cutout import FEY, Fal, _data_uri, _photo_b64, _png
+from tests.test_cutout import FIRST, Fal, _data_uri, _photo_b64, _png
 
 client = TestClient(app)
 CHEAP, STRONG, THIRD = "fal-ai/flux-2/turbo/edit", "fal-ai/nano-banana/edit", "fal-ai/flux-2/edit"
@@ -200,7 +200,7 @@ def _tag(install: str, **extra):
 
 
 def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
-    fal = Fal({CHEAP: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    fal = Fal({CHEAP: (200, SHOT), FIRST: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     r = _tag("prod-1")
     assert r.status_code == 200, r.text
@@ -210,25 +210,25 @@ def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
     # tagged first, then the product shot (its prompt carries the tag), then the white backdrop made transparent
     body = next(b for _, u, b in fal.calls if u.endswith(CHEAP))
     assert "white logo on the chest" in body["prompt"] and "lacivert" in body["prompt"]
-    assert fal.models() == [CHEAP, FEY]
+    assert fal.models() == [CHEAP, FIRST]
 
 
 def test_failed_product_falls_back_to_background_removal_and_is_given_back(monkeypatch, on, caplog):
     on["check"] = Check("wrong", "wrong", "wrong")
-    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FIRST: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     with caplog.at_level(logging.WARNING):
         r = _tag("prod-2")
     js = r.json()
     assert js["product_image"] is None and js["product_failed"] is True
-    assert js["cutout"].startswith("data:image/png") and fal.models() == [CHEAP, STRONG, STRONG, FEY]
+    assert js["cutout"].startswith("data:image/png") and fal.models() == [CHEAP, STRONG, STRONG, FIRST]
     assert js["product_remaining"] == 150  # a failed shot does not count
     assert asyncio.run(m.usage().used("prod-2", "product_month")) == 0
     assert "falling back to background removal" in caplog.text
 
 
 def test_limit_reached_tagging_still_works_without_product(monkeypatch, on):
-    fal = Fal({CHEAP: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    fal = Fal({CHEAP: (200, SHOT), FIRST: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     monkeypatch.setitem(m.LIMITS["plus"], "product_month", 1)
     assert _tag("prod-3").json()["product_image"]
@@ -243,7 +243,7 @@ def test_limit_reached_tagging_still_works_without_product(monkeypatch, on):
 
 def test_product_counts_are_kept_for_admin(monkeypatch, on):
     on["check"] = Check("wrong", "ok")
-    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FEY: (500, {})})
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FIRST: (500, {})})
     _use(monkeypatch, fal)
     before = {r["name"]: r["count"] for r in asyncio.run(m.usage().event_stats(1)) if r["name"].startswith("product_")}
     r = _tag("prod-4")
@@ -253,7 +253,7 @@ def test_product_counts_are_kept_for_admin(monkeypatch, on):
 
 
 def test_product_endpoint_plus_only_limit_and_no_charge_on_failure(monkeypatch, on):
-    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FEY: (500, {})})
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FIRST: (500, {})})
     _use(monkeypatch, fal)
     body = {"image_b64": _photo_b64(), "type": "sweatshirt", "color_hex": "#1F2A44", "color_name": "lacivert"}
     assert client.post("/v1/wardrobe/product", json=body, headers={"X-Dev-Tier": "premium"}).status_code == 402
@@ -292,7 +292,7 @@ def test_default_models_are_flash_then_flux2_edit():
 
 
 def test_daily_attempt_cap_counts_failed_shots_too(monkeypatch, on):
-    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FEY: (500, {})})
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FIRST: (500, {})})
     _use(monkeypatch, fal)
     monkeypatch.setitem(m.LIMITS["plus"], "product_day", 2)
     h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-day"}
@@ -309,7 +309,7 @@ def test_daily_attempt_cap_counts_failed_shots_too(monkeypatch, on):
 
 
 def test_credits_are_used_after_the_month_and_refunded_on_failure(monkeypatch, on):
-    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FEY: (500, {})})
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FIRST: (500, {})})
     _use(monkeypatch, fal)
     monkeypatch.setitem(m.LIMITS["plus"], "product_month", 1)
     h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-cr"}
