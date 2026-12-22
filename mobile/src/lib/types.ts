@@ -87,5 +87,6 @@ export interface WardrobeItem {
   warmth: Warmth;
   photoUri: string;
   cutoutUri?: string; // background removed (PNG), used on the outfit board
+  cleanUri?: string; // the same picture put aside while the original photo is shown, so going back needs no waiting
   createdAt: number;
 }

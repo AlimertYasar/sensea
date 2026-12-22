@@ -25,6 +25,12 @@ interface Meta {
   gone?: string[]; // known deletions; missing until the account was read once from the start
 }
 
+interface PiecePhotos {
+  photo?: string | null;
+  cutout?: string | null;
+  clean?: string | null;
+}
+
 const META_KEY = 'sensea.sync';
 let meta: Meta = { owner: null, rev: 0, mtimes: {}, dirty: [] };
 let applying = false; // true while remote changes are written into the store (don't echo them back)
@@ -81,7 +87,7 @@ function entryPayload(e: Entry) {
 }
 
 function wardrobePayload(w: WardrobeItem) {
-  const { photoUri: _p, cutoutUri: _c, ...rest } = w;
+  const { photoUri: _p, cutoutUri: _c, cleanUri: _k, ...rest } = w;
   return rest;
 }
 
@@ -116,8 +122,10 @@ async function payloadFor(k: string): Promise<unknown | null | undefined> {
     for (const width of [360, 280, 200]) {
       const photo = w.photoUri ? await thumb(w.photoUri, false, width) : null;
       const cutout = w.cutoutUri ? await thumb(w.cutoutUri, true, width) : null;
+      const clean = !w.cutoutUri && w.cleanUri ? await thumb(w.cleanUri, true, width) : null;
       if (!photo && !cutout) return undefined; // couldn't read the file now; try again later
-      if ((photo?.length ?? 0) + (cutout?.length ?? 0) < MAX_PHOTO_CHARS || width === 200) return { photo, cutout };
+      const size = (photo?.length ?? 0) + (cutout?.length ?? 0) + (clean?.length ?? 0);
+      if (size < MAX_PHOTO_CHARS || width === 200) return { photo, cutout, clean };
     }
   }
   return undefined;
@@ -152,7 +160,7 @@ function watch() {
         const old = before.get(w.id);
         if (old !== w) {
           mark(`w:${w.id}`);
-          if (!old || old.photoUri !== w.photoUri || old.cutoutUri !== w.cutoutUri) mark(`p:${w.id}`);
+          if (!old || old.photoUri !== w.photoUri || old.cutoutUri !== w.cutoutUri || old.cleanUri !== w.cleanUri) mark(`p:${w.id}`);
           changed = true;
         }
         before.delete(w.id);
@@ -196,7 +204,7 @@ function applyRemote(items: SyncItem[]) {
   let entries = s.entries;
   let wardrobe = s.wardrobe;
   let plans = s.plans;
-  const photos: Record<string, { photo?: string | null; cutout?: string | null }> = {};
+  const photos: Record<string, PiecePhotos> = {};
 
   const have = haveKeys();
   for (const it of items) {
@@ -219,13 +227,13 @@ function applyRemote(items: SyncItem[]) {
     } else if (it.k.startsWith('w:')) {
       const old = wardrobe.find((w) => w.id === id);
       const rest = wardrobe.filter((w) => w.id !== id);
-      if (it.v) rest.push({ ...(it.v as WardrobeItem), photoUri: old?.photoUri ?? '', cutoutUri: old?.cutoutUri });
+      if (it.v) rest.push({ ...(it.v as WardrobeItem), photoUri: old?.photoUri ?? '', cutoutUri: old?.cutoutUri, cleanUri: old?.cleanUri });
       wardrobe = rest;
     } else if (it.k.startsWith('t:')) {
       plans = plans.filter((p) => p.date !== id);
       if (it.v) plans.push(it.v as Plan);
     } else if (it.k.startsWith('p:') && it.v) {
-      photos[id] = it.v as { photo?: string | null; cutout?: string | null };
+      photos[id] = it.v as PiecePhotos;
     }
   }
 
@@ -236,8 +244,11 @@ function applyRemote(items: SyncItem[]) {
     try {
       return {
         ...w,
-        photoUri: p.photo ? saveJpeg('wardrobe', w.id, p.photo) : w.photoUri,
-        cutoutUri: p.cutout ? savePng('wardrobe', w.id, p.cutout) : w.cutoutUri,
+        // a piece's original never changes, so a sharp one already here beats the account's small copy
+        photoUri: w.photoUri || (p.photo ? saveJpeg('wardrobe', w.id, p.photo) : ''),
+        // `clean`: the original is shown on the other device and the cleaned picture is put aside
+        cutoutUri: p.cutout ? savePng('wardrobe', w.id, p.cutout) : p.clean ? undefined : w.cutoutUri,
+        cleanUri: p.cutout ? undefined : p.clean ? savePng('wardrobe', w.id, p.clean) : w.cleanUri,
       };
     } catch {
       return w;

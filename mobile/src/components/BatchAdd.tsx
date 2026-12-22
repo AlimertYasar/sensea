@@ -113,6 +113,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
       warmth,
       photoUri: saveJpeg('wardrobe', id, row.photo.base64),
       ...(cutout ? { cutoutUri: savePng('wardrobe', id, cutout) } : {}),
+      // the original was chosen: the cleaned picture is kept for going back without waiting
+      ...(!cutout && row.made ? { cleanUri: savePng('wardrobe', id, row.made) } : {}),
       createdAt: Date.now(),
     });
     track('wardrobe_add');
