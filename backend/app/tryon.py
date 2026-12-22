@@ -39,7 +39,7 @@ STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque ligh
 
 def stock_prompt(fit: str) -> str:
     """How our own model photos were made (evals/tryon_models.py)."""
-    who = {"menswear": "man", "womenswear": "woman"}.get(fit, "person with an androgynous look and short hair")
+    who = {"menswear": "man", "womenswear": "woman"}.get(fit, "androgynous person with soft, gender-neutral facial features, a slim build and chin-length hair")
     return (
         f"Full-body e-commerce catalogue photograph of an adult {who} in their late twenties, a professional fashion "
         f"model, wearing only basic layers: {STOCK_WEAR}. No other clothing, no jewellery, no logos, no text. Neutral "
