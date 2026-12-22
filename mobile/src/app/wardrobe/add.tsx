@@ -2,16 +2,17 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
-import { Button, IconButton, Screen, Segmented, Txt } from '@/components/ui';
-import { ApiError, cutoutGarment, tagGarment } from '@/lib/api';
+import { Button, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
+import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
 import { GARMENT_SLOTS } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, resizeToBase64, saveJpeg, savePng } from '@/lib/media';
 import { track } from '@/lib/monitoring';
+import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Warmth } from '@/lib/types';
@@ -35,7 +36,9 @@ export default function AddPiece() {
   const remove = useStore((s) => s.removeWardrobeItem);
 
   const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null);
+  // the image kept as cutoutUri for a new photo: the chosen product shot, or a background-removed photo
   const [cutout, setCutout] = useState<string | null>(null);
+  const [cutKind, setCutKind] = useState<'product' | 'bg' | null>(null);
   const [cutFailed, setCutFailed] = useState(false);
   const [cutting, setCutting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,6 +52,37 @@ export default function AddPiece() {
   const [detected, setDetected] = useState<{ hex: string; name: string } | null>(null);
   const [warmth, setWarmth] = useState<Warmth>(existing?.warmth ?? 'medium');
   const types = useMemo(() => Object.keys(GARMENT_SLOTS), []);
+  // product shot: the candidate waiting for "use this / try again / original", progress, notes and the monthly count
+  const [details, setDetails] = useState<string | null>(null);
+  const [candidate, setCandidate] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [limitHit, setLimitHit] = useState(false);
+  const [dailyHit, setDailyHit] = useState(false);
+  const [productsLeft, setProductsLeft] = useState<number | null>(null);
+  // bought pack shots (used after the monthly ones), the store's packs, and the pack being bought
+  const [credits, setCredits] = useState(0);
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [buying, setBuying] = useState<string | null>(null);
+  const job = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getMe(installId)
+      .then((me) => {
+        if (!live || me.tier !== 'plus') return;
+        setProductsLeft(me.products_left ?? null);
+        setCredits(me.product_credits ?? 0);
+        // a pack bought earlier but not credited yet (app closed right after paying) is picked up here
+        syncProductCredits(installId).then((r) => live && setCredits(r.credits)).catch(() => {});
+        getPacks().then((p) => live && setPacks(p)).catch(() => {});
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      job.current?.abort();
+    };
+  }, [installId]);
 
   const pick = async (camera: boolean) => {
     setError(null);
@@ -60,34 +94,41 @@ export default function AddPiece() {
       ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [4, 5] })
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [4, 5] });
     if (res.canceled || !res.assets?.[0]) return;
+    job.current?.abort();
     setBusy(true);
     setCutout(null);
+    setCutKind(null);
     setCutFailed(false);
+    setCandidate(null);
+    setNote(null);
+    setLimitHit(false);
+    let tagged: { b64: string; type: string; hex: string; name: string; details: string | null } | null = null;
     try {
       const small = await resizeToBase64(res.assets[0].uri, 768, 0.8);
       setPhoto(small);
-      // The server tags the piece and removes the background in one call.
-      const tag = await tagGarment(small.base64, locale, installId);
+      // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
+      const tag = await tagGarment(small.base64, locale, installId, false, false);
       setType(tag.type);
       setName(tag.name);
       setColor({ hex: tag.color_hex, name: tag.color_name });
       setDetected({ hex: tag.color_hex, name: tag.color_name });
       setWarmth(tag.warmth);
       setReview(tag.needs_review);
-      setCutout(tag.cutout ?? null);
-      setCutFailed(!tag.cutout && !!tag.cutout_failed);
+      setDetails(tag.details ?? null);
+      tagged = { b64: small.base64, type: tag.type, hex: tag.color_hex, name: tag.color_name, details: tag.details ?? null };
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       setError(code === 'not_garment' ? t.errNotGarment : code === 'network' ? t.errNetwork : code === 'quota' ? t.errQuota : t.errGeneric);
     } finally {
       setBusy(false);
     }
+    if (tagged) void makeProduct(tagged);
   };
 
-  // Background removal alone: a retry for a new photo, or an older piece saved without a cutout.
-  const removeBackground = async () => {
-    const source = photo?.base64 ?? null;
-    if (!source && !existing) return;
+  // Background removal alone: the fallback when no product shot could be made. Returns whether it worked.
+  const removeBackground = async (fresh?: string): Promise<boolean> => {
+    const source = fresh ?? photo?.base64 ?? null;
+    if (!source && !existing) return false;
     setError(null);
     setCutting(true);
     try {
@@ -95,17 +136,134 @@ export default function AddPiece() {
       const res = await cutoutGarment(b64, installId);
       if (res.cutout) {
         setCutFailed(false);
-        if (photo) setCutout(res.cutout);
-        else if (existing) update(existing.id, { cutoutUri: savePng('wardrobe', existing.id, res.cutout) });
-      } else {
-        setCutFailed(true);
+        if (source) {
+          setCutout(res.cutout);
+          setCutKind('bg');
+        } else if (existing) update(existing.id, { cutoutUri: savePng('wardrobe', existing.id, res.cutout) });
+        return true;
       }
+      setCutFailed(true);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       setCutFailed(true);
-      setError(code === 'network' ? t.errNetwork : code === 'quota' ? t.errCutoutQuota : code === 'plus' ? t.upgradePlus : t.errGeneric);
+      if (code !== 'quota') setError(code === 'network' ? t.errNetwork : code === 'plus' ? t.upgradePlus : t.errGeneric);
     } finally {
       setCutting(false);
+    }
+    return false;
+  };
+
+  // Wardrobe photo -> product shot on white. A new photo falls back to background removal when it fails.
+  const makeProduct = async (src?: { b64: string; type: string; hex: string; name: string; details: string | null }) => {
+    if (!src && !photo && !existing) return;
+    job.current?.abort();
+    const ctrl = new AbortController();
+    job.current = ctrl;
+    setError(null);
+    setNote(null);
+    setCandidate(null);
+    setMaking(true);
+    const isNew = !!src || !!photo;
+    let fallback = false;
+    let limit: 'month' | 'day' | null = null;
+    try {
+      const b64 = src?.b64 ?? photo?.base64 ?? (await resizeToBase64(existing!.photoUri, 768, 0.8)).base64;
+      const res = await productGarment(
+        { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details },
+        installId,
+        ctrl.signal,
+      );
+      if (job.current !== ctrl) return;
+      setProductsLeft(res.remaining);
+      if (res.credits !== undefined) setCredits(res.credits);
+      if (res.product_image) setCandidate(res.product_image);
+      else fallback = true;
+    } catch (e) {
+      if (job.current !== ctrl) return;
+      const code = e instanceof ApiError ? e.code : 'server';
+      if (code === 'cancelled') return;
+      if (code === 'quota') {
+        limit = 'month';
+        fallback = true;
+        setProductsLeft(0);
+        setCredits(0);
+        setLimitHit(true);
+      } else if (code === 'product_daily') {
+        limit = 'day';
+        fallback = true;
+        setLimitHit(true);
+      } else if (code === 'plus') setError(t.upgradePlus);
+      else if (code === 'network') setError(t.errNetwork);
+      else fallback = true;
+    } finally {
+      if (job.current === ctrl) {
+        job.current = null;
+        setMaking(false);
+      }
+    }
+    if (!fallback) return;
+    // a new photo, or an older piece that still has its background: clean the background instead
+    const cleaned = isNew || !existing?.cutoutUri ? await removeBackground(src?.b64) : false;
+    setNote(
+      limit === 'day'
+        ? cleaned ? t.productDaily : t.productDailyPlain
+        : limit ? (cleaned ? t.productLimit : t.productLimitPlain) : cleaned ? t.productFailed : t.productFailedPlain,
+    );
+    if (limit === 'day') setDailyHit(true);
+  };
+
+  // Extra product shots: buy a pack in the store, then the server credits it from RevenueCat.
+  const purchase = async (pack: Pack) => {
+    setError(null);
+    setBuying(pack.id);
+    try {
+      if ((await buyPack(pack)) !== 'done') return;
+      let res = await syncProductCredits(installId);
+      if (!res.added) {
+        await new Promise((ok) => setTimeout(ok, 2500)); // the store can take a moment to reach RevenueCat
+        res = await syncProductCredits(installId);
+      }
+      setCredits(res.credits);
+      if (res.credits > 0) {
+        setLimitHit(false);
+        setNote(t.productPackAdded.replace('{n}', String(res.added || pack.shots)));
+      } else setNote(t.productPackPending);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : 'server';
+      setError(code === 'network' ? t.errNetwork : t.productPackFailed);
+    } finally {
+      setBuying(null);
+    }
+  };
+
+  const cancelProduct = () => {
+    job.current?.abort();
+    job.current = null;
+    setMaking(false);
+  };
+
+  const chooseCandidate = () => {
+    if (!candidate) return;
+    if (photo) {
+      setCutout(candidate);
+      setCutKind('product');
+    } else if (existing) {
+      // a new file name, so cached images of the old cutout aren't shown
+      const uri = savePng('wardrobe', `${existing.id}-${Date.now().toString(36)}`, candidate);
+      if (existing.cutoutUri) deleteLocal(existing.cutoutUri);
+      update(existing.id, { cutoutUri: uri });
+      setCutKind('product');
+    }
+    setCandidate(null);
+    setNote(null);
+  };
+
+  const chooseOriginal = () => {
+    setCandidate(null);
+    setNote(null);
+    if (photo) {
+      setCutout(null);
+      setCutKind(null);
     }
   };
 
@@ -151,11 +309,23 @@ export default function AddPiece() {
     }
   };
 
+  const original = photo?.uri ?? existing?.photoUri;
   const shownPhoto = cutout ?? photo?.uri ?? existing?.cutoutUri ?? existing?.photoUri;
   const isCut = !!(cutout || (!photo && existing?.cutoutUri));
   const ready = !!shownPhoto && !busy;
-  // a new photo whose cutout failed, or an older piece that never had one
-  const offerCut = ready && (photo ? cutFailed && !cutout : !!existing && !existing.cutoutUri);
+  const badge = photo ? (cutKind === 'product' ? t.productBadge : cutKind === 'bg' ? t.cutoutReady : null) : null;
+  // offer a product shot: an older piece, or a new photo that didn't end with one (cancelled, failed, original kept)
+  const offerProduct = ready && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && (!!photo || !!existing);
+  // product shots used up and the background still there: background removal stays available
+  const offerCut = ready && limitHit && !cutting && (photo ? !cutout && cutFailed : !!existing && !existing.cutoutUri);
+  const left =
+    productsLeft !== null
+      ? [t.productLeft.replace('{n}', String(productsLeft)), credits > 0 ? t.productCredits.replace('{n}', String(credits)) : null]
+          .filter(Boolean)
+          .join(' · ')
+      : null;
+  // monthly shots and credits used up (not today's attempt cap): offer the store's extra packs
+  const offerPacks = ready && limitHit && !dailyHit && !making && packs.length > 0;
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -174,26 +344,110 @@ export default function AddPiece() {
           {Platform.OS !== 'web' && <Button label={t.takePhoto} icon="camera" onPress={() => pick(true)} />}
           <Button label={t.fromLibrary} icon="image" kind="ghost" onPress={() => pick(false)} loading={busy} />
         </View>
+      ) : candidate ? (
+        <Panel style={{ marginTop: S.lg, gap: S.md }}>
+          <View style={styles.compare} testID="product-compare">
+            {([[t.productBefore, original, false], [t.productAfter, candidate, true]] as const).map(([label, uri, after]) => (
+              <View key={label} style={{ flex: 1, gap: 6 }}>
+                <Txt v="label" color={C.muted}>
+                  {label}
+                </Txt>
+                <View style={[styles.compareTile, after && styles.compareAfter]}>
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit={after ? 'contain' : 'cover'} />
+                </View>
+              </View>
+            ))}
+          </View>
+          {left && (
+            <Txt v="tiny" color={C.muted} testID="product-left">
+              {left}
+            </Txt>
+          )}
+          <Button label={t.productUse} icon="check" onPress={chooseCandidate} testID="product-use" />
+          <Button label={t.productRetry} icon="refresh-cw" kind="ghost" onPress={() => makeProduct()} testID="product-retry" />
+          <Button label={t.productOriginal} icon="image" kind="ghost" onPress={chooseOriginal} testID="product-original" />
+        </Panel>
       ) : (
         <View style={styles.photoWrap}>
           <Image source={{ uri: shownPhoto }} style={styles.photo} contentFit={isCut ? 'contain' : 'cover'} />
-          {cutout && !busy && (
+          {badge && !busy && !making && (
             <View style={styles.cutBadge}>
-              <Feather name="scissors" size={12} color="#fff" />
-              <Txt v="tiny" color="#fff">
-                {t.cutoutReady}
+              <Feather name={cutKind === 'product' ? 'check' : 'scissors'} size={12} color={C.nightInk} />
+              <Txt v="tiny" color={C.nightInk}>
+                {badge}
               </Txt>
             </View>
           )}
-          {(busy || cutting) && (
-            <View style={styles.busy}>
-              <ActivityIndicator color="#fff" />
-              <Txt v="smallSemi" color="#fff">
-                {busy ? t.analyzing : t.cutoutWorking}
+          {(busy || cutting || making) && (
+            <View style={styles.busy} accessibilityLiveRegion="polite">
+              <ActivityIndicator color={C.nightInk} />
+              <Txt v="smallSemi" color={C.nightInk}>
+                {busy ? t.analyzing : making ? t.productWorking : t.cutoutWorking}
               </Txt>
+              {making && (
+                <>
+                  <Txt v="tiny" color={C.nightMuted}>
+                    {t.productWorkingHint}
+                  </Txt>
+                  <Button small kind="ghost" label={t.productCancel} icon="x" onPress={cancelProduct} style={{ marginTop: S.sm }} testID="product-cancel" />
+                </>
+              )}
             </View>
           )}
         </View>
+      )}
+
+      {note && !making && (
+        <Txt v="small" color={C.muted} style={{ marginTop: S.md }} accessibilityLiveRegion="polite" testID="product-note">
+          {note}
+        </Txt>
+      )}
+
+      {offerProduct && (
+        <View style={styles.cutRow}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt v="small" color={C.text}>
+              {t.productMakeHint}
+            </Txt>
+            {left && (
+              <Txt v="tiny" color={C.muted}>
+                {left}
+              </Txt>
+            )}
+          </View>
+          <Button
+            small
+            kind="ghost"
+            icon={photo || note ? 'refresh-cw' : 'star'}
+            label={photo || note ? t.productRetry : t.productMake}
+            onPress={() => makeProduct()}
+            testID="product-btn"
+          />
+        </View>
+      )}
+
+      {offerPacks && (
+        <Panel style={{ marginTop: S.md, gap: S.sm }}>
+          <Txt v="h3">{t.productPackTitle}</Txt>
+          <Txt v="small" color={C.muted}>
+            {t.productPackHint}
+          </Txt>
+          {packs.map((p) => (
+            <View key={p.id} style={styles.packRow}>
+              <Txt v="body" style={{ flex: 1 }}>
+                {t.productPackShots.replace('{n}', String(p.shots))}
+              </Txt>
+              <Button
+                small
+                label={p.price}
+                onPress={() => void purchase(p)}
+                loading={buying === p.id}
+                disabled={!!buying}
+                testID={`pack-${p.shots}`}
+              />
+            </View>
+          ))}
+        </Panel>
       )}
 
       {offerCut && (
@@ -206,7 +460,7 @@ export default function AddPiece() {
             kind="ghost"
             icon={photo ? 'refresh-cw' : 'scissors'}
             label={photo ? t.cutoutRetry : t.cutoutRemove}
-            onPress={removeBackground}
+            onPress={() => void removeBackground()}
             loading={cutting}
             testID="cutout-btn"
           />
@@ -308,7 +562,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   photo: { width: '100%', aspectRatio: 0.8 },
   busy: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: '#0008',
+    backgroundColor: C.nightTop + 'C7',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
@@ -323,8 +577,12 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 99,
-    backgroundColor: '#0009',
+    backgroundColor: C.nightTop + 'B3',
   },
+  compare: { flexDirection: 'row', gap: S.md },
+  compareTile: { aspectRatio: 0.8, borderRadius: R.board - 6, overflow: 'hidden', backgroundColor: C.board },
+  compareAfter: { backgroundColor: '#FFFFFF' },
+  packRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },

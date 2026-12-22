@@ -147,6 +147,49 @@ export const manageUrl = Platform.select({
   default: 'https://play.google.com/store/account/subscriptions',
 });
 
+// Extra product shot packs (consumables, Plus only, bought once the month's shots are used up). The server credits
+// them from RevenueCat (POST /v1/wardrobe/credits); the ids must match SENSEA_PRODUCT_PACKS on the API.
+export const PRODUCT_PACKS = [
+  { id: 'sensea_products_30', shots: 30 },
+  { id: 'sensea_products_100', shots: 100 },
+] as const;
+
+export interface Pack {
+  id: string;
+  shots: number;
+  price: string;
+  product: unknown;
+}
+
+/** Packs the store really sells here, with its local price; [] on the web or before the store is set up. */
+export async function getPacks(): Promise<Pack[]> {
+  if (!rc) return [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PRODUCT_CATEGORY } = require('react-native-purchases') as typeof import('react-native-purchases');
+    const products = await rc.getProducts(PRODUCT_PACKS.map((p) => p.id), PRODUCT_CATEGORY.NON_SUBSCRIPTION);
+    return PRODUCT_PACKS.flatMap((p) => {
+      const sp = products.find((x) => x.identifier === p.id);
+      return sp ? [{ id: p.id, shots: p.shots, price: sp.priceString, product: sp }] : [];
+    });
+  } catch (e) {
+    console.warn('product packs unavailable', e);
+    return [];
+  }
+}
+
+/** Buys a pack. 'done' | 'cancel'; throws on store errors. The caller then asks the server to credit it. */
+export async function buyPack(pack: Pack): Promise<'done' | 'cancel'> {
+  if (!rc) return 'cancel';
+  try {
+    await rc.purchaseStoreProduct(pack.product as any);
+    return 'done';
+  } catch (e: any) {
+    if (e?.userCancelled) return 'cancel';
+    throw e;
+  }
+}
+
 /** Tie purchases to the signed-in account, so a subscription follows it to other devices. */
 export async function purchasesLogIn(accountId: string) {
   if (!rc) return;

@@ -378,6 +378,10 @@ TAG_TOOL = {
             "color_hex": {"type": "string", "description": "Main fabric colour as #RRGGBB (ignore background)."},
             "color_name": {"type": "string", "description": "Colour name, max 20 chars."},
             "warmth": {"type": "string", "enum": ["light", "medium", "warm"]},
+            "details": {"type": "string", "description": "In English, max 160 chars: pattern, print, logo or text "
+                                                         "(with placement), and notable details (collar, buttons, "
+                                                         "pockets, hood, length) of the garment itself, not of "
+                                                         "separate items worn with it (belt, bag). Empty if plain."},
         },
         "required": ["is_garment", "type", "name", "color_hex", "color_name", "warmth"],
     },
@@ -403,8 +407,9 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
         local = tag_locally(image_b64, locale)
         hx, cname = local.color_hex, local.color_name
     warmth = r.get("warmth") if r.get("warmth") in ("light", "medium", "warm") else "medium"
+    details = " ".join(str(r.get("details") or "").split())[:160] or None
     return TagResponse(slot=GARMENTS[gtype], type=gtype, name=str(r.get("name", ""))[:48] or cname, color_hex=hx,
-                       color_name=cname or name_for(hx, locale), warmth=warmth)
+                       color_name=cname or name_for(hx, locale), warmth=warmth, details=details)
 
 
 # ---------------------------------------------------------------- swap a single piece
@@ -520,3 +525,51 @@ async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
         log.info("piece shot rejected (%s): %s", garment, str(r.get("problem", ""))[:160])
         return False
     return True
+
+
+PRODUCT_CHECK_TOOL = {
+    "name": "check_product_photo",
+    "description": "Compare a wardrobe photo with the shop product shot made from it.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"],
+                        "description": "ok: faithful clean shot; minor: small differences only; wrong: breaks a hard rule"},
+            "problem": {"type": "string", "description": "short reason when not ok (no description of people)"},
+        },
+        "required": ["verdict"],
+    },
+}
+
+
+async def check_product(original_uri: str, shot_uri: str, garment: str, color_name: str,
+                        details: str | None = None) -> str:
+    """Claude compares the user's photo (image 1) with the product shot (image 2): same piece, colour, pattern and
+    logos kept, no person left, whole piece visible. Invented logos or text are 'wrong'. Returns the verdict."""
+    content: list[dict] = []
+    for uri in (original_uri, shot_uri):
+        head, data = uri.split(",", 1)
+        content.append({"type": "image", "source": {"type": "base64", "media_type": head[5:].split(";")[0] or "image/jpeg",
+                                                    "data": data}})
+    rules = (
+        f"Image 1 is a user's photo of their {garment} (colour about {color_name}"
+        + (f"; details: {details}" if details else "") + "). Image 2 should be a clean shop product shot of the SAME "
+        "piece on a plain white background.\n"
+        "Hard rules for image 2 (any broken = wrong): 1) it is the same kind of garment as in image 1; 2) the colour "
+        "is clearly the same; 3) patterns, prints, logos and text from image 1 are kept (not removed or changed); "
+        "4) NO logo, text or print that is not in image 1; 5) no person, face, skin, hands or hanger anywhere; "
+        "6) the whole piece is visible, not cut off by the frame; 7) nothing deformed, duplicated or merged, and no "
+        "other clothing.\n"
+        "Fine ('minor' at most): a slightly different shade from lighting, smoothed wrinkles, a different pose "
+        "(laid flat or ghost mannequin), small stitching or texture differences, a soft shadow, and a belt or other "
+        "separate accessory from image 1 left out (that is wanted). "
+        "Only answer 'wrong' when a hard rule is clearly broken."
+    )
+    content.append({"type": "text", "text": rules})
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=120, content=content)
+    verdict = str(r.get("verdict", "ok"))
+    if verdict not in ("ok", "minor", "wrong"):
+        verdict = "ok"
+    if verdict != "ok":
+        log.info("product shot %s (%s): %s", verdict, garment, str(r.get("problem", ""))[:160])
+    return verdict

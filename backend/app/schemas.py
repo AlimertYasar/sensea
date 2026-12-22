@@ -181,6 +181,31 @@ class TagRequest(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)
     locale: Locale = "tr"
     remove_bg: bool = True  # False skips background removal (e.g. if a client already has a cutout)
+    product: bool = True  # also turn the photo into a shop product shot (Plus, own monthly limit)
+
+
+class ProductRequest(BaseModel):
+    """Product shot alone: "try again", or an older wardrobe piece. The tag comes from the app."""
+    image_b64: str = Field(min_length=100, max_length=700_000)
+    type: str = Field(max_length=40)
+    color_hex: str
+    color_name: str = Field(default="", max_length=40)
+    details: Optional[str] = Field(default=None, max_length=200)
+
+    _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
+
+
+class ProductResponse(BaseModel):
+    product_image: Optional[str] = None  # JPEG/PNG data URI, white or transparent background
+    product_failed: bool = False
+    remaining: int = 0
+    credits: int = 0  # bought pack shots left
+
+
+class CreditsResponse(BaseModel):
+    added: int = 0  # shots credited by this call (new store purchases)
+    credits: int = 0
+    remaining: int = 0  # this month's Plus shots left
 
 
 class CutoutRequest(BaseModel):
@@ -203,6 +228,13 @@ class TagResponse(BaseModel):
     needs_review: bool = False
     cutout: Optional[str] = None  # data:image/png;base64 with the background removed (when available)
     cutout_failed: bool = False  # background removal was asked for but no model gave a clean cutout
+    details: Optional[str] = None  # English: pattern, logo, notable details (feeds the product shot prompt)
+    product_image: Optional[str] = None  # shop product shot of the piece (cutout is set to it as well)
+    product_failed: bool = False  # a product shot was tried but no model passed the check
+    product_limit: bool = False  # this month's product shots and bought credits are used up (tagging still worked)
+    product_daily_limit: bool = False  # today's product shot attempts are used up
+    product_remaining: Optional[int] = None
+    product_credits: Optional[int] = None  # bought pack shots left (used after the monthly ones)
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
@@ -212,6 +244,8 @@ class MeResponse(BaseModel):
     daily_left: Optional[int]
     renders_left: int
     tags_left: int
+    products_left: int = 0
+    product_credits: int = 0
 
 
 # ---- swap a single piece ------------------------------------------------------------

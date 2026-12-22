@@ -105,6 +105,12 @@ def _garment(type_: str) -> str:
     return type_.replace("_", " ").strip() or "garment"
 
 
+# Shared look of every white-background product shot (outfit piece shots and wardrobe product photos), so they
+# sit side by side in the gallery, the wardrobe and on the outfit board.
+PACKSHOT_FRAME = "It is the only object in the image, centered with generous margins."
+PACKSHOT_STYLE = ("Seamless pure white #FFFFFF background filling the whole frame, soft even studio light, faint soft "
+                  "shadow, premium fashion e-shop packshot, realistic material texture.")
+
 SHOE_WORDS = ("shoe", "sneaker", "loafer", "boot", "sandal", "heel", "flat", "mule", "oxford", "derby", "trainer",
               "slipper", "espadrille", "brogue", "pump")
 
@@ -123,10 +129,8 @@ def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "", desc: str
                    "fully in frame, no brand label")
         exclude = "No shoes, no accessories, no other garments"
     return (
-        f"E-commerce product photo of {subject}. It is the only object in the image, centered with generous margins. "
-        "Seamless pure white #FFFFFF background filling the whole frame, soft even studio light, faint soft shadow, "
-        f"premium fashion e-shop packshot, realistic material texture. {exclude}, no person, no mannequin, "
-        "no hanger, no text, no logos, no watermark."
+        f"E-commerce product photo of {subject}. {PACKSHOT_FRAME} {PACKSHOT_STYLE} {exclude}, no person, "
+        "no mannequin, no hanger, no text, no logos, no watermark."
     )
 
 
@@ -460,3 +464,161 @@ async def remove_background(image_b64: str) -> str | None:
     except Exception as exc:
         log.warning("cutout failed: %s", type(exc).__name__)
     return None
+
+
+# ---------------------------------------------------------------- wardrobe photo -> shop product shot
+# Image-edit models tried in order, cheapest first (comma separated). At most PRODUCT_MAX_MODELS are tried for one
+# photo: a "wrong" shot moves straight on to the next (stronger) model instead of retrying the same one.
+# Prices (fal, Dec 2026, 1 MP in + 1 MP out): FLUX.2 [flash] edit ~$0.010, [turbo] edit ~$0.016,
+# FLUX.2 [dev] edit ~$0.024, Nano Banana edit $0.039. Dec 2026 comparison on 9 real wardrobe photos (Claude check
+# pass rate): flash 9/9, turbo 8/9, dev 9/9, Nano Banana 9/9 -> flash first, FLUX.2 [dev] edit as the fallback
+# (as faithful as Nano Banana at ~60% of the price; a bit slower).
+FAL_PRODUCT_MODELS = [m.strip() for m in os.getenv(
+    "SENSEA_PRODUCT_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit").split(",") if m.strip()]
+PRODUCT_MAX_MODELS = 2
+PRODUCT_SIZE = 1024   # square shot asked from the model
+PRODUCT_KEEP = 768    # size kept on the phone
+
+
+def product_enabled() -> bool:
+    return bool(FAL_KEY)
+
+
+def _product_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=90)
+
+
+def product_prompt(type_: str, color_hex: str, color_name: str = "", details: str | None = None,
+                   slot: str = "") -> str:
+    """English edit instruction built from the wardrobe tag (type, colour, pattern/logo details)."""
+    thing = _garment(type_).lower()
+    shoe = slot == "shoes" or any(w in thing for w in SHOE_WORDS)
+    colour = (color_name or name_for(color_hex, "en")).lower()
+    extra = f" Details to keep: {details.strip().rstrip('.')}." if details and details.strip() else ""
+    keep = "collar, cuffs and length"
+    if shoe:
+        pose = ("Show a single shoe in clean side profile, toe pointing left, the whole shoe in frame, "
+                "laces neat")
+        keep = "sole, laces and shape"
+    elif slot == "accessory":
+        pose = "Show it upright and neatly shaped, straps tidy, fully in frame"
+        keep = "shape, hardware and size"
+    elif slot == "bottom":
+        # no word about sleeves here: FLUX takes "sleeves spread" literally and grows arms on trousers
+        pose = ("Lay it flat and symmetrical, front side up, seen straight from above, waistband at the top, "
+                "legs (or hem) straight and neatly aligned, fully in frame, wrinkles smoothed as if freshly "
+                "ironed. It is a bottom garment only: do not add a top, sleeves or any other garment. Remove any "
+                "belt (or other separate accessory) worn with it, leaving the belt loops empty")
+        keep = "waistband, belt loops, pockets, buttons, hems and length"
+    elif slot == "one_piece":
+        pose = ("Lay it flat and symmetrical, seen straight from above (or as an invisible ghost mannequin), "
+                "keeping its own sleeves or straps exactly as they are, fully in frame, wrinkles smoothed as if "
+                "freshly ironed")
+    else:
+        pose = ("Lay it flat and symmetrical, seen straight from above (or as an invisible ghost mannequin), "
+                "sleeves (if it has any) spread out to the sides, fully in frame, wrinkles smoothed as if "
+                "freshly ironed")
+    return (
+        f"Turn this photo into a clean e-commerce product shot of the exact same {thing}: same colour {colour} "
+        f"({color_hex}), same fabric, texture, pattern, prints, logos, stitching, {keep}.{extra} "
+        f"Remove any person, face, hands, hanger and background. {pose}. {PACKSHOT_FRAME} {PACKSHOT_STYLE} "
+        "Do not add or remove details, text or logos. No person, no mannequin visible, no hanger, no watermark."
+    )
+
+
+def _product_body(model: str, url: str, prompt: str) -> dict:
+    body: dict = {"prompt": prompt, "image_urls": [url], "num_images": 1, "output_format": "jpeg",
+                  "sync_mode": True}  # sync_mode: the result comes back inline and is not kept on fal
+    if "nano-banana" in model or "gemini" in model:
+        body["aspect_ratio"] = "1:1"
+    else:
+        body.update(image_size={"width": PRODUCT_SIZE, "height": PRODUCT_SIZE}, enable_safety_checker=True)
+    return body
+
+
+async def _one_product(client: httpx.AsyncClient, model: str, url: str, prompt: str) -> bytes:
+    r = await client.post(f"https://fal.run/{model}", json=_product_body(model, url, prompt),
+                          headers={"Authorization": f"Key {FAL_KEY}"})
+    if r.status_code >= 300:
+        raise _FalError("request", r.status_code, r.text)
+    try:
+        js = r.json()
+        out = js["images"][0]["url"]
+    except Exception as exc:
+        raise _FalError("no image in response", r.status_code, r.text) from exc
+    if any(js.get("has_nsfw_concepts") or []):
+        raise _FalError("safety filter", r.status_code, "")
+    if out.startswith("data:"):
+        return base64.b64decode(out.split(",", 1)[1])
+    img = await client.get(out)
+    if img.status_code >= 300:
+        raise _FalError("download", img.status_code, "")
+    return img.content
+
+
+def _split_uri(image_b64: str) -> tuple[str, bytes]:
+    head, _, data = image_b64.partition(",") if image_b64.startswith("data:") else ("", "", image_b64)
+    content_type = (head[5:].split(";")[0] if head else "") or "image/jpeg"
+    return content_type, base64.b64decode(data)
+
+
+async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: str = "",
+                        details: str | None = None, slot: str = "", check=None) -> tuple[str | None, int | None]:
+    """Turn a wardrobe photo into a white-background shop shot of the same piece.
+
+    Returns (JPEG data URI, index of the model that made it: 0 = first/cheap, 1 = fallback) or (None, None).
+    `check(original_uri, result_uri, garment, colour, details)` is the fidelity check (Claude vision): it returns
+    "ok", "minor" or "wrong". A "wrong" shot (or a failed request) moves on to the next model; at most
+    PRODUCT_MAX_MODELS models are tried. Image data is never logged.
+    """
+    if not FAL_KEY or not FAL_PRODUCT_MODELS:
+        return None, None
+    try:
+        content_type, raw = _split_uri(image_b64)
+    except Exception:
+        log.warning("product photo: photo is not valid base64")
+        return None, None
+    original = f"data:{content_type};base64," + base64.b64encode(raw).decode()
+    prompt = product_prompt(type_, color_hex, color_name, details, slot)
+    try:
+        async with _product_client() as client:
+            try:
+                url = await _fal_upload(client, raw, content_type)
+            except _FalError as exc:
+                log.warning("product upload failed: %s status=%s body=%s", exc.what, exc.status, _snippet(exc.text))
+                return None, None
+            for idx, model in enumerate(FAL_PRODUCT_MODELS[:PRODUCT_MAX_MODELS]):
+                try:
+                    shot = _shrink(await _one_product(client, model, url, prompt), PRODUCT_KEEP)
+                except _FalError as exc:
+                    log.warning("product photo failed: model=%s %s status=%s body=%s",
+                                model, exc.what, exc.status, _snippet(exc.text))
+                    continue
+                except Exception as exc:
+                    log.warning("product photo failed: model=%s error=%s", model, type(exc).__name__)
+                    continue
+                if check is None:
+                    return shot, idx
+                try:
+                    verdict = await check(original, shot, _garment(type_), color_name or name_for(color_hex, "en"),
+                                          details)
+                except Exception as exc:  # no check, no photo: it may still show the person
+                    log.warning("product check failed: model=%s error=%s", model, type(exc).__name__)
+                    return None, None
+                if verdict != "wrong":
+                    return shot, idx
+                log.info("product photo rejected by check: model=%s", model)
+    except Exception as exc:
+        log.warning("product photo failed: %s", type(exc).__name__)
+    return None, None
+
+
+async def product_cutout(product_uri: str) -> str:
+    """The product shot with its white backdrop made transparent (so it lies on the outfit tray like the
+    drawings); the white JPEG itself when background removal gives nothing clean."""
+    try:
+        cut = await remove_background(product_uri)
+    except Exception as exc:
+        log.warning("product cutout failed: %s", type(exc).__name__)
+        cut = None
+    return cut or product_uri
