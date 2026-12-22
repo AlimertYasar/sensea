@@ -107,7 +107,7 @@ async def main() -> None:
                 try:
                     shot = images._shrink(await images._one_product(client, m, url, prompt), images.PRODUCT_KEEP)
                     gen_s = time.monotonic() - t0
-                    verdict = await check_product(before, shot, images._garment(tag.type), tag.color_name, tag.details)
+                    verdict, _ = await check_product(before, shot, images._garment(tag.type), tag.color_name, tag.details)
                 except Exception as exc:  # noqa: BLE001
                     gen_s = time.monotonic() - t0
                     err = f"{type(exc).__name__} {getattr(exc, 'status', '')} {images._snippet(getattr(exc, 'text', ''))[:120]}"
