@@ -47,23 +47,24 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "blazer": ("single-breasted wool blazer, notch lapels, two tone-on-tone buttons, buttoned", TOP, GREY),
     "coat": ("long wool overcoat reaching the knee, notch lapels, single-breasted, buttoned", TOP, GREY),
     "puffer": ("short quilted down puffer jacket, stand collar, closed zip", TOP, GREY),
-    "jeans": ("straight-leg denim jeans, five pockets, clean wash without rips or fading", LEGS, GREY),
+    "jeans": ("straight-leg raw denim jeans, five pockets, unwashed, the same even tone from waist to hem, no fading, no whiskers, no rips", LEGS, GREY),
     "trousers": ("tailored wool trousers with a pressed crease, straight leg", LEGS, GREY),
     "joggers": ("cotton jersey joggers, elastic waist with drawstring, ribbed ankle cuffs", LEGS, GREY),
     "shorts": ("cotton chino shorts, above the knee", LEGS, GREY),
     "skirt": ("A-line midi skirt with a narrow waistband and soft folds", FLAT, GREY),
     "dress": ("simple sleeveless midi dress, round neckline, defined waist", FLAT, GREY),
-    "sneakers": ("low-top leather sneaker, green upper and green laces, white rubber sole", SHOE, GREEN),
-    "boots": ("leather lace-up ankle boot, green leather upper, dark brown rubber sole", SHOE, GREEN),
-    "loafers": ("leather penny loafer, green leather upper, thin dark brown sole", SHOE, GREEN),
-    "heels": ("pointed-toe pump with a mid stiletto heel, all green leather", SHOE, GREEN),
+    "sneakers": ("low-top matte leather sneaker, green upper and green laces, white rubber sole", SHOE, GREEN),
+    "boots": ("matte leather lace-up ankle boot, green leather upper, dark brown rubber sole", SHOE, GREEN),
+    "loafers": ("matte leather penny loafer, green leather upper, thin dark brown sole", SHOE, GREEN),
+    "heels": ("pointed-toe pump with a mid stiletto heel, all matte green leather", SHOE, GREEN),
     "sandals": ("flat leather sandal with two straps, green straps, tan leather sole", SHOE, GREEN),
-    "bag": ("structured leather top-handle handbag, front view, standing upright, small gold metal clasp", "front view", GREEN),
+    "bag": ("structured matte green leather top-handle handbag, front view, standing upright, small gold metal clasp", "front view", GREEN),
     "cap": ("cotton baseball cap, curved brim, three-quarter front view", "front view", GREY),
     "beanie": ("ribbed wool beanie with a folded cuff", "front view", GREY),
     "scarf": ("wool scarf with short fringes, neatly folded once lengthwise and draped in a loop", FLAT, GREY),
-    "watch": ("wristwatch with a green leather strap, round gold metal case and a white dial with thin hands",
-              "strap laid straight and vertical, seen straight from above", GREEN),
+    "watch": ("small wristwatch with a green matte leather strap, round gold metal case, white dial with thin hands; both ends of "
+              "the strap are visible, with the gold buckle at the top end and the pointed tip at the bottom end",
+              "strap laid straight and vertical, seen straight from above, wide empty margin above and below the strap", GREEN),
     "sunglasses": ("sunglasses with a thick green acetate frame and black lenses", "front view, arms folded open behind", GREEN),
     "belt": ("green leather belt with a gold metal buckle", "rolled into one neat coil, buckle in front, three-quarter view", GREEN),
     "necklace": ("fine gold chain necklace with one small round green stone pendant", "laid in a neat U shape, seen from above", GREEN),
@@ -75,7 +76,7 @@ def prompt_for(kind: str) -> str:
     return (
         f"E-commerce product photo of one {what}. Colour of the material: {colour}, one single even colour. {pose}. "
         "The whole item is in frame and fills about 85% of it; it is the only object in the image. "
-        "Seamless pure white #FFFFFF background, soft even studio light, almost no shadow on the ground, "
+        "Seamless pure white #FFFFFF background, flat shadowless studio light, no cast shadow, "
         "realistic material texture with natural folds, freshly pressed, premium fashion e-shop packshot, sharp focus. "
         "No person, no mannequin, no hanger, no brand label, no text, no logo, no print, no pattern, no watermark."
     )

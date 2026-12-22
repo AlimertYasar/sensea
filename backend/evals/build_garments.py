@@ -17,7 +17,7 @@ from PIL import Image, ImageFilter
 
 from evals.garment_photos import GREEN, SHOTS
 
-SIZE = 480
+SIZE = 440
 FILL = 0.94  # how much of the square the piece takes
 OUT = Path(__file__).resolve().parents[2] / "mobile/assets/garments"
 
@@ -38,10 +38,12 @@ def layers(cut: Image.Image, keyed: bool) -> tuple[Image.Image, Image.Image]:
     if keyed:
         # cloth = green; everything else keeps its own colour
         g = rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2])
-        cloth = np.clip((g / np.maximum(hi, 0.05) - 0.06) / 0.14, 0, 1)
+        cloth = np.clip((g / np.maximum(hi, 0.05) - 0.02) / 0.08, 0, 1)
         im = Image.fromarray((cloth * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.GaussianBlur(0.7))
         cloth = np.asarray(im).astype(np.float32) / 255
         tone = rgb[..., 1]
+        rgb = rgb.copy()  # kept parts: no green spill
+        rgb[..., 1] = np.minimum(rgb[..., 1], np.maximum(rgb[..., 0], rgb[..., 2]))
     else:
         cloth, tone = np.ones_like(alpha), rgb @ np.array([0.3, 0.59, 0.11], np.float32)
     mid = np.median(tone[(alpha > 0.95) & (cloth > 0.95)])
@@ -81,7 +83,7 @@ def main() -> None:
         kind, take = pair.split("=")
         cloth, light = layers(Image.open(Path(args.shots) / f"{kind}-{take}-cut.webp"), SHOTS[kind][2] == GREEN)
         cloth.save(out / f"{kind}-cloth.webp", quality=88, alpha_quality=90, method=6)
-        light.save(out / f"{kind}-light.webp", quality=88, alpha_quality=92, method=6, exact=True)
+        light.save(out / f"{kind}-light.webp", quality=80, alpha_quality=80, method=6, exact=True)
         print(kind, *(f"{p.stat().st_size // 1024} KB" for p in (out / f"{kind}-cloth.webp", out / f"{kind}-light.webp")))
         rows.append([preview(cloth, light, c, b) for b, c in (
             ("#EFEAE1", "#26262A"), ("#EFEAE1", "#F4F1EA"), ("#EFEAE1", "#C8553D"), ("#EFEAE1", "#2F4468"),
