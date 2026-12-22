@@ -489,11 +489,17 @@ def _product_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=90)
 
 
-def _no_belt(details: str | None) -> str:
-    """The tag's details without a worn belt: "keep the belt" next to "remove any belt" made models leave it on."""
-    parts = [p.strip() for p in re.split(r"[,;.]", details or "")]
-    worn = re.compile(r"\bbelts?\b(?!\s+loops?)|\bkemer\w*(?!\s+(köprü|halka))", re.I)
-    return ", ".join(p for p in parts if p and not worn.search(p))
+_WORN_BELT = re.compile(r"\bbelts?\b(?!\s+loops?)|\bbuckles?\b|\bkemer\w*(?!\s+(köprü|halka))", re.I)
+_BACK_SIDE = re.compile(r"\b(rear|back)\b|\bpatch", re.I)
+
+
+def _bottom_notes(text: str | None) -> str:
+    """Notes on trousers, jeans or skirts without the worn belt (it is taken off) and the back (the shot shows the front).
+
+    With "keep the belt" next to "remove any belt" models left it on, and the check rejected shots for the missing belt.
+    """
+    parts = [p.strip() for p in re.split(r"[,;.]", text or "")]
+    return ", ".join(p for p in parts if p and not _WORN_BELT.search(p) and not _BACK_SIDE.search(p))
 
 
 def product_prompt(type_: str, color_hex: str, color_name: str = "", details: str | None = None,
@@ -502,7 +508,7 @@ def product_prompt(type_: str, color_hex: str, color_name: str = "", details: st
     thing = _garment(type_).lower()
     shoe = slot == "shoes" or any(w in thing for w in SHOE_WORDS)
     colour = (color_name or name_for(color_hex, "en")).lower()
-    details = _no_belt(details) if slot == "bottom" else (details or "").strip()
+    details = _bottom_notes(details) if slot == "bottom" else (details or "").strip()
     extra = f" Details to keep: {details.rstrip('.')}." if details else ""
     keep = "collar, cuffs and length"
     if shoe:
@@ -517,7 +523,8 @@ def product_prompt(type_: str, color_hex: str, color_name: str = "", details: st
         pose = ("Lay it flat and symmetrical, front side up, seen straight from above, waistband at the top, "
                 "legs (or hem) straight and neatly aligned, fully in frame, wrinkles smoothed as if freshly "
                 "ironed. It is a bottom garment only: do not add a top, sleeves or any other garment. Remove any "
-                "belt (or other separate accessory) worn with it, leaving the belt loops empty. Do not invent pleats, creases or pockets that are not in the photo")
+                "belt (or other separate accessory) worn with it, leaving the belt loops empty. "
+                "Do not invent pleats, creases, pockets, labels or patches that are not in the photo")
         keep = "waistband, belt loops, pockets, buttons, hems and length"
     elif slot == "one_piece":
         pose = ("Lay it flat and symmetrical, seen straight from above (or as an invisible ghost mannequin), "
@@ -588,6 +595,8 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
         log.warning("product photo: photo is not valid base64")
         return None, None
     original = f"data:{content_type};base64," + base64.b64encode(raw).decode()
+    if slot == "bottom":  # the prompt and the check must agree about the belt
+        details = _bottom_notes(details) or None
     prompt = product_prompt(type_, color_hex, color_name, details, slot)
     try:
         async with _product_client() as client:
@@ -615,12 +624,14 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                     return shot, idx
                 try:
                     verdict, problem = await check(original, shot, _garment(type_), color_name or name_for(color_hex, "en"),
-                                          details)
+                                                   details)
                 except Exception as exc:  # no check, no photo: it may still show the person
                     log.warning("product check failed: model=%s error=%s", model, type(exc).__name__)
                     return None, None
                 if verdict != "wrong":
                     return shot, idx
+                if slot == "bottom":
+                    problem = _bottom_notes(problem)
                 log.info("product photo rejected by check: model=%s try=%s", model, tries)
                 if not models:
                     models.append((idx, model))

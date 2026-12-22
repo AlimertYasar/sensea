@@ -32,6 +32,9 @@ def _jpeg_uri(colour=(30, 60, 160)) -> str:
 SHOT = {"images": [{"url": _jpeg_uri()}], "has_nsfw_concepts": [False]}
 
 
+PHOTO = _jpeg_uri()
+
+
 class Check:
     """Fake Claude fidelity check: answers verdicts in order and records what it saw."""
 
@@ -110,11 +113,39 @@ def test_three_wrong_shots_give_up(monkeypatch):
     assert _run(check) == (None, None) and len(check.calls) == 3
 
 
+def test_check_and_retry_never_hear_about_the_belt_we_took_off(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    seen = []
+
+    async def check(original, shot, garment, colour, details):
+        seen.append(details)
+        return ("wrong", "Image 2 lacks the belt with buckle; legs are wider") if len(seen) == 1 else ("ok", "")
+
+    shot, idx = asyncio.run(images.product_photo(PHOTO, "trousers", "#111111", "black",
+                                                 "belt loops, fabric belt with metal buckle, brown patch at the back, slim legs",
+                                                 "bottom", check))
+    assert shot and idx == 1 and seen == ["belt loops, slim legs"] * 2
+    retry = [b["prompt"] for _, u, b in fal.calls if u.endswith(STRONG)][0]
+    assert "rejected: legs are wider" in retry and "lacks the belt" not in retry
+
+
+@pytest.mark.parametrize("broken,verdict", [("belt_left_out", "minor"), ("none", "minor"), ("print_or_logo_invented", "wrong")])
+def test_a_missing_belt_is_never_a_reason_to_reject(monkeypatch, broken, verdict):
+    from app import llm
+
+    async def answer(**kw):
+        return {"problem": "no belt", "broken": broken, "verdict": "wrong"}, None
+
+    monkeypatch.setattr(llm, "call_tool", answer)
+    assert asyncio.run(llm.check_product(PHOTO, PHOTO, "trousers", "black"))[0] == verdict
+
+
 def test_worn_belt_is_not_listed_as_a_detail_to_keep():
     d = "Plain black fabric, high waist with belt loops, a fabric belt with buckle, tapered leg."
     p = images.product_prompt("trousers", "#111111", "black", d, "bottom")
     assert "Details to keep: Plain black fabric, high waist with belt loops, tapered leg." in p
-    assert images._no_belt("Düz kesim, kemer kayışı görünüyor") == "Düz kesim"
+    assert images._bottom_notes("Düz kesim, kemer kayışı görünüyor") == "Düz kesim"
     assert "leather belt" in images.product_prompt("coat", "#111111", "black", "leather belt", "outer")
 
 

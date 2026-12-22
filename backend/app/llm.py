@@ -382,7 +382,8 @@ TAG_TOOL = {
                                                          "(with placement), and notable details (collar, buttons, "
                                                          "pockets, hood, length) of the garment itself, not of "
                                                          "separate items worn with it (belt, bag). Only what is "
-                                                         "clearly visible: don't guess pleats or pockets. "
+                                                         "clearly visible: don't guess pleats, pockets, labels "
+                                                         "or patches. "
                                                          "Empty if plain."},
         },
         "required": ["is_garment", "type", "name", "color_hex", "color_name", "warmth"],
@@ -530,6 +531,11 @@ async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
     return True
 
 
+# what a product shot can be faulted for; the last three are never a reason to reject it
+PRODUCT_RULES = ["other_garment", "colour", "print_or_logo_lost", "print_or_logo_invented", "person", "cut_off", "deformed",
+                 "belt_left_out", "small_difference", "none"]
+PRODUCT_FORGIVEN = {"belt_left_out", "small_difference", "none"}
+
 PRODUCT_CHECK_TOOL = {
     "name": "check_product_photo",
     "description": "Compare a wardrobe photo with the shop product shot made from it.",
@@ -539,10 +545,12 @@ PRODUCT_CHECK_TOOL = {
             # the reason comes first, so the verdict follows from it (and a retry can be told what to fix)
             "problem": {"type": "string", "description": "In English, max 120 chars: what differs in image 2 and which "
                                                          "hard rule it breaks, or 'none' (no description of people)"},
+            "broken": {"type": "string", "enum": PRODUCT_RULES,
+                       "description": "The most serious hard rule image 2 breaks, or what makes it 'minor', or 'none'"},
             "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"],
                         "description": "ok: faithful clean shot; minor: small differences only; wrong: breaks a hard rule"},
         },
-        "required": ["problem", "verdict"],
+        "required": ["problem", "broken", "verdict"],
     },
 }
 
@@ -558,16 +566,18 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
                                                     "data": data}})
     rules = (
         f"Image 1 is a user's photo of their {garment} (colour about {color_name}"
-        + (f"; details: {details}" if details else "") + "). Image 2 should be a clean shop product shot of the SAME "
+        + (f"; automatic notes, which can be mistaken: {details}" if details else "")
+        + "). Judge by what you see in image 1, never by the notes. Image 2 should be a clean shop product shot of the SAME "
         "piece on a plain white background.\n"
         "Hard rules for image 2 (any broken = wrong): 1) it is the same kind of garment as in image 1; 2) the colour "
         "is clearly the same; 3) patterns, prints, logos and text from image 1 are kept (not removed or changed); "
-        "4) NO logo, text or print that is not in image 1; 5) no person, face, skin, hands or hanger anywhere; "
+        "4) NO logo, text or print on the outside that is not in image 1; 5) no person, face, skin, hands or hanger anywhere; "
         "6) the whole piece is visible, not cut off by the frame; 7) nothing deformed, duplicated or merged, and no "
         "other clothing.\n"
         "Fine ('minor' at most): a slightly different shade from lighting, smoothed wrinkles, a different pose "
         "(laid flat or ghost mannequin), small stitching or texture differences, a soft shadow, and a belt or other "
-        "separate accessory from image 1 left out (that is wanted). "
+        "separate accessory from image 1 left out (that is wanted, never a fault), a small label inside the neck or "
+        "waistband, and parts that can't be seen because image 2 shows the front or image 1 is folded or crumpled. "
         "Only answer 'wrong' when a hard rule is clearly broken."
     )
     content.append({"type": "text", "text": rules})
@@ -575,6 +585,8 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
     verdict = str(r.get("verdict", "ok"))
     if verdict not in ("ok", "minor", "wrong"):
         verdict = "ok"
+    if verdict == "wrong" and r.get("broken") in PRODUCT_FORGIVEN:
+        verdict = "minor"
     problem = " ".join(str(r.get("problem") or "").split())[:160]
     if verdict != "ok":
         log.info("product shot %s (%s): %s", verdict, garment, problem)
