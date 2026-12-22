@@ -5,11 +5,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { BatchAdd } from '@/components/BatchAdd';
 import { Garment } from '@/components/garments';
 import { Button, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
+import { BATCH_MAX } from '@/lib/batch';
 import { GARMENT_SLOTS } from '@/lib/catalog';
-import { useLocale, useT } from '@/lib/i18n';
+import { fmt, useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, resizeToBase64, saveJpeg, savePng } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
@@ -41,6 +43,7 @@ export default function AddPiece() {
   const [cutKind, setCutKind] = useState<'product' | 'bg' | null>(null);
   const [cutFailed, setCutFailed] = useState(false);
   const [cutting, setCutting] = useState(false);
+  const [batch, setBatch] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState(false);
@@ -123,6 +126,15 @@ export default function AddPiece() {
       setBusy(false);
     }
     if (tagged) void makeProduct(tagged);
+  };
+
+  // Several photos at once (no cropping there): they continue on the batch screen.
+  const pickMany = async () => {
+    setError(null);
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'], quality: 0.9, allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
+    });
+    if (!res.canceled && res.assets?.length) setBatch(res.assets.map((a) => a.uri));
   };
 
   // Background removal alone: the fallback when no product shot could be made. Returns whether it worked.
@@ -261,9 +273,11 @@ export default function AddPiece() {
   const chooseOriginal = () => {
     setCandidate(null);
     setNote(null);
-    if (photo) {
-      setCutout(null);
-      setCutKind(null);
+    setCutKind(null);
+    if (photo) setCutout(null);
+    else if (existing?.cutoutUri) {
+      deleteLocal(existing.cutoutUri);
+      update(existing.id, { cutoutUri: undefined });
     }
   };
 
@@ -309,6 +323,8 @@ export default function AddPiece() {
     }
   };
 
+  if (batch) return <BatchAdd uris={batch} />;
+
   const original = photo?.uri ?? existing?.photoUri;
   const shownPhoto = cutout ?? photo?.uri ?? existing?.cutoutUri ?? existing?.photoUri;
   const isCut = !!(cutout || (!photo && existing?.cutoutUri));
@@ -343,6 +359,10 @@ export default function AddPiece() {
           </Txt>
           {Platform.OS !== 'web' && <Button label={t.takePhoto} icon="camera" onPress={() => pick(true)} />}
           <Button label={t.fromLibrary} icon="image" kind="ghost" onPress={() => pick(false)} loading={busy} />
+          <Button label={t.batchPick} icon="grid" kind="ghost" onPress={() => void pickMany()} disabled={busy} testID="batch-pick" />
+          <Txt v="small" color={C.muted}>
+            {fmt(t.batchPickHint, { n: BATCH_MAX })}
+          </Txt>
         </View>
       ) : candidate ? (
         <Panel style={{ marginTop: S.lg, gap: S.md }}>
@@ -424,6 +444,10 @@ export default function AddPiece() {
             testID="product-btn"
           />
         </View>
+      )}
+
+      {!photo && existing?.cutoutUri && ready && !making && !candidate && !cutting && (
+        <Button small kind="ghost" icon="image" label={t.productOriginal} onPress={chooseOriginal} style={styles.toOriginal} testID="use-original" />
       )}
 
       {offerPacks && (
@@ -584,6 +608,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   compareAfter: { backgroundColor: '#FFFFFF' },
   packRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
+  toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },
   typeChip: { width: 76, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 2, borderColor: C.surface },

@@ -212,13 +212,13 @@ export interface CutoutResult {
 }
 
 /** Background removal alone (retry or an older piece); Plus, own monthly limit, tagging quota untouched. */
-export const cutoutGarment = (image_b64: string, installId: string) =>
-  call<CutoutResult>('/v1/wardrobe/cutout', installId, { image_b64 }, 90000);
+export const cutoutGarment = (image_b64: string, installId: string, signal?: AbortSignal) =>
+  call<CutoutResult>('/v1/wardrobe/cutout', installId, { image_b64 }, 90000, signal);
 
 /** Tag a wardrobe photo. The app asks for the product shot in a second call (so it can show and cancel it);
  * product/removeBg true make the server do everything in one call (older app versions). */
-export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true, product = false) =>
-  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product }, 120000);
+export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true, product = false, signal?: AbortSignal) =>
+  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product }, 120000, signal);
 
 export interface SwapInput {
   outfit: Outfit;
