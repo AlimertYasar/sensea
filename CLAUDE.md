@@ -121,6 +121,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - **Ek paketler (tüketilebilir mağaza ürünü, sadece Plus):** `sensea_products_30` (30 fotoğraf, önerilen 49,99 TL) ve `sensea_products_100` (100 fotoğraf, 129,99 TL); `SENSEA_PRODUCT_PACKS` (`id:adet`) ve `mobile/src/lib/purchases.ts` `PRODUCT_PACKS` aynı olmalı. Haklar süresiz, aylık haklar bitince kullanılır. Uygulama satın alır (`buyPack`), sonra `POST /v1/wardrobe/credits` sunucuda RevenueCat `non_subscriptions`'tan okuyup her mağaza işlemini bir kez ekler (`product_credits`, `credit_purchases` tabloları). Gardırop ekranı açılınca da senkronlanır (ödemeden hemen sonra kapanan uygulama için). Paywall paneli aylık hak + paket bittiğinde (günlük sınırda değil) gardırop ekranında çıkar. Web'de mağaza yok; `EXPO_PUBLIC_FAKE_PACKS=1` sadece yerel web derlemesinde örnek paket gösterir. Olay: `product_pack`.
   - Sayaç: `events` tablosunda `product_cheap` / `product_fallback` / `product_failed`; admin panelinde "Ürün fotoğrafı · 30 gün" kartı (ucuz %x, yedek %y, başarısız %z).
   - Uygulama (`wardrobe/add.tsx`): "Ürün fotoğrafı hazırlanıyor" katmanı (Vazgeç), Önce/Sonra paneli ("Bunu kullan" / "Tekrar dene" / "Orijinal fotoğrafı kullan"); seçilen `cutoutUri`, orijinal `photoUri`. Eski parçada "Ürün fotoğrafına çevir" + "Bu ay N hakkın kaldı". Karşılaştırma betiği: `python -m evals.product_compare` (gerçek anahtar ister, ücretli). Testler `backend/tests/test_product_photo.py`.
+- **Toplu parça ekleme (`components/BatchAdd.tsx`, saf mantık `src/lib/batch.ts`, Plus):**
+  - `wardrobe/add` ekranında "Birden fazla fotoğraf seç": tek seferde en fazla 20 (`BATCH_MAX`, günlük ürün fotoğrafı sınırıyla aynı), her fotoğrafta tek parça, kırpma yok (tekli seçimde var).
+  - Her fotoğraf sırayla etiketlenir → ürün fotoğrafı → olmazsa arka plan silme; aynı anda 3 fotoğraf (`BATCH_PARALLEL`). Bir fotoğraf günlük/aylık sınıra takılınca kalanlar ürün fotoğrafı istemez, sadece arka planı temizlenir.
+  - Satırda Orijinal / Ürün (ya da Fonsuz) seçimi, "Tekrar dene" (etiketi yeniden sormaz), listeden çıkar. Hepsi bitince "N parçayı gardıroba ekle" (`addWardrobeItems`, tek kayıt). Eklemeden çıkarken onay (`usePreventRemove`).
+  - Sunucu: Plus'ın `tag`/`product`/`cutout` istekleri ayrı sayaçta (`SENSEA_WARDROBE_RATE_LIMIT`, varsayılan 10 dakikada 100); genel 30'luk sınırı doldurmaz. Testler `mobile/tests/batch.test.mjs`, `test_accounts.py`.
+- **Cihaz kaydı (`src/lib/bigStorage*.ts`):** Telefonda AsyncStorage, web'de IndexedDB (`sensea` / `kv`), çünkü web'de gardırop fotoğrafları kaydın içinde durur ve localStorage ~5 MB'ta dolup hiçbir şeyi kaydedemez. Eski localStorage kaydı ilk açılışta taşınır ve silinir. IndexedDB okunamazsa o oturumda yazılmaz (boş kayıt eskisinin üstüne geçmesin).
 - **Gardırop arka plan kaldırma (`images.remove_background`):**
   - Fotoğraf önce fal storage'a yüklenir (REST: `storage/auth/token` → `v3.fal.media/files/upload`, yedek `storage/upload/initiate`; 1 saat sonra silinir), modele URL gider (data URI değil), `sync_mode: true`.
   - Modeller sırayla: `SENSEA_BG_MODELS` (varsayılan `fal-ai/feynobg,fal-ai/birefnet,fal-ai/bria/background/remove`; BiRefNet "General Use (Light)", png, `refine_foreground`).
@@ -226,7 +232,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - Admin ve veritabanı: `SENSEA_ADMIN_KEY`, `CF_ACCOUNT_ID` + `CF_D1_DATABASE_ID` + `CF_API_TOKEN` (D1)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
-  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`
+  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100)
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)

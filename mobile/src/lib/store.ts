@@ -1,10 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
 import { normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
+import { bigStorage } from './bigStorage';
 import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -78,6 +78,7 @@ interface State {
   /** delete some journal entries (synced to the account as deletions) */
   removeEntries: (ids: string[]) => void;
   addWardrobeItem: (w: WardrobeItem) => void;
+  addWardrobeItems: (list: WardrobeItem[]) => void;
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
   setPlan: (p: Plan) => void;
@@ -209,6 +210,7 @@ export const useStore = create<State>()(
       clearHistory: () => set({ entries: [] }),
       removeEntries: (ids) => set((s) => ({ entries: s.entries.filter((e) => !ids.includes(e.id)) })),
       addWardrobeItem: (w) => set((s) => ({ wardrobe: [w, ...s.wardrobe] })),
+      addWardrobeItems: (list) => set((s) => ({ wardrobe: [...list, ...s.wardrobe] })),
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
       removeWardrobeItem: (id) => set((s) => ({ wardrobe: s.wardrobe.filter((w) => w.id !== id) })),
@@ -229,7 +231,7 @@ export const useStore = create<State>()(
     {
       name: 'sensea-v2',
       version: 13,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
         ...persisted,

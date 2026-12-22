@@ -65,6 +65,9 @@ _accounts: Accounts | None = None
 
 # Sign-in is required for the AI endpoints (SENSEA_REQUIRE_AUTH=0 turns that off, e.g. for local tests).
 REQUIRE_AUTH = os.getenv("SENSEA_REQUIRE_AUTH", "1") == "1"
+# Adding several wardrobe photos at once takes up to three calls a photo (tag, product shot, background removal), so
+# Plus users' wardrobe calls are counted apart from the rest. Each of them also has its own monthly/daily quota.
+WARDROBE_BURST_LIMIT = int(os.getenv("SENSEA_WARDROBE_RATE_LIMIT", str(max(100, BURST_LIMIT))))
 AUTH_BURST = int(os.getenv("SENSEA_AUTH_RATE_LIMIT", "20"))  # sign-in attempts per IP per window
 SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "3"))
 # free realistic photos: per network per week (stops one person farming many accounts) and a hard daily budget
@@ -199,6 +202,9 @@ async def _signed_in(request: Request, x_sensea_key: str | None) -> dict:
     return u
 
 
+WARDROBE_BATCH_PATHS = {"/v1/wardrobe/tag", "/v1/wardrobe/product", "/v1/wardrobe/cutout"}
+
+
 async def _context(request: Request, x_sensea_key: str | None, x_install_id: str | None, x_dev_tier: str | None,
                    optional: bool = False):
     """Who is calling and on which tier. Signed-in users are keyed by account (quotas and subscriptions follow
@@ -211,8 +217,13 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     acct = await accounts().session_user(token) if token else None
     if acct:
         user = f"u:{acct['id']}"
-        _burst(user)
-        return user, best_tier(await resolve_tier(acct["id"], x_dev_tier), Accounts.server_tier(acct)), ip
+        batch = request.url.path in WARDROBE_BATCH_PATHS
+        if not batch:
+            _burst(user)
+        tier = best_tier(await resolve_tier(acct["id"], x_dev_tier), Accounts.server_tier(acct))
+        if batch:
+            _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
+        return user, tier, ip
     if token:  # a token that no longer works: expired, signed out, or the account was blocked
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     if REQUIRE_AUTH and not optional:
