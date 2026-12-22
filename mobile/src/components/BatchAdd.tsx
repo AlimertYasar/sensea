@@ -10,7 +10,7 @@ import { cutoutGarment, productGarment, tagGarment } from '@/lib/api';
 import { BATCH_MAX, canRetry, dueRows, isWorking, newRow, processRow, type BatchDeps, type BatchLimits, type BatchRow } from '@/lib/batch';
 import { GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { resizeToBase64, saveJpeg, savePng } from '@/lib/media';
+import { saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { newId, useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -43,7 +43,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     const ctrl = new AbortController();
     jobs.current.set(row.key, ctrl);
     const deps: BatchDeps = {
-      resize: (uri) => resizeToBase64(uri, 768, 0.8),
+      resize: wardrobePhoto,
       tag: (b64, signal) => tagGarment(b64, locale, installId, false, false, signal),
       product: async (b64, tag, signal) => {
         const res = await productGarment(
@@ -145,6 +145,17 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     : row.note === 'day' ? t.batchDay
       : row.note === 'month' ? t.batchMonth
         : row.note === 'failed' ? (row.madeKind === 'bg' ? t.productFailed : t.productFailedPlain) : null;
+  // the product shot failed: another try is the best next step, the plain cut-out only a second choice
+  const retryFirst = !!row && row.note === 'failed' && row.madeKind !== 'product' && canRetry(row);
+  const useMade = row?.made ? (
+    <Button
+      label={retryFirst ? t.batchUseClean : t.productUse}
+      icon="check"
+      kind={retryFirst ? 'ghost' : 'primary'}
+      onPress={() => addPiece(row.made)}
+      testID="product-use"
+    />
+  ) : null;
   const undoRow = skipped && (
     <View style={styles.undo} accessibilityLiveRegion="polite">
       <Txt v="small" color={C.muted}>
@@ -191,14 +202,14 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                         {label}
                       </Txt>
                       <View style={[styles.tile, after && row.madeKind === 'product' && styles.after]}>
-                        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit={after ? 'contain' : 'cover'} />
+                        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
                       </View>
                     </View>
                   ))}
                 </View>
               ) : (
                 <View style={[styles.tile, styles.single]}>
-                  <Image source={{ uri: row.photo?.uri ?? row.source }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  <Image source={{ uri: row.photo?.uri ?? row.source }} style={StyleSheet.absoluteFill} contentFit="contain" />
                   {busy && (
                     <View style={styles.busy} accessibilityLiveRegion="polite">
                       <ActivityIndicator color={C.nightInk} />
@@ -239,17 +250,16 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                 </Txt>
               )}
 
-              {row.made && !busy && (
-                <Button label={t.productUse} icon="check" onPress={() => addPiece(row.made)} testID="product-use" />
-              )}
+              {row.made && !busy && !retryFirst && useMade}
               {canRetry(row) && (
-                <Button label={t.productRetry} icon="refresh-cw" kind="ghost" onPress={() => restart(row)} testID="product-retry" />
+                <Button label={t.productRetry} icon="refresh-cw" kind={retryFirst ? 'primary' : 'ghost'} onPress={() => restart(row)} testID="product-retry" />
               )}
+              {row.made && !busy && retryFirst && useMade}
               {row.tag && row.photo && !error && (
                 <Button
                   label={t.productOriginal}
                   icon="image"
-                  kind={row.made || busy ? 'ghost' : 'primary'}
+                  kind={row.made || busy || retryFirst ? 'ghost' : 'primary'}
                   onPress={() => addPiece(null)}
                   testID="product-original"
                 />

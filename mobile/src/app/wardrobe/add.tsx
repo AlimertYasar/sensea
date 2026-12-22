@@ -12,7 +12,7 @@ import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tag
 import { BATCH_MAX } from '@/lib/batch';
 import { GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { deleteLocal, resizeToBase64, saveJpeg, savePng } from '@/lib/media';
+import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
@@ -107,7 +107,7 @@ export default function AddPiece() {
     setLimitHit(false);
     let tagged: { b64: string; type: string; hex: string; name: string; details: string | null } | null = null;
     try {
-      const small = await resizeToBase64(res.assets[0].uri, 768, 0.8);
+      const small = await wardrobePhoto(res.assets[0].uri);
       setPhoto(small);
       // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
       const tag = await tagGarment(small.base64, locale, installId, false, false);
@@ -144,7 +144,7 @@ export default function AddPiece() {
     setError(null);
     setCutting(true);
     try {
-      const b64 = source ?? (await resizeToBase64(existing!.photoUri, 768, 0.8)).base64;
+      const b64 = source ?? (await wardrobePhoto(existing!.photoUri)).base64;
       const res = await cutoutGarment(b64, installId);
       if (res.cutout) {
         setCutFailed(false);
@@ -179,7 +179,7 @@ export default function AddPiece() {
     let fallback = false;
     let limit: 'month' | 'day' | null = null;
     try {
-      const b64 = src?.b64 ?? photo?.base64 ?? (await resizeToBase64(existing!.photoUri, 768, 0.8)).base64;
+      const b64 = src?.b64 ?? photo?.base64 ?? (await wardrobePhoto(existing!.photoUri)).base64;
       const res = await productGarment(
         { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details },
         installId,
@@ -373,7 +373,7 @@ export default function AddPiece() {
                   {label}
                 </Txt>
                 <View style={[styles.compareTile, after && styles.compareAfter]}>
-                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit={after ? 'contain' : 'cover'} />
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
                 </View>
               </View>
             ))}
