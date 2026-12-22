@@ -3,7 +3,7 @@
     python -m evals.garment_photos --only tshirt,jacket --out ../garment-shots [--env .env] [--take 2]
 
 Every piece is shot once in one plain colour: grey cloth, or green where some parts must keep their own colour
-(white soles, metal, lenses), so mobile/scripts/build_garments.py can tell those parts from the cloth.
+(white soles, metal, lenses), so evals/build_garments.py can tell those parts from the cloth.
 Needs FAL_KEY. Costs real money (~$0.03 a shot): ledger.json in --out counts every shot and stops at MAX_SHOTS.
 """
 
