@@ -70,8 +70,15 @@ async def main() -> None:
                 continue
             print(f"{p.name} #{n + 1}: {tag.type} / {tag.color_name} / {tag.details}")
             t0 = time.monotonic()
+
+            async def check(original, shot, *rest, n=n):
+                verdict, problem = await check_product(original, shot, *rest)
+                if verdict == "wrong":
+                    shots.append((f"#{n + 1} rejected", shot, "wrong"))
+                return verdict, problem
+
             shot, idx = await images.product_photo(before, tag.type, tag.color_hex, tag.color_name, tag.details, tag.slot,
-                                                   check_product)
+                                                   check)
             runs += 1
             made += shot is not None
             label = "FAILED" if shot is None else f"model {idx}"

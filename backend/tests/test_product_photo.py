@@ -41,7 +41,7 @@ class Check:
 
     async def __call__(self, original, shot, garment, colour, details):
         self.calls.append((original[:30], shot[:30], garment, colour, details))
-        return self.verdicts.pop(0)
+        return self.verdicts.pop(0), "extra logo on the sleeve"
 
 
 def _use(monkeypatch, fal: Fal, models=(CHEAP, STRONG, THIRD)):
@@ -91,15 +91,31 @@ def test_first_model_error_moves_to_second(monkeypatch, caplog):
     assert "model=fal-ai/flux-2/turbo/edit" in caplog.text and "status=500" in caplog.text and "overloaded" in caplog.text
 
 
-def test_wrong_goes_to_next_model_never_retries_and_stops_after_two(monkeypatch):
+def test_wrong_goes_to_next_model_then_one_more_try_with_the_reason(monkeypatch):
     fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), THIRD: (200, SHOT)})
     _use(monkeypatch, fal)
     check = Check("wrong", "wrong", "ok")
     shot, idx = _run(check)
-    assert shot is None and idx is None
-    assert fal.models() == [CHEAP, STRONG]  # the third model is never tried, the cheap one never twice
-    assert len(check.calls) == 2
+    assert shot and idx == 1
+    assert fal.models() == [CHEAP, STRONG, STRONG]  # the third model is never tried, the cheap one never twice
+    prompts = [b["prompt"] for _, u, b in fal.calls if u.endswith((CHEAP, STRONG))]
+    assert "rejected" not in prompts[0] and all("extra logo on the sleeve" in p for p in prompts[1:])
     assert check.calls[0][2] == "sweatshirt" and "NASA" in check.calls[0][4]
+
+
+def test_three_wrong_shots_give_up(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    check = Check("wrong", "wrong", "wrong", "ok")
+    assert _run(check) == (None, None) and len(check.calls) == 3
+
+
+def test_worn_belt_is_not_listed_as_a_detail_to_keep():
+    d = "Plain black fabric, high waist with belt loops, a fabric belt with buckle, tapered leg."
+    p = images.product_prompt("trousers", "#111111", "black", d, "bottom")
+    assert "Details to keep: Plain black fabric, high waist with belt loops, tapered leg." in p
+    assert images._no_belt("Düz kesim, kemer kayışı görünüyor") == "Düz kesim"
+    assert "leather belt" in images.product_prompt("coat", "#111111", "black", "leather belt", "outer")
 
 
 def test_wrong_then_ok_on_fallback(monkeypatch):
@@ -167,14 +183,14 @@ def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
 
 
 def test_failed_product_falls_back_to_background_removal_and_is_given_back(monkeypatch, on, caplog):
-    on["check"] = Check("wrong", "wrong")
+    on["check"] = Check("wrong", "wrong", "wrong")
     fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FEY: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     with caplog.at_level(logging.WARNING):
         r = _tag("prod-2")
     js = r.json()
     assert js["product_image"] is None and js["product_failed"] is True
-    assert js["cutout"].startswith("data:image/png") and fal.models() == [CHEAP, STRONG, FEY]
+    assert js["cutout"].startswith("data:image/png") and fal.models() == [CHEAP, STRONG, STRONG, FEY]
     assert js["product_remaining"] == 150  # a failed shot does not count
     assert asyncio.run(m.usage().used("prod-2", "product_month")) == 0
     assert "falling back to background removal" in caplog.text

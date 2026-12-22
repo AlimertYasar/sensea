@@ -381,7 +381,9 @@ TAG_TOOL = {
             "details": {"type": "string", "description": "In English, max 160 chars: pattern, print, logo or text "
                                                          "(with placement), and notable details (collar, buttons, "
                                                          "pockets, hood, length) of the garment itself, not of "
-                                                         "separate items worn with it (belt, bag). Empty if plain."},
+                                                         "separate items worn with it (belt, bag). Only what is "
+                                                         "clearly visible: don't guess pleats or pockets. "
+                                                         "Empty if plain."},
         },
         "required": ["is_garment", "type", "name", "color_hex", "color_name", "warmth"],
     },
@@ -395,7 +397,8 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
         model=VISION_MODEL, system=None, tool=TAG_TOOL, max_tokens=400,
         content=[
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
-            {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}."},
+            {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
+                                     "details always in English."},
         ],
     )
     if not r.get("is_garment", True):
@@ -533,19 +536,21 @@ PRODUCT_CHECK_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
+            # the reason comes first, so the verdict follows from it (and a retry can be told what to fix)
+            "problem": {"type": "string", "description": "In English, max 120 chars: what differs in image 2 and which "
+                                                         "hard rule it breaks, or 'none' (no description of people)"},
             "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"],
                         "description": "ok: faithful clean shot; minor: small differences only; wrong: breaks a hard rule"},
-            "problem": {"type": "string", "description": "short reason when not ok (no description of people)"},
         },
-        "required": ["verdict"],
+        "required": ["problem", "verdict"],
     },
 }
 
 
 async def check_product(original_uri: str, shot_uri: str, garment: str, color_name: str,
-                        details: str | None = None) -> str:
+                        details: str | None = None) -> tuple[str, str]:
     """Claude compares the user's photo (image 1) with the product shot (image 2): same piece, colour, pattern and
-    logos kept, no person left, whole piece visible. Invented logos or text are 'wrong'. Returns the verdict."""
+    logos kept, no person left, whole piece visible. Invented logos or text are 'wrong'. Returns the verdict and the reason."""
     content: list[dict] = []
     for uri in (original_uri, shot_uri):
         head, data = uri.split(",", 1)
@@ -566,10 +571,11 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
         "Only answer 'wrong' when a hard rule is clearly broken."
     )
     content.append({"type": "text", "text": rules})
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=120, content=content)
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=250, content=content)
     verdict = str(r.get("verdict", "ok"))
     if verdict not in ("ok", "minor", "wrong"):
         verdict = "ok"
+    problem = " ".join(str(r.get("problem") or "").split())[:160]
     if verdict != "ok":
-        log.info("product shot %s (%s): %s", verdict, garment, str(r.get("problem", ""))[:160])
-    return verdict
+        log.info("product shot %s (%s): %s", verdict, garment, problem)
+    return verdict, "" if problem.lower().rstrip(".") == "none" else problem
