@@ -1,10 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
 import { normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
+import { bigStorage } from './bigStorage';
 import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -229,7 +229,7 @@ export const useStore = create<State>()(
     {
       name: 'sensea-v2',
       version: 13,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
         ...persisted,

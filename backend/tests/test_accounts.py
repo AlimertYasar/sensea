@@ -457,3 +457,22 @@ def test_sync_carries_tomorrow_plans_between_devices():
     # other letters stay rejected
     r = client.post("/v1/sync", json={"items": [{"k": "x:2026-12-10", "v": 1, "mtime": 1}]}, headers=h)
     assert r.status_code == 422
+
+
+def test_wardrobe_batch_has_its_own_rate_limit_for_plus(monkeypatch):
+    """Adding many photos at once must not use up the general request limit; other tiers keep the general one."""
+    from tests.test_cutout import _photo_b64
+    monkeypatch.setattr(main, "BURST_LIMIT", 3)
+    monkeypatch.setattr(main, "WARDROBE_BURST_LIMIT", 5)
+    _, s = _register()
+    h = _auth(s["token"])
+
+    def tag(tier):
+        return client.post("/v1/wardrobe/tag", json={"image_b64": _photo_b64(), "locale": "tr", "remove_bg": False},
+                           headers={**h, "X-Dev-Tier": tier})
+
+    main._hits.clear()
+    assert [tag("plus").status_code for _ in range(6)] == [200] * 5 + [429]
+    assert client.get("/v1/me", headers=h).status_code == 200  # the rest of the app still answers
+    main._hits.clear()
+    assert [tag("free").status_code for _ in range(4)] == [402] * 3 + [429]
