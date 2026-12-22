@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 EmotionKey = Literal["happy", "excited", "calm", "confident", "tired", "sad", "anxious", "angry"]
 Style = Literal["casual", "sporty", "old_money", "classic", "minimal", "streetwear"]
@@ -176,6 +176,43 @@ class RenderResponse(BaseModel):
     pieces: list[Optional[str]] = []
 
 
+# ---- premium plus: try wardrobe pieces on a model ---------------------------------
+class TryOnPiece(BaseModel):
+    id: str = Field(max_length=40)
+    slot: Slot
+    type: str = Field(max_length=40)
+    color_hex: str
+    image_b64: str = Field(min_length=100, max_length=700_000)  # the user's own photo, not the product shot
+
+    _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
+
+
+class TryOnRequest(BaseModel):
+    pieces: list[TryOnPiece] = Field(min_length=2, max_length=4)
+    fit: Fit = "unisex"
+    locale: Locale = "tr"
+
+    @model_validator(mode="after")
+    def _one_per_slot(self):
+        slots = [p.slot for p in self.pieces]
+        if len(set(slots)) != len(slots) or ("one_piece" in slots and {"top", "bottom"} & set(slots)):
+            raise ValueError("one piece per slot")
+        return self
+
+
+class TryOnVerdict(BaseModel):
+    id: str
+    verdict: Optional[Literal["ok", "minor", "wrong"]] = None  # None: the result could not be compared
+    note: Optional[str] = None  # what differs from the user's photo, in their language
+
+
+class TryOnResponse(BaseModel):
+    image: str
+    provider: str
+    pieces: list[TryOnVerdict] = []
+    remaining: int  # try-ons left this month
+
+
 # ---- premium plus: wardrobe tagging -----------------------------------------------
 class TagRequest(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)
@@ -246,6 +283,7 @@ class MeResponse(BaseModel):
     tags_left: int
     products_left: int = 0
     product_credits: int = 0
+    tryons_left: int = 0
 
 
 # ---- swap a single piece ------------------------------------------------------------

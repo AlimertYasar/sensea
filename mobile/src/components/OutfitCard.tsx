@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
-import { moodsOf, seedOf } from '@/lib/moodLight';
+import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
 import { TOP_ROW, trayRows } from '@/lib/tray';
 import type { Outfit } from '@/lib/types';
@@ -74,19 +74,20 @@ export function OutfitCard({
   const t = useT();
   const locale = useLocale();
   const { entry, index } = item;
-  const moods = useMemo(() => moodsOf(entry.rec.emotions), [entry.rec.emotions]);
+  const moods = useMemo(() => (entry.tryon ? CALM_MOODS : moodsOf(entry.rec.emotions)), [entry.tryon, entry.rec.emotions]);
   const o = entry.rec.outfits[index];
   if (!o) return null;
   const photo = entry.renders?.[index];
   const saved = isSaved(entry, index);
   const own = fromWardrobe(item);
+  const feeling = entry.tryon ? t.tryonTag : t.emotion[entry.rec.dominant];
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityState={selecting ? { checked: !!picked } : undefined}
-      accessibilityLabel={`${o.title}, ${t.emotion[entry.rec.dominant]}, ${shortDate(entry.createdAt, locale)}`}
+      accessibilityLabel={`${o.title}, ${feeling}, ${shortDate(entry.createdAt, locale)}`}
       style={({ pressed }) => [styles.card, { width }, picked && styles.cardOn, pressed && { opacity: 0.85 }]}>
       <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />
       <Tray style={[styles.board, { height: Math.round(width * 0.86) }]}>
@@ -121,7 +122,7 @@ export function OutfitCard({
         </Txt>
         <View style={styles.sub}>
           <Txt v="tiny" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
-            {t.emotion[entry.rec.dominant]}
+            {feeling}
           </Txt>
           <Txt v="tiny" color={C.muted} numberOfLines={1}>
             {shortDate(entry.createdAt, locale)}

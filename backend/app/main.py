@@ -17,19 +17,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import images
+from . import images, tryon
 from . import admin, billing
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
 from .entitlements import LIMITS, PRODUCT_PACKS, Usage, rc_pack_purchases, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
-from .llm import check_piece, check_product, describe_pieces, swap_with_llm
+from .llm import check_piece, check_product, check_tryon, describe_pieces, describe_tryon, swap_with_llm
 from .catalog import GARMENTS
 from .postprocess import split_leak, swap_candidates, validate_swap
 from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
-                      CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse)
+                      CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse,
+                      TryOnRequest, TryOnResponse, TryOnVerdict)
 
 log = logging.getLogger("sensea")
 logging.basicConfig(level=logging.INFO)
@@ -260,6 +261,7 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
         tags_left=await u.left(user, "tag_month", lim["tag_month"]),
         products_left=await u.left(user, "product_month", lim.get("product_month", 0)),
         product_credits=await u.credits(user),
+        tryons_left=await _tryons_left(user, tier),
     )
 
 
@@ -630,12 +632,63 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     return CutoutResponse(cutout=cut, cutout_failed=cut is None, remaining=await usage().left(user, "cutout_month", limit))
 
 
+async def _tryons_left(user: str, tier: str) -> int:
+    lim = LIMITS[tier]
+    if not lim.get("tryon_month"):
+        return 0
+    return min(await usage().left(user, "tryon_month", lim["tryon_month"]),
+               await usage().left(user, "render_month", lim["render_month"]))
+
+
+@app.post("/v1/wardrobe/tryon", response_model=TryOnResponse)
+async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | None = Header(default=None),
+                       x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
+    """2-4 wardrobe pieces drawn on a model. Uses one of the month's try-ons and one of its images; both are given
+    back when nothing usable comes out (the daily attempt stays counted)."""
+    user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    if tier != "plus":
+        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    lim, u = LIMITS[tier], usage()
+    if not await u.take(user, "tryon_day", lim["tryon_day"]):
+        raise HTTPException(status_code=429, detail="TRYON_DAILY_LIMIT")
+    if not await u.take(user, "tryon_month", lim["tryon_month"]):
+        await u.give_back(user, "tryon_day")
+        raise HTTPException(status_code=429, detail="TRYON_LIMIT")
+    if not await u.take(user, "render_month", lim["render_month"]):
+        await u.give_back(user, "tryon_day")
+        await u.give_back(user, "tryon_month")
+        raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+    await u.log(user, "render", ip)
+    drawn = 0
+    try:
+        if images.render_enabled():
+            ai = llm_enabled()
+            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, describe_tryon if ai else None,
+                                                        check_tryon if ai else None)
+        else:
+            image, verdicts = images.demo_piece("try-on", req.pieces[0].color_hex), [TryOnVerdict(id=p.id) for p in req.pieces]
+    except Exception as exc:
+        log.warning("try-on failed: %s", type(exc).__name__)
+        image, verdicts = None, []
+    try:
+        await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > 1 else "tryon_done", tier)
+    except Exception:
+        pass
+    if image is None:
+        await u.give_back(user, "tryon_month")
+        await u.give_back(user, "render_month")
+        raise HTTPException(status_code=502, detail="TRYON_FAILED")
+    return TryOnResponse(image=image, provider="fal" if images.FAL_KEY else images.provider(), pieces=verdicts,
+                         remaining=await _tryons_left(user, tier))
+
+
 EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
     "trial_view", "trial_outfit", "trial_signup",
+    "tryon_view", "tryon_saved",  # done / redrawn / failed are counted by the server itself
     # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
     "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
     "trial_purchase_fail", "trial_converted", "trial_expired",
@@ -1033,7 +1086,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
 <h2>Bildirimler</h2><p>Bir kombini ya da görselini “Bildir” ile bildirdiğinde seçtiğin sebep, yazdığın not ve kombinin kısa özeti (başlık, duygu, parça adları, açıklama metni) hesabınla birlikte incelenmek üzere saklanır. Görselin kendisi saklanmaz. Bildirimler 90 gün sonra silinir.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
-<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle işlenir. Premium Plus'ta fotoğraf, beyaz fonda bir ürün fotoğrafına dönüştürülmek (ya da arka planı temizlenmek) için fal.ai'ye gönderilir; fotoğraftaki kişi (yüz, eller) sonuçtan çıkarılır ve Claude sonucu orijinal fotoğrafla karşılaştırarak kontrol eder. Fotoğraf bu servislerde saklanmaz (fal.ai'ye geçici yükleme bir saat içinde silinir); senkron için yalnızca küçültülmüş bir kopyası ile ürün fotoğrafı hesabında tutulur.</p>
+<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle işlenir. Premium Plus'ta fotoğraf, beyaz fonda bir ürün fotoğrafına dönüştürülmek (ya da arka planı temizlenmek) için fal.ai'ye gönderilir; fotoğraftaki kişi (yüz, eller) sonuçtan çıkarılır ve Claude sonucu orijinal fotoğrafla karşılaştırarak kontrol eder. "Model üzerinde dene"de seçtiğin gardırop fotoğrafları, yapay zekayla üretilen bir mankenin üzerinde çizilmek üzere aynı servislere (fal.ai ve Claude) gönderilir; çıkan görsel yalnızca cihazında kalır. Fotoğraf bu servislerde saklanmaz (fal.ai'ye geçici yükleme bir saat içinde silinir); senkron için yalnızca küçültülmüş bir kopyası ile ürün fotoğrafı hesabında tutulur.</p>
 <h2>Abonelikler ve ek paketler</h2><p>Ödemeler (abonelikler ve Premium Plus'taki tek seferlik ek ürün fotoğrafı paketleri) Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu ve paket satın alımlarını doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
 <h2>Kullanım istatistikleri ve hata raporları</h2><p>Uygulamanın nasıl kullanıldığını anlamak için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayılar olarak kaydedilir; kimlik, metin veya içerik kaydedilmez. Uygulama çökerse, teknik hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry'e gönderilir; yazdığın metinler ve fotoğraflar bu rapora eklenmez.</p>
 <h2>Konum</h2><p>Hava durumu özelliği açıksa yaklaşık konumun yalnızca cihazından Open-Meteo'ya hava durumu sorgusu için kullanılır; sunucumuza gönderilmez.</p>
@@ -1047,7 +1100,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce daily limits, your account identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
 <h2>Reports</h2><p>When you report an outfit or its photo, the reason you chose, your note and a short summary of the outfit (title, mood, piece names, description) are stored with your account for review. The image itself is not stored. Reports are deleted after 90 days.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
-<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour. On Premium Plus the photo is sent to fal.ai to turn it into a product shot on a white background (or to remove the background); any person in the photo (face, hands) is removed from the result, and Claude checks the result against your photo. The photo is not stored by those services (the temporary upload to fal.ai is deleted within an hour); only a small copy and the product shot are kept in your account for sync.</p>
+<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour. On Premium Plus the photo is sent to fal.ai to turn it into a product shot on a white background (or to remove the background); any person in the photo (face, hands) is removed from the result, and Claude checks the result against your photo. With "Try on a model", the wardrobe photos you choose are sent to the same services (fal.ai and Claude) to draw them on an AI-generated model; the resulting image stays on your device only. The photo is not stored by those services (the temporary upload to fal.ai is deleted within an hour); only a small copy and the product shot are kept in your account for sync.</p>
 <h2>Subscriptions and extra packs</h2><p>Payments (subscriptions and the one-time extra product photo packs on Premium Plus) are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and pack purchases and receives only your account's random ID and purchase information.</p>
 <h2>Usage statistics and crash reports</h2><p>To understand how the app is used, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.</p>
 <h2>Location</h2><p>If weather is on, your approximate location is used on your device only to request the weather from Open-Meteo; it is never sent to our server.</p>

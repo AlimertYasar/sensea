@@ -35,6 +35,10 @@ LIMITS = {
     "plus": {"recommend_day": int(os.getenv("SENSEA_PLUS_DAILY", "100")),
              "render_month": int(os.getenv("SENSEA_PLUS_RENDERS", "60")),
              "tag_month": int(os.getenv("SENSEA_PLUS_TAGS", "400")), "swap_day": 300,
+             # wardrobe pieces tried on a model; each one also uses one of the month's images (render_month)
+             "tryon_month": int(os.getenv("SENSEA_PLUS_TRYONS", "20")),
+             # attempts a day, failed ones too (never given back): caps the cost of photos that keep failing
+             "tryon_day": int(os.getenv("SENSEA_TRYON_ATTEMPTS_PER_DAY", "10")),
              # "remove background" retries for wardrobe photos, counted apart from tagging
              "cutout_month": int(os.getenv("SENSEA_PLUS_CUTOUTS", "200")),
              # wardrobe photo -> shop product shot, counted apart from tagging; failed shots are given back

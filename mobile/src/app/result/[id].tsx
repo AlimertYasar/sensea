@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -75,6 +75,7 @@ export default function Result() {
 
   const [showDraw, setShowDraw] = useState(false);
 
+  if (entry?.tryon) return <Redirect href={{ pathname: '/wardrobe/try', params: { id: entry.id } }} />;
   if (!entry) {
     return (
       <Screen>

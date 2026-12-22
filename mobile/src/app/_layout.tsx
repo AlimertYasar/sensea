@@ -194,6 +194,7 @@ function RootLayout() {
               name="wardrobe/add"
               options={{ presentation: "modal" }}
             />
+            <Stack.Screen name="wardrobe/try" options={{ animation: "slide_from_bottom" }} />
           </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />

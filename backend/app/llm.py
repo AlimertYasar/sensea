@@ -591,3 +591,86 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
     if verdict != "ok":
         log.info("product shot %s (%s): %s", verdict, garment, problem)
     return verdict, "" if problem.lower().rstrip(".") == "none" else problem
+
+
+# ---- try-on: wardrobe pieces on a model ---------------------------------------------
+TRYON_DESCRIBE_TOOL = {
+    "name": "describe_garments",
+    "description": "What makes each photographed garment recognisable, in the same order as the images.",
+    "input_schema": {
+        "type": "object",
+        "properties": {"garments": {"type": "array", "items": {"type": "string"},
+                                    "description": "English, max 25 words each: cut and looseness, collar or closure, "
+                                                   "fabric, pattern, and each logo or lettering with its place and "
+                                                   "colour. Only what is visible; no people, background or belt."}},
+        "required": ["garments"],
+    },
+}
+TRYON_BROKEN = ["missing", "other_garment", "colour", "logo_or_print", "cut", "detail", "none"]
+TRYON_CHECK_TOOL = {
+    "name": "compare_try_on",
+    "description": "How faithful each garment on the generated model is to the user's own photo.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "pieces": {"type": "array", "items": {"type": "object", "properties": {
+                "n": {"type": "integer"},
+                "problem": {"type": "string", "description": "English, max 120 chars: what differs, or 'none'"},
+                "broken": {"type": "string", "enum": TRYON_BROKEN, "description": "the most serious difference"},
+                "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"]},
+                "note": {"type": "string", "description": "The same difference for the user, in their language, plain "
+                                                          "words, max 60 characters; empty when ok"},
+            }, "required": ["n", "problem", "broken", "verdict", "note"]}},
+            "body": {"type": "string", "description": "English, max 120 chars: a clearly broken body (extra or missing "
+                                                      "limbs), more than one person, head or feet cut off, or 'none'"},
+        },
+        "required": ["pieces", "body"],
+    },
+}
+
+
+def _image_block(uri: str) -> dict:
+    head, data = uri.split(",", 1)
+    return {"type": "image", "source": {"type": "base64", "media_type": head[5:].split(";")[0] or "image/jpeg", "data": data}}
+
+
+def _clean(v, limit: int) -> str:
+    text = " ".join(str(v or "").split())[:limit]
+    return "" if text.lower().rstrip(".") in ("none", "ok") else text
+
+
+async def describe_tryon(photos: list[str], pieces) -> list[str] | None:
+    """English details (cut, pattern, logos) of each wardrobe photo, for the try-on prompt."""
+    names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_DESCRIBE_TOOL, max_tokens=500,
+                           content=[*map(_image_block, photos), {"type": "text", "text": f"Garments: {names}"}])
+    out = [_clean(x, 220) for x in r.get("garments", [])]
+    return out if len(out) == len(pieces) else None
+
+
+async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
+    """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
+    order asked, "body": reason or ""}."""
+    names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
+    text = (
+        f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
+        "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
+        "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
+        "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
+        "under another garment. Plain pieces the user did not list (t-shirt, trousers, sneakers) are allowed.\n"
+        f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
+    )
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=900,
+                           content=[*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}])
+    by_n = {int(p.get("n", 0)): p for p in r.get("pieces", []) if isinstance(p, dict)}
+    if not all(n in by_n for n in range(1, len(pieces) + 1)):
+        raise RuntimeError("comparison is missing a garment")
+    out = []
+    for n, piece in enumerate(pieces, 1):
+        p = by_n[n]
+        verdict = p.get("verdict") if p.get("verdict") in ("ok", "minor", "wrong") else "minor"
+        # a fault only counts as one when the verdict agrees
+        broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
+        out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
+                    "problem": _clean(p.get("problem"), 160), "note": "" if verdict == "ok" else _clean(p.get("note"), 80)})
+    return {"pieces": out, "body": _clean(r.get("body"), 160)}
