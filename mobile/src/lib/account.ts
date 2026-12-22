@@ -5,6 +5,7 @@ import { track } from './monitoring';
 import { purchasesLogIn, purchasesLogOut } from './purchases';
 import { clearSession, saveSession, updateAccount, useSession } from './session';
 import { useStore } from './store';
+import { clearTryon } from './tryonStore';
 import { resetSync, syncNow } from './sync';
 
 /** Re-read the account (name, sign-in methods, granted tier) and apply its tier. */
@@ -36,6 +37,7 @@ async function forgetHere() {
   await googleSignOut();
   await purchasesLogOut();
   useStore.getState().wipeAccountData();
+  clearTryon();
   useSession.setState({ authMode: 'login', skippedWelcome: false });
 }
 

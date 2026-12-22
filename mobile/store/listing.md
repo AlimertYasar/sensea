@@ -48,7 +48,7 @@ Sensea Premium Plus (aylık):
 • Gardırop fotoğrafların beyaz fonda, mağaza tarzı ürün fotoğrafına dönüşsün (ayda 150, istersen ek paket)
 • Kombinler kendi dolabından kurulsun
 • Kendi parçalarınla yapay zeka fotoğrafları (ayda 60)
-• Model üzerinde dene: seçtiğin parçaları manken giysin (ayda 20, 60 fotoğrafın içinden)
+• Model üzerinde dene: mankeni kendi kıyafetlerinle giydir (60 fotoğrafın içinden)
 
 Abonelikler aylık otomatik yenilenir; istediğin zaman Google Play ya da App Store'dan iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 3 gerçekçi görsel hakkın var.
 
@@ -108,7 +108,7 @@ Sensea Premium Plus (monthly):
 • Wardrobe photos turned into shop-style product shots on white (150 a month, extra packs available)
 • Outfits built from your own closet
 • AI photos with your own pieces (60 a month)
-• Try on a model: a model wears the pieces you pick (20 a month, part of the 60 photos)
+• Try on a model: dress a model in your own clothes (part of the 60 photos)
 
 Subscriptions renew monthly; cancel any time in Google Play or the App Store. The free plan includes 3 outfits a day and 3 realistic photos a week.
 

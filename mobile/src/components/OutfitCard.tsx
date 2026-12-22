@@ -1,18 +1,16 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
-import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
 import { TOP_ROW, trayRows } from '@/lib/tray';
 import type { Outfit } from '@/lib/types';
 import { Garment } from './garments';
 import { HangerIcon } from './HangerIcon';
-import { MoodLight } from './MoodLight';
 import { Check } from './Selection';
 import { Tray } from './Tray';
 import { Txt } from './ui';
@@ -48,8 +46,7 @@ export function shortDate(ts: number, locale: string) {
 }
 
 /**
- * One outfit as a card: a small strip of light in the outfit's feelings on top, then the model photo or the drawn
- * pieces on the board, then its name, feeling and short date.
+ * One outfit as a card: the model photo or the drawn pieces on the board, then its name, feeling and short date.
  */
 export function OutfitCard({
   item,
@@ -74,7 +71,6 @@ export function OutfitCard({
   const t = useT();
   const locale = useLocale();
   const { entry, index } = item;
-  const moods = useMemo(() => (entry.tryon ? CALM_MOODS : moodsOf(entry.rec.emotions)), [entry.tryon, entry.rec.emotions]);
   const o = entry.rec.outfits[index];
   if (!o) return null;
   const photo = entry.renders?.[index];
@@ -129,8 +125,6 @@ export function OutfitCard({
           </Txt>
         </View>
       </View>
-      {/* the outfit's feelings as a small strip of light along the bottom */}
-      <MoodLight moods={moods} seed={seedOf(`${entry.id}:${index}`)} horizon={0.75} height={compact ? 48 : 56} animate={false} />
     </Pressable>
   );
 }

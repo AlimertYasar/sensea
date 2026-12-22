@@ -1,38 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canTryOn, togglePick, tryonEntry, tryonPhoto } from '../src/lib/tryon.ts';
+import { layerOf, lookKey, planStep, toggle, tryonEntry, tryonPhoto } from '../src/lib/tryon.ts';
 import { allOutfits, facets, filterOutfits, groupByDay, isSaved, NO_FILTER, outfitHref } from '../src/lib/journal.ts';
 
 const w = (id, slot, over = {}) => ({ id, slot, type: 'x', name: id, color_hex: '#112233', color_name: 'mavi', warmth: 'medium', photoUri: `${id}.jpg`, createdAt: 1, ...over });
 const ids = (l) => l.map((p) => p.id);
 
-test('one piece per place: a second top replaces the first, tapping again takes it off', () => {
-  let p = togglePick([], w('t1', 'top'));
-  p = togglePick(p, w('s1', 'shoes'));
-  p = togglePick(p, w('b1', 'bottom'));
-  assert.deepEqual(ids(p), ['t1', 'b1', 's1']); // head to toe
-  p = togglePick(p, w('t2', 'top'));
-  assert.deepEqual(ids(p), ['t2', 'b1', 's1']);
-  assert.deepEqual(ids(togglePick(p, w('b1', 'bottom'))), ['t2', 's1']);
+const tee = w('tee', 'top', { type: 'tshirt' });
+const hoodie = w('hoodie', 'top', { type: 'hoodie' });
+const knit = w('knit', 'top', { type: 'knit' });
+const coat = w('coat', 'outer', { type: 'coat' });
+const jeans = w('jeans', 'bottom', { type: 'jeans' });
+const dressy = w('dress', 'one_piece', { type: 'dress' });
+const shoes = w('shoes', 'shoes', { type: 'sneakers' });
+
+test('a sweater goes over a T-shirt and a coat over both; another sweater replaces the first', () => {
+  let p = [tee, hoodie, coat, jeans].reduce(toggle, []);
+  assert.deepEqual(ids(p), ['tee', 'hoodie', 'coat', 'jeans']);
+  p = toggle(p, knit);
+  assert.deepEqual(ids(p), ['tee', 'knit', 'coat', 'jeans']);
+  assert.deepEqual(ids(toggle(p, coat)), ['tee', 'knit', 'jeans']); // tapped again: off
+  assert.equal(layerOf(w('c', 'outer', { type: 'cardigan' })), 'mid');
 });
 
-test('a dress replaces the top and the bottom, and the other way round', () => {
-  const p = togglePick([w('t', 'top'), w('b', 'bottom'), w('s', 'shoes')], w('d', 'one_piece'));
-  assert.deepEqual(ids(p), ['d', 's']);
-  assert.deepEqual(ids(togglePick(p, w('b2', 'bottom'))), ['b2', 's']);
+test('a dress replaces the T-shirt and the trousers, not the sweater or the shoes', () => {
+  assert.deepEqual(ids(toggle([tee, knit, jeans, shoes], dressy)), ['knit', 'dress', 'shoes']);
+  assert.deepEqual(ids(toggle([dressy, shoes], jeans)), ['jeans', 'shoes']);
 });
 
-test('at most four pieces, but a swap in a taken place still works', () => {
-  const four = [w('t', 'top'), w('o', 'outer'), w('b', 'bottom'), w('s', 'shoes')];
-  assert.equal(togglePick(four, w('a', 'accessory')), four);
-  assert.deepEqual(ids(togglePick(four, w('s2', 'shoes'))), ['t', 'o', 'b', 's2']);
+test('adding or swapping a layer is drawn over the current look', () => {
+  assert.deepEqual(planStep([], [tee]), { over: false, add: [tee], worn: [], replaced: [], drawings: 1 });
+  assert.deepEqual(planStep([tee], [tee, hoodie]), { over: true, add: [hoodie], worn: [tee], replaced: [], drawings: 1 });
+  assert.deepEqual(planStep([tee, hoodie], [tee, knit]), { over: true, add: [knit], worn: [tee], replaced: [hoodie], drawings: 1 });
 });
 
-test('the card needs photos for two different places', () => {
-  assert.equal(canTryOn([w('a', 'top'), w('b', 'top')]), false);
-  assert.equal(canTryOn([w('a', 'top'), w('b', 'one_piece')]), false);
-  assert.equal(canTryOn([w('a', 'top'), w('b', 'shoes', { photoUri: '' })]), false);
-  assert.equal(canTryOn([w('a', 'top'), w('b', 'shoes')]), true);
+test('taking something off starts again from the bare model', () => {
+  const s = planStep([tee, hoodie, jeans], [tee, jeans]);
+  assert.equal(s.over, false);
+  assert.deepEqual(ids(s.add), ['tee', 'jeans']);
+  assert.equal(planStep([dressy], [jeans]).over, false); // the dress covered more than the jeans do
+});
+
+test('more than three pieces take two drawings', () => {
+  assert.equal(planStep([], [tee, hoodie, jeans]).drawings, 1);
+  assert.equal(planStep([], [tee, hoodie, coat, jeans, shoes]).drawings, 2);
+});
+
+test('the same pieces are the same look', () => {
+  assert.equal(lookKey([tee, jeans]), lookKey([jeans, tee]));
 });
 
 test('the original photo is sent, not the product shot', () => {

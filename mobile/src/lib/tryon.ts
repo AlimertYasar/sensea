@@ -1,33 +1,56 @@
-// "Try on a model": which wardrobe pieces may be worn together and how a finished try-on is kept in "My outfits".
+// "Try on a model": dressing a model in wardrobe pieces, layer by layer, and how a finished look is kept in "My outfits".
 // Pure (no React Native imports) so it can be tested with `node --test`.
-import type { Entry, OutfitItem, Slot, TryonVerdict, WardrobeItem } from './types';
+import type { Entry, OutfitItem, TryonVerdict, WardrobeItem } from './types';
 
-export const TRYON_MIN = 2;
-/** The image model takes at most four reference photos. */
-export const TRYON_MAX = 4;
-export const TRYON_SLOTS: Slot[] = ['top', 'outer', 'bottom', 'one_piece', 'shoes', 'accessory'];
+export type Layer = 'base' | 'mid' | 'outer' | 'bottom' | 'one_piece' | 'shoes' | 'accessory';
+/** The order of the picker; also head to toe for a saved look. */
+export const LAYERS: Layer[] = ['base', 'mid', 'outer', 'bottom', 'one_piece', 'shoes', 'accessory'];
+/** Pieces one drawing can put on (the server's PER_DRAWING): more take a second one. */
+export const PER_DRAWING = 3;
+
+type Piece = Pick<WardrobeItem, 'id' | 'slot' | 'type'>;
+
+/** Where a piece sits, so a sweater goes over a T-shirt instead of replacing it. Twin of `tryon_layer` on the server. */
+export function layerOf({ slot, type }: Pick<WardrobeItem, 'slot' | 'type'>): Layer {
+  if (type === 'knit' || type === 'hoodie' || type === 'cardigan') return 'mid';
+  return slot === 'top' ? 'base' : slot;
+}
 
 /** The photo sent to be drawn: always the user's own one; the cleaned pictures only if it isn't on this phone. */
 export const tryonPhoto = (w: Pick<WardrobeItem, 'photoUri' | 'cutoutUri' | 'cleanUri'>) => w.photoUri || w.cutoutUri || w.cleanUri || '';
 
-const clash = (a: Slot, b: Slot) =>
-  a === b || (a === 'one_piece' && (b === 'top' || b === 'bottom')) || (b === 'one_piece' && (a === 'top' || a === 'bottom'));
+const clash = (a: Layer, b: Layer) =>
+  a === b || (a === 'one_piece' && (b === 'base' || b === 'bottom')) || (b === 'one_piece' && (a === 'base' || a === 'bottom'));
 
-/**
- * Piece tapped: picks it, or takes it off again. One piece per place on the body, so a second top replaces the first
- * and a dress replaces the top and the bottom. Returns the same list when four pieces are on and nothing makes room.
- */
-export function togglePick<W extends Pick<WardrobeItem, 'id' | 'slot'>>(picked: W[], item: W): W[] {
-  if (picked.some((p) => p.id === item.id)) return picked.filter((p) => p.id !== item.id);
-  const rest = picked.filter((p) => !clash(p.slot, item.slot));
-  if (rest.length >= TRYON_MAX) return picked;
-  return [...rest, item].sort((a, b) => TRYON_SLOTS.indexOf(a.slot) - TRYON_SLOTS.indexOf(b.slot));
+/** Piece tapped: on it goes (instead of what it can't be worn with: another one of its layer, a dress with trousers), or off again. */
+export function toggle<P extends Piece>(list: P[], item: P): P[] {
+  if (list.some((p) => p.id === item.id)) return list.filter((p) => p.id !== item.id);
+  return [...list.filter((p) => !clash(layerOf(p), layerOf(item))), item].sort((a, b) => LAYERS.indexOf(layerOf(a)) - LAYERS.indexOf(layerOf(b)));
 }
 
-/** Are there pieces for at least two places on the body? (Otherwise there is nothing to try on together.) */
-export function canTryOn(wardrobe: Pick<WardrobeItem, 'id' | 'slot' | 'photoUri' | 'cutoutUri' | 'cleanUri'>[]): boolean {
-  const usable = wardrobe.filter(tryonPhoto);
-  return usable.some((a) => usable.some((b) => !clash(a.slot, b.slot)));
+/** The same pieces are the same look, in whatever order they were put on. */
+export const lookKey = (pieces: Pick<WardrobeItem, 'id'>[]) => pieces.map((p) => p.id).sort().join('|');
+
+export interface Step<P> {
+  /** draw over the look so far, or start again from the bare model */
+  over: boolean;
+  add: P[];
+  worn: P[];
+  replaced: P[];
+  drawings: number;
+}
+
+/**
+ * How to get from one look to the next. Pieces are added over the current image, a swap in the same layer included. When
+ * something comes off without being replaced there, what was under it has to be drawn anew: start from the bare model.
+ */
+export function planStep<P extends Piece>(from: P[], to: P[]): Step<P> {
+  const has = (l: P[], p: P) => l.some((x) => x.id === p.id);
+  const add = to.filter((p) => !has(from, p));
+  const gone = from.filter((p) => !has(to, p));
+  const over = from.length > 0 && add.length > 0 && gone.every((g) => add.some((a) => layerOf(a) === layerOf(g)));
+  const put = over ? add : to;
+  return { over, add: put, worn: over ? from.filter((p) => has(to, p)) : [], replaced: over ? gone : [], drawings: Math.ceil(put.length / PER_DRAWING) };
 }
 
 /**

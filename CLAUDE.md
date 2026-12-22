@@ -35,7 +35,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
 | `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
 | `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, gardırop ürün fotoğrafı (`product_photo`, ortak stil `PACKSHOT_STYLE`), gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
-| `tryon.py` | "Model üzerinde dene": gardırop parçalarını mankene çizme, Claude karşılaştırması, tek yeniden çizim |
+| `tryon.py` | "Model üzerinde dene": mankeni gardırop parçalarıyla adım adım giydirme (katmanlar), Claude karşılaştırması, tek yeniden çizim |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
 | `admin.py` | Panel HTML'i, istatistikler, Bildirimler (çözüldü işareti), mağaza inceleme hesabı kartı, güvenlik/etkinlik görünümü, herkese açık oylama sayfası (`/s/<id>`) |
@@ -48,7 +48,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Limitler (`entitlements.LIMITS`):**
   - Ücretsiz: günde 3 kombin, haftada 3 gerçekçi görsel (`render_week`, sadece giriş yapmış hesaplar).
   - Premium: günde 60 kombin, ayda 30 görsel (`SENSEA_PREMIUM_RENDERS`).
-  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 150 ürün fotoğrafı (`product_month`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH`), günde 20 ürün fotoğrafı denemesi (`product_day`, `SENSEA_PRODUCT_ATTEMPTS_PER_DAY`; başarısız ve "Tekrar dene" dahil, geri verilmez), ücretli ek paketler, ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`), ayda 20 model üzerinde deneme (`tryon_month`, `SENSEA_PLUS_TRYONS`; 60 görselin içinden düşer), günde 10 deneme isteği (`tryon_day`, `SENSEA_TRYON_ATTEMPTS_PER_DAY`; başarısızlar dahil).
+  - Plus: günde 100 kombin, ayda **60** görsel (`SENSEA_PLUS_RENDERS`), ayda 400 gardırop etiketleme, ayda 150 ürün fotoğrafı (`product_month`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH`), günde 20 ürün fotoğrafı denemesi (`product_day`, `SENSEA_PRODUCT_ATTEMPTS_PER_DAY`; başarısız ve "Tekrar dene" dahil, geri verilmez), ücretli ek paketler, ayda 200 ayrı arka plan kaldırma (`cutout_month`, `SENSEA_PLUS_CUTOUTS`), model üzerinde deneme 60 görselin içinden düşer (`tryon_month` 60, `SENSEA_PLUS_TRYONS`), günde 30 deneme çizimi (`tryon_day`, `SENSEA_TRYON_ATTEMPTS_PER_DAY`; başarısızlar dahil).
   - Limit değişirse `i18n.ts`'deki paywall metinlerini ve `mobile/store/listing.md`'yi de güncelle. "Sınırsız" yazma.
 - **Bot koruması:**
   - Ağ başına günde 3 yeni hesap (`SENSEA_SIGNUPS_PER_IP`).
@@ -82,7 +82,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Günlük takvim odaklı: ay takvimi, kayıtlı günler o günün baskın duygusunun renginde dolu, hafif parlayan daireler (`dayDominant`: en sık duygu, eşitlikte toplam oran; yazı rengi `inkOn`). Bugün vurgu renginde halka, gelecek günler soluk. Birden çok kayıt olan günde küçük noktalar. Altında "ayın ışığı" bandı (ayın bütün duygularıyla `MoodLight`, `monthMoods`) ve üç rakam: en sık duygu, duygu kaydı, gün.
   - Güne dokununca: tek kayıt varsa kombin açılır, birden çoksa takvimin altında o günün listesi (seç/sil). Gün seçili değilken ayın özeti ve aylık rapor bağlantısı.
   - Kombinlerim (`/saved` rotası, ekran adı "Kombinlerim"): üstte "Tümü" (varsayılan) ve "Kaydedilenler" sekmesi (`?tab=saved`). Tümü = her girişin her kombini (deneme dahil), en yeni üstte, ay başlıklı iki sütunlu FlatList (`allOutfits`, `monthRows`).
-  - Kart (`components/OutfitCard.tsx`): üstte render fotoğrafı ya da tepside 2x2 parça çizimleri, gardırop/kalp rozetleri; ad, duygu, kısa tarih; en altta o kombinin duygularından küçük, durağan ışık şeridi (`MoodLight`, 56px; sahibi şeridin altta olmasını istedi). `o` parametresiyle doğru kombini açar.
+  - Kart (`components/OutfitCard.tsx`): üstte render fotoğrafı ya da tepside 2x2 parça çizimleri, gardırop/kalp rozetleri; ad, duygu, kısa tarih. Kartta ışık şeridi yok (sahibi kaldırttı, 23 Aralık 2026). `o` parametresiyle doğru kombini açar.
   - Filtre çipleri (sadece listede olanlar, `facets`): duygu (renk noktalı, baskın duygu), etkinlik, "Görselli", "Gardırobumdan"; çoklu seçim, "Temizle" (`filterOutfits`: kategori içinde VEYA, kategoriler arası VE). Arama: kombin adı, parça adı, renk adı; büyük/küçük harf ve Türkçe karakter duyarsız (`fold`, `searchOutfits`).
   - Seçim modu iki sekmede: Kaydet (`saveMany`), Kaydedilenlerden çıkar (`unsave`), Sil (onaylı `removeEntries`, girişin tamamı).
   - Giriş noktaları: alt menüdeki "KOMBİNLER", Profil'deki "Kombinlerim" satırı, Bugün ekranının altındaki "Son kombinlerin" şeridi (son 6 + "Tümünü gör"; kombin yoksa gizli). Testler `mobile/tests/outfits.test.mjs`.
@@ -122,11 +122,13 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - **Ek paketler (tüketilebilir mağaza ürünü, sadece Plus):** `sensea_products_30` (30 fotoğraf, önerilen 49,99 TL) ve `sensea_products_100` (100 fotoğraf, 129,99 TL); `SENSEA_PRODUCT_PACKS` (`id:adet`) ve `mobile/src/lib/purchases.ts` `PRODUCT_PACKS` aynı olmalı. Haklar süresiz, aylık haklar bitince kullanılır. Uygulama satın alır (`buyPack`), sonra `POST /v1/wardrobe/credits` sunucuda RevenueCat `non_subscriptions`'tan okuyup her mağaza işlemini bir kez ekler (`product_credits`, `credit_purchases` tabloları). Gardırop ekranı açılınca da senkronlanır (ödemeden hemen sonra kapanan uygulama için). Paywall paneli aylık hak + paket bittiğinde (günlük sınırda değil) gardırop ekranında çıkar. Web'de mağaza yok; `EXPO_PUBLIC_FAKE_PACKS=1` sadece yerel web derlemesinde örnek paket gösterir. Olay: `product_pack`.
   - Sayaç: `events` tablosunda `product_cheap` / `product_fallback` / `product_failed`; admin panelinde "Ürün fotoğrafı · 30 gün" kartı (ucuz %x, yedek %y, başarısız %z).
   - Uygulama (`wardrobe/add.tsx`): "Ürün fotoğrafı hazırlanıyor" katmanı (Vazgeç), Önce/Sonra paneli ("Bunu kullan" / "Tekrar dene" / "Orijinal fotoğrafı kullan"); seçilen `cutoutUri`, orijinal `photoUri`. Eski parçada "Ürün fotoğrafına çevir" + "Bu ay N hakkın kaldı". Betikler (gerçek anahtar ister, ücretli): `python -m evals.product_compare` (model karşılaştırma), `python -m evals.product_pipeline` (canlıdaki akışın aynısı, aynı fotoğrafı `--repeat` kez; ret sebepleri ve reddedilen görseller dahil). Testler `backend/tests/test_product_photo.py`.
-- **Model üzerinde dene (`tryon.py`, `mobile/src/app/wardrobe/try.tsx`, saf mantık `src/lib/tryon.ts`, Plus):**
-  - Akış: gardırop ekranındaki kart (en az iki farklı türde parça varsa) → parça seç (2–4, her türden bir; elbise üst ve altın yerine geçer) → bekleme (~40 sn) → sonuç. Sahibi parçaları görselin üstüne yerleştiren anında sürümü denedi ve istemedi ("yerleştirme güzel durmuyor"): manken baştan çizilir. Bu ekranlarda parça çizimi (`Garment`) kullanılmaz.
-  - `POST /v1/wardrobe/tryon`: orijinal fotoğraflar (`photoUri`) referans, her fotoğraf prompt'ta kendi parçasıyla eşlenir, logo/desen korunur; seçilmeyen üst/alt/ayakkabı düz parçayla tamamlanır. Model `SENSEA_TRYON_MODEL` (varsayılan `fal-ai/flux-2/edit`, en fazla 4 referans; `flux-2-pro/edit` aynı prompt'u reddetti). Önce Claude parçaları tarif eder (`describe_tryon`), sonra sonucu orijinallerle karşılaştırır (`check_tryon`).
-  - Yeniden çizim en fazla bir kez ve sadece ciddi hatada (parça yok, başka parça, yanlış renk, bozuk vücut); iyi olan gösterilir. Küçük farklar çizdirilmez, sonuçta parça parça yazılır ("Aslına uygun" / "Topuk deseni farklı"), çünkü ikinci çizim maliyeti ikiye katlar. Vücut iki kez bozuksa ya da çizim hata verirse 502 `TRYON_FAILED`, iki hak da geri verilir.
-  - Kaydedilen deneme `tryon` alanlı bir günlük girişidir ama duygusu yoktur: Kombinlerim'de görünür (kalp dolu), günlük, rapor, haftalık özet, görevler ve duygu/etkinlik filtrelerine girmez (`feelingEntries`, `!e.tryon`). Kartlar `outfitHref` ile doğru ekrana gider. Kaydedilmeden çıkışta onay istenir; görsel sadece cihazda kalır.
+- **Model üzerinde dene (`tryon.py`; `components/TryOnTab.tsx`, `src/lib/tryonStore.ts`, saf mantık `src/lib/tryon.ts`; Plus):**
+  - Gardırop ekranında ikinci sekme (`/wardrobe?tab=try`). Sade atlet ve şortlu bir manken; giydirme oyunu gibi, dokunulan parça hemen mankene giydirilir, tekrar dokununca çıkar. "Çoklu seçim" açıkken her türden bir parça seçilir, "Giydir" hepsini birlikte giydirir. Manken asla çıplak gösterilmez (mağaza kuralı). Sahibi parçaları görselin üstüne yerleştiren anında sürümü denedi ve istemedi: her adım yeniden çizilir.
+  - Katmanlar (`layerOf` / `tryon_layer`, ikisi aynı olmalı): `base` (tişört, gömlek, bluz), `mid` (kazak, sweat, hırka), `outer`, `bottom`, `one_piece` (`base` ve `bottom` yerine), `shoes`, `accessory`. Katman başına bir parça; aynı katmandaki yeni parça eskisinin yerine geçer.
+  - `planStep`: ekleme ve aynı katmanda değiştirme eldeki görselin üstüne çizilir (`base_b64`); yerine bir şey gelmeden çıkarılan parçada boş mankenden baştan çizilir. Çizilmiş görünümler bellekte durur (`made`): geri alma ve aynı parçalara dönme ücretsiz ve anında. Çizim sürerken sekme değişse de devam eder.
+  - `POST /v1/wardrobe/tryon`: orijinal fotoğraflar (`photoUri`) referans. Çizim başına en fazla 3 parça (4. referans manken; `PER_DRAWING` iki tarafta aynı), fazlası ikinci çizim. Her çizim 1 deneme + 1 görsel hakkı; olmazsa 502 `TRYON_FAILED`, ikisi de geri verilir (günlük sayaç hariç). Modeller `SENSEA_TRYON_MODELS` (varsayılan `fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit`; `flux-2-pro/edit` prompt'u reddetti). Ciddi hatada (parça yok, başka parça, yanlış renk, bozuk vücut) bir kez güçlü modelle yeniden çizilir; küçük farklar sadece yazılır.
+  - Manken fotoğrafları `backend/app/assets/tryon/<fit>.jpg`, `GET /v1/tryon/model/{fit}`. Üretme ve gerçek anahtarla deneme (ücretli): `python -m evals.tryon_models`.
+  - Kaydedilen deneme `tryon` alanlı bir günlük girişidir ama duygusu yoktur: Kombinlerim'de görünür (kalp dolu), günlük, rapor, haftalık özet, görevler ve duygu/etkinlik filtrelerine girmez (`feelingEntries`, `!e.tryon`). Kartlar `outfitHref` ile doğru ekrana gider. Kayıtlı deneme `wardrobe/try.tsx`'te açılır, "Bununla devam et" sekmeye taşır; görsel sadece cihazda kalır.
   - Olaylar: `tryon_view`, `tryon_saved`; sunucu sayar: `tryon_done`, `tryon_redrawn`, `tryon_failed`. Testler `backend/tests/test_tryon.py`, `mobile/tests/tryon.test.mjs`.
 - **Toplu parça ekleme (`components/BatchAdd.tsx`, saf mantık `src/lib/batch.ts`, Plus):**
   - `wardrobe/add` ekranında "Birden fazla fotoğraf seç": tek seferde en fazla 20 (`BATCH_MAX`, günlük ürün fotoğrafı sınırıyla aynı), her fotoğrafta tek parça, kırpma yok (tekli seçimde var).
@@ -189,7 +191,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Işık (`components/MoodLight.tsx`, imza):**
   - Props: `moods` ({key, share}[]), `seed`, `horizon`, `height`, `fadeTo` (alt kısım sayfa rengine erir), `animate`, `radius`. Şerit sayısı pay×10 (en az 2), en fazla 4 duygu; koyu duygu renkleri gecede görünsün diye açılır (`glowColor`).
   - Telefonda `@shopify/react-native-skia` (Reanimated `useFrameCallback`, 30 fps sınırı, ekran odakta değilken ya da uygulama arka plandayken durur, "Hareketi azalt" açıksa tek kare). Web'de `MoodLight.web.tsx` tarayıcının 2D canvas'ı (CanvasKit yüklenmez: ~7 MB wasm, gzip 2,9 MB tasarruf); görünmezken ve arka plan sekmesinde durur.
-  - Saf hesap `src/lib/moodLight.ts` (`buildRibbons`, `ribbonY`, `moodsOf`, `monthMoods`, `seedOf`, `CALM_MOODS`), testler `mobile/tests/moodLight.test.mjs`. Kartlarda (Kombinlerim, Son kombinler) ışık durağan (`animate={false}`).
+  - Saf hesap `src/lib/moodLight.ts` (`buildRibbons`, `ribbonY`, `moodsOf`, `monthMoods`, `seedOf`, `CALM_MOODS`), testler `mobile/tests/moodLight.test.mjs`. Kombin kartlarında ışık yok.
 - **ESLint (React Compiler kuralları):**
   - Render sırasında `ref.current` yazma.
   - Bileşeni başka bir bileşenin içinde tanımlama.
@@ -246,7 +248,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - Admin ve veritabanı: `SENSEA_ADMIN_KEY`, `CF_ACCOUNT_ID` + `CF_D1_DATABASE_ID` + `CF_API_TOKEN` (D1)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
-  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_PLUS_TRYONS` (20), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (10); model `SENSEA_TRYON_MODEL` (isteğe bağlı)
+  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30); model `SENSEA_TRYON_MODELS` (isteğe bağlı)
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
@@ -260,7 +262,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 | Parça değiştirme | ~0,02 TL |
 | Tam görünüm (model + 4 parça + kontroller) | ~3,3 TL |
 | Parça değişince yeniden çekim | ~2 TL |
-| Model üzerinde deneme (2–4 parça, FLUX.2 edit + Claude; yeniden çizilirse iki katı) | ~2–3,5 TL |
+| Model üzerinde deneme, çizim başına (FLUX.2 flash + Claude; tahmin, gerekirse FLUX.2 edit) | ~1 TL (en kötü ~3 TL) |
 | Gardırop ürün fotoğrafı (FLUX.2 flash + kontrol + şeffaf fon; gerekirse FLUX.2 edit) | ~0,6–0,8 TL (en kötü ~2,8 TL) |
 
 Fiyatlar ve kur değişir; kullanıcıya rakam vermeden önce güncel değerleri kontrol et.

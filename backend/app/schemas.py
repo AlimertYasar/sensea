@@ -177,6 +177,14 @@ class RenderResponse(BaseModel):
 
 
 # ---- premium plus: try wardrobe pieces on a model ---------------------------------
+def tryon_layer(slot: str, type_: str) -> str:
+    """Where a piece sits on the model, so a sweater goes over a T-shirt instead of replacing it. Twin of `layerOf` in
+    the app (src/lib/tryon.ts)."""
+    if type_ in ("knit", "hoodie", "cardigan"):
+        return "mid"
+    return "base" if slot == "top" else slot
+
+
 class TryOnPiece(BaseModel):
     id: str = Field(max_length=40)
     slot: Slot
@@ -187,16 +195,28 @@ class TryOnPiece(BaseModel):
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
+class TryOnWorn(BaseModel):
+    """A piece the model in `base_b64` already wears (or wore, in `replaced`): only named in the prompt."""
+    slot: Slot
+    type: str = Field(max_length=40)
+    color_hex: str
+
+    _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
+
+
 class TryOnRequest(BaseModel):
-    pieces: list[TryOnPiece] = Field(min_length=2, max_length=4)
+    pieces: list[TryOnPiece] = Field(min_length=1, max_length=6)  # to put on now, one per layer
+    base_b64: Optional[str] = Field(default=None, min_length=100, max_length=1_500_000)  # the look so far; None: our own model
+    worn: list[TryOnWorn] = Field(default=[], max_length=6)  # stays on
+    replaced: list[TryOnWorn] = Field(default=[], max_length=6)  # comes off, one of `pieces` takes its place
     fit: Fit = "unisex"
     locale: Locale = "tr"
 
     @model_validator(mode="after")
-    def _one_per_slot(self):
-        slots = [p.slot for p in self.pieces]
-        if len(set(slots)) != len(slots) or ("one_piece" in slots and {"top", "bottom"} & set(slots)):
-            raise ValueError("one piece per slot")
+    def _one_per_layer(self):
+        layers = [tryon_layer(p.slot, p.type) for p in (*self.pieces, *self.worn)]
+        if len(set(layers)) != len(layers) or ("one_piece" in layers and {"base", "bottom"} & set(layers)):
+            raise ValueError("one piece per layer")
         return self
 
 

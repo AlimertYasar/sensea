@@ -640,43 +640,54 @@ async def _tryons_left(user: str, tier: str) -> int:
                await usage().left(user, "render_month", lim["render_month"]))
 
 
+@app.get("/v1/tryon/model/{fit}")
+def tryon_model(fit: Fit):
+    """The model nothing is worn on yet (one plain photo per fit, the same for everybody)."""
+    data = tryon.stock_photo(fit)
+    if not data:
+        raise HTTPException(status_code=404)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.post("/v1/wardrobe/tryon", response_model=TryOnResponse)
 async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                        x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
-    """2-4 wardrobe pieces drawn on a model. Uses one of the month's try-ons and one of its images; both are given
-    back when nothing usable comes out (the daily attempt stays counted)."""
+    """Puts 1-6 wardrobe pieces on the model, over what it already wears. Up to three pieces are one drawing; each
+    drawing uses one of the month's try-ons and one of its images. Both are given back when nothing usable comes out
+    (the daily attempts stay counted)."""
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
-    lim, u = LIMITS[tier], usage()
-    if not await u.take(user, "tryon_day", lim["tryon_day"]):
-        raise HTTPException(status_code=429, detail="TRYON_DAILY_LIMIT")
-    if not await u.take(user, "tryon_month", lim["tryon_month"]):
-        await u.give_back(user, "tryon_day")
-        raise HTTPException(status_code=429, detail="TRYON_LIMIT")
-    if not await u.take(user, "render_month", lim["render_month"]):
-        await u.give_back(user, "tryon_day")
-        await u.give_back(user, "tryon_month")
-        raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+    lim, u, need = LIMITS[tier], usage(), tryon.drawings(len(req.pieces))
+    taken: list[str] = []
+
+    async def back(kinds):
+        for k in kinds:
+            await u.give_back(user, k)
+
+    for kind, code in (("tryon_day", "TRYON_DAILY_LIMIT"), ("tryon_month", "TRYON_LIMIT"), ("render_month", "RENDER_LIMIT")):
+        for _ in range(need):
+            if not await u.take(user, kind, lim[kind]):
+                await back(taken)  # nothing was tried
+                raise HTTPException(status_code=429, detail=code)
+            taken.append(kind)
     await u.log(user, "render", ip)
     drawn = 0
     try:
         if images.render_enabled():
             ai = llm_enabled()
-            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, describe_tryon if ai else None,
-                                                        check_tryon if ai else None)
+            image, verdicts, drawn = await tryon.try_on(req, describe_tryon if ai else None, check_tryon if ai else None)
         else:
             image, verdicts = images.demo_piece("try-on", req.pieces[0].color_hex), [TryOnVerdict(id=p.id) for p in req.pieces]
     except Exception as exc:
         log.warning("try-on failed: %s", type(exc).__name__)
         image, verdicts = None, []
     try:
-        await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > 1 else "tryon_done", tier)
+        await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > need else "tryon_done", tier)
     except Exception:
         pass
     if image is None:
-        await u.give_back(user, "tryon_month")
-        await u.give_back(user, "render_month")
+        await back(k for k in taken if k != "tryon_day")
         raise HTTPException(status_code=502, detail="TRYON_FAILED")
     return TryOnResponse(image=image, provider="fal" if images.FAL_KEY else images.provider(), pieces=verdicts,
                          remaining=await _tryons_left(user, tier))

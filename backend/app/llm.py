@@ -648,7 +648,7 @@ async def describe_tryon(photos: list[str], pieces) -> list[str] | None:
     return out if len(out) == len(pieces) else None
 
 
-async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
+async def check_tryon(photos: list[str], image: str, pieces, locale: str, worn: str = "") -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
     order asked, "body": reason or ""}."""
     names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
@@ -657,7 +657,8 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
         "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
         "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
-        "under another garment. Plain pieces the user did not list (t-shirt, trousers, sneakers) are allowed.\n"
+        "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
+        + (f"The model should also still wear: {worn}. If one of these is clearly gone, say so in body.\n" if worn else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
     r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=900,

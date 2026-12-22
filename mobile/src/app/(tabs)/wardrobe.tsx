@@ -1,17 +1,17 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
-import { Button, Panel, Screen, Txt } from '@/components/ui';
+import { TryOnTab } from '@/components/TryOnTab';
+import { Button, Screen, Segmented, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
-import { canTryOn, togglePick, tryonPhoto } from '@/lib/tryon';
-import type { Entry, Slot, WardrobeItem } from '@/lib/types';
+import type { Slot } from '@/lib/types';
 import { wardrobeReady } from '@/lib/useGenerate';
 import { FAMILY_SWATCH } from '@/lib/prefs';
 import { type WardrobeAnalysis, analyzeWardrobe, daysSince, forgotten, wearStats } from '@/lib/wear';
@@ -103,53 +103,6 @@ function Analysis({ a }: { a: WardrobeAnalysis }) {
   );
 }
 
-/** "Try on a model": the last try-on's photo, or two of the user's own pieces, beside the invitation. */
-function TryonCard({ items, entries }: { items: WardrobeItem[]; entries: Entry[] }) {
-  const C = useColors();
-  const styles = useStyles();
-  const t = useT();
-  const last = useMemo(() => entries.find((e) => e.tryon && e.renders?.[0])?.renders?.[0], [entries]);
-  const sample = useMemo(
-    () =>
-      (['bottom', 'top', 'shoes', 'outer', 'one_piece', 'accessory'] as Slot[])
-        .flatMap((s) => items.find((w) => w.slot === s && tryonPhoto(w)) ?? [])
-        .slice(0, 2)
-        .reduce<WardrobeItem[]>(togglePick, []),
-    [items],
-  );
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${t.tryonTitle}. ${t.tryonHint}`}
-      onPress={() => router.push('/wardrobe/try')}
-      style={({ pressed }) => [{ marginTop: S.lg }, pressed && { opacity: 0.85 }]}>
-      <Panel padded={false} style={styles.tryon}>
-        <View style={styles.tryonText}>
-          <View>
-            <Txt v="h2">{t.tryonTitle}</Txt>
-            <Txt v="small" color={C.muted} style={{ marginTop: S.xs }}>
-              {t.tryonHint}
-            </Txt>
-          </View>
-          <View style={styles.tryonGo}>
-            <Txt v="smallSemi">{t.tryonPick}</Txt>
-            <Feather name="chevron-right" size={16} color={C.ink} />
-          </View>
-        </View>
-        <View style={styles.tryonPic}>
-          {last ? (
-            <Image source={{ uri: last }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />
-          ) : (
-            sample.map((it) => (
-              <Image key={it.id} source={{ uri: it.cutoutUri ?? tryonPhoto(it) }} style={styles.tryonPiece} contentFit="contain" />
-            ))
-          )}
-        </View>
-      </Panel>
-    </Pressable>
-  );
-}
-
 export default function Wardrobe() {
   const C = useColors();
   const styles = useStyles();
@@ -161,7 +114,39 @@ export default function Wardrobe() {
   const comeback = useMemo(() => forgotten(items, stats).slice(0, 8), [items, stats]);
   const analysis = useMemo(() => analyzeWardrobe(items, stats), [items, stats]);
 
+  // "?tab=try" opens the try-on tab; the screen stays mounted, so every new request is followed, not just the first
+  const { tab: asked, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
+  const [tab, setTab] = useState<'pieces' | 'try'>(asked === 'try' ? 'try' : 'pieces');
+  const request = `${asked ?? ''}:${at ?? ''}`;
+  const [seen, setSeen] = useState(request);
+  if (request !== seen) {
+    setSeen(request);
+    if (asked === 'try') setTab('try');
+  }
+
   if (tier !== 'plus') return <Locked />;
+
+  const tabs = (
+    <View style={{ marginTop: S.xs }}>
+      <Segmented
+        options={[
+          { key: 'pieces', label: t.wardrobePieces },
+          { key: 'try', label: t.tryonTitle },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+    </View>
+  );
+
+  if (tab === 'try')
+    return (
+      <Screen>
+        <BrandBar />
+        {tabs}
+        <TryOnTab />
+      </Screen>
+    );
 
   const buildWith = (id: string) => router.navigate({ pathname: '/', params: { anchor: id } });
 
@@ -170,6 +155,7 @@ export default function Wardrobe() {
   return (
     <Screen>
       <BrandBar />
+      {tabs}
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <Txt v="h1" accessibilityRole="header">
@@ -187,8 +173,6 @@ export default function Wardrobe() {
           <Feather name="plus" size={22} color={C.onBrand} />
         </Pressable>
       </View>
-
-      {canTryOn(items) && <TryonCard items={items} entries={entries} />}
 
       {wardrobeReady(items) && <Analysis a={analysis} />}
 
@@ -278,7 +262,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   tip: { flexDirection: 'row', gap: S.sm },
   capsuleLink: { flexDirection: 'row', alignItems: 'center', marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
-  head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xs },
+  head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg },
   add: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
   toggle: {
     flexDirection: 'row',
@@ -288,11 +272,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     borderRadius: R.card,
     backgroundColor: C.surface,
   },
-  tryon: { flexDirection: 'row', minHeight: 156, overflow: 'hidden' },
-  tryonText: { flex: 1, padding: S.lg, justifyContent: 'space-between', gap: S.md },
-  tryonGo: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tryonPic: { width: 124, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10 },
-  tryonPiece: { flex: 1, width: 100 },
   empty: { alignItems: 'center', gap: S.md, paddingVertical: S.xl },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { width: '31.5%', borderRadius: 16, overflow: 'hidden', backgroundColor: C.surface },
