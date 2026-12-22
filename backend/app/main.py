@@ -20,16 +20,16 @@ from pydantic import BaseModel, Field
 from . import images
 from . import admin, billing
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
-from .entitlements import LIMITS, Usage, resolve_tier
+from .entitlements import LIMITS, PRODUCT_PACKS, Usage, rc_pack_purchases, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
-from .llm import check_piece, describe_pieces, swap_with_llm
+from .llm import check_piece, check_product, describe_pieces, swap_with_llm
 from .catalog import GARMENTS
 from .postprocess import split_leak, swap_candidates, validate_swap
 from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
-                      CutoutRequest, CutoutResponse)
+                      CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse)
 
 log = logging.getLogger("sensea")
 logging.basicConfig(level=logging.INFO)
@@ -247,6 +247,8 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
         renders_left=(await u.left(user, "render_week", lim["render_week"]) if tier == "free"
                       else await u.left(user, "render_month", lim["render_month"])),
         tags_left=await u.left(user, "tag_month", lim["tag_month"]),
+        products_left=await u.left(user, "product_month", lim.get("product_month", 0)),
+        product_credits=await u.credits(user),
     )
 
 
@@ -453,23 +455,76 @@ async def _qualify(user_id: str) -> None:
         log.warning("invite qualify failed: %s", type(exc).__name__)
 
 
+def _product_on() -> bool:
+    # the fidelity check is not optional: without Claude a shot could still show the person in the photo
+    return images.product_enabled() and llm_enabled()
+
+
+PRODUCT_OUTCOMES = ("product_cheap", "product_fallback")
+
+
+async def _take_product(user: str, tier: str) -> str:
+    """Reserve one product shot: 'month' (this month's Plus shots), 'credit' (a bought pack), or why not:
+    'daily' (today's attempts are used up) / 'limit' (no monthly shots and no credits left). Every attempt counts
+    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling."""
+    lim = LIMITS[tier]
+    if not await usage().take(user, "product_day", lim.get("product_day", 0)):
+        return "daily"
+    if await usage().take(user, "product_month", lim.get("product_month", 0)):
+        return "month"
+    if await usage().spend_credit(user):
+        return "credit"
+    await usage().give_back(user, "product_day")  # nothing was tried
+    return "limit"
+
+
+async def _product_left(user: str, tier: str) -> tuple[int, int]:
+    return await usage().left(user, "product_month", LIMITS[tier].get("product_month", 0)), await usage().credits(user)
+
+
+async def _make_product(user: str, tier: str, source: str, image_b64: str, type_: str, color_hex: str,
+                        color_name: str, details: str | None, slot: str) -> str | None:
+    """One product shot, already reserved by _take_product. A failed shot is given back (to the month or the pack it
+    came from; the daily attempt stays counted). Which model made it (cheap / fallback / failed) is counted for the
+    admin panel."""
+    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product)
+    try:
+        await usage().count_event(PRODUCT_OUTCOMES[idx] if shot is not None else "product_failed", tier)
+    except Exception:
+        pass
+    if shot is None:
+        if source == "credit":
+            await usage().refund_credit(user)
+        else:
+            await usage().give_back(user, "product_month")
+        log.warning("product photo failed for every model; falling back to background removal")
+        return None
+    if _is_light(color_hex):  # white-on-white: removing the backdrop could eat into the garment
+        return shot
+    return await images.product_cutout(shot)
+
+
+def _is_light(hx: str) -> bool:
+    r, g, b = (int(hx[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 225
+
+
 @app.post("/v1/wardrobe/tag", response_model=TagResponse)
 async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Header(default=None),
               x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
+    """Tag the piece first (the product shot prompt needs the tag), then make the product shot; if that is off,
+    used up or fails, remove the background instead."""
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
     if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
     await usage().log(user, "tag", client_ip(request))
-    # Background removal runs alongside tagging and is kept even if the AI tagger fails.
-    cut_task = asyncio.create_task(images.remove_background(req.image_b64) if req.remove_bg else _none())
     res: TagResponse | None = None
     if llm_enabled():
         try:
             res = await tag_with_llm(req.image_b64, req.locale)
             if res is None:
-                cut_task.cancel()
                 await usage().give_back(user, "tag_month")
                 raise HTTPException(status_code=422, detail="NOT_A_GARMENT")
         except HTTPException:
@@ -481,12 +536,70 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         try:
             res = images.tag_locally(req.image_b64, req.locale)
         except Exception as exc:
-            cut_task.cancel()
             await usage().give_back(user, "tag_month")
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
-    res.cutout = await cut_task
-    res.cutout_failed = bool(req.remove_bg and images.cutout_enabled() and not res.cutout)
+    if req.product and _product_on():
+        source = await _take_product(user, tier)
+        if source in ("month", "credit"):
+            await usage().log(user, "product", client_ip(request))
+            res.product_image = await _make_product(user, tier, source, req.image_b64, res.type, res.color_hex,
+                                                    res.color_name, res.details, res.slot)
+            res.product_failed = res.product_image is None
+        else:
+            res.product_limit = source == "limit"
+            res.product_daily_limit = source == "daily"
+        res.product_remaining, res.product_credits = await _product_left(user, tier)
+    if res.product_image:
+        res.cutout = res.product_image  # older app versions show `cutout`
+    elif req.remove_bg:
+        res.cutout = await images.remove_background(req.image_b64)
+        res.cutout_failed = bool(images.cutout_enabled() and not res.cutout)
     return res
+
+
+@app.post("/v1/wardrobe/product", response_model=ProductResponse)
+async def product(req: ProductRequest, request: Request, x_sensea_key: str | None = Header(default=None),
+                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
+    """Product shot alone: "try again" after a shot, or an older wardrobe piece. Same monthly limit as in tagging."""
+    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    if tier != "plus":
+        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    if not _product_on():
+        left, credits = await _product_left(user, tier)
+        return ProductResponse(product_failed=True, remaining=left, credits=credits)
+    source = await _take_product(user, tier)
+    if source == "daily":
+        raise HTTPException(status_code=429, detail="PRODUCT_DAILY_LIMIT")
+    if source == "limit":
+        raise HTTPException(status_code=429, detail="PRODUCT_LIMIT")
+    await usage().log(user, "product", client_ip(request))
+    gtype = req.type if req.type in GARMENTS else "tshirt"
+    shot = await _make_product(user, tier, source, req.image_b64, gtype, req.color_hex, req.color_name, req.details,
+                               GARMENTS[gtype])
+    left, credits = await _product_left(user, tier)
+    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits)
+
+
+@app.post("/v1/wardrobe/credits", response_model=CreditsResponse)
+async def product_credits(request: Request, x_sensea_key: str | None = Header(default=None),
+                          x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
+    """Credit the product shot packs this user bought in the store (asked by the app right after a purchase and on
+    the wardrobe screen). RevenueCat is the source of truth; each store transaction is credited once."""
+    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    rc_id = user[2:] if user.startswith("u:") else (x_install_id or "").strip()[:64]
+    added = 0
+    for tx, pid in await rc_pack_purchases(rc_id):
+        if await usage().add_credits(user, tx, pid, PRODUCT_PACKS[pid]):
+            added += PRODUCT_PACKS[pid]
+            await usage().log(user, "credits", client_ip(request))
+            try:
+                await usage().count_event("product_pack", tier)
+            except Exception:
+                pass
+    if added:
+        log.info("product credits added: %s", added)
+    left, credits = await _product_left(user, tier)
+    return CreditsResponse(added=added, credits=credits, remaining=left)
 
 
 @app.post("/v1/wardrobe/cutout", response_model=CutoutResponse)
@@ -886,7 +999,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <li><b>Render</b> (uygulama sunucusu) ve <b>Cloudflare</b> (veritabanı, D1): hesap ve senkron verileri,</li>
 <li><b>Anthropic</b> (Claude API): kombin önerisi için yazdığın metin ve tercihler, gardırop fotoğrafının tanınması,</li>
 <li><b>Google</b> (Gemini API): gerçekçi model ve parça fotoğraflarının üretimi,</li>
-<li><b>fal.ai</b>: görsel üretimi ve gardırop fotoğrafı arka planının temizlenmesi,</li>
+<li><b>fal.ai</b>: görsel üretimi, gardırop fotoğrafının ürün fotoğrafına dönüştürülmesi ve arka planının temizlenmesi (fotoğraf orada saklanmaz; geçici yükleme bir saat içinde silinir),</li>
 <li><b>Resend</b>: şifre sıfırlama e-postaları,</li>
 <li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
 <li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
@@ -909,8 +1022,8 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
 <h2>Bildirimler</h2><p>Bir kombini ya da görselini “Bildir” ile bildirdiğinde seçtiğin sebep, yazdığın not ve kombinin kısa özeti (başlık, duygu, parça adları, açıklama metni) hesabınla birlikte incelenmek üzere saklanır. Görselin kendisi saklanmaz. Bildirimler 90 gün sonra silinir.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
-<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle, arka planını temizlemek için fal.ai ile işlenir ve bu servislerde saklanmaz; senkron için yalnızca küçültülmüş bir kopyası hesabında tutulur.</p>
-<h2>Abonelikler</h2><p>Ödemeler Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
+<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel doğrudan cihazına döner ve bizde saklanmaz. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle işlenir. Premium Plus'ta fotoğraf, beyaz fonda bir ürün fotoğrafına dönüştürülmek (ya da arka planı temizlenmek) için fal.ai'ye gönderilir; fotoğraftaki kişi (yüz, eller) sonuçtan çıkarılır ve Claude sonucu orijinal fotoğrafla karşılaştırarak kontrol eder. Fotoğraf bu servislerde saklanmaz (fal.ai'ye geçici yükleme bir saat içinde silinir); senkron için yalnızca küçültülmüş bir kopyası ile ürün fotoğrafı hesabında tutulur.</p>
+<h2>Abonelikler ve ek paketler</h2><p>Ödemeler (abonelikler ve Premium Plus'taki tek seferlik ek ürün fotoğrafı paketleri) Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu ve paket satın alımlarını doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
 <h2>Kullanım istatistikleri ve hata raporları</h2><p>Uygulamanın nasıl kullanıldığını anlamak için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayılar olarak kaydedilir; kimlik, metin veya içerik kaydedilmez. Uygulama çökerse, teknik hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry'e gönderilir; yazdığın metinler ve fotoğraflar bu rapora eklenmez.</p>
 <h2>Konum</h2><p>Hava durumu özelliği açıksa yaklaşık konumun yalnızca cihazından Open-Meteo'ya hava durumu sorgusu için kullanılır; sunucumuza gönderilmez.</p>
 <h2>Silme</h2><p>Uygulamadaki Profil &gt; Hesabı sil ile hesabını ve hesabında saklanan tüm verileri anında ve kalıcı olarak silebilirsin. Ayrıca aşağıdaki adrese yazarak da silme talep edebilirsin. Kullanım sayaçları en geç iki ay sonra kendiliğinden silinir.</p>
@@ -923,8 +1036,8 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce daily limits, your account identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
 <h2>Reports</h2><p>When you report an outfit or its photo, the reason you chose, your note and a short summary of the outfit (title, mood, piece names, description) are stored with your account for review. The image itself is not stored. Reports are deleted after 90 days.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
-<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour and with fal.ai to remove the background, and is not stored by those services; only a small copy is kept in your account for sync.</p>
-<h2>Subscriptions</h2><p>Payments are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and receives only your account's random ID and purchase information.</p>
+<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image is returned straight to your device and not stored by us. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour. On Premium Plus the photo is sent to fal.ai to turn it into a product shot on a white background (or to remove the background); any person in the photo (face, hands) is removed from the result, and Claude checks the result against your photo. The photo is not stored by those services (the temporary upload to fal.ai is deleted within an hour); only a small copy and the product shot are kept in your account for sync.</p>
+<h2>Subscriptions and extra packs</h2><p>Payments (subscriptions and the one-time extra product photo packs on Premium Plus) are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and pack purchases and receives only your account's random ID and purchase information.</p>
 <h2>Usage statistics and crash reports</h2><p>To understand how the app is used, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.</p>
 <h2>Location</h2><p>If weather is on, your approximate location is used on your device only to request the weather from Open-Meteo; it is never sent to our server.</p>
 <h2>Deletion</h2><p>Profile &gt; Delete account in the app deletes your account and everything stored in it, immediately and permanently. You can also request deletion by writing to the address below. Usage counters are deleted automatically after at most two months.</p>

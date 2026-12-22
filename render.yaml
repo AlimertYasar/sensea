@@ -26,6 +26,14 @@ services:
         sync: false
       - key: SENSEA_BG_MODELS    # optional: background removal models in order (default feynobg,birefnet,bria)
         sync: false
+      - key: SENSEA_PRODUCT_MODELS   # optional: wardrobe product shot models, cheap first (only the first 2 are tried)
+        sync: false
+      - key: SENSEA_PRODUCT_PHOTOS_PER_MONTH   # optional: Plus product shots a month (default 150)
+        sync: false
+      - key: SENSEA_PRODUCT_ATTEMPTS_PER_DAY   # optional: product shot attempts a day, failed ones too (default 20)
+        sync: false
+      - key: SENSEA_PRODUCT_PACKS   # optional: extra shot packs, store product id:shots (default sensea_products_30:30,sensea_products_100:100)
+        sync: false
       - key: CF_ACCOUNT_ID       # Cloudflare D1 (quotas + anonymous stats)
         sync: false
       - key: CF_D1_DATABASE_ID
