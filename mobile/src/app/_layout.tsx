@@ -4,11 +4,11 @@ import { Figtree_500Medium } from "@expo-google-fonts/figtree/500Medium";
 import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
 import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
 import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
+import { NunitoSans_800ExtraBold } from "@expo-google-fonts/nunito-sans/800ExtraBold";
 import { useFonts } from "expo-font";
 import {
   DarkTheme,
   DefaultTheme,
-  router,
   Stack,
   ThemeProvider,
 } from "expo-router";
@@ -22,7 +22,9 @@ import { morningTime, planLine, upcoming } from "@/lib/planner";
 import { getForecast } from "@/lib/weather";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
 import { initPurchases, purchasesLogIn } from "@/lib/purchases";
+import { LaunchScreen } from "@/components/LaunchScreen";
 import { WebFrame } from "@/components/WebFrame";
+import { openTab } from "@/lib/openTab";
 import { useStore } from "@/lib/store";
 import { captureInvite, loadSession, useSession } from "@/lib/session";
 import { startSync } from "@/lib/sync";
@@ -33,6 +35,18 @@ import { warmUpApi } from "@/lib/web";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 warmUpApi(); // website: wake a sleeping API while the page loads
 
+// Pages opened from the main tabs: they slide in above the bottom menu.
+const PAGES = [
+  "report",
+  "challenges",
+  "capsule",
+  "settings/style",
+  "settings/avoid",
+  "settings/reminders",
+  "settings/account",
+  "settings/invite",
+];
+
 function RootLayout() {
   const C = useColors();
   const [fontsLoaded, fontError] = useFonts({
@@ -41,6 +55,7 @@ function RootLayout() {
     Figtree_400Regular,
     Figtree_500Medium,
     Figtree_600SemiBold,
+    NunitoSans_800ExtraBold,
   });
   // website: the keyboard focus ring follows the theme's accent (see public/index.html)
   useEffect(() => {
@@ -69,10 +84,6 @@ function RootLayout() {
   const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated && sessionReady;
 
   const installId = useStore((s) => s.installId);
-
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync().catch(() => {});
-  }, [ready]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -130,7 +141,7 @@ function RootLayout() {
 
   useEffect(() => {
     if (!ready || !onboarded || !signedIn) return;
-    return listenForTaps((url) => router.navigate(url as never));
+    return listenForTaps(openTab);
   }, [ready, onboarded, signedIn]);
 
   // Website: the page behind the app (and the browser bars) follow the app's own theme, not the phone's.
@@ -156,9 +167,7 @@ function RootLayout() {
     };
   }, [C]);
 
-  if (!ready) return null;
-
-  return (
+  const app = ready && (
     <ThemeProvider value={theme}>
       <StatusBar style={C.scheme === "light" ? "dark" : "light"} />
       <WebFrame>
@@ -172,6 +181,9 @@ function RootLayout() {
               Signed in on a new device without a saved profile: the welcome steps. */}
           <Stack.Protected guard={signedIn && onboarded}>
             <Stack.Screen name="(tabs)" />
+            {PAGES.map((name) => (
+              <Stack.Screen key={name} name={name} options={{ animation: "slide_from_right" }} />
+            ))}
             <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
             <Stack.Screen
               name="result/[id]"
@@ -195,6 +207,13 @@ function RootLayout() {
         </Stack>
       </WebFrame>
     </ThemeProvider>
+  );
+
+  return (
+    <>
+      {app}
+      <LaunchScreen ready={ready} />
+    </>
   );
 }
 

@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
-import { Button, Screen, TopBar, Txt } from '@/components/ui';
+import { Button, Screen, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -28,7 +29,7 @@ function Locked() {
   ];
   return (
     <Screen>
-      <TopBar />
+      <BrandBar />
       <Txt v="h1" style={{ marginTop: S.xs }} accessibilityRole="header">
         {t.lockedTitle}
       </Txt>
@@ -120,7 +121,7 @@ export default function Wardrobe() {
 
   return (
     <Screen>
-      <TopBar />
+      <BrandBar />
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <Txt v="h1" accessibilityRole="header">

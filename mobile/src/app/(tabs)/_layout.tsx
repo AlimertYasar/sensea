@@ -1,23 +1,19 @@
-import { Stack } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
 
+import { TabBar } from '@/components/TabBar';
 import { useColors } from '@/lib/theme';
 
-// No tab bar: "Bugün" is the home screen; Günlük opens from the top left, Gardırop and the
-// profile from the top right. Each slides in over Bugün and goes back with a swipe.
+// The bottom menu. "index" (Bugün, the logo) comes first so the Android back button returns to it; TabBar puts it in
+// the middle. Everything else (result, settings, report...) opens above the menu, from the root stack.
 export default function MainLayout() {
   const C = useColors();
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: C.bg },
-        animation: 'slide_from_right',
-      }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="journal" options={{ animation: 'slide_from_left' }} />
-      <Stack.Screen name="wardrobe" />
-      <Stack.Screen name="profile" />
-      <Stack.Screen name="saved" />
-    </Stack>
+    <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
+      <Tabs.Screen name="index" />
+      <Tabs.Screen name="journal" />
+      <Tabs.Screen name="saved" />
+      <Tabs.Screen name="wardrobe" />
+      <Tabs.Screen name="profile" />
+    </Tabs>
   );
 }

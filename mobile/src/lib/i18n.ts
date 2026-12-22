@@ -92,6 +92,11 @@ const tr = {
   tabToday: 'Bugün',
   tabJournal: 'Günlük',
   tabProfile: 'Profil',
+  // bottom menu, written in capitals
+  navJournal: 'GÜNLÜK',
+  navOutfits: 'KOMBİNLER',
+  navWardrobe: 'GARDIROP',
+  navProfile: 'PROFİL',
 
   journalTitle: 'Duygu günlüğün',
   journalHint: 'Son beş hafta, her gün baskın duygunun rengiyle.',
@@ -756,6 +761,11 @@ const en: Dict = {
   tabToday: 'Today',
   tabJournal: 'Journal',
   tabProfile: 'Profile',
+  // bottom menu, written in capitals
+  navJournal: 'JOURNAL',
+  navOutfits: 'OUTFITS',
+  navWardrobe: 'WARDROBE',
+  navProfile: 'PROFILE',
 
   journalTitle: 'Your mood journal',
   journalHint: 'The last five weeks, each day in the colour of its main feeling.',
