@@ -12,12 +12,12 @@ import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tag
 import { BATCH_MAX } from '@/lib/batch';
 import { GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { deleteLocal, resizeToBase64, saveJpeg, savePng } from '@/lib/media';
+import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
-import type { Warmth } from '@/lib/types';
+import type { Warmth, WardrobeItem } from '@/lib/types';
 
 const PRESETS: [string, string][] = [
   ['black', '#1C1C1E'], ['white', '#F5F5F2'], ['grey', '#9A9AA0'], ['navy', '#1F2A44'], ['beige', '#D8C7A8'],
@@ -41,6 +41,8 @@ export default function AddPiece() {
   // the image kept as cutoutUri for a new photo: the chosen product shot, or a background-removed photo
   const [cutout, setCutout] = useState<string | null>(null);
   const [cutKind, setCutKind] = useState<'product' | 'bg' | null>(null);
+  // the cleaned picture put aside when the original is chosen for a new photo
+  const [kept, setKept] = useState<{ data: string; kind: 'product' | 'bg' } | null>(null);
   const [cutFailed, setCutFailed] = useState(false);
   const [cutting, setCutting] = useState(false);
   const [batch, setBatch] = useState<string[] | null>(null);
@@ -101,13 +103,14 @@ export default function AddPiece() {
     setBusy(true);
     setCutout(null);
     setCutKind(null);
+    setKept(null);
     setCutFailed(false);
     setCandidate(null);
     setNote(null);
     setLimitHit(false);
     let tagged: { b64: string; type: string; hex: string; name: string; details: string | null } | null = null;
     try {
-      const small = await resizeToBase64(res.assets[0].uri, 768, 0.8);
+      const small = await wardrobePhoto(res.assets[0].uri);
       setPhoto(small);
       // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
       const tag = await tagGarment(small.base64, locale, installId, false, false);
@@ -137,6 +140,13 @@ export default function AddPiece() {
     if (!res.canceled && res.assets?.length) setBatch(res.assets.map((a) => a.uri));
   };
 
+  // A new cleaned picture for a saved piece, under a new file name so cached images of the old one aren't shown.
+  const replaceCut = (piece: WardrobeItem, data: string, shown = true) => {
+    const uri = savePng('wardrobe', `${piece.id}-${Date.now().toString(36)}`, data);
+    for (const old of [piece.cutoutUri, piece.cleanUri]) if (old) deleteLocal(old);
+    update(piece.id, shown ? { cutoutUri: uri, cleanUri: undefined } : { cutoutUri: undefined, cleanUri: uri });
+  };
+
   // Background removal alone: the fallback when no product shot could be made. Returns whether it worked.
   const removeBackground = async (fresh?: string): Promise<boolean> => {
     const source = fresh ?? photo?.base64 ?? null;
@@ -144,14 +154,15 @@ export default function AddPiece() {
     setError(null);
     setCutting(true);
     try {
-      const b64 = source ?? (await resizeToBase64(existing!.photoUri, 768, 0.8)).base64;
+      const b64 = source ?? (await wardrobePhoto(existing!.photoUri)).base64;
       const res = await cutoutGarment(b64, installId);
       if (res.cutout) {
         setCutFailed(false);
         if (source) {
           setCutout(res.cutout);
           setCutKind('bg');
-        } else if (existing) update(existing.id, { cutoutUri: savePng('wardrobe', existing.id, res.cutout) });
+          setKept(null);
+        } else if (existing) replaceCut(existing, res.cutout);
         return true;
       }
       setCutFailed(true);
@@ -179,7 +190,7 @@ export default function AddPiece() {
     let fallback = false;
     let limit: 'month' | 'day' | null = null;
     try {
-      const b64 = src?.b64 ?? photo?.base64 ?? (await resizeToBase64(existing!.photoUri, 768, 0.8)).base64;
+      const b64 = src?.b64 ?? photo?.base64 ?? (await wardrobePhoto(existing!.photoUri)).base64;
       const res = await productGarment(
         { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details },
         installId,
@@ -215,7 +226,8 @@ export default function AddPiece() {
     }
     if (!fallback) return;
     // a new photo, or an older piece that still has its background: clean the background instead
-    const cleaned = isNew || !existing?.cutoutUri ? await removeBackground(src?.b64) : false;
+    const plain = isNew ? !!src || (!cutout && !kept) : !existing?.cutoutUri && !existing?.cleanUri;
+    const cleaned = plain ? await removeBackground(src?.b64) : false;
     setNote(
       limit === 'day'
         ? cleaned ? t.productDaily : t.productDailyPlain
@@ -259,11 +271,9 @@ export default function AddPiece() {
     if (photo) {
       setCutout(candidate);
       setCutKind('product');
+      setKept(null);
     } else if (existing) {
-      // a new file name, so cached images of the old cutout aren't shown
-      const uri = savePng('wardrobe', `${existing.id}-${Date.now().toString(36)}`, candidate);
-      if (existing.cutoutUri) deleteLocal(existing.cutoutUri);
-      update(existing.id, { cutoutUri: uri });
+      replaceCut(existing, candidate);
       setCutKind('product');
     }
     setCandidate(null);
@@ -274,11 +284,22 @@ export default function AddPiece() {
     setCandidate(null);
     setNote(null);
     setCutKind(null);
-    if (photo) setCutout(null);
-    else if (existing?.cutoutUri) {
-      deleteLocal(existing.cutoutUri);
-      update(existing.id, { cutoutUri: undefined });
-    }
+    // the cleaned picture is only put aside: going back to it must not need another conversion
+    if (photo) {
+      if (cutout) setKept({ data: cutout, kind: cutKind ?? 'bg' });
+      else if (candidate) setKept({ data: candidate, kind: 'product' });
+      setCutout(null);
+    } else if (existing?.cutoutUri) update(existing.id, { cutoutUri: undefined, cleanUri: existing.cutoutUri });
+    else if (existing && candidate) replaceCut(existing, candidate, false);
+  };
+
+  const chooseClean = () => {
+    setNote(null);
+    if (photo && kept) {
+      setCutout(kept.data);
+      setCutKind(kept.kind);
+      setKept(null);
+    } else if (existing?.cleanUri) update(existing.id, { cutoutUri: existing.cleanUri, cleanUri: undefined });
   };
 
   const save = () => {
@@ -298,6 +319,7 @@ export default function AddPiece() {
         warmth,
         photoUri: saveJpeg('wardrobe', nid, photo.base64),
         ...(cutout ? { cutoutUri: savePng('wardrobe', nid, cutout) } : {}),
+        ...(!cutout && kept ? { cleanUri: savePng('wardrobe', nid, kept.data) } : {}),
         createdAt: Date.now(),
       });
       track('wardrobe_add');
@@ -310,6 +332,7 @@ export default function AddPiece() {
       if (!existing) return;
       deleteLocal(existing.photoUri);
       if (existing.cutoutUri) deleteLocal(existing.cutoutUri);
+      if (existing.cleanUri) deleteLocal(existing.cleanUri);
       remove(existing.id);
       router.back();
     };
@@ -333,13 +356,16 @@ export default function AddPiece() {
   // offer a product shot: an older piece, or a new photo that didn't end with one (cancelled, failed, original kept)
   const offerProduct = ready && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && (!!photo || !!existing);
   // product shots used up and the background still there: background removal stays available
-  const offerCut = ready && limitHit && !cutting && (photo ? !cutout && cutFailed : !!existing && !existing.cutoutUri);
+  const offerCut = ready && limitHit && !cutting && (photo ? !cutout && !kept && cutFailed : !!existing && !existing.cutoutUri && !existing.cleanUri);
   const left =
     productsLeft !== null
       ? [t.productLeft.replace('{n}', String(productsLeft)), credits > 0 ? t.productCredits.replace('{n}', String(credits)) : null]
           .filter(Boolean)
           .join(' · ')
       : null;
+  // one tap between the original and the cleaned picture, both stay on the device
+  const settled = ready && !making && !candidate && !cutting;
+  const hasClean = photo ? !!kept : !!existing?.cleanUri;
   // monthly shots and credits used up (not today's attempt cap): offer the store's extra packs
   const offerPacks = ready && limitHit && !dailyHit && !making && packs.length > 0;
 
@@ -373,7 +399,7 @@ export default function AddPiece() {
                   {label}
                 </Txt>
                 <View style={[styles.compareTile, after && styles.compareAfter]}>
-                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit={after ? 'contain' : 'cover'} />
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
                 </View>
               </View>
             ))}
@@ -446,8 +472,11 @@ export default function AddPiece() {
         </View>
       )}
 
-      {!photo && existing?.cutoutUri && ready && !making && !candidate && !cutting && (
+      {settled && isCut && (
         <Button small kind="ghost" icon="image" label={t.productOriginal} onPress={chooseOriginal} style={styles.toOriginal} testID="use-original" />
+      )}
+      {settled && !isCut && hasClean && (
+        <Button small kind="ghost" icon="corner-up-left" label={t.productBack} onPress={chooseClean} style={styles.toOriginal} testID="use-clean" />
       )}
 
       {offerPacks && (

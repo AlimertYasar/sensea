@@ -500,7 +500,7 @@ async def _make_product(user: str, tier: str, source: str, image_b64: str, type_
     admin panel."""
     shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product)
     try:
-        await usage().count_event(PRODUCT_OUTCOMES[idx] if shot is not None else "product_failed", tier)
+        await usage().count_event(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
     except Exception:
         pass
     if shot is None:

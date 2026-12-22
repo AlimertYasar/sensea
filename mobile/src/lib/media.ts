@@ -11,6 +11,15 @@ export async function resizeToBase64(uri: string, width: number, compress = 0.8)
   return { base64: out.base64 ?? '', uri: out.uri };
 }
 
+/** A wardrobe photo for upload and keeping: 1024 px on the long side, so photos taken sideways stay as sharp as upright ones. */
+export async function wardrobePhoto(uri: string) {
+  const full = await ImageManipulator.manipulate(uri).renderAsync();
+  const long = Math.min(1024, Math.max(full.width, full.height));
+  const ref = await ImageManipulator.manipulate(full).resize(full.width >= full.height ? { width: long } : { height: long }).renderAsync();
+  const out = await ref.saveAsync({ base64: true, compress: 0.82, format: SaveFormat.JPEG });
+  return { base64: out.base64 ?? '', uri: out.uri };
+}
+
 function dir(name: string) {
   const d = new Directory(Paths.document, name);
   d.create({ intermediates: true, idempotent: true });

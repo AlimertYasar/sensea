@@ -13,6 +13,7 @@ import { syncPull, syncPush, type SyncItem } from './api';
 import { savePng, saveJpeg } from './media';
 import { getToken, useSession } from './session';
 import { useStore, type Profile } from './store';
+import { keepLocal, localKeys, lostKeys } from './syncRepair';
 import type { Plan } from './planner';
 import type { Entry, WardrobeItem } from './types';
 
@@ -21,6 +22,13 @@ interface Meta {
   rev: number; // server revision pulled so far
   mtimes: Record<string, number>;
   dirty: string[];
+  gone?: string[]; // known deletions; missing until the account was read once from the start
+}
+
+interface PiecePhotos {
+  photo?: string | null;
+  cutout?: string | null;
+  clean?: string | null;
 }
 
 const META_KEY = 'sensea.sync';
@@ -79,13 +87,15 @@ function entryPayload(e: Entry) {
 }
 
 function wardrobePayload(w: WardrobeItem) {
-  const { photoUri: _p, cutoutUri: _c, ...rest } = w;
+  const { photoUri: _p, cutoutUri: _c, cleanUri: _k, ...rest } = w;
   return rest;
 }
 
-async function thumb(uri: string, png: boolean): Promise<string | null> {
+const MAX_PHOTO_CHARS = 380_000; // the server drops items over 400 KB
+
+async function thumb(uri: string, png: boolean, width: number): Promise<string | null> {
   try {
-    const ref = await ImageManipulator.manipulate(uri).resize({ width: 360 }).renderAsync();
+    const ref = await ImageManipulator.manipulate(uri).resize({ width }).renderAsync();
     const out = await ref.saveAsync({ base64: true, compress: 0.72, format: png ? SaveFormat.PNG : SaveFormat.JPEG });
     return out.base64 ?? null;
   } catch {
@@ -109,10 +119,14 @@ async function payloadFor(k: string): Promise<unknown | null | undefined> {
   if (k.startsWith('p:')) {
     const w = s.wardrobe.find((x) => x.id === id);
     if (!w) return null;
-    const photo = w.photoUri ? await thumb(w.photoUri, false) : null;
-    const cutout = w.cutoutUri ? await thumb(w.cutoutUri, true) : null;
-    if (!photo && !cutout) return undefined; // couldn't read the file now; try again later
-    return { photo, cutout };
+    for (const width of [360, 280, 200]) {
+      const photo = w.photoUri ? await thumb(w.photoUri, false, width) : null;
+      const cutout = w.cutoutUri ? await thumb(w.cutoutUri, true, width) : null;
+      const clean = !w.cutoutUri && w.cleanUri ? await thumb(w.cleanUri, true, width) : null;
+      if (!photo && !cutout) return undefined; // couldn't read the file now; try again later
+      const size = (photo?.length ?? 0) + (cutout?.length ?? 0) + (clean?.length ?? 0);
+      if (size < MAX_PHOTO_CHARS || width === 200) return { photo, cutout, clean };
+    }
   }
   return undefined;
 }
@@ -146,7 +160,7 @@ function watch() {
         const old = before.get(w.id);
         if (old !== w) {
           mark(`w:${w.id}`);
-          if (!old || old.photoUri !== w.photoUri || old.cutoutUri !== w.cutoutUri) mark(`p:${w.id}`);
+          if (!old || old.photoUri !== w.photoUri || old.cutoutUri !== w.cutoutUri || old.cleanUri !== w.cleanUri) mark(`p:${w.id}`);
           changed = true;
         }
         before.delete(w.id);
@@ -179,17 +193,22 @@ function watch() {
 }
 
 // ---------------------------------------------------------------- applying remote changes
+function haveKeys() {
+  const { entries, wardrobe, plans, profile } = useStore.getState();
+  return localKeys({ entries, wardrobe, plans, onboarded: profile.onboarded });
+}
+
 function applyRemote(items: SyncItem[]) {
   const s = useStore.getState();
   let profile = s.profile;
   let entries = s.entries;
   let wardrobe = s.wardrobe;
   let plans = s.plans;
-  const photos: Record<string, { photo?: string | null; cutout?: string | null }> = {};
+  const photos: Record<string, PiecePhotos> = {};
 
+  const have = haveKeys();
   for (const it of items) {
-    const local = meta.mtimes[it.k] ?? 0;
-    if (meta.dirty.includes(it.k) && local > it.mtime) continue; // ours is newer; it will be pushed
+    if (keepLocal(it, meta.mtimes[it.k], have, meta.dirty)) continue;
     meta.mtimes[it.k] = it.mtime;
     meta.dirty = meta.dirty.filter((k) => k !== it.k);
     const id = it.k.slice(2);
@@ -208,13 +227,13 @@ function applyRemote(items: SyncItem[]) {
     } else if (it.k.startsWith('w:')) {
       const old = wardrobe.find((w) => w.id === id);
       const rest = wardrobe.filter((w) => w.id !== id);
-      if (it.v) rest.push({ ...(it.v as WardrobeItem), photoUri: old?.photoUri ?? '', cutoutUri: old?.cutoutUri });
+      if (it.v) rest.push({ ...(it.v as WardrobeItem), photoUri: old?.photoUri ?? '', cutoutUri: old?.cutoutUri, cleanUri: old?.cleanUri });
       wardrobe = rest;
     } else if (it.k.startsWith('t:')) {
       plans = plans.filter((p) => p.date !== id);
       if (it.v) plans.push(it.v as Plan);
     } else if (it.k.startsWith('p:') && it.v) {
-      photos[id] = it.v as { photo?: string | null; cutout?: string | null };
+      photos[id] = it.v as PiecePhotos;
     }
   }
 
@@ -225,8 +244,11 @@ function applyRemote(items: SyncItem[]) {
     try {
       return {
         ...w,
-        photoUri: p.photo ? saveJpeg('wardrobe', w.id, p.photo) : w.photoUri,
-        cutoutUri: p.cutout ? savePng('wardrobe', w.id, p.cutout) : w.cutoutUri,
+        // a piece's original never changes, so a sharp one already here beats the account's small copy
+        photoUri: w.photoUri || (p.photo ? saveJpeg('wardrobe', w.id, p.photo) : ''),
+        // `clean`: the original is shown on the other device and the cleaned picture is put aside
+        cutoutUri: p.cutout ? savePng('wardrobe', w.id, p.cutout) : p.clean ? undefined : w.cutoutUri,
+        cleanUri: p.cutout ? undefined : p.clean ? savePng('wardrobe', w.id, p.clean) : w.cleanUri,
       };
     } catch {
       return w;
@@ -262,12 +284,28 @@ async function round() {
     });
   }
 
-  // pull
+  // Something synced before is missing here (e.g. the browser's storage was full): read the account from the start.
+  const repair = !meta.gone || lostKeys(Object.keys(meta.mtimes), haveKeys(), meta.dirty, meta.gone).length > 0;
+  let rev = repair ? 0 : meta.rev;
+
+  // pull; applied in one go, because a piece and its photo can arrive on different pages
+  const pulled: SyncItem[] = [];
+  let complete = false;
   for (let page = 0; page < 20; page++) {
-    const res = await syncPull(meta.rev);
-    if (res.items.length) applyRemote(res.items);
-    meta.rev = Math.max(meta.rev, res.rev);
-    if (!res.more) break;
+    const res = await syncPull(rev);
+    pulled.push(...res.items);
+    rev = Math.max(rev, res.rev);
+    if (!res.more) {
+      complete = true;
+      break;
+    }
+  }
+  if (pulled.length) applyRemote(pulled);
+  meta.rev = rev;
+  // what is still not here was deleted: don't look for it again
+  if (complete) {
+    const have = haveKeys();
+    meta.gone = Object.keys(meta.mtimes).filter((k) => !have.has(k) && !meta.dirty.includes(k));
   }
   await saveMeta();
 
@@ -287,6 +325,7 @@ async function round() {
     }
     if (!batch.length) break;
     await syncPush(batch);
+    meta.gone = [...new Set([...(meta.gone ?? []), ...batch.filter((b) => b.v === null).map((b) => b.k)])];
     meta.dirty = meta.dirty.filter((k) => !sent.includes(k) || (meta.mtimes[k] ?? 0) > (batch.find((b) => b.k === k)?.mtime ?? 0));
     await saveMeta();
   }
