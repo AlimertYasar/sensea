@@ -6,6 +6,8 @@
 Needs FAL_KEY (and ANTHROPIC_API_KEY for --dress). Costs real money: about $0.03 a model photo and $0.02-0.06 a step. An
 existing model photo is never made again. pieces.json: {"fit": "menswear", "steps": [[{"photo", "slot", "type",
 "color_hex"}, ...], ...]}; every step goes on over the one before, exactly as in the app.
+To go on from an earlier run add "start": {"image": "adim-1.jpg", "worn": [{"slot", "type", "color_hex"}]} (image in --out).
+Every drawing is kept, the rejected ones too (cizim-<step>-<n>.jpg), with the check's report in sonuc.json.
 """
 
 from __future__ import annotations
@@ -49,8 +51,19 @@ async def dress(tryon, plan: dict, photos: Path, out: Path) -> None:
     from app.schemas import TryOnRequest
 
     out.mkdir(parents=True, exist_ok=True)
-    base, worn, log = None, [], []
-    for n, step in enumerate(plan["steps"], 1):
+    start = plan.get("start") or {}
+    base, worn, log = None, list(start.get("worn", [])), []
+    if start:
+        base = "data:image/jpeg;base64," + base64.b64encode((out / start["image"]).read_bytes()).decode()
+    reports: list[dict] = []
+
+    async def check(photo_uris, image, *rest):
+        (out / f"cizim-{n}-{len(reports) + 1}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
+        reports.append(await llm.check_tryon(photo_uris, image, *rest))
+        return reports[-1]
+
+    for n, step in enumerate(plan["steps"], len(start.get("worn", [])) + 1):
+        reports.clear()
         pieces = []
         for i, p in enumerate(step):
             im = ImageOps.exif_transpose(Image.open(photos / p["photo"])).convert("RGB")
@@ -62,11 +75,11 @@ async def dress(tryon, plan: dict, photos: Path, out: Path) -> None:
         t = time.monotonic()
         req = TryOnRequest(pieces=pieces, base_b64=base, worn=worn, fit=plan["fit"], locale="tr")
         try:
-            image, verdicts, drawn = await tryon.try_on(req, llm.describe_tryon, llm.check_tryon)
+            image, verdicts, drawn = await tryon.try_on(req, llm.describe_tryon, check)
         except Exception as exc:
             print(f"step {n}: FAILED {type(exc).__name__}")
             break
-        row = {"step": n, "seconds": round(time.monotonic() - t, 1), "drawings": drawn,
+        row = {"step": n, "seconds": round(time.monotonic() - t, 1), "drawings": drawn, "checks": list(reports),
                "verdicts": [[p["type"], v.verdict, v.note] for p, v in zip(sorted(step, key=lambda x: tryon.INNER_FIRST.index(
                    tryon.tryon_layer(x["slot"], x["type"]))), verdicts)]}
         log.append(row)

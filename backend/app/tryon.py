@@ -131,7 +131,17 @@ async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[s
 
 def _faults(report: dict) -> list[str]:
     out = [f"{p['type']}: {p['problem'] or p['broken']}" for p in report["pieces"] if p["broken"] in SERIOUS]
-    return out + ([report["body"]] if report["body"] else [])
+    return out + [report[k] for k in ("lost", "body") if report[k]]
+
+
+UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
+
+
+def _visible(worn: list[TryOnWorn], pieces: list[TryOnPiece]) -> list[TryOnWorn]:
+    """The worn pieces no new piece goes over: a shirt under a sweater can be out of sight without being gone."""
+    top = max((UPPER.index(x) for x in (tryon_layer(p.slot, p.type) for p in pieces) if x in UPPER), default=-1)
+    layers = [(w, tryon_layer(w.slot, w.type)) for w in worn]
+    return [w for w, x in layers if x not in UPPER or UPPER.index(x) > top]
 
 
 async def _dress(client: httpx.AsyncClient, base: str, pieces: list[TryOnPiece], worn: list[TryOnWorn],
@@ -158,7 +168,7 @@ async def _dress(client: httpx.AsyncClient, base: str, pieces: list[TryOnPiece],
         if check is None:
             return shot, unknown, drawn
         try:
-            report = await check(photos, shot, pieces, locale, ", ".join(map(_name, worn)))
+            report = await check(photos, shot, pieces, locale, ", ".join(map(_name, _visible(worn, pieces))))
         except Exception as exc:
             log.warning("try-on check failed: %s", type(exc).__name__)
             if best and not best[2]["body"]:

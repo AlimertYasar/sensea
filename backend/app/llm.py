@@ -622,9 +622,12 @@ TRYON_CHECK_TOOL = {
                                                           "words, max 60 characters; empty when ok"},
             }, "required": ["n", "problem", "broken", "verdict", "note"]}},
             "body": {"type": "string", "description": "English, max 120 chars: a clearly broken body (extra or missing "
-                                                      "limbs), more than one person, head or feet cut off, or 'none'"},
+                                                      "limbs), more than one person, head or feet cut off, or 'none'. Never "
+                                                      "about clothes"},
+            "lost": {"type": "string", "description": "English, max 120 chars: garments from the 'still wears' list that "
+                                                      "are gone although nothing covers them, or 'none'"},
         },
-        "required": ["pieces", "body"],
+        "required": ["pieces", "body", "lost"],
     },
 }
 
@@ -650,7 +653,7 @@ async def describe_tryon(photos: list[str], pieces) -> list[str] | None:
 
 async def check_tryon(photos: list[str], image: str, pieces, locale: str, worn: str = "") -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
-    order asked, "body": reason or ""}."""
+    order asked, "body": reason or "", "lost": worn garments that disappeared or ""}."""
     names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
     text = (
         f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
@@ -658,7 +661,7 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str, worn: 
         "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
         "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
-        + (f"The model should also still wear: {worn}. If one of these is clearly gone, say so in body.\n" if worn else "") +
+        + (f"The model still wears: {worn}. One that is clearly gone, with nothing over it, goes in lost.\n" if worn else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
     r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=900,
@@ -674,4 +677,5 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str, worn: 
         broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
         out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
                     "problem": _clean(p.get("problem"), 160), "note": "" if verdict == "ok" else _clean(p.get("note"), 80)})
-    return {"pieces": out, "body": _clean(r.get("body"), 160)}
+    return {"pieces": out, "body": _clean(r.get("body"), 160),
+            "lost": _clean(r.get("lost"), 160) if worn else ""}

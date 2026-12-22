@@ -29,7 +29,7 @@ PIECES = [TryOnPiece(**p) for p in (TOP, JEANS, SHOES)]
 
 def _report(*broken, body=""):
     """One entry per piece: '' = ok, otherwise what is broken."""
-    return {"body": body, "pieces": [
+    return {"body": body, "lost": "", "pieces": [
         {"type": "x", "verdict": "wrong" if b else "ok", "broken": b or "none", "problem": b and f"{b} problem",
          "note": b and f"{b} notu"} for b in broken]}
 
@@ -44,6 +44,9 @@ class Fal:
         return httpx.Response(200, json={"images": [{"url": a}]}) if isinstance(a, str) else httpx.Response(a, json={"detail": "x"})
 
 
+asked: list[str] = []  # what the check was told the model still wears
+
+
 @pytest.fixture
 def use(monkeypatch, tmp_path):
     """Fakes fal and Claude; returns a function that dresses the stock model in `pieces`."""
@@ -53,8 +56,10 @@ def use(monkeypatch, tmp_path):
 
     def go(fal, *reports):
         left = list(reports)
+        asked.clear()
 
         async def check(photos, image, pieces, locale, worn=""):
+            asked.append(worn)
             r = left.pop(0)
             if isinstance(r, Exception):
                 raise r
@@ -72,6 +77,17 @@ def use(monkeypatch, tmp_path):
             TryOnRequest(pieces=list(pieces), fit="menswear", **kw), describe, check))
     yield go
     tryon.stock_photo.cache_clear()
+
+
+def test_a_covered_shirt_is_not_asked_about_and_a_lost_piece_is_redrawn_not_fatal(use):
+    use(Fal(SHOTS[0]), OK)([HOODIE], base_b64=PHOTO, worn=[_worn(TEE), _worn(JEANS)])
+    assert "jeans" in asked[0] and "tshirt" not in asked[0]
+    use(Fal(SHOTS[0]), OK)([TEE], base_b64=PHOTO, worn=[_worn(HOODIE)])
+    assert "hoodie" in asked[0]  # what goes on underneath must not take the hoodie off
+    gone = {**OK, "lost": "the jeans are gone"}
+    fal = Fal(*SHOTS)
+    shot, _, drawn = use(fal, gone, gone)([HOODIE], base_b64=PHOTO, worn=[_worn(JEANS)])
+    assert shot == SHOTS[0] and drawn == 2 and "jeans are gone" in fal.bodies[1][1]["prompt"]
 
 
 OK = _report("", "", "")
