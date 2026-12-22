@@ -186,6 +186,7 @@ export const F = {
   bodyMed: 'Figtree_500Medium',
   bodySemi: 'Figtree_500Medium',
   bodyBold: 'Figtree_600SemiBold',
+  brand: 'NunitoSans_800ExtraBold', // only the SENSEA wordmark
 } as const;
 
 // Instrument Sans for headings (400; small headings 500), tracking -0.035em, tight leading; Figtree for text.
@@ -208,6 +209,8 @@ export const T = {
   smallSemi: { fontFamily: F.bodySemi, fontSize: 14, lineHeight: 20 },
   tiny: { fontFamily: F.bodyMed, fontSize: 13, lineHeight: 17 },
   label: { fontFamily: F.bodyMed, fontSize: 13, lineHeight: 17 },
+  brand: { fontFamily: F.brand, fontSize: 22, lineHeight: 28, letterSpacing: 2.8 },
+  nav: { fontFamily: F.bodyMed, fontSize: 12, lineHeight: 16, letterSpacing: 0.3 },
 } as const;
 
 /**
@@ -230,6 +233,8 @@ export const MAX_SCALE: Record<keyof typeof T, number> = {
   smallSemi: 2,
   tiny: 1.8,
   label: 1.6,
+  brand: 1.15,
+  nav: 1.15,
 };
 
 /** The filled heart (saved + liked): the one fixed accent colour in the app. */

@@ -1,16 +1,16 @@
 import Feather from '@expo/vector-icons/Feather';
 import type React from 'react';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrandBar } from '@/components/BrandBar';
 import { ConsentCard } from '@/components/ConsentCard';
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
-import { HangerIcon } from '@/components/HangerIcon';
 import { MoodLight } from '@/components/MoodLight';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, OptionRow, styleName, TodayStylePicker } from '@/components/OutfitOptions';
@@ -23,7 +23,7 @@ import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
-import { F, R, S, T, makeStyles, useColors } from '@/lib/theme';
+import { R, S, T, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
 import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate } from '@/lib/useGenerate';
@@ -36,7 +36,6 @@ export default function Home() {
   const styles = useStyles();
   const t = useT();
   const locale = useLocale();
-  const name = useStore((s) => s.profile.name);
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
@@ -51,6 +50,11 @@ export default function Home() {
   const myStyles = useStore((s) => s.profile.styles);
   const [weather, setWeather] = useState<Weather | null>(null);
   const { generate, loading, error, errorCode, setError } = useGenerate();
+  // no bottom menu behind the "reading your mood" screen
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({ tabBarStyle: loading ? { display: 'none' } : undefined });
+  }, [navigation, loading]);
   const tier = useStore((s) => s.tier);
   const wardrobe = useStore((s) => s.wardrobe);
   const setProfile = useStore((s) => s.setProfile);
@@ -66,7 +70,19 @@ export default function Home() {
   const { anchor, focus, ask, plan: planParam } = useLocalSearchParams<{ anchor?: string; focus?: string; ask?: string; plan?: string }>();
   const plans = useStore((s) => s.plans);
   const markPlanUsed = useStore((s) => s.markPlanUsed);
-  const [planOpen, setPlanOpen] = useState(planParam === '1');
+  const [planOpen, setPlanOpen] = useState(false);
+  // Bugün stays open under the bottom menu, so a reminder's "?plan=1" / "?focus=1" can arrive at any time
+  const planShown = planOpen || planParam === '1';
+  const closePlan = () => {
+    setPlanOpen(false);
+    if (planParam) router.setParams({ plan: undefined });
+  };
+  const input = useRef<TextInputInstance>(null);
+  useEffect(() => {
+    if (focus !== '1') return;
+    input.current?.focus();
+    router.setParams({ focus: undefined });
+  }, [focus]);
   const [now0] = useState(() => new Date());
   const todayKey = dateKey(now0);
   const todayPlan = planFor(plans, todayKey);
@@ -138,8 +154,6 @@ export default function Home() {
   const weekday = d0.toLocaleDateString(lc, { weekday: 'long' });
   const today = `${weekday.charAt(0).toLocaleUpperCase(locale)}${weekday.slice(1)}, ${d0.toLocaleDateString(lc, { day: 'numeric', month: 'long' })}`;
 
-  const initial = (name || 'S').trim().charAt(0).toLocaleUpperCase(locale);
-
   // Evening question: today's outfit, after 17:00 (or when opened from the evening reminder)
   const now = new Date();
   const isToday = !!last && new Date(last.createdAt).toDateString() === now.toDateString();
@@ -180,37 +194,8 @@ export default function Home() {
           fadeTo={C.paper}
           style={StyleSheet.absoluteFill}
         />
-        <View style={[styles.bar, { marginTop: insets.top }]}>
-          <Txt v="title" color={C.nightInk} accessibilityRole="header" style={styles.mark}>
-            Sensea
-          </Txt>
-          <View style={styles.side}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.tabJournal}
-              onPress={() => router.push('/journal')}
-              style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.6 }]}>
-              <Feather name="calendar" size={21} color={C.nightInk} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.tabWardrobe}
-              onPress={() => router.push('/wardrobe')}
-              style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.6 }]}>
-              <HangerIcon size={21} color={C.nightInk} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.tabProfile}
-              onPress={() => router.push('/profile')}
-              style={({ pressed }) => [styles.headerIcon, pressed && { opacity: 0.7 }]}>
-              <View style={styles.avatar}>
-                <Txt v="smallSemi" color={C.nightInk}>
-                  {initial}
-                </Txt>
-              </View>
-            </Pressable>
-          </View>
+        <View style={{ marginTop: insets.top }}>
+          <BrandBar tint={C.nightInk} />
         </View>
         <Txt v="smallSemi" color={C.nightMuted} style={styles.date}>
           {today}
@@ -223,6 +208,7 @@ export default function Home() {
       {/* what they feel, on a panel that rides over the night */}
       <Panel padded={false} style={[styles.lift, focused && styles.focused]}>
         <TextInput
+          ref={input}
           value={text}
           onChangeText={(v) => {
             setText(v.slice(0, MAX));
@@ -232,7 +218,6 @@ export default function Home() {
           onBlur={() => setFocused(false)}
           placeholder={t.placeholder}
           placeholderTextColor={C.muted}
-          autoFocus={focus === '1'}
           multiline
           maxLength={MAX}
           style={styles.input}
@@ -423,7 +408,7 @@ export default function Home() {
         </Pressable>
         {last && <ChallengesRow />}
       </View>
-      <PlannerSheet visible={planOpen} onClose={() => setPlanOpen(false)} />
+      <PlannerSheet visible={planShown} onClose={closePlan} />
 
       {/* ask to install only once they've seen what Sensea does */}
       {last && (
@@ -509,20 +494,6 @@ function ChallengesRow() {
 
 const useStyles = makeStyles((C) => StyleSheet.create({
   hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, overflow: 'hidden' },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56 },
-  mark: { fontFamily: F.displayMed },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 2, marginRight: -6 },
-  headerIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: C.nightGlass,
-    borderTopWidth: 1,
-    borderTopColor: C.nightEdge,
-  },
   date: { marginTop: S.xxl },
   title: { marginTop: S.sm, maxWidth: 330 },
   lift: { marginTop: -S.xxl, zIndex: 2 },

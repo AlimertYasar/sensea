@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Screen, TopBar, Txt } from '@/components/ui';
 import type { ChallengeKey } from '@/lib/challenges';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { openTab } from '@/lib/openTab';
 import { R, S, makeStyles, useColors, T } from '@/lib/theme';
 import { useChallenges } from '@/lib/useChallenges';
 
@@ -44,7 +45,12 @@ export default function Challenges() {
           <Pressable
             key={c.key}
             accessibilityRole="button"
-            onPress={() => GO[c.key] && router.navigate(GO[c.key] as never)}
+            onPress={() => {
+              const to = GO[c.key];
+              if (!to) return;
+              if (to.startsWith('/settings')) router.push(to as never);
+              else openTab(to);
+            }}
             style={({ pressed }) => [styles.card, c.done && styles.cardDone, pressed && { opacity: 0.85 }]}>
             <View style={[styles.num, c.done && styles.numDone]}>
               {c.done ? <Feather name="check" size={16} color={C.onBrand} /> : <Txt v="smallSemi">{i + 1}</Txt>}

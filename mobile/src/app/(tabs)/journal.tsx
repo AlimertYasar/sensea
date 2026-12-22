@@ -1,13 +1,14 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
 import { MoodLight } from '@/components/MoodLight';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { Check, confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
-import { Button, IconButton, Screen, tap, TopBar, Txt } from '@/components/ui';
+import { Button, IconButton, Screen, tap, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { summarizeMonth } from '@/lib/insights';
@@ -32,9 +33,11 @@ export default function Journal() {
   const [picked, setPicked] = useState<string | null>(null); // selected day key
   const sel = useSelection();
 
-  useEffect(() => {
-    track('weekly_view');
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      track('weekly_view');
+    }, []),
+  );
 
   const byDay = useMemo(() => groupByDay(entries), [entries]);
   const month = useMemo(() => monthGrid(byDay, monthOff), [byDay, monthOff]);
@@ -73,7 +76,7 @@ export default function Journal() {
 
   return (
     <Screen>
-      <TopBar right={<IconButton icon="grid" label={t.myOutfits} onPress={() => router.push('/saved')} />} />
+      <BrandBar />
       <Txt v="display" accessibilityRole="header" style={{ marginTop: S.md }}>
         {t.tabJournal}
       </Txt>
