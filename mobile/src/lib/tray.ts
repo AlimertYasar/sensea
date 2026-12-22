@@ -1,35 +1,35 @@
-// Pure layout of an outfit's pieces on a tray: two rows, clothes on the (taller) top row,
-// shoes and accessories below. Works for any item with a `slot`.
+// Pure layout of an outfit's pieces on a tray. Every kind of piece has its own seat (the owner's order):
+// outerwear top left, top (or dress) beside it, bottom at the lower left, shoes at the lower right.
 
 export type Slotted = { slot: string };
 
-const CLOTHES = ['one_piece', 'top', 'outer', 'bottom'];
-const SMALL = ['shoes', 'accessory'];
+/** Pieces sharing one seat: `main` fills it, `extras` (accessories) sit small above it. */
+export type Seat<T> = { main: T; extras: T[] };
 
-/** Top row height share; the bottom row gets the rest (1.15fr / 0.85fr). */
-export const TOP_ROW = 1.15 / 2;
+const ORDER = ['outer', 'top', 'one_piece', 'bottom', 'shoes', 'accessory'];
 
-const rank = (order: string[]) => (a: Slotted, b: Slotted) => order.indexOf(a.slot) - order.indexOf(b.slot);
+/** The order pieces are listed in, same as on the tray. */
+export function wornOrder<T extends Slotted>(items: T[]): T[] {
+  const rank = (i: T) => (ORDER.includes(i.slot) ? ORDER.indexOf(i.slot) : ORDER.length);
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}
 
 /**
- * Splits pieces into two rows. `max` caps the number of pieces (cards show four):
- * when clothes have to be dropped, the visible layer (outer) wins over the top under it.
+ * Two rows of seats. Accessories first fill a seat the outfit leaves empty (no outerwear, a dress without a
+ * bottom, no shoes); the rest sit above the shoes. `max` caps the number of pieces (cards show four).
  */
-export function trayRows<T extends Slotted>(items: T[], max = 6): [T[], T[]] {
-  let clothes = items.filter((i) => CLOTHES.includes(i.slot)).sort(rank(CLOTHES));
-  let small = items.filter((i) => SMALL.includes(i.slot)).sort(rank(SMALL));
-  const room = Math.min(3, max - Math.min(small.length, max > 4 ? 3 : 2));
-  if (clothes.length > room) {
-    const outer = clothes.find((i) => i.slot === 'outer');
-    const order = outer ? [outer, ...clothes.filter((i) => i !== outer)] : clothes;
-    // keep the bottom (or the dress) next to the upper layer
-    const lower = order.find((i) => i.slot === 'bottom' || i.slot === 'one_piece');
-    const picked = new Set<T>([order[0], ...(lower && lower !== order[0] ? [lower] : []), ...order].slice(0, Math.max(room, 1)));
-    clothes = clothes.filter((i) => picked.has(i));
-  }
-  small = small.slice(0, Math.max(0, Math.min(max > 4 ? 3 : 2, max - clothes.length)));
-  // a lone row looks unbalanced: move a piece so both rows hold something
-  if (!small.length && clothes.length > 2) small = [clothes.pop() as T];
-  if (!clothes.length && small.length > 2) clothes = [small.shift() as T];
-  return [clothes, small];
+export function traySeats<T extends Slotted>(items: T[], max = 6): [Seat<T>[], Seat<T>[]] {
+  const sorted = wornOrder(items).slice(0, max);
+  const of = (...slots: string[]) => sorted.filter((i) => slots.includes(i.slot));
+  const upper = of('outer', 'top', 'one_piece');
+  const lower = of('bottom');
+  const shoes = of('shoes');
+  const spare = sorted.filter((i) => !upper.includes(i) && !lower.includes(i) && !shoes.includes(i));
+  if (!lower.length && spare.length) lower.push(spare.shift() as T);
+  if (!shoes.length && spare.length) shoes.push(spare.shift() as T);
+  if (upper.length < 2 && spare.length) upper.push(spare.shift() as T);
+  const seat = (main: T): Seat<T> => ({ main, extras: [] });
+  const rows: [Seat<T>[], Seat<T>[]] = [upper.map(seat), [...lower, ...shoes].map(seat)];
+  if (spare.length) (rows[1].at(-1) ?? rows[0].at(-1))?.extras.push(...spare);
+  return rows;
 }

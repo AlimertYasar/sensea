@@ -25,6 +25,7 @@ import { reportError, track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, R, S, useColors } from '@/lib/theme';
+import { wornOrder } from '@/lib/tray';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs } from '@/lib/prefs';
@@ -451,7 +452,7 @@ export default function Result() {
         <Txt v="h2" accessibilityRole="header" style={{ marginBottom: S.md }}>
           {t.piecesTitle}
         </Txt>
-        {outfit.items.map((it, ii) => (
+        {wornOrder(outfit.items).map((it) => [it, outfit.items.indexOf(it)] as const).map(([it, ii]) => (
           <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.piece}>
             <View style={[styles.cap, styles.pieceCap, { backgroundColor: it.color_hex }]}>
               <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />
@@ -693,13 +694,13 @@ const useStyles = makeStyles((C) =>
     cap: {
       width: '100%',
       aspectRatio: 1,
-      maxWidth: 64,
+      maxWidth: 48,
       borderRadius: 999,
       overflow: 'hidden',
       ...lit(C, 'part'),
       borderTopWidth: 0,
     },
-    pieceCap: { width: 44, height: 44 },
+    pieceCap: { width: 36, height: 36 },
     section: { marginTop: S.xxl },
     piece: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.rule },
     swapBusy: { width: 88, alignItems: 'center' },
