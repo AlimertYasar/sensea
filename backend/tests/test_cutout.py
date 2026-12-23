@@ -79,46 +79,47 @@ class Fal:
 
 def _use(monkeypatch, fal: Fal):
     monkeypatch.setattr(images, "FAL_KEY", "test-key")
+    monkeypatch.setattr(images, "FAL_BG_MODELS", [FIRST, BIREF, BRIA])
     monkeypatch.setattr(images, "_bg_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(fal)))
 
 
-FEY, BIREF, BRIA = "fal-ai/feynobg", "fal-ai/birefnet", "fal-ai/bria/background/remove"
+FIRST, BIREF, BRIA = "fal-ai/first-model", "fal-ai/birefnet", "fal-ai/bria/background/remove"
 
 
 def test_default_chain_order():
-    assert images.FAL_BG_MODELS == [FEY, BIREF, BRIA]
+    assert images.FAL_BG_MODELS == [BIREF, BRIA]
 
 
 def test_upload_url_is_sent_not_data_uri(monkeypatch):
-    fal = Fal({FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    fal = Fal({FIRST: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     out = asyncio.run(images.remove_background(_photo_b64()))
     assert out and out.startswith("data:image/png;base64,")
-    body = next(b for m, u, b in fal.calls if u.endswith(FEY))
+    body = next(b for m, u, b in fal.calls if u.endswith(FIRST))
     assert body["image_url"] == "https://v3.fal.media/files/x/garment.jpg"
     assert body["sync_mode"] is True
 
 
 def test_422_moves_to_next_model_with_birefnet_options(monkeypatch, caplog):
-    fal = Fal({FEY: (422, {"detail": [{"msg": "image_url must be a URL"}]}),
+    fal = Fal({FIRST: (422, {"detail": [{"msg": "image_url must be a URL"}]}),
                BIREF: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     with caplog.at_level(logging.WARNING, logger="sensea.images"):
         out = asyncio.run(images.remove_background(_photo_b64()))
     assert out is not None
-    assert fal.models() == [FEY, BIREF]
+    assert fal.models() == [FIRST, BIREF]
     body = next(b for m, u, b in fal.calls if u.endswith(BIREF))
     assert body["model"] == "General Use (Light)" and body["output_format"] == "png" and body["refine_foreground"] is True
-    assert "model=fal-ai/feynobg" in caplog.text and "status=422" in caplog.text and "must be a URL" in caplog.text
+    assert "model=fal-ai/first-model" in caplog.text and "status=422" in caplog.text and "must be a URL" in caplog.text
 
 
 def test_non_transparent_result_is_rejected(monkeypatch):
-    fal = Fal({FEY: (200, {"image": {"url": _data_uri(_png("opaque"))}}),
+    fal = Fal({FIRST: (200, {"image": {"url": _data_uri(_png("opaque"))}}),
                BIREF: (200, {"image": {"url": _data_uri(_png("solid_alpha"))}}),
                BRIA: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     out = asyncio.run(images.remove_background(_photo_b64()))
-    assert out is not None and fal.models() == [FEY, BIREF, BRIA]
+    assert out is not None and fal.models() == [FIRST, BIREF, BRIA]
 
 
 def test_clean_cutout_rules():
@@ -134,7 +135,7 @@ def test_clean_cutout_rules():
 
 def test_all_failing_gives_none_and_no_image_data_in_logs(monkeypatch, caplog):
     leaked = _data_uri(_png("opaque"))
-    fal = Fal({FEY: (500, {"detail": "boom", "echo": leaked}),
+    fal = Fal({FIRST: (500, {"detail": "boom", "echo": leaked}),
                BIREF: (200, {"image": {"url": leaked}}),
                BRIA: (422, {"detail": "bad"})})
     _use(monkeypatch, fal)
@@ -142,15 +143,15 @@ def test_all_failing_gives_none_and_no_image_data_in_logs(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING, logger="sensea.images"):
         out = asyncio.run(images.remove_background(photo))
     assert out is None
-    assert fal.models() == [FEY, BIREF, BRIA]
+    assert fal.models() == [FIRST, BIREF, BRIA]
     assert "base64," not in caplog.text
     assert photo[:40] not in caplog.text and leaked[30:70] not in caplog.text
-    for m in (FEY, BIREF, BRIA):
+    for m in (FIRST, BIREF, BRIA):
         assert f"model={m}" in caplog.text
 
 
 def test_tag_reports_cutout_failed(monkeypatch):
-    fal = Fal({FEY: (500, {}), BIREF: (500, {}), BRIA: (500, {})})
+    fal = Fal({FIRST: (500, {}), BIREF: (500, {}), BRIA: (500, {})})
     _use(monkeypatch, fal)
     r = client.post("/v1/wardrobe/tag", json={"image_b64": _photo_b64(), "locale": "tr"},
                     headers={"X-Dev-Tier": "plus", "X-Install-Id": "cf1"})
@@ -166,7 +167,7 @@ def test_tag_without_fal_key_is_not_a_failure():
 
 def test_cutout_endpoint_plus_only_and_own_limit(monkeypatch):
     import app.main as m
-    fal = Fal({FEY: (200, {"image": {"url": _data_uri(_png())}})})
+    fal = Fal({FIRST: (200, {"image": {"url": _data_uri(_png())}})})
     _use(monkeypatch, fal)
     body = {"image_b64": _photo_b64()}
     assert client.post("/v1/wardrobe/cutout", json=body, headers={"X-Dev-Tier": "premium"}).status_code == 402
@@ -183,7 +184,7 @@ def test_cutout_endpoint_plus_only_and_own_limit(monkeypatch):
 
 
 def test_cutout_endpoint_reports_failure(monkeypatch):
-    fal = Fal({FEY: (500, {}), BIREF: (500, {}), BRIA: (500, {})})
+    fal = Fal({FIRST: (500, {}), BIREF: (500, {}), BRIA: (500, {})})
     _use(monkeypatch, fal)
     r = client.post("/v1/wardrobe/cutout", json={"image_b64": _photo_b64()},
                     headers={"X-Dev-Tier": "plus", "X-Install-Id": "cut-fail"})
