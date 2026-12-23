@@ -54,6 +54,47 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true });
 });
 
+test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfada açılır', async ({ browser }) => {
+  // a phone-like page of its own: the shared one has no touch scrolling
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'tr-TR' });
+  const page = await context.newPage();
+  await seed(page, fresh);
+  await open(page);
+  await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport();
+  // where the pages stand, noted on every frame
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll('div')].find((d) => d.scrollWidth === d.clientWidth * 3 && d.clientWidth > 300);
+    window.__x = [];
+    const note = () => {
+      window.__x.push(el.scrollLeft);
+      requestAnimationFrame(note);
+    };
+    note();
+  });
+  const touch = await context.newCDPSession(page);
+  const swipe = async () => {
+    const at = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y: 400 }] });
+    await at('touchStart', 340);
+    for (let x = 340; x >= 50; x -= 24) await at('touchMove', x);
+    await at('touchEnd', null);
+  };
+  await swipe();
+  await expect(text(page, 'Dolabından kombin.')).toBeInViewport({ ratio: 1 });
+  await swipe();
+  await expect(text(page, 'Duygu takvimin.')).toBeInViewport({ ratio: 1 });
+  const x = await page.evaluate(() => window.__x);
+  expect(x.filter((v, i) => i && v < x[i - 1] - 1), 'the pages never jump back during a swipe').toEqual([]);
+
+  await btn(page, 'Başla').click();
+  await expect(text(page, 'Hangi stiller sana yakın?')).toBeVisible();
+  await btn(page, 'Geri').click();
+  await expect(text(page, 'Duygu takvimin.')).toBeInViewport({ ratio: 1 });
+  await btn(page, 'Tanıtım sayfası 1').click();
+  await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport({ ratio: 1 });
+  await expect(btn(page, 'Devam')).toBeVisible();
+  await context.close();
+});
+
 test('tanıtım geçilebilir ve İngilizceye çevrilebilir', async ({ page }) => {
   await seed(page, fresh);
   await open(page);

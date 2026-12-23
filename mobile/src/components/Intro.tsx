@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -63,13 +63,36 @@ export function Intro({
   // the night ends behind the example, so the text always sits on the page colour
   const lightH = insets.top + BAR + sky + artH;
 
-  const go = (n: number) => {
-    scroller.current?.scrollTo({ x: n * w, animated: !still });
-    onPage(n);
-  };
+  // Where the pages open. It must not follow `page`: on phones a changed contentOffset moves the scroll view at
+  // once, so updating it halfway through a swipe pulls the page out from under the finger.
+  const [start] = useState(page);
+  // The web has no contentOffset, and a new width (rotation) moves the pages: go to the open page then.
+  const open = useRef(page);
+  useEffect(() => {
+    if (w > 0) scroller.current?.scrollTo({ x: open.current * w, animated: false });
+  }, [w]);
+
+  // the light holds still while the pages move, so the swipe has the phone to itself
+  const [moving, setMoving] = useState(false);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (settle.current) clearTimeout(settle.current);
+    },
+    [],
+  );
+
+  // only scrolls: `page` follows from onScroll, for taps and swipes alike
+  const go = (n: number) => scroller.current?.scrollTo({ x: n * w, animated: !still });
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // the web reports the end of a scroll a moment late: if the intro has closed by then, everything reads 0
+    if (!e.nativeEvent.layoutMeasurement.width) return;
     const n = Math.max(0, Math.min(PAGES - 1, Math.round(e.nativeEvent.contentOffset.x / w)));
+    open.current = n;
     if (n !== page) onPage(n);
+    if (!moving) setMoving(true);
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => setMoving(false), 160);
   };
 
   const pages = [
@@ -82,7 +105,7 @@ export function Intro({
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
       <StatusBar style="light" />
-      <MoodLight moods={MIX} seed={11} horizon={0.32} height={lightH} fadeTo={C.paper} style={[styles.light, { height: lightH }]} />
+      <MoodLight moods={MIX} seed={11} horizon={0.32} height={lightH} fadeTo={C.paper} paused={moving} style={[styles.light, { height: lightH }]} />
       <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
         <View style={styles.top}>
           <LanguageSwitch night />
@@ -107,7 +130,7 @@ export function Intro({
               ref={scroller}
               horizontal
               pagingEnabled
-              contentOffset={{ x: page * w, y: 0 }}
+              contentOffset={{ x: start * w, y: 0 }}
               showsHorizontalScrollIndicator={false}
               scrollEventThrottle={16}
               onScroll={onScroll}>
