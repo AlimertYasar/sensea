@@ -7,7 +7,7 @@ import { useLocale, useT } from './i18n';
 import { useStore } from './store';
 import type { Entry, Occasion, OutfitMode, Style, WardrobeItem } from './types';
 import { reportError, track } from './monitoring';
-import { buildPrefs } from './prefs';
+import { buildPrefs, styleRequest } from './prefs';
 import { outfitWeather } from './weather';
 import { wardrobePayload } from './wear';
 
@@ -44,8 +44,7 @@ export function useGenerate() {
       const rec = await recommend(
         {
           text: clean,
-          style: styleOverride ?? profile.style,
-          styles: styleOverride ? [styleOverride] : profile.styles,
+          ...styleRequest(profile, styleOverride),
           fit: profile.fit,
           occasion,
           locale,

@@ -1,5 +1,5 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
-import { PASSWORD, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
+import { PASSWORD, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, test, text, throughWelcome } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
@@ -44,7 +44,7 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
 
   const email = newEmail();
   await signUp(page, email);
-  await expect(tab(page, 'index')).toBeVisible({ timeout: 20_000 });
+  await throughWelcome(page);
   await expect(text(page, 'Son kombinlerin')).toBeVisible();
 
   const { json } = await api('/v1/auth/login', { body: { email, password: PASSWORD } });
@@ -131,7 +131,7 @@ test('davet koduyla kayıt sayılır', async ({ page }) => {
   await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox').click({ position: { x: 12, y: 12 } });
   await btn(page, 'Hesap oluştur').click();
-  await expect(tab(page, 'index')).toBeVisible({ timeout: 20_000 });
+  await throughWelcome(page);
   const stats = (await api('/v1/invite', { token: host.token })).json;
   expect(stats.invited).toBe(1);
 });

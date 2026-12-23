@@ -215,7 +215,9 @@ function applyRemote(items: SyncItem[]) {
     if (it.k === 'profile' && it.v) {
       const keep: Partial<Profile> = {};
       for (const k of LOCAL_ONLY_PROFILE) (keep as any)[k] = profile[k];
-      profile = { ...profile, ...(it.v as Partial<Profile>), ...keep, onboarded: true };
+      const theirs = it.v as Partial<Profile>;
+      // a profile saved before the welcome quiz existed belongs to an existing user: don't send them through it
+      profile = { ...profile, ...theirs, ...keep, tasteDone: theirs.tasteDone ?? profile.tasteDone ?? true, onboarded: true };
     } else if (it.k.startsWith('e:')) {
       const rest = entries.filter((e) => e.id !== id);
       if (it.v) {

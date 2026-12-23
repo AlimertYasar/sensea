@@ -200,6 +200,10 @@ function RootLayout() {
             />
             <Stack.Screen name="wardrobe/try" options={{ animation: "slide_from_bottom" }} />
           </Stack.Protected>
+          {/* new accounts start here (see (tabs)/_layout); the style quiz also opens from Bugün and the settings */}
+          <Stack.Protected guard={signedIn && onboarded}>
+            <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+          </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />
           </Stack.Protected>

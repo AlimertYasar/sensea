@@ -58,7 +58,7 @@ export default function Profile() {
   const initial = (name || account?.email || 'S').trim().charAt(0).toLocaleUpperCase(locale);
   const avatarColor = signature.top ? EMOTION_COLOR[signature.top] : C.surfaceHigh;
 
-  const styleSummary = `${profile.styles.map((s) => t.style[s]).join(', ')} · ${t.fit[profile.fit]}`;
+  const styleSummary = `${profile.styles.map((s) => t.style[s]).join(', ')}${profile.fit === 'unisex' ? '' : ` · ${t.fit[profile.fit]}`}`;
   const avoidN = profile.avoidColors.length + profile.avoidTypes.length;
   const avoidSummary = avoidN
     ? fmt(t.avoidCount, { c: profile.avoidColors.length, p: profile.avoidTypes.length })

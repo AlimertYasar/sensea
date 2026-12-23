@@ -1,11 +1,16 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { CutPicker } from '@/components/CutPicker';
+import { Row } from '@/components/settings';
 import { StylePicker } from '@/components/StylePicker';
 import { Screen, Segmented, TopBar, Txt } from '@/components/ui';
-import { FITS } from '@/lib/catalog';
-import { useT } from '@/lib/i18n';
+import { FITS, STYLES } from '@/lib/catalog';
+import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
+import { openQuiz } from '@/lib/quizStore';
 import { useStore } from '@/lib/store';
+import { withStyles } from '@/lib/styleQuiz';
 import { S, makeStyles, useColors } from '@/lib/theme';
 
 export default function StyleSettings() {
@@ -14,6 +19,7 @@ export default function StyleSettings() {
   const t = useT();
   const profile = useStore((s) => s.profile);
   const setProfile = useStore((s) => s.setProfile);
+  const avoided = profile.avoidColors.length + profile.avoidTypes.length;
   return (
     <Screen>
       <TopBar />
@@ -29,13 +35,22 @@ export default function StyleSettings() {
         <StylePicker
           value={profile.styles}
           onChange={(st) => {
-            setProfile({ styles: st, style: st[0] });
+            // keep the quiz's shares in step with a change made by hand
+            setProfile({ styles: st, ...(profile.styleWeights ? { styleWeights: withStyles(profile.styleWeights, st, STYLES) } : {}) });
             track('prefs_changed');
           }}
         />
+        <View style={styles.quiz}>
+          <Row
+            icon="layers"
+            label={profile.styleWeights ? t.quizAgain : t.quizFirst}
+            hint={t.quizAgainHint}
+            onPress={() => openQuiz('/settings/style')}
+          />
+        </View>
       </View>
 
-      <View style={styles.block}>
+      <View style={styles.afterRow}>
         <Txt v="h3">{t.yourFit}</Txt>
         <Txt v="small" color={C.textDim} style={styles.hint}>
           {t.fitHint}
@@ -44,6 +59,29 @@ export default function StyleSettings() {
       </View>
 
       <View style={styles.block}>
+        <Txt v="h3">{t.cutSettings}</Txt>
+        <Txt v="small" color={C.textDim} style={styles.cutHint}>
+          {t.cutHint}
+        </Txt>
+        <CutPicker
+          value={profile.fitPref}
+          onChange={(fitPref) => {
+            setProfile({ fitPref });
+            track('prefs_changed');
+          }}
+        />
+      </View>
+
+      <View style={styles.row}>
+        <Row
+          icon="slash"
+          label={t.avoidRow}
+          value={avoided ? fmt(t.avoidCount, { c: profile.avoidColors.length, p: profile.avoidTypes.length }) : t.avoidNone}
+          onPress={() => router.push('/settings/avoid')}
+        />
+      </View>
+
+      <View style={styles.afterRow}>
         <Txt v="h3">{t.outerwearTitle}</Txt>
         <Txt v="small" color={C.textDim} style={styles.hint}>
           {t.outerwearSettingsHint}
@@ -67,6 +105,10 @@ export default function StyleSettings() {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     block: { marginTop: S.xl, paddingTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
+    row: { marginTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
+    afterRow: { paddingTop: S.xl }, // the row above draws the line
+    quiz: { marginTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
+    cutHint: { marginTop: 4, marginBottom: S.sm },
     hint: { marginTop: 4, marginBottom: S.lg },
   }),
 );

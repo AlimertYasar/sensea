@@ -24,7 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useT } from '@/lib/i18n';
 import { goBack } from '@/lib/openTab';
-import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, useColors, type Palette } from '@/lib/theme';
+import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, rimOf, useColors, type Palette } from '@/lib/theme';
 
 export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
@@ -245,6 +245,7 @@ export function Chip({
   selected,
   onPress,
   dot,
+  swatch,
   plus,
   testID,
 }: {
@@ -253,6 +254,8 @@ export function Chip({
   onPress: () => void;
   /** a feeling's colour: drawn as a small glowing light */
   dot?: string;
+  /** a plain colour sample (outlined when it would melt into the page) */
+  swatch?: string;
   /** "+ Heyecanlı": adds something rather than selecting it */
   plus?: boolean;
   testID?: string;
@@ -269,10 +272,11 @@ export function Chip({
         tap();
         onPress();
       }}
-      style={({ pressed }) => [styles.chip, dot && styles.chipDot, selected && styles.chipOn, pressed && { transform: [{ translateY: 1 }] }]}>
+      style={({ pressed }) => [styles.chip, (dot || swatch) && styles.chipDot, selected && styles.chipOn, pressed && { transform: [{ translateY: 1 }] }]}>
       {!selected && <Lit C={C} radius={R.pill} />}
       {plus && !dot && <Feather name="plus" size={15} color={C.ink} />}
       {dot && <GlowDot color={dot} />}
+      {swatch && <View style={[styles.swatch, { backgroundColor: swatch }, rimOf(C, swatch)]} />}
       <Txt v="smallSemi" color={C.ink}>
         {label}
       </Txt>
@@ -504,6 +508,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     borderColor: C.rule,
   },
   chipDot: { paddingLeft: 12 },
+  swatch: { width: 16, height: 16, borderRadius: 8 },
   chipOn: { borderColor: C.accent, backgroundColor: C.accentSoft },
   seg: { flexDirection: 'row', borderRadius: R.pill, padding: 4, gap: 4, backgroundColor: C.paper, borderWidth: 1, borderColor: C.rule },
   segItem: { zIndex: 0, flex: 1, minHeight: 44, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },

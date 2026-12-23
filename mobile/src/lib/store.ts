@@ -5,13 +5,22 @@ import { useSession } from './session';
 import { normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
-import type { Entry, Fit, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
+import type { Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
   name: string;
   style: Style; // lead style (= styles[0]), kept for older code paths
   styles: Style[]; // 1–3 styles to blend
-  fit: Fit;
+  fit: Fit; // clothing section: womenswear, menswear or both (unisex)
+  /** how much of each style they wear, 0–1 (the style quiz); null = quiz not taken. `styles` = its strongest three */
+  styleWeights: Partial<Record<Style, number>> | null;
+  /** preferred cut of tops and bottoms */
+  fitPref: FitPref;
+  /** the getting-to-know-you steps: false = a new account still has to go through them, true = done,
+      null = an account from before them (never forced; Bugün shows a card instead) */
+  tasteDone: boolean | null;
+  /** the "Find your style" card on Bugün was closed */
+  tasteCardHidden: boolean;
   locale: Locale | null; // null = follow device
   useWeather: boolean;
   /** location permission was asked on this device (asked on the first outfit, not during the welcome steps) */
@@ -99,6 +108,10 @@ export const DEFAULT_PROFILE: Profile = {
   style: 'casual',
   styles: ['casual'],
   fit: 'unisex',
+  styleWeights: null,
+  fitPref: { top: null, bottom: null },
+  tasteDone: null,
+  tasteCardHidden: false,
   locale: null,
   useWeather: true, // on by default; the first outfit asks for location and turns it off if refused
   locationAsked: false,
@@ -235,7 +248,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 13,
+      version: 14,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -264,6 +277,12 @@ export const useStore = create<State>()(
           plannerMinute: 0,
           trialOfferWeek: null,
           inTrial: false,
+          // v14: accounts from before the welcome quiz are not sent through it
+          fit: 'unisex',
+          styleWeights: null,
+          fitPref: { top: null, bottom: null },
+          tasteDone: null,
+          tasteCardHidden: false,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
           ...(persisted?.profile ?? {}),
