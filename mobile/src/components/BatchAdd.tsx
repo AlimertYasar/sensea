@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { router, usePreventRemove } from 'expo-router';
+import { usePreventRemove } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, PanResponder, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -12,8 +12,9 @@ import { GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
+import { goBack } from '@/lib/openTab';
 import { newId, useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors } from '@/lib/theme';
+import { R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 
 type Exit = 'add' | 'skip';
 
@@ -178,7 +179,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
             {index + 1} / {rows.length}
           </Txt>
         )}
-        <IconButton icon="x" label={t.close} onPress={() => router.back()} />
+        <IconButton icon="x" label={t.close} onPress={() => goBack('/wardrobe')} />
       </View>
 
       {!row ? (
@@ -189,7 +190,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
               {t.batchFinishedHint}
             </Txt>
           )}
-          <Button label={t.batchBack} onPress={() => router.back()} style={{ marginTop: S.md }} testID="batch-back" />
+          <Button label={t.batchBack} onPress={() => goBack('/wardrobe')} style={{ marginTop: S.md }} testID="batch-back" />
           {undoRow}
         </View>
       ) : (
@@ -229,7 +230,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                     {row.tag.name}
                   </Txt>
                   <View style={styles.meta}>
-                    <View style={[styles.dot, { backgroundColor: row.tag.color_hex }]} />
+                    <View style={[styles.dot, { backgroundColor: row.tag.color_hex }, rimOf(C, row.tag.color_hex)]} />
                     <Txt v="tiny" color={C.muted} style={{ flex: 1 }}>
                       {[t.garment[row.tag.type], row.tag.color_name, row.tag.needs_review ? t.batchReview : null].filter(Boolean).join(' · ')}
                     </Txt>
@@ -372,7 +373,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   after: { backgroundColor: '#FFFFFF' },
   busy: { ...StyleSheet.absoluteFill, backgroundColor: C.nightTop + 'C7', alignItems: 'center', justifyContent: 'center', gap: 10, padding: S.md },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: C.rule },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   badge: {
     position: 'absolute', top: S.lg, left: S.lg, flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, minHeight: 36, borderRadius: R.pill, backgroundColor: C.nightTop + 'E6',

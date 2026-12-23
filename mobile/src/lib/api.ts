@@ -32,7 +32,9 @@ export type ApiErrorCode =
   | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
-  | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED';
+  | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
+  | 'ACCOUNT_BLOCKED'
+  | 'gone'; // an expired "ask friends" page
 
 export class ApiError extends Error {
   constructor(public code: ApiErrorCode) {
@@ -43,6 +45,7 @@ export class ApiError extends Error {
 const AUTH_CODES = new Set([
   'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
+  'ACCOUNT_BLOCKED',
 ]);
 
 /** Told when a request finds the server unreachable, failing or closed for maintenance (lib/serviceWatch.ts looks closer). */
@@ -99,6 +102,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
   if (res.status === 422) throw new ApiError(detail === 'NOT_A_GARMENT' ? 'not_garment' : 'invalid');
+  if (res.status === 404 && detail === 'NOT_FOUND') throw new ApiError('gone');
   throw new ApiError('server');
 }
 

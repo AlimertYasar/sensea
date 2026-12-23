@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { confirmDelete } from '@/components/Selection';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
 import { useT } from '@/lib/i18n';
-import { openTab } from '@/lib/openTab';
+import { goBack, openTab } from '@/lib/openTab';
 import { newId, useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import { openLook } from '@/lib/tryonStore';
@@ -40,7 +40,7 @@ export default function SavedTryOn() {
     if (v.verdict === 'ok') return t.tryonOk;
     return v.note || (v.verdict === 'minor' ? t.tryonMinor : t.tryonWrong);
   };
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/saved'));
+  const close = () => goBack('/saved');
   const goOn = () => {
     openLook({ pieces: pieces.flatMap((p) => p ?? []), image: photo!, verdicts }, entry.id);
     openTab(`/wardrobe?tab=try&at=${newId()}`);

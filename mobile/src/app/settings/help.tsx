@@ -32,6 +32,7 @@ export default function Help() {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: open === i }}
+              aria-expanded={open === i}
               onPress={() => {
                 tap();
                 setOpen(open === i ? null : i);

@@ -20,7 +20,7 @@ export function ReportLink({ label, onPress }: { label: string; onPress: () => v
       accessibilityRole="button"
       onPress={onPress}
       hitSlop={8}
-      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 44, marginVertical: -8 }, pressed && { opacity: 0.6 }]}>
       <Feather name="flag" size={13} color={C.textFaint} />
       <Txt v="tiny" color={C.textFaint} style={{ textDecorationLine: 'underline' }}>
         {label}
