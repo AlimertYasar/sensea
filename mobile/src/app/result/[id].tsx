@@ -10,15 +10,17 @@ import { HeartButton } from '@/components/HeartButton';
 import { hasPieces, LookGallery } from '@/components/LookGallery';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
+import { PublishSheet } from '@/components/PublishSheet';
 import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
 import { MoodLight } from '@/components/MoodLight';
 import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
+import { canShare } from '@/lib/discover';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
+import { hasFeeling, isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
@@ -51,6 +53,7 @@ export default function Result() {
   const [renderingIdx, setRenderingIdx] = useState<number | null>(null);
   const [renderNote, setRenderNote] = useState<{ idx: number; text: string } | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [thanks, setThanks] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
   const [swapMsg, setSwapMsg] = useState<string | null>(null);
@@ -79,6 +82,7 @@ export default function Result() {
   const [showDraw, setShowDraw] = useState(false);
 
   if (entry?.tryon) return <Redirect href={{ pathname: '/wardrobe/try', params: { id: entry.id } }} />;
+  if (entry?.discover && entry.discover.kind !== 'remix') return <Redirect href={{ pathname: '/discover/[id]', params: { id: entry.discover.id, e: entry.id } }} />;
   if (!entry) {
     return (
       <Screen>
@@ -95,6 +99,10 @@ export default function Result() {
   const { rec } = entry;
   const outfit = rec.outfits[Math.min(idx, rec.outfits.length - 1)];
   const saved = isSaved(entry, idx);
+  const sharable = canShare(entry);
+  const published = entry.published?.[idx];
+  const openShare = () => (published ? router.push({ pathname: '/discover/[id]', params: { id: published } }) : setPublishing(true));
+  const felt = hasFeeling(entry); // an outfit rebuilt from Discover has no feeling of the user's
   const fb = entry.feedback?.[idx];
   const worn = entry.worn === idx;
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
@@ -301,12 +309,12 @@ export default function Result() {
         />
         <View style={styles.heroBody}>
           <Txt v="smallSemi" color={C.nightMuted}>
-            {fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText })}
+            {felt ? fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText }) : dateText}
           </Txt>
-          <Txt v={width >= 420 ? 'moodLg' : 'mood'} color={C.nightInk} accessibilityRole="header" numberOfLines={1} style={styles.moodName}>
-            {t.emotion[rec.dominant]}
+          <Txt v={!felt ? 'display' : width >= 420 ? 'moodLg' : 'mood'} color={C.nightInk} accessibilityRole="header" numberOfLines={1} style={styles.moodName}>
+            {felt ? t.emotion[rec.dominant] : t.discoverFrom}
           </Txt>
-          {!!rec.mood_summary && (
+          {felt && !!rec.mood_summary && (
             <Txt v="body" color={C.nightMuted} style={styles.summary} numberOfLines={3}>
               {rec.mood_summary}
             </Txt>
@@ -319,6 +327,7 @@ export default function Result() {
             [
               ['thumbs-down', t.notForMe, fb === 'dislike', notForMe],
               ['flag', t.report, false, () => setReporting(renderUri ? 'image' : 'text')],
+              ...(sharable ? ([['compass', published ? t.shareSee : t.shareDiscover, false, openShare]] as const) : []),
               ['share', t.share, false, () => setSharing(true)],
               ['trash-2', t.delete, false, removeThis],
             ] as const
@@ -355,7 +364,7 @@ export default function Result() {
       )}
 
       {/* the mix of feelings as levels: name, number, and a thin slot filled with the feeling's colour */}
-      <View
+      {felt && <View
         style={styles.levels}
         accessible
         accessibilityLabel={`${t.moodMixTitle}: ${shown.map((e) => `${t.emotion[e.key]} ${pct(e.score / shownTotal)}`).join(', ')}`}>
@@ -380,7 +389,7 @@ export default function Result() {
             </View>
           );
         })}
-      </View>
+      </View>}
 
       {/* the outfit */}
       <Panel padded={false} style={styles.outfit}>
@@ -440,6 +449,12 @@ export default function Result() {
                 {renderMsg}
               </Txt>
             )}
+          </View>
+        )}
+
+        {sharable && (
+          <View style={[styles.offer, { marginBottom: S.sm }]}>
+            <Button label={published ? t.shareSee : t.shareDiscover} icon="compass" kind="ghost" onPress={openShare} />
           </View>
         )}
 
@@ -636,7 +651,7 @@ export default function Result() {
             {error}
           </Txt>
         )}
-        <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
+        {felt && <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />}
         <Pressable accessibilityRole="button" onPress={removeThis} style={styles.deleteLink}>
           <Feather name="trash-2" size={14} color={C.muted} />
           <Txt v="small" color={C.muted} style={{ textDecorationLine: 'underline' }}>
@@ -646,6 +661,7 @@ export default function Result() {
       </View>
 
       <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} />
+      {sharable && <PublishSheet entry={entry} index={idx} open={publishing} onClose={() => setPublishing(false)} />}
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
     </Screen>
   );
@@ -743,7 +759,7 @@ const useStyles = makeStyles((C) =>
     },
     tip: { marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.rule },
     sourcesHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: S.md },
-    photoLinks: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: S.xs },
+    photoLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.md, justifyContent: 'space-between', alignItems: 'center', marginTop: S.xs },
     linkHit: { minHeight: 44, justifyContent: 'center' },
     link: { textDecorationLine: 'underline', textDecorationColor: C.rule },
     photo: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, backgroundColor: C.board },

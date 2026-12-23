@@ -18,6 +18,8 @@ export default function MainLayout() {
       <Tabs.Screen name="saved" />
       <Tabs.Screen name="wardrobe" />
       <Tabs.Screen name="profile" />
+      {/* no word of its own in the menu: opened from the compass at the top of every tab */}
+      <Tabs.Screen name="discover" />
     </Tabs>
   );
 }

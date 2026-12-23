@@ -12,7 +12,7 @@ import { Button, IconButton, Screen, tap, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { summarizeMonth } from '@/lib/insights';
-import { groupByDay, isSaved, monthGrid, type DayCell } from '@/lib/journal';
+import { feelingEntries, groupByDay, hasFeeling, isSaved, monthGrid, outfitHref, type DayCell } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { monthMoods, seedOf } from '@/lib/moodLight';
@@ -54,7 +54,7 @@ export default function Journal() {
   }, [month, picked]);
   const dayList = dayCell?.entries ?? [];
 
-  const open = (e: Entry) => router.push({ pathname: '/result/[id]', params: { id: e.id } });
+  const open = (e: Entry) => router.push(e.discover ? outfitHref({ entry: e, index: 0 }) : { pathname: '/result/[id]', params: { id: e.id } });
   const pickDay = (c: DayCell) => {
     tap();
     sel.stop();
@@ -71,7 +71,7 @@ export default function Journal() {
     const d = new Date(month.start);
     return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
   }, [month.start]);
-  const lightMoods = useMemo(() => monthMoods(entries, month.start, monthEnd), [entries, month.start, monthEnd]);
+  const lightMoods = useMemo(() => monthMoods(feelingEntries(entries), month.start, monthEnd), [entries, month.start, monthEnd]);
   const monthName = new Date(month.start).toLocaleDateString(lc, { month: 'long' });
 
   return (
@@ -112,9 +112,9 @@ export default function Journal() {
                   accessibilityRole={c.entries.length ? 'button' : undefined}
                   accessibilityState={c.entries.length ? { selected: on } : undefined}
                   accessibilityLabel={
-                    c.dominant ? `${c.day}, ${t.emotion[c.dominant]}, ${fmt(t.dayEntries, { n: c.entries.length })}` : String(c.day)
+                    [c.day, c.dominant && t.emotion[c.dominant], c.entries.length && fmt(t.dayEntries, { n: c.entries.length })].filter(Boolean).join(', ')
                   }
-                  style={[styles.cell, color ? [styles.cellLit, { backgroundColor: color, shadowColor: color }] : null]}>
+                  style={[styles.cell, color ? [styles.cellLit, { backgroundColor: color, shadowColor: color }] : c.entries.length ? styles.cellPlain : null]}>
                   <Txt v="title" color={ink} maxFontSizeMultiplier={1.3} style={styles.dayNum}>
                     {c.day}
                   </Txt>
@@ -170,16 +170,22 @@ export default function Journal() {
                 aria-checked={sel.selecting ? sel.picked.includes(e.id) : undefined}
                 style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
                 {sel.selecting && <Check on={sel.picked.includes(e.id)} />}
-                <MoodSwatch emotions={e.rec.emotions} height={52} radius={6} style={{ width: 40 }} />
+                {hasFeeling(e) ? (
+                  <MoodSwatch emotions={e.rec.emotions} height={52} radius={6} style={{ width: 40 }} />
+                ) : (
+                  <View style={styles.noMood}>
+                    <Feather name="compass" size={18} color={C.muted} />
+                  </View>
+                )}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt v="tiny" color={C.textFaint}>
                     {time(e.createdAt)}
                   </Txt>
                   <Txt v="bodySemi" numberOfLines={1}>
-                    {t.emotion[e.rec.dominant]} · {o.title}
+                    {hasFeeling(e) ? `${t.emotion[e.rec.dominant]} · ${o.title}` : o.title}
                   </Txt>
                   <Txt v="small" color={C.textDim} numberOfLines={1}>
-                    “{e.text}”
+                    {e.discover ? t.discoverFrom : `“${e.text}”`}
                   </Txt>
                 </View>
                 {saved && <Feather name="heart" size={14} color={HEART} />}
@@ -268,6 +274,9 @@ const useStyles = makeStyles((C) =>
     cellPicked: { borderColor: C.ink },
     cell: { flex: 1, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
     cellLit: { shadowOpacity: 0.55, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, borderTopWidth: 1, borderTopColor: C.capHi },
+    // an outfit from Discover they'd wear that day: no feeling, so no colour
+    cellPlain: { borderWidth: 1, borderColor: C.muted },
+    noMood: { width: 40, height: 52, borderRadius: 6, borderWidth: 1, borderColor: C.rule, alignItems: 'center', justifyContent: 'center' },
     dayNum: { fontVariant: ['tabular-nums'] },
     dots: { position: 'absolute', bottom: 4, flexDirection: 'row', gap: 3 },
     dot: { width: 4, height: 4, borderRadius: 2 },

@@ -10,6 +10,7 @@ export type EventName =
   | 'signup' | 'login' | 'account_deleted' | 'invite_share'
   | 'entries_deleted'
   | 'content_report'
+  | 'discover_view' | 'discover_filter' | 'share_open' // the other Discover counters are kept by the server
   | 'ask_friends'
   | 'challenge_done' | 'capsule_view' | 'report_view'
   | 'tryon_view' | 'tryon_saved'

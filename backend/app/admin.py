@@ -195,7 +195,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:8px 0;border
 form{display:flex;gap:8px;margin-top:20px}input{flex:1;height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);padding:0 12px;font-size:15px}
 button{height:44px;border:0;border-radius:10px;background:var(--tx);color:var(--bg);padding:0 18px;font-weight:600;font-size:15px;cursor:pointer}
 .err{color:#C0392B;margin-top:10px}.muted{color:var(--t2)}
-table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{height:32px;padding:0 12px;font-size:13px}
+table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{white-space:nowrap;height:32px;padding:0 12px;font-size:13px}
 .tag{font-size:11px;background:#C0392B;color:#fff;border-radius:6px;padding:2px 6px}
 </style></head><body><main>
 <h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>

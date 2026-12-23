@@ -1,0 +1,276 @@
+// Discover: sharing an outfit, finding it from another account, liking, saving, wearing, reporting and taking it down.
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ADMIN_KEY, API, REPO } from '../lib/env.mjs';
+import { DOT, api, btn, entryFor, expect, open, piece, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
+
+const word = () => `Deneme ${randomUUID().slice(0, 8)}`;
+const look = (name) => `data:image/webp;base64,${fs.readFileSync(path.join(REPO, 'mobile/assets/looks', `${name}.webp`)).toString('base64')}`;
+const LOOK = fs.readdirSync(path.join(REPO, 'mobile/assets/looks')).find((f) => f.startsWith('w-')).replace('.webp', '');
+
+const ITEMS = [
+  { slot: 'top', type: 'shirt', name: 'Keten gömlek', color_hex: '#E9DCC3', color_name: 'Krem', own: false },
+  { slot: 'bottom', type: 'trousers', name: 'Bol pantolon', color_hex: '#3B4A3F', color_name: 'Koyu yeşil', own: false },
+  { slot: 'shoes', type: 'loafers', name: 'Loafer', color_hex: '#5A3A25', color_name: 'Kahverengi', own: false },
+];
+/** Shares straight through the server. */
+async function put(user, title, extra = {}) {
+  const r = await api('/v1/discover/share', {
+    token: user.token,
+    body: { kind: 'outfit', named: false, title, items: ITEMS, emotions: [{ key: 'happy', score: 1 }], styles: ['casual'], occasion: 'everyday', fit: 'womenswear', locale: 'tr', ...extra },
+  });
+  expect(r.status, r.text).toBe(201);
+  return r.json.id;
+}
+const card = (page, title) => btn(page, new RegExp(`^${title}`));
+
+/** An outfit of the engine with a title no other test has, and a model photo on the device. */
+async function outfit(user, title, extra = {}) {
+  const e = await entryFor(user, { text: 'Bugün çok mutluyum, annemle Kadıköydeyim', ...extra });
+  e.rec.outfits[0].title = title;
+  return e;
+}
+
+test('paylaş, başka hesapla bul, beğen, kaydet, giy: sayılar paylaşana döner', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const title = word();
+  const owner = await register({ name: 'Deniz' });
+  const e = await outfit(owner, title, { mode: 'real', renders: { 0: look(LOOK) } });
+  await seed(page, { user: owner, entries: [e], profile: { fit: 'womenswear' } });
+  await open(page, `/result/${e.id}`);
+  const sent = page.waitForRequest((r) => r.url().endsWith('/v1/discover/share'));
+  await btn(page, 'Keşfet’te paylaş').click();
+  await expect(page.getByRole('radio', { name: /Anonim paylaş/ })).toHaveAttribute('aria-checked', 'true');
+  await btn(page, 'Paylaş', { exact: true }).last().click();
+  const body = (await sent).postData();
+  expect(body).not.toContain('Kadıköy');
+  expect(body).not.toContain('why');
+  await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
+  await btn(page, 'Keşfet’te gör').last().click();
+  await expect(text(page, 'Senin paylaşımın')).toBeVisible();
+
+  const context = await browser.newContext();
+  const p = await context.newPage();
+  const other = await register();
+  await seed(p, { user: other, profile: { fit: 'womenswear' } });
+  await open(p);
+  await btn(p, 'Keşfet’i aç').click();
+  await card(p, title).click();
+  await expect(text(p, 'Anonim paylaşıldı')).toBeVisible();
+  await btn(p, /^Beğen, 0/).click();
+  await expect(btn(p, /^Beğen, 1/)).toHaveAttribute('aria-pressed', 'true');
+  await btn(p, 'Kaydet', { exact: true }).click();
+  await expect(text(p, 'Kombinlerim > Kaydedilenler’e eklendi.')).toBeVisible();
+  await btn(p, 'Bunu giyeceğim').click();
+  await expect(text(p, 'Günlüğünde bugüne eklendi.')).toBeVisible();
+  await expect(text(p, '1 kişi bunu giyecek')).toBeVisible();
+
+  // one entry for today: saved, without a feeling, with the photo kept on the device
+  await expect.poll(async () => (await saved(p)).entries.map((x) => [x.discover?.kind, x.feedback?.[0], x.text, !!x.renders?.[0]])).toEqual([['wear', 'like', '', true]]);
+  await open(p, '/saved?tab=saved');
+  await expect(card(p, title)).toHaveAttribute('aria-label', /Keşfet’ten/);
+  await open(p, '/journal');
+  await expect(text(p, 'Duygu kaydı')).toHaveCount(0); // no feeling was recorded
+  await context.close();
+
+  await open(page, '/discover/mine');
+  for (const n of ['Beğeni: 1', 'Kaydetme: 1', 'Giyecek: 1']) await expect(page.getByLabel(n).filter({ visible: true })).toBeVisible();
+  page.on('dialog', (d) => d.accept());
+  await btn(page, `Paylaşımı kaldır: ${title}`).click();
+  await expect(text(page, title)).toHaveCount(0);
+  expect((await saved(page)).entries[0].published).toEqual({});
+});
+
+test('kendi duygun isteğe bağlı: seçince günlükte renk olur', async ({ page }) => {
+  const title = word();
+  const id = await put(await register(), title);
+  await seed(page, { user: await register() });
+  await open(page, `/discover/${id}`);
+  await btn(page, 'Bunu giyeceğim').click();
+  await btn(page, 'Yorgun', { exact: true }).click();
+  await expect.poll(async () => (await saved(page)).entries[0]?.rec.dominant).toBe('tired');
+  await open(page, '/journal');
+  await expect(text(page, 'Duygu kaydı')).toBeVisible();
+});
+
+test('model üzerinde deneme paylaşılamaz, gardırop parçası fotoğrafsız gider', async ({ page }) => {
+  const user = await register({ tier: 'plus' });
+  const shirt = piece({ name: 'Annemin gömleği', cutoutUri: DOT });
+  const mine = await outfit(user, word(), { mode: 'wardrobe', renders: { 0: look(LOOK) } });
+  mine.rec.outfits[0].items = [{ slot: 'top', type: 'tshirt', name: shirt.name, color_hex: '#F4F4F2', color_name: 'Beyaz', wardrobe_id: shirt.id, source: 'wardrobe' }, ...mine.rec.outfits[0].items.filter((i) => i.slot !== 'top')];
+  const tried = await outfit(user, word(), { tryon: { pieces: [] }, renders: { 0: DOT } });
+  tried.id = randomUUID();
+  await seed(page, { user, entries: [mine, tried], wardrobe: [shirt] });
+  await open(page, `/wardrobe/try?id=${tried.id}`);
+  await expect(btn(page, 'Keşfet’te paylaş')).toHaveCount(0);
+  await open(page, `/result/${mine.id}`);
+  await btn(page, 'Keşfet’te paylaş').click();
+  await expect(text(page, /model fotoğrafı paylaşılmaz/)).toBeVisible();
+  const sent = page.waitForRequest((r) => r.url().endsWith('/v1/discover/share'));
+  await btn(page, 'Paylaş', { exact: true }).last().click();
+  const body = JSON.parse((await sent).postData());
+  expect(body.image).toBeUndefined();
+  expect(body.items[0]).toMatchObject({ own: true, name: '' });
+  expect(body.items[0].image).toMatch(/^data:image\/png/);
+  await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
+  // the server refuses a try-on as well
+  const r = await api('/v1/discover/share', { token: user.token, body: { ...body, kind: 'tryon' } });
+  expect([r.status, r.detail]).toEqual([422, 'SHARE_OWN_PHOTO']);
+});
+
+test('duygu ve hava filtresi, boş sonuçta gevşetme önerisi', async ({ page }) => {
+  const title = word();
+  await put(await register(), title, { emotions: [{ key: 'angry', score: 1 }], occasion: 'night_out', fit: 'menswear', weather: { temp_c: 21, condition: 'clear' } });
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 41, longitude: 29 });
+  await seed(page, { user: await register(), profile: { fit: 'menswear' } });
+  await open(page, '/discover');
+  await btn(page, 'Sinirli', { exact: true }).click();
+  await expect(text(page, 'Bugün sinirli hissedenler ne giydi?')).toBeVisible();
+  await btn(page, 'Bugünün havasına uygun').click();
+  await expect(card(page, title)).toBeVisible();
+  await btn(page, 'Etkinlik', { exact: true }).click();
+  await btn(page, 'Spor', { exact: true }).click();
+  await btn(page, 'Bitti').click();
+  await expect(text(page, 'Bu filtrelere uyan kombin yok.')).toBeVisible();
+  await btn(page, /^Etkinliği kaldır/).click();
+  await expect(card(page, title)).toBeVisible();
+});
+
+test('daha az göster, engelle ve bildir; üç bildirimde gizlenir', async ({ page }) => {
+  const [a, b] = [word(), word()];
+  const named = await register({ name: `Ada ${randomUUID().slice(0, 5)}` });
+  const id = await put(await register(), a);
+  const id2 = await put(named, b, { named: true });
+  await seed(page, { user: await register(), profile: { fit: 'womenswear' } });
+  page.on('dialog', (d) => d.accept());
+  await open(page, `/discover/${id}`);
+  await btn(page, 'Daha fazla').click();
+  await expect(btn(page, 'Kullanıcıyı engelle')).toHaveCount(0); // anonymous: nobody to block
+  await btn(page, 'Bildir').click();
+  await btn(page, 'Bozuk görsel').click();
+  await btn(page, 'Gönder').click();
+  await expect(text(page, /Teşekkürler, bildirimin/)).toBeVisible();
+  for (let i = 0; i < 2; i++) await api(`/v1/discover/${id}/report`, { token: (await register()).token, body: { reason: 'spam' } });
+  expect(sql('SELECT status FROM discover_shares WHERE id = ?', id)[0].status).toBe('pending');
+  await open(page, `/discover/${id}`);
+  await expect(text(page, 'Bu kombin artık Keşfet’te değil.')).toBeVisible();
+
+  await open(page, `/discover/${id2}`);
+  await btn(page, 'Daha fazla').click();
+  await btn(page, 'Kullanıcıyı engelle').click();
+  await open(page, '/discover/mine');
+  await expect(text(page, named.account.name)).toBeVisible();
+  await btn(page, 'Engeli kaldır').click();
+  await expect(text(page, named.account.name)).toHaveCount(0);
+});
+
+test('gardırobumla kur: Plus’ta kendi parçalarından yeni kombin', async ({ page }) => {
+  const id = await put(await register(), word());
+  const user = await register({ tier: 'plus' });
+  const wardrobe = [piece({ type: 'shirt', name: 'Krem gömleğim', color_hex: '#E9DCC3' }), piece({ slot: 'bottom', type: 'trousers', name: 'Yeşil pantolonum', color_hex: '#3B4A3F' })];
+  await seed(page, { user, wardrobe });
+  await open(page, `/discover/${id}`);
+  await btn(page, 'Gardırobumla kur').click();
+  await page.waitForURL(/\/result\//);
+  await expect(text(page, 'Krem gömleğim')).toBeVisible();
+  await expect(text(page, 'Keşfet’ten')).toBeVisible();
+  await expect(btn(page, 'Keşfet’te paylaş')).toHaveCount(0);
+});
+
+test('ücretsiz planda gardırobumla kur abonelik ekranını açar', async ({ page }) => {
+  const id = await put(await register(), word());
+  await seed(page, { user: await register() });
+  await open(page, `/discover/${id}`);
+  await btn(page, 'Gardırobumla kur').click();
+  await page.waitForURL(/\/paywall/);
+});
+
+test('panel: bildirilen paylaşım kaldırılır, kişi men edilir', async ({ page }) => {
+  const title = word();
+  const owner = await register();
+  const id = await put(owner, title);
+  await api(`/v1/discover/${id}/report`, { token: (await register()).token, body: { reason: 'inappropriate' } });
+  await page.goto(`${API}/admin`);
+  await page.locator('#key').fill(ADMIN_KEY);
+  await page.getByRole('button', { name: 'Aç' }).click();
+  page.on('dialog', (d) => d.accept());
+  const row = page.locator('#dis').locator('tr', { hasText: title }).first();
+  await expect(row).toBeVisible();
+  if (process.env.E2E_SHOTS) await page.locator('#dis').screenshot({ path: path.join(process.env.E2E_SHOTS, 'admin-discover.png') });
+  await row.getByRole('button', { name: /Kaldır/ }).first().click();
+  await expect.poll(() => sql('SELECT status FROM discover_shares WHERE id = ?', id)[0]?.status).toBe('removed');
+
+  // the ban hides the rest of that person's shares
+  const other = word();
+  const kept = await put(owner, other);
+  await page.reload();
+  await page.locator('#dis summary', { hasText: 'Son paylaşımlar' }).click();
+  await page.locator('#dis tr', { hasText: other }).getByRole('button', { name: 'Men et' }).click();
+  await expect(page.locator('#dis summary', { hasText: 'Men edilenler (1)' })).toBeVisible();
+  const reader = (await register()).token;
+  expect((await api(`/v1/discover/${kept}`, { token: reader })).status).toBe(404);
+});
+
+// ---------------------------------------------------------------- how it looks
+const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
+for (const [device, viewport] of Object.entries(SIZES))
+  for (const colorScheme of ['light', 'dark'])
+    test.describe(`görünüm ${device} ${colorScheme}`, () => {
+      test.use({ viewport, colorScheme });
+      test('Keşfet ekranları', async ({ page }) => {
+        test.setTimeout(90_000);
+        const shot = async (name) => {
+          await page.waitForTimeout(900);
+          if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, `${name}-${device}-${colorScheme}.png`) });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), name).toBe(true);
+        };
+        const looks = fs.readdirSync(path.join(REPO, 'mobile/assets/looks')).filter((f) => f.startsWith('w-')).map((f) => f.replace('.webp', ''));
+        const others = [await register({ name: 'Ada' }), await register(), await register()];
+        const moods = ['excited', 'calm', 'confident', 'happy', 'tired', 'sad'];
+        const names = ['Akşam Işığı', 'Yumuşak Sis', 'Net Çizgi', 'Portakal Sabah', 'Sakin Pazar', 'Gri Gökyüzü'];
+        const ids = [];
+        // the last ones come first in the feed: leave a mix of photos and drawn outfits on top
+        for (let i = 0; i < 6; i++)
+          ids.push(await put(others[i % 3], names[i], {
+            named: i % 3 === 0, emotions: [{ key: moods[i], score: 0.7 }, { key: moods[(i + 1) % 6], score: 0.3 }], styles: [['casual', 'minimal', 'classic'][i % 3]],
+            weather: { temp_c: 8, condition: 'rain' }, ...(i % 3 === 1 ? {} : { image: look(looks[i * 2]) }),
+          }));
+        const user = await register({ tier: 'plus', name: 'Deniz' });
+        await api(`/v1/discover/${ids[0]}/like`, { token: others[1].token, body: { on: true } });
+        const own = await outfit(user, 'Güneşli Gün', { mode: 'real', renders: { 0: look(looks[5]) } });
+        await seed(page, { user, entries: [own], profile: { fit: 'womenswear' } });
+        await open(page, '/discover');
+        await expect(btn(page, /^Beğen,/).first()).toBeVisible();
+        await shot('kesfet');
+        await btn(page, 'Heyecanlı', { exact: true }).click();
+        await shot('kesfet-duygu');
+        await btn(page, 'Stil', { exact: true }).click();
+        await shot('kesfet-stil');
+        await open(page, `/discover/${ids[0]}`);
+        await expect(text(page, 'Ada paylaştı')).toBeVisible();
+        await shot('detay');
+        await text(page, 'Parçalar').scrollIntoViewIfNeeded();
+        await btn(page, 'Bunu giyeceğim').click();
+        await expect(text(page, 'Günlüğünde bugüne eklendi.')).toBeVisible();
+        await shot('detay-giyecegim');
+        await open(page, `/discover/${ids[1]}`);
+        await btn(page, 'Daha fazla').click();
+        await shot('detay-cizim');
+        await open(page, `/result/${own.id}`);
+        await btn(page, 'Keşfet’te paylaş').scrollIntoViewIfNeeded();
+        await shot('sonuc');
+        await btn(page, 'Keşfet’te paylaş').click();
+        await shot('paylas');
+        await btn(page, 'Paylaş', { exact: true }).last().click();
+        await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
+        await open(page, '/discover/mine');
+        await expect(text(page, 'Güneşli Gün')).toBeVisible();
+        await shot('paylasimlarim');
+        await open(page, '/');
+        await shot('bugun');
+        await open(page, '/saved');
+        await shot('kombinlerim');
+      });
+    });

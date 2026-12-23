@@ -18,7 +18,7 @@ import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { allOutfits, outfitHref } from '@/lib/journal';
+import { allOutfits, hasFeeling, outfitHref } from '@/lib/journal';
 import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
 import { openQuiz } from '@/lib/quizStore';
@@ -40,7 +40,7 @@ export default function Home() {
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
-  const last = useStore((s) => s.entries.find((e) => !e.tryon)); // a try-on has no feeling
+  const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [sheet, setSheet] = useState<'occasion' | 'style' | null>(null);
@@ -405,6 +405,18 @@ export default function Home() {
               {tomorrowPlan
                 ? fmt(t.planUpcoming, { day: t.planTomorrowDay, activity: t.planActivity[tomorrowPlan.activity] })
                 : t.planTomorrow}
+            </Txt>
+          </View>
+          <Feather name="chevron-right" size={22} color={C.muted} />
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => router.navigate('/discover')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
+          <Feather name="compass" size={20} color={C.ink} />
+          <View style={{ flex: 1 }}>
+            <Txt v="label" color={C.muted}>
+              {t.discover}
+            </Txt>
+            <Txt v="title" numberOfLines={2}>
+              {t.discoverRow}
             </Txt>
           </View>
           <Feather name="chevron-right" size={22} color={C.muted} />

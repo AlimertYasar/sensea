@@ -58,7 +58,7 @@ for (const [device, viewport] of Object.entries(SIZES))
             today: '/', plan: '/?plan=1', result: `/result/${e.id}`, journal: '/journal', saved: '/saved', wardrobe: '/wardrobe', tryon: '/wardrobe?tab=try',
             add: '/wardrobe/add', piece: `/wardrobe/add?id=${wardrobe[1].id}`, profile: '/profile', capsule: '/capsule', challenges: '/challenges', report: '/report',
             paywall: '/paywall', offer: '/paywall?offer=trial', privacy: '/privacy', account: '/settings/account', style: '/settings/style', avoid: '/settings/avoid',
-            invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', notfound: '/yok',
+            invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', discover: '/discover', shares: '/discover/mine', notfound: '/yok',
           };
           for (const [name, url] of Object.entries(screens)) await visit(page, name, url, locale);
         });

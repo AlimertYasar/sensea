@@ -12,7 +12,7 @@ import { API_URL } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { manageUrl, purchasesAvailable } from '@/lib/purchases';
-import { allOutfits } from '@/lib/journal';
+import { allOutfits, hasFeeling } from '@/lib/journal';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, readableOn, useColors, T } from '@/lib/theme';
@@ -44,7 +44,7 @@ export default function Profile() {
     const counts = new Map<EmotionKey, number>();
     let n = 0;
     for (const e of entries) {
-      if (e.tryon || e.createdAt < start) continue;
+      if (!hasFeeling(e) || e.createdAt < start) continue;
       n++;
       counts.set(e.rec.dominant, (counts.get(e.rec.dominant) ?? 0) + 1);
       const i = Math.floor((e.createdAt - start) / DAY);
@@ -134,6 +134,7 @@ export default function Profile() {
 
       <Section>
         <Row icon="grid" label={t.myOutfits} value={outfitsN ? String(outfitsN) : undefined} onPress={() => router.push('/saved')} />
+        <Row icon="compass" label={t.myShares} onPress={() => router.push('/discover/mine')} />
         <Row icon="gift" label={t.inviteRow} onPress={() => router.push('/settings/invite')} />
       </Section>
 

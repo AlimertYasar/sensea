@@ -5,6 +5,7 @@ import { useSession } from './session';
 import { normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
+import type { CopyChange } from './discover';
 import type { Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -78,6 +79,12 @@ interface State {
   /** the evening question was answered (or skipped) for this entry */
   markAsked: (id: string) => void;
   setShareId: (id: string, outfitIndex: number, shareId: string, withPhoto?: boolean) => void;
+  /** outfit `outfitIndex` is in Discover as `shareId` (null = taken out) */
+  setPublished: (id: string, outfitIndex: number, shareId: string | null) => void;
+  /** a share was removed from Discover: its outfit can be shared again */
+  forgetPublished: (shareId: string) => void;
+  /** what saving, wearing or taking back a Discover outfit changes (lib/discover.ts) */
+  applyCopy: (c: CopyChange) => void;
   replaceItem: (
     id: string,
     outfitIndex: number,
@@ -196,6 +203,30 @@ export const useStore = create<State>()(
               : e,
           ),
         })),
+      setPublished: (id, idx, sid) =>
+        set((s) => ({
+          entries: s.entries.map((e) => {
+            if (e.id !== id) return e;
+            const published = { ...(e.published ?? {}) };
+            if (sid) published[idx] = sid;
+            else delete published[idx];
+            return { ...e, published };
+          }),
+        })),
+      forgetPublished: (sid) =>
+        set((s) => ({
+          entries: s.entries.map((e) =>
+            Object.values(e.published ?? {}).includes(sid)
+              ? { ...e, published: Object.fromEntries(Object.entries(e.published!).filter(([, v]) => v !== sid)) }
+              : e,
+          ),
+        })),
+      applyCopy: ({ add, patch, remove }) =>
+        set((s) => {
+          if (!add && !patch && !remove) return {};
+          const kept = s.entries.filter((e) => e.id !== remove).map((e) => (patch && e.id === patch.id ? patch : e));
+          return { entries: (add ? [add, ...kept] : kept).slice(0, MAX_ENTRIES) };
+        }),
       markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
       replaceItem: (id, oi, ii, item, text) =>
         set((s) => ({
@@ -222,7 +253,10 @@ export const useStore = create<State>()(
             // friends voted on the outfit as it was: the next "ask" makes a new page
             const shares = { ...(e.shares ?? {}) };
             delete shares[oi];
-            return { ...e, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces, shares };
+            // the one in Discover stays as it was shared; the changed outfit can be shared again
+            const published = { ...(e.published ?? {}) };
+            delete published[oi];
+            return { ...e, published, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces, shares };
           }),
         })),
       clearHistory: () => set({ entries: [] }),

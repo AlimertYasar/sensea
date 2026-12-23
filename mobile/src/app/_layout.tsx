@@ -42,6 +42,8 @@ const PAGES = [
   "report",
   "challenges",
   "capsule",
+  "discover/[id]",
+  "discover/mine",
   "settings/style",
   "settings/avoid",
   "settings/reminders",
