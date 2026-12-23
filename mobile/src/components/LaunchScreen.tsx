@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { LAUNCH_BREATH_MS, LAUNCH_FADE_MS, LAUNCH_MIN_MS } from '@/lib/launch';
+import { LAUNCH_BREATH_MS, LAUNCH_FADE_MS, LAUNCH_MIN_MS, endNight } from '@/lib/launch';
 import { DARK } from '@/lib/theme';
 import { LogoMark } from './LogoMark';
 
@@ -28,6 +28,7 @@ export function LaunchScreen({ ready }: { ready: boolean }) {
     if (!ready) return;
     const wait = Math.max(0, LAUNCH_MIN_MS - (Date.now() - OPENED));
     const fade = setTimeout(() => {
+      endNight();
       night.value = withTiming(0, { duration: LAUNCH_FADE_MS });
     }, wait);
     const end = setTimeout(() => setGone(true), wait + LAUNCH_FADE_MS + 50);

@@ -8,6 +8,11 @@ import { S, makeStyles, useColors } from '@/lib/theme';
 import { LogoMark } from './LogoMark';
 import { tap, Txt } from './ui';
 
+const ITEM_H = 48;
+const padBottom = (inset: number) => Math.max(inset - 6, S.xs);
+/** How tall the menu is on a phone with this bottom inset (line + padding + items). */
+export const menuHeight = (inset: number) => 1 + S.xs + ITEM_H + padBottom(inset);
+
 /**
  * The bottom menu: words on both sides of the logo. The logo is Bugün (the home screen): in its own colours while
  * it is open, in plain ink otherwise. An open word is underlined.
@@ -68,7 +73,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
 
   const home = tab('index');
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom - 6, S.xs) }]} accessibilityRole="tablist">
+    <View style={[styles.bar, { paddingBottom: padBottom(insets.bottom) }]} accessibilityRole="tablist">
       <View style={styles.side}>
         {word('journal', t.navJournal, t.tabJournal)}
         {word('saved', t.navOutfits, t.myOutfits)}
@@ -102,8 +107,8 @@ const useStyles = makeStyles((C) =>
       borderTopColor: C.rule,
     },
     side: { flex: 1, flexDirection: 'row', justifyContent: 'space-around' },
-    item: { minHeight: 48, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+    item: { minHeight: ITEM_H, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
     word: { paddingHorizontal: 2, paddingBottom: 4, paddingTop: 6, borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
-    logo: { width: 60, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    logo: { width: 60, minHeight: ITEM_H, alignItems: 'center', justifyContent: 'center' },
   }),
 );
