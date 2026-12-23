@@ -76,6 +76,8 @@ LATER_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, user_id TEXT, created INTEGER, target TEXT, "
     "reason TEXT, note TEXT, summary TEXT, resolved INTEGER DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS reports_created ON reports (created)",
+    # switches set from the admin panel (value is JSON): "maintenance"
+    "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)",
 ]
 SHARE_DAYS = 30
 REPORT_DAYS = 90

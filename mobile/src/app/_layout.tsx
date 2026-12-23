@@ -23,10 +23,12 @@ import { getForecast } from "@/lib/weather";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
 import { initPurchases, purchasesLogIn } from "@/lib/purchases";
 import { LaunchScreen } from "@/components/LaunchScreen";
+import { ServiceScreen } from "@/components/ServiceScreen";
 import { WebFrame } from "@/components/WebFrame";
 import { openTab } from "@/lib/openTab";
 import { useStore } from "@/lib/store";
 import { captureInvite, loadSession, useSession } from "@/lib/session";
+import { watchService } from "@/lib/serviceWatch";
 import { startSync } from "@/lib/sync";
 import { refreshAccount } from "@/lib/account";
 import { useColors } from "@/lib/theme";
@@ -74,6 +76,7 @@ function RootLayout() {
   useEffect(() => {
     loadSession();
     captureInvite();
+    watchService(); // maintenance, or a server that doesn't answer
   }, []);
   useEffect(() => {
     if (hydrated && sessionReady) startSync();
@@ -213,6 +216,7 @@ function RootLayout() {
   return (
     <>
       {app}
+      {ready && <ServiceScreen />}
       <LaunchScreen ready={ready} />
     </>
   );
