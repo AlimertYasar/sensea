@@ -303,7 +303,7 @@ FAL_UPLOAD_LIFECYCLE = json.dumps({"expiration_duration_seconds": 3600})
 # Background removal models, tried in order until one returns a real cutout (comma separated).
 # FeyNobg ~$0.001, BiRefNet ~$0.003 (Light), Bria ~$0.018 per image (Dec 2026).
 FAL_BG_MODELS = [m.strip() for m in os.getenv(
-    "SENSEA_BG_MODELS", "fal-ai/feynobg,fal-ai/birefnet,fal-ai/bria/background/remove").split(",") if m.strip()]
+    "SENSEA_BG_MODELS", "fal-ai/birefnet,fal-ai/bria/background/remove").split(",") if m.strip()]
 MIN_TRANSPARENT = 0.05   # at least 5% of the pixels must be see-through, or nothing was removed
 MIN_VISIBLE = 0.01       # and at least 1% must remain, or the garment was erased too
 CUTOUT_PAD = 0.04        # margin around the garment after trimming, as a share of its longer side

@@ -19,7 +19,7 @@ export const OCCASION_ICON: Record<Occasion, keyof typeof Feather.glyphMap> = {
 };
 
 
-/** "Görünüm": Çizim / Gardırop / Gerçekçi as a pill switch; the chosen one is a raised cap. Its hint sits below. */
+/** "Görünüm": Parçalar / Gardırop / Gerçekçi as a pill switch; the chosen one is a raised cap. Its hint sits below. */
 export function ModePicker({
   value,
   locks,
