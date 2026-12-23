@@ -18,7 +18,7 @@ import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { isOwnPiece, isSaved, wardrobeGap } from '@/lib/journal';
+import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
@@ -46,8 +46,9 @@ export default function Result() {
   const setFeedback = useStore((s) => s.setFeedback);
   const setWorn = useStore((s) => s.setWorn);
   const [idx, setIdx] = useState(() => (o === '1' ? 1 : 0)); // opened from Saved on the second outfit
-  const [rendering, setRendering] = useState(false);
-  const [renderMsg, setRenderMsg] = useState<string | null>(null);
+  // which outfit's photo is being made, and which outfit the last message is about: the other tab stays as it is
+  const [renderingIdx, setRenderingIdx] = useState<number | null>(null);
+  const [renderNote, setRenderNote] = useState<{ idx: number; text: string } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [thanks, setThanks] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
@@ -118,6 +119,8 @@ export default function Result() {
     ]);
   };
   const renderUri = entry.renders?.[idx];
+  const rendering = renderingIdx === idx;
+  const renderMsg = renderNote?.idx === idx ? renderNote.text : null;
   const text = splitLeak(outfit.why ?? '', outfit.tip);
   const parts =
     outfit.why_colors && outfit.why_pieces
@@ -154,8 +157,9 @@ export default function Result() {
   };
 
   const doRender = async () => {
-    setRendering(true);
-    setRenderMsg(null);
+    setRenderingIdx(idx);
+    setRenderNote(null);
+    setShowDraw(false);
     try {
       let refs: { wardrobe_id: string; image_b64: string }[] | undefined;
       if (tier === 'plus' && (entry.mode === 'wardrobe' || rec.uses_wardrobe)) {
@@ -183,7 +187,7 @@ export default function Result() {
         return p ? saveJpeg('renders', `${entry.id}-${idx}-p${i}-${stamp}`, p) : (missing ? (kept?.[i] ?? null) : null);
       });
       setRender(entry.id, idx, saveJpeg('renders', `${entry.id}-${idx}-${stamp}`, r.image), shots);
-      setRenderMsg(fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: r.remaining }));
+      setRenderNote({ idx, text: fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: r.remaining }) });
       track('render');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
@@ -193,16 +197,19 @@ export default function Result() {
         router.push(shouldOfferTrial({ tier, code, lastWeek }) ? '/paywall?offer=trial' : '/paywall');
       }
       else
-        setRenderMsg(
-          code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric,
-        );
+        setRenderNote({
+          idx,
+          text: code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric,
+        });
       if (code === 'server') reportError(e);
     } finally {
-      setRendering(false);
+      setRenderingIdx(null);
     }
   };
 
-  const photoMode = !!entry.mode && entry.mode !== 'drawing' && !showDraw;
+  // "Realistic" / "Wardrobe" only photographs the first outfit by itself; one without a photo shows its pieces
+  const plate = plateView({ mode: entry.mode, photo: !!renderUri, rendering, showPieces: showDraw });
+  const photoMode = plate === 'photo' || plate === 'waiting';
 
   const swap = async (itemIndex: number) => {
     tap();
@@ -395,36 +402,25 @@ export default function Result() {
         {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit */}
         {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={doRender} />}
         <View style={styles.plateWrap}>
-          {photoMode ? (
-            <View>
-              {renderUri && !rendering ? (
-                <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
-              ) : rendering ? (
-                <View style={[styles.photo, styles.photoWait]}>
-                  <ActivityIndicator color={C.boardInk} />
-                  <Txt v="small" color={C.boardInk} style={{ textAlign: 'center', maxWidth: 240 }}>
-                    {t.rendering}
-                  </Txt>
-                </View>
-              ) : (
-                <Pressable accessibilityRole="button" onPress={doRender} style={[styles.photo, styles.photoWait]}>
-                  <Feather name="aperture" size={24} color={C.boardInk} />
-                  <Txt v="bodySemi" color={C.boardInk}>
-                    {t.renderCta}
-                  </Txt>
-                </Pressable>
-              )}
-              {renderMsg && (
-                <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
-                  {renderMsg}
-                </Txt>
-              )}
-              {renderUri && !rendering && galleryLinks}
+          {plate === 'photo' ? (
+            <LookGallery model={renderUri!} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
+          ) : plate === 'waiting' ? (
+            <View style={[styles.photo, styles.photoWait]}>
+              <ActivityIndicator color={C.boardInk} />
+              <Txt v="small" color={C.boardInk} style={{ textAlign: 'center', maxWidth: 240 }}>
+                {t.rendering}
+              </Txt>
             </View>
           ) : (
             <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
           )}
-          {entry.mode && entry.mode !== 'drawing' && (
+          {renderMsg && photoMode && (
+            <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+              {renderMsg}
+            </Txt>
+          )}
+          {plate === 'photo' && galleryLinks}
+          {entry.mode && entry.mode !== 'drawing' && plate !== 'offer' && (
             <Pressable accessibilityRole="button" onPress={() => setShowDraw(!showDraw)} style={[styles.linkHit, { alignSelf: 'flex-start' }]}>
               <Txt v="smallSemi" style={styles.link}>
                 {showDraw ? t.showPhoto : t.showDrawing}
@@ -432,6 +428,17 @@ export default function Result() {
             </Pressable>
           )}
         </View>
+        {/* outside the plate, which clips the button's shadow */}
+        {plate === 'offer' && (
+          <View style={styles.offer}>
+            <Button label={t.renderCta} icon="aperture" kind="ghost" disabled={renderingIdx !== null} onPress={doRender} />
+            {renderMsg && (
+              <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+                {renderMsg}
+              </Txt>
+            )}
+          </View>
+        )}
 
         {/* the outfit's colours as raised round caps */}
         <View style={styles.caps} accessibilityLabel={t.outfitColors}>
@@ -585,7 +592,7 @@ export default function Result() {
           </Txt>
         )}
 
-        {photoMode ? null : renderUri && !rendering ? (
+        {photoMode || plate === 'offer' ? null : renderUri && !rendering ? (
           <View style={{ marginTop: S.xl }}>
             <LookGallery model={renderUri} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
             {galleryLinks}
@@ -593,7 +600,7 @@ export default function Result() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            disabled={rendering}
+            disabled={renderingIdx !== null}
             onPress={doRender}
             style={({ pressed }) => [styles.renderCta, pressed && { opacity: 0.8 }]}>
             {rendering ? <ActivityIndicator color={C.ink} /> : <Feather name="aperture" size={20} color={C.ink} />}
@@ -614,7 +621,7 @@ export default function Result() {
             )}
           </Pressable>
         )}
-        {renderMsg && !photoMode && (
+        {renderMsg && plate === 'pieces' && (
           <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
             {renderMsg}
           </Txt>
@@ -690,6 +697,7 @@ const useStyles = makeStyles((C) =>
     outfit: { marginTop: S.xl, overflow: 'hidden' },
     outfitTop: { padding: S.lg },
     plateWrap: { marginHorizontal: S.lg, borderRadius: R.board, overflow: 'hidden' },
+    offer: { marginHorizontal: S.lg, marginTop: S.md },
     caps: { flexDirection: 'row', gap: S.sm, padding: S.lg },
     capItem: { flex: 1, minWidth: 0, alignItems: 'center', gap: S.sm },
     cap: {

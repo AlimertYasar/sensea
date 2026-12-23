@@ -1,5 +1,5 @@
 // Journal calendar and "Saved" list: pure logic (no React Native imports) so it can be tested with `node --test`.
-import type { EmotionKey, Entry, Occasion, OutfitItem, Slot, WardrobeItem } from './types';
+import type { EmotionKey, Entry, Occasion, OutfitItem, OutfitMode, Slot, WardrobeItem } from './types';
 
 /** Local calendar day of a timestamp, e.g. "2026-11-9" (month is 0-based, only used as a map key). */
 export const dayKey = (ts: number) => {
@@ -248,4 +248,19 @@ export function wardrobeGap(
   const owned = new Set(wardrobe.map((w) => w.slot));
   const gap = items.find((it) => !isOwnPiece(it) && GAP_SLOTS.includes(it.slot) && !owned.has(it.slot));
   return gap ? gap.slot : null;
+}
+
+// ---------------------------------------------------------------- what the result screen shows for one outfit
+/**
+ * photo: the model photo; waiting: it is being made; pieces: the board;
+ * offer: the board plus "create realistic image", for an outfit of a realistic/wardrobe entry that has no photo
+ * (only the first outfit is photographed by itself, and photos stay on the device that made them).
+ */
+export type PlateView = 'photo' | 'waiting' | 'pieces' | 'offer';
+
+export function plateView(o: { mode?: OutfitMode; photo: boolean; rendering: boolean; showPieces: boolean }): PlateView {
+  if (!o.mode || o.mode === 'drawing') return 'pieces';
+  if (!o.photo && !o.rendering) return 'offer';
+  if (o.showPieces) return 'pieces';
+  return o.rendering ? 'waiting' : 'photo';
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  allOutfits, facets, filterActive, filterOutfits, fold, fromWardrobe, isOwnPiece, monthRows, NO_FILTER, searchOutfits,
+  allOutfits, facets, filterActive, filterOutfits, fold, fromWardrobe, isOwnPiece, monthRows, NO_FILTER, plateView, searchOutfits,
   wardrobeGap,
 } from '../src/lib/journal.ts';
 
@@ -83,4 +83,18 @@ test('wardrobe gap: the first suggested piece in a slot the wardrobe has nothing
   assert.equal(wardrobeGap(items, [{ slot: 'top' }, { slot: 'shoes' }]), 'bottom');
   assert.equal(wardrobeGap(items, [{ slot: 'top' }, { slot: 'bottom' }, { slot: 'shoes' }]), null); // ai by choice, not a gap
   assert.equal(wardrobeGap([it('d', 'x', { slot: 'accessory' })], [{ slot: 'top' }]), null); // accessories never nag
+});
+
+test('an outfit without a photo opens on its pieces, whatever the mode', () => {
+  const v = (mode, photo, rendering = false, showPieces = false) => plateView({ mode, photo, rendering, showPieces });
+  for (const mode of ['real', 'wardrobe']) {
+    assert.equal(v(mode, true), 'photo');
+    assert.equal(v(mode, false), 'offer'); // the second outfit: pieces + "create realistic image"
+    assert.equal(v(mode, false, false, true), 'offer');
+    assert.equal(v(mode, false, true), 'waiting');
+    assert.equal(v(mode, true, true), 'waiting');
+    assert.equal(v(mode, true, false, true), 'pieces');
+  }
+  assert.equal(v('drawing', true), 'pieces');
+  assert.equal(v(undefined, false), 'pieces');
 });
