@@ -1,0 +1,235 @@
+// Premium Plus: the wardrobe, adding pieces (one or many), product photos, trying pieces on a model.
+// The photo services are not reached from here: without keys the server answers "failed", and the answers of a
+// working service are put in by the test.
+import { DOT, api, btn, entryFor, expect, makeOutfit, open, photo, piece, ready, register, saved, seed, sql, tab, test, text, toFile, used } from '../lib/fixtures.mjs';
+
+const closet = () => [
+  piece({ id: 'w-top' }),
+  piece({ id: 'w-knit', type: 'knit', name: 'Lacivert kazak', color_hex: '#1F2A44', color_name: 'Lacivert', warmth: 'warm' }),
+  piece({ id: 'w-jean', slot: 'bottom', type: 'jeans', name: 'Mavi kot', color_hex: '#35507A', color_name: 'Mavi', warmth: 'medium' }),
+  piece({ id: 'w-shoe', slot: 'shoes', type: 'sneakers', name: 'Beyaz spor ayakkabı', warmth: 'medium' }),
+];
+
+const TAG = { slot: 'top', type: 'shirt', name: 'Mavi gömlek', color_hex: '#2F5D8C', color_name: 'Mavi', warmth: 'medium', needs_review: false, details: 'plain blue shirt' };
+
+/** The photo services answering well: a tag, then a product shot. Counts the calls. */
+async function photoService(page, { product = () => ({ product_image: DOT, product_failed: false, remaining: 149, credits: 0 }) } = {}) {
+  const calls = { tag: 0, product: 0, cutout: 0 };
+  await page.route('**/v1/wardrobe/tag', (r) => (calls.tag++, r.fulfill({ json: TAG })));
+  await page.route('**/v1/wardrobe/product', (r) => {
+    calls.product++;
+    const a = product(calls.product);
+    return r.fulfill(a.status ? { status: a.status, json: { detail: a.detail } } : { json: a });
+  });
+  await page.route('**/v1/wardrobe/cutout', (r) => (calls.cutout++, r.fulfill({ json: { cutout: DOT, cutout_failed: false } })));
+  return calls;
+}
+
+async function choose(page, button, files) {
+  const chooser = page.waitForEvent('filechooser');
+  await button.click();
+  await (await chooser).setFiles(files);
+}
+
+async function start(page, { user, ...data } = {}) {
+  user ??= await register({ tier: 'plus' });
+  await seed(page, { user, ...data });
+  return user;
+}
+
+test('ücretsiz hesapta gardırop kilitli, gardırop modu ödeme ekranını açar', async ({ page }) => {
+  const user = await register();
+  await seed(page, { user });
+  await open(page, '/wardrobe');
+  await expect(text(page, 'Kendi kıyafetlerinle kombin')).toBeVisible();
+  await tab(page, 'index').click();
+  await page.getByRole('radio', { name: /Gardırobumdan/ }).click();
+  await expect(text(page, 'Sensea Premium')).toBeVisible();
+});
+
+test('parça eklenir: ürün fotoğrafı seçilir, düzenlenir, silinir', async ({ page }) => {
+  await start(page);
+  const calls = await photoService(page);
+  await open(page, '/wardrobe');
+  await btn(page, 'Parça ekle').first().click();
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await expect(page.getByTestId('product-compare')).toBeVisible();
+  await page.getByTestId('product-use').click();
+  await expect(page.getByLabel('Ad', { exact: true })).toHaveValue('Mavi gömlek');
+  await btn(page, 'Gardıroba ekle').click();
+  await expect(btn(page, 'Mavi gömlek')).toBeVisible();
+  expect(calls).toEqual({ tag: 1, product: 1, cutout: 0 });
+
+  // the original photo and back again, without asking the service
+  await btn(page, 'Mavi gömlek').click();
+  await page.getByTestId('use-original').click();
+  await expect.poll(async () => (await saved(page)).wardrobe[0]).toMatchObject({ cleanUri: expect.any(String) });
+  await page.getByTestId('use-clean').click();
+  await expect.poll(async () => (await saved(page)).wardrobe[0].cutoutUri).toBeTruthy();
+  await page.getByLabel('Ad', { exact: true }).fill('Keten gömlek');
+  await btn(page, 'Kaydet').click();
+  await expect(btn(page, 'Keten gömlek')).toBeVisible();
+  expect(calls.product).toBe(1);
+
+  await btn(page, 'Keten gömlek').click();
+  page.once('dialog', (d) => d.accept());
+  await btn(page, /Parçayı sil/).click();
+  await expect(text(page, /Henüz parça yok/)).toBeVisible();
+});
+
+test('fotoğraf servisi çalışmasa da parça elle eklenir', async ({ page }) => {
+  await start(page);
+  await open(page, '/wardrobe/add');
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await expect(page.getByTestId('product-note')).toHaveText(/Ürün fotoğrafı hazırlanamadı/, { timeout: 20_000 });
+  await page.getByRole('radio', { name: 'Gömlek' }).click();
+  await page.getByLabel('Ad', { exact: true }).fill('İş gömleği');
+  await btn(page, 'Gardıroba ekle').click();
+  await expect(btn(page, 'İş gömleği'), 'opened by a link, so it closes to the wardrobe').toBeVisible();
+  expect((await saved(page)).wardrobe[0]).toMatchObject({ slot: 'top', type: 'shirt' });
+});
+
+test('kıyafet olmayan fotoğraf ve biten hak açıklanır; ek paketler önerilir', async ({ page }) => {
+  await start(page, { wardrobe: closet() });
+  await photoService(page, { product: () => ({ status: 429, detail: 'PRODUCT_LIMIT' }) });
+  await open(page, '/wardrobe/add?id=w-top');
+  await page.getByTestId('product-btn').click();
+  await expect(page.getByTestId('pack-30')).toBeVisible();
+  await expect(page.getByTestId('pack-100')).toBeVisible();
+  await page.route('**/v1/wardrobe/tag', (r) => r.fulfill({ status: 422, json: { detail: 'NOT_A_GARMENT' } }));
+  await open(page, '/wardrobe/add');
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await expect(text(page, /Fotoğrafta bir kıyafet bulunamadı/)).toBeVisible();
+});
+
+test('toplu ekleme: ekle, atla, geri al, bitir', async ({ page }) => {
+  await start(page);
+  const calls = await photoService(page);
+  await open(page, '/wardrobe/add');
+  const files = [];
+  for (const [i, c] of ['#2F5D8C', '#8C2F2F', '#2F8C4A', '#888888', '#D8C7A8'].entries()) files.push(toFile(await photo(page, c), `p${i}.jpg`));
+  await choose(page, page.getByTestId('batch-pick'), files);
+  const at = page.getByTestId('batch-progress');
+  await expect(at).toHaveText('1 / 5');
+  await page.getByTestId('product-use').click();
+  await expect(at).toHaveText('2 / 5');
+  await expect(page.getByTestId('product-use')).toBeVisible();
+  expect(calls.product, 'only the open photo and the next two are prepared').toBeLessThanOrEqual(4);
+  await page.getByTestId('batch-skip').click();
+  await expect(at).toHaveText('3 / 5');
+  await page.getByTestId('batch-undo').click();
+  await expect(at).toHaveText('2 / 5');
+  await page.getByTestId('product-original').click();
+  await expect(at).toHaveText('3 / 5');
+
+  // leaving half-way asks first
+  page.once('dialog', (d) => d.dismiss());
+  await btn(page, 'Kapat').click();
+  await expect(at).toHaveText('3 / 5');
+  for (const n of [4, 5]) {
+    await page.getByTestId('batch-skip').click();
+    await expect(at).toHaveText(`${n} / 5`);
+  }
+  await page.getByTestId('batch-skip').click();
+  await expect(page.getByTestId('batch-finished')).toContainText('2 parça gardırobuna eklendi');
+  await page.getByTestId('batch-back').click();
+  await expect(btn(page, 'Mavi gömlek')).toHaveCount(2);
+});
+
+test('gardırop kombini: kendi parçaların etiketlenir, eksik yer söylenir', async ({ page }) => {
+  await start(page, { wardrobe: closet().filter((w) => w.slot !== 'shoes') });
+  await open(page);
+  await page.getByRole('radio', { name: /Gardırobumdan/ }).click();
+  await makeOutfit(page);
+  await expect(text(page, 'Gardırobundan').first()).toBeVisible();
+  await expect(text(page, 'Öneri').first()).toBeVisible();
+  await btn(page, /Gardırobunda ayakkabı yok/).click();
+  await expect(text(page, 'Parça ekle').first()).toBeVisible();
+});
+
+test('seçilen parçayla kombin: parça iki kombinde de var, yeniden oluşturunca da', async ({ page }) => {
+  await start(page, { wardrobe: closet() });
+  await open(page, '/wardrobe');
+  await btn(page, 'Lacivert kazak').click();
+  await btn(page, /Bununla kombin oluştur/).click();
+  await expect(text(page, 'Bu parçayı giymek istiyorum')).toBeVisible();
+  await makeOutfit(page);
+  await btn(page, /Yeniden oluştur/).click();
+  await expect.poll(async () => (await saved(page)).entries.length).toBe(2);
+  for (const e of (await saved(page)).entries)
+    for (const o of e.rec.outfits) expect(o.items.map((i) => i.wardrobe_id)).toContain('w-knit');
+});
+
+test('kapsül plan ve gardırop fotoğrafları ikinci cihaza gelir', async ({ page, browser }) => {
+  const user = await start(page);
+  await photoService(page);
+  await open(page, '/wardrobe/add');
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await page.getByTestId('product-use').click();
+  await btn(page, 'Gardıroba ekle').click();
+  await expect.poll(async () => (await api('/v1/sync', { token: user.token })).json.items.map((i) => i.k[0]).sort().join('')).toMatch(/pp?.*w/);
+  const other = await (await browser.newContext()).newPage();
+  await seed(other, { user });
+  await open(other, '/wardrobe');
+  await expect(btn(other, 'Mavi gömlek')).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await saved(other)).wardrobe[0]?.photoUri, { message: 'with its photo' }).toMatch(/^data:image/);
+  await other.context().close();
+  await open(page, '/capsule');
+  await expect(text(page, 'Kapsül plan')).toBeVisible();
+});
+
+test.describe('model üzerinde dene', () => {
+  test('parçalar seçilir, giydirilir, kaydedilir; duygu günlüğüne karışmaz', async ({ page }) => {
+    const user = await start(page, { wardrobe: closet() });
+    await open(page, '/wardrobe');
+    await page.getByRole('tab', { name: 'Model üzerinde dene' }).click();
+    await expect(btn(page, 'Giydir')).toBeDisabled();
+    await page.getByRole('checkbox', { name: 'Beyaz tişört' }).click();
+    await page.getByRole('tab', { name: 'Alt', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Mavi kot' }).click();
+    await btn(page, 'Giydir').click();
+    await btn(page, 'Kombinlerime kaydet').click({ timeout: 20_000 });
+    await expect(btn(page, 'Kombinlerimde')).toBeVisible();
+    await btn(page, 'Geri al').click();
+    expect((await api('/v1/me', { token: user.token })).json).toMatchObject({ tryons_left: 59, renders_left: 59 });
+    await tab(page, 'saved').click();
+    await expect(page.getByRole('tab', { name: 'Kaydedilenler 1' })).toBeVisible();
+    await tab(page, 'journal').click();
+    await expect(btn(page, /kayıt/)).toHaveCount(0);
+    await tab(page, 'saved').click();
+    await btn(page, /23|Model|tişört/i).first().click();
+    await btn(page, 'Bununla devam et').click();
+    await expect(btn(page, 'Baştan başla')).toBeEnabled();
+  });
+
+  test('hak bitince söylenir, başarısız çizim haktan düşmez', async ({ page }) => {
+    const user = await start(page, { wardrobe: closet() });
+    await page.route('**/v1/wardrobe/tryon', (r) => r.fulfill({ status: 502, json: { detail: 'TRYON_FAILED' } }));
+    await open(page, '/wardrobe?tab=try');
+    await page.getByRole('checkbox', { name: 'Beyaz tişört' }).click();
+    await btn(page, 'Giydir').click();
+    await expect(text(page, /Bu sefer iyi bir görsel çıkmadı/)).toBeVisible();
+    await page.unroute('**/v1/wardrobe/tryon');
+    used(user, 'render_month', 60);
+    await btn(page, 'Giydir').click();
+    await expect(text(page, /Bu ayki hakkın bitti/).first()).toBeVisible();
+    expect(sql("SELECT n FROM usage WHERE user = ? AND kind = 'render_month'", `u:${user.id}`)[0].n).toBe(60);
+  });
+});
+
+test('Plus biten hesapta gardırop kilitlenir ama kombinler kalır', async ({ page }) => {
+  const user = await register({ tier: 'plus' });
+  const e = await entryFor(user, { mode: 'wardrobe' });
+  sql('UPDATE users SET granted_until = 1 WHERE id = ?', user.id);
+  await seed(page, { user, entries: [e], wardrobe: closet(), profile: { outfitMode: 'wardrobe' } });
+  await open(page);
+  await expect.poll(async () => (await saved(page)).tier).toBe('free');
+  await expect(page.getByRole('radio', { name: 'Parçalar' })).toBeChecked();
+  await tab(page, 'wardrobe').click();
+  await expect(text(page, 'Kendi kıyafetlerinle kombin')).toBeVisible();
+  expect((await saved(page)).wardrobe, 'nothing is deleted').toHaveLength(4);
+  await page.reload();
+  await ready(page);
+  await tab(page, 'saved').click();
+  await expect(page.getByRole('tab', { name: 'Tümü 2' })).toBeVisible();
+});

@@ -504,8 +504,9 @@ class Accounts:
     async def end_session(self, token: str) -> None:
         await self.q("DELETE FROM sessions WHERE token=?", (_sha(token),))
 
-    async def end_all_sessions(self, user_id: str) -> None:
-        await self.q("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    async def end_all_sessions(self, user_id: str, keep: str | None = None) -> None:
+        """Signs the account out everywhere, except on the device whose session token is `keep`."""
+        await self.q("DELETE FROM sessions WHERE user_id=? AND token<>?", (user_id, _sha(keep) if keep else ""))
 
     # -- password reset (6-digit code by email, so it works in the app without deep links)
     async def start_reset(self, email: str, locale: str) -> None:

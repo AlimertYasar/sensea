@@ -146,6 +146,7 @@ export function Intro({
                 accessibilityRole="button"
                 accessibilityLabel={fmt(t.introPage, { n: i + 1 })}
                 accessibilityState={{ selected: i === page }}
+                aria-current={i === page}
                 onPress={() => go(i)}
                 style={styles.dotHit}>
                 <View style={[styles.dot, i === page && styles.dotOn]} />
@@ -181,6 +182,7 @@ export function LanguageSwitch({ night }: { night?: boolean }) {
             key={l}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
+            aria-selected={on}
             accessibilityLabel={l === 'tr' ? 'Türkçe' : 'English'}
             hitSlop={8}
             onPress={() => setProfile({ locale: l })}

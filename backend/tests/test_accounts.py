@@ -507,3 +507,22 @@ def test_wardrobe_batch_has_its_own_rate_limit_for_plus(monkeypatch):
     assert client.get("/v1/me", headers=h).status_code == 200  # the rest of the app still answers
     main._hits.clear()
     assert [tag("free").status_code for _ in range(4)] == [402] * 3 + [429]
+
+
+def test_changing_the_password_signs_out_the_other_devices():
+    email, s = _register()
+    other = client.post("/v1/auth/login", json={"email": email, "password": "correct horse"}).json()["token"]
+    r = client.post("/v1/account/password", json={"current": "correct horse", "password": "battery staple"},
+                    headers=_auth(s["token"]))
+    assert r.status_code == 204
+    assert client.get("/v1/account", headers=_auth(s["token"])).status_code == 200  # the device it was changed on
+    assert client.get("/v1/account", headers=_auth(other)).status_code == 401
+
+
+def test_a_blocked_account_is_told_so_with_google_too(fake_google, monkeypatch):
+    body = {"id_token": fake_google("g-blocked", _email()), "consent": True}
+    u = client.post("/v1/auth/google", json=body).json()["user"]
+    monkeypatch.setattr(main, "ADMIN_KEY", "k")
+    client.post("/admin/api/block", json={"id": u["id"], "blocked": True}, headers={"X-Admin-Key": "k"})
+    r = client.post("/v1/auth/google", json=body)
+    assert (r.status_code, r.json()["detail"]) == (403, "ACCOUNT_BLOCKED")

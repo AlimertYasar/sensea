@@ -73,6 +73,7 @@ export default function AvoidSettings() {
                 key={f}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
+                aria-checked={on}
                 accessibilityLabel={t.colorNames[f]}
                 onPress={() => toggle('avoidColors', f)}
                 style={[styles.colorTile, { width: tileW }]}>
@@ -103,6 +104,7 @@ export default function AvoidSettings() {
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: on }}
+                      aria-checked={on}
                       accessibilityLabel={t.garment[g]}
                       onPress={() => toggle('avoidTypes', g)}
                       style={({ pressed }) => [styles.piece, on && styles.pieceOn, pressed && { opacity: 0.7 }]}>

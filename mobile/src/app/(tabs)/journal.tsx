@@ -165,7 +165,9 @@ export default function Journal() {
                 key={e.id}
                 onPress={() => (sel.selecting ? sel.toggle(e.id) : open(e))}
                 onLongPress={() => sel.start(e.id)}
+                accessibilityRole={sel.selecting ? 'checkbox' : 'button'}
                 accessibilityState={sel.selecting ? { checked: sel.picked.includes(e.id) } : undefined}
+                aria-checked={sel.selecting ? sel.picked.includes(e.id) : undefined}
                 style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
                 {sel.selecting && <Check on={sel.picked.includes(e.id)} />}
                 <MoodSwatch emotions={e.rec.emotions} height={52} radius={6} style={{ width: 40 }} />

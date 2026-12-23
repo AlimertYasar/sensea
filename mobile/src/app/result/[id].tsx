@@ -22,6 +22,7 @@ import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
+import { goBack } from '@/lib/openTab';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, R, S, useColors } from '@/lib/theme';
@@ -82,7 +83,7 @@ export default function Result() {
     return (
       <Screen>
         <View style={styles.header}>
-          <IconButton icon="x" label="Close" onPress={() => router.back()} />
+          <IconButton icon="x" label={t.close} onPress={() => goBack()} />
         </View>
         <Txt v="body" color={C.textDim} style={{ marginTop: S.xl }}>
           {t.errGeneric}
@@ -106,8 +107,7 @@ export default function Result() {
     const go = () => {
       useStore.getState().removeEntries([entry.id]);
       track('entries_deleted');
-      if (router.canGoBack()) router.back();
-      else router.replace('/journal');
+      goBack('/journal');
     };
     if (Platform.OS === 'web') {
       if (globalThis.confirm?.(t.deleteOneConfirm)) go();
@@ -250,7 +250,9 @@ export default function Result() {
   };
 
   const again = async () => {
-    const newId = await generate(entry.text, entry.occasion);
+    // the same request: that day's style, the piece it was built around and the way it is shown
+    const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
+    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 
@@ -325,6 +327,7 @@ export default function Result() {
               key={label}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
+              aria-pressed={on}
               onPress={() => {
                 setMenu(false);
                 press();
@@ -546,6 +549,7 @@ export default function Result() {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: sourcesOpen }}
+          aria-expanded={sourcesOpen}
           onPress={() => setSourcesOpen(!sourcesOpen)}
           style={styles.sourcesHead}>
           <Txt v="smallSemi" color={C.muted}>

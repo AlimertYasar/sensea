@@ -1,0 +1,80 @@
+// Every screen on iPhone 13 and iPhone 17 Pro Max, light and dark, Turkish and English: no text sticks out
+// sideways, no errors in the console. Set E2E_SHOTS=<folder> to keep a picture of every screen.
+import path from 'node:path';
+import { btn, entryFor, expect, open, piece, register, seed, test } from '../lib/fixtures.mjs';
+
+const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
+const { E2E_SHOTS } = process.env;
+
+/** Visible elements that reach past the side of the screen without being inside something that scrolls sideways. */
+const sticksOut = (page) =>
+  page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    const out = [];
+    if (document.documentElement.scrollWidth > w + 1) out.push(`page is ${document.documentElement.scrollWidth}px wide`);
+    for (const el of document.querySelectorAll('body *')) {
+      if (!(el.innerText || '').trim() || el.children.length) continue;
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || (r.left >= -1 && r.right <= w + 1)) continue;
+      let p = el.parentElement;
+      while (p && !/auto|scroll/.test(getComputedStyle(p).overflowX)) p = p.parentElement;
+      if (!p) out.push(`"${el.innerText.slice(0, 40)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
+    }
+    return out;
+  });
+
+for (const [device, viewport] of Object.entries(SIZES))
+  for (const colorScheme of ['light', 'dark'])
+    test.describe(`${device} ${colorScheme}`, () => {
+      test.use({ viewport, colorScheme });
+
+      const visit = async (page, name, url, locale) => {
+        await open(page, url);
+        await page.waitForTimeout(350); // pictures and the light settle
+        if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `${name}-${device}-${colorScheme}-${locale}.png`) });
+        expect(await sticksOut(page), `${name} (${locale})`).toEqual([]);
+      };
+
+      for (const locale of ['tr', 'en']) {
+        test(`girişten önce (${locale})`, async ({ page, browser }) => {
+          await seed(page, { profile: { onboarded: false, trialDone: false, locale } });
+          await visit(page, 'intro', '/', locale);
+          for (const [name, profile] of [['trial', { trialDone: false }], ['auth', {}]]) {
+            const p = await browser.newPage({ viewport, colorScheme });
+            await seed(p, { profile: { ...profile, locale } });
+            await visit(p, name, '/', locale);
+            await p.close();
+          }
+        });
+
+        test(`ana ekranlar (${locale})`, async ({ page }) => {
+          test.setTimeout(120_000);
+          const user = await register({ tier: 'plus' });
+          const e = await entryFor(user, { feedback: { 0: 'like' }, favorite: 0, text: 'Yorgunum ama akşam için heyecanlıyım' });
+          const wardrobe = [piece(), piece({ slot: 'bottom', type: 'jeans', name: 'Koyu mavi yüksek bel bol paça kot pantolon', color_hex: '#35507A' }), piece({ slot: 'shoes', type: 'boots', name: 'Siyah bot', color_hex: '#1C1C1E' })];
+          await seed(page, { user, entries: [e, await entryFor(user, { daysAgo: 1 })], wardrobe, profile: { locale } });
+          const screens = {
+            today: '/', plan: '/?plan=1', result: `/result/${e.id}`, journal: '/journal', saved: '/saved', wardrobe: '/wardrobe', tryon: '/wardrobe?tab=try',
+            add: '/wardrobe/add', piece: `/wardrobe/add?id=${wardrobe[1].id}`, profile: '/profile', capsule: '/capsule', challenges: '/challenges', report: '/report',
+            paywall: '/paywall', offer: '/paywall?offer=trial', privacy: '/privacy', account: '/settings/account', style: '/settings/style', avoid: '/settings/avoid',
+            invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', notfound: '/yok',
+          };
+          for (const [name, url] of Object.entries(screens)) await visit(page, name, url, locale);
+        });
+      }
+    });
+
+// 44 px is the aim (CLAUDE.md); the small pills ("Değiştir") are 36 on purpose
+test('dokunma alanları en az 36 piksel', async ({ page }) => {
+  const user = await register({ tier: 'plus' });
+  const e = await entryFor(user);
+  await seed(page, { user, entries: [e] });
+  for (const url of ['/', `/result/${e.id}`, '/saved', '/profile']) {
+    await open(page, url);
+    const small = await btn(page, /.*/).evaluateAll((all) =>
+      all.map((b) => ({ name: b.getAttribute('aria-label') || b.innerText, h: b.getBoundingClientRect().height })).filter((b) => b.h && b.h < 36).map((b) => `${b.name}: ${b.h}`),
+    );
+    expect(small, url).toEqual([]);
+  }
+});

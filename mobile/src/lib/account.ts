@@ -1,8 +1,8 @@
 // Signing in and out, tying together the session, subscriptions and sync.
-import { deleteAccount as deleteRemote, getAccount, logoutRemote, type AuthReply } from './api';
+import { DEV_TIER, deleteAccount as deleteRemote, getAccount, logoutRemote, type AuthReply } from './api';
 import { googleSignOut } from './auth/providers';
 import { track } from './monitoring';
-import { purchasesLogIn, purchasesLogOut } from './purchases';
+import { purchasesAvailable, purchasesLogIn, purchasesLogOut } from './purchases';
 import { clearSession, saveSession, updateAccount, useSession } from './session';
 import { useStore } from './store';
 import { clearTryon } from './tryonStore';
@@ -13,13 +13,18 @@ export async function refreshAccount() {
   try {
     await updateAccount(await getAccount());
   } catch {}
-  const s = useStore.getState();
-  s.setTier(s.tier);
+  applyTier();
+}
+
+/** The cached plan may come from a gift or an invite reward that has ended: start from what the store says, not from it. */
+function applyTier() {
+  const { tier, storeTier, setTier } = useStore.getState();
+  setTier(purchasesAvailable ? (storeTier ?? tier) : DEV_TIER || 'free');
 }
 
 export async function signedIn(reply: AuthReply, name?: string) {
   await saveSession(reply.token, reply.user);
-  useStore.getState().setTier(useStore.getState().tier);
+  applyTier();
   // the welcome steps asked for a name; keep it if the account doesn't have one
   const p = useStore.getState().profile;
   if (!p.name && (reply.user.name || name)) useStore.getState().setProfile({ name: reply.user.name || name || '' });

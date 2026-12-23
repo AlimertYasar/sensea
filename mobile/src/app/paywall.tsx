@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -10,6 +10,7 @@ import { useSession } from '@/lib/session';
 import { reportError, track } from '@/lib/monitoring';
 import { fmt, useT } from '@/lib/i18n';
 import { buy, buyTrial, getPlans, getTrialOffer, type Plan, purchasesAvailable, restore } from '@/lib/purchases';
+import { goBack } from '@/lib/openTab';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import { type TrialOffer, TRIAL_DAYS, weekKey } from '@/lib/trialOffer';
@@ -84,7 +85,7 @@ export default function Paywall() {
     try {
       if (await buy(p)) {
         track('purchase_done');
-        router.back();
+        close();
       }
     } catch (e) {
       reportError(e);
@@ -101,7 +102,7 @@ export default function Paywall() {
     try {
       const r = await buyTrial(o);
       track(r === 'done' ? 'trial_purchase_done' : 'trial_purchase_cancel');
-      if (r === 'done') router.back();
+      if (r === 'done') close();
     } catch (e) {
       track('trial_purchase_fail');
       reportError(e);
@@ -130,7 +131,8 @@ export default function Paywall() {
       <Pressable
         key={key}
         accessibilityRole="radio"
-        accessibilityState={{ selected: on }}
+        accessibilityState={{ checked: on }}
+        aria-checked={on}
         onPress={() => setSelected(key)}
         style={[styles.card, on && styles.cardOn]}>
         <View style={styles.cardHead}>
@@ -173,7 +175,7 @@ export default function Paywall() {
     );
   };
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const close = () => goBack();
 
   if (trial === undefined) {
     return (

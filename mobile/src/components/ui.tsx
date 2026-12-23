@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useScrollToTop } from 'expo-router';
+import { useScrollToTop } from 'expo-router';
 import React, { useRef } from 'react';
 import {
   ActivityIndicator,
@@ -23,6 +23,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useT } from '@/lib/i18n';
+import { goBack } from '@/lib/openTab';
 import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, useColors, type Palette } from '@/lib/theme';
 
 export function tap() {
@@ -263,6 +264,7 @@ export function Chip({
       testID={testID}
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      aria-pressed={!!selected}
       onPress={() => {
         tap();
         onPress();
@@ -330,6 +332,7 @@ export function SegmentItem({
       testID={testID}
       accessibilityRole={role}
       accessibilityState={role === 'tab' ? { selected: on } : { checked: on }}
+      {...(role === 'tab' ? { 'aria-selected': on } : { 'aria-checked': on })}
       accessibilityLabel={accessibilityLabel}
       onPress={() => {
         tap();
@@ -403,8 +406,7 @@ export function TopBar({
         onPress={() => {
           tap();
           if (onBack) onBack();
-          else if (router.canGoBack()) router.back();
-          else router.replace('/');
+          else goBack();
         }}
         style={({ pressed }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>
         <Feather name={backIcon} size={24} color={ink} />
@@ -428,6 +430,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
+      aria-checked={value}
       accessibilityLabel={label}
       hitSlop={10}
       onPress={() => {
