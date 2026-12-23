@@ -379,6 +379,8 @@ TAG_TOOL = {
                                                            "daylight. Look closely (petrol, steel blue and navy are "
                                                            "different colours); ignore background and logos."},
             "color_name": {"type": "string", "description": "Name of exactly that shade, max 20 chars."},
+            "patterned": {"type": "boolean", "description": "true for a check, stripe or all-over print in several colours; "
+                                                            "a logo or a single print on plain fabric is false."},
             "fabric_points": {"type": "array", "minItems": 5, "maxItems": 7, "description":
                               "Points on the main fabric, spread over the garment, on evenly lit areas: not on logos, "
                               "prints, seams, deep folds, shadows, skin or background. x and y in thousandths of the "
@@ -394,7 +396,7 @@ TAG_TOOL = {
                                                          "or patches. "
                                                          "Empty if plain."},
         },
-        "required": ["is_garment", "type", "name", "color_hex", "color_name", "fabric_points", "warmth"],
+        "required": ["is_garment", "type", "name", "color_hex", "color_name", "patterned", "fabric_points", "warmth"],
     },
 }
 
@@ -420,7 +422,8 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
         hx, cname = local.color_hex, local.color_name
     else:
         try:
-            measured = garment_color.measure(image_b64, r.get("fabric_points"))
+            # the squares of a check average to a grey that is nowhere on the fabric
+            measured = None if r.get("patterned") is True else garment_color.measure(image_b64, r.get("fabric_points"))
         except Exception as exc:  # an unreadable image: keep Claude's reading
             log.warning("colour not measured: %s", type(exc).__name__)
             measured = None

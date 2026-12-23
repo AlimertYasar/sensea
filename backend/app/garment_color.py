@@ -18,6 +18,8 @@ from .color_validation.harmony import delta_e, hue_distance, oklab, oklch
 POINT_AGREE = 0.10   # OKLab distance within which two measured points are the same fabric colour
 MAX_GAP = 0.32       # measured and named colour further apart than this: the points missed the garment
 MAX_HUE_GAP = 70     # degrees, only when both really have a colour
+TRUST, MISTRUST = 0.12, 0.30  # brightness gap up to which the photo counts fully, and from which it no longer counts
+WASHED = 0.4         # a measured colour this much paler than the named one mixes the squares of a check
 NEUTRAL = 0.022      # chroma below this is black, grey or white
 LIGHT = 0.90
 SHOT_DRIFT = 0.035   # a product shot closer than this to the wanted colour is left alone
@@ -84,7 +86,9 @@ def measure(image_b64: str, points) -> str | None:
 
 
 def true_colour(named: str, measured: str | None) -> str:
-    """Hue from the photo, brightness between the photo and Claude's reading (which allows for a dark room)."""
+    """Hue from the photo, brightness between the photo and Claude's reading (which allows for a dark room). The further
+    apart the two are in brightness, the dimmer the photo and the less it counts, so two readings of the same dark photo
+    don't end in two different colours."""
     if measured is None:
         return named
     (nl, nc, nh), (ml, mc, mh) = oklch(named), oklch(measured)
@@ -92,10 +96,14 @@ def true_colour(named: str, measured: str | None) -> str:
         return named
     if delta_e(named, measured) > MAX_GAP or (nc > 0.04 and mc > 0.04 and hue_distance(nh, mh) > MAX_HUE_GAP):
         return named
+    if nc > 0.04 and mc < nc * WASHED:
+        return named
+    trust = min(1.0, max(0.0, (MISTRUST - abs(nl - ml)) / (MISTRUST - TRUST)))
     L = (nl + ml) / 2
     k = min(1.3, max(1.0, L / max(ml, 0.01)))  # a colour seen in more light is also a little stronger
     _, a, b = oklab(measured)
-    return _from_oklab(L, a * k, b * k)
+    _, na, nb = oklab(named)
+    return _from_oklab(*(n + (m - n) * trust for n, m in ((nl, L), (na, a * k), (nb, b * k))))
 
 
 def match_shot(im: Image.Image, target: str) -> Image.Image:
