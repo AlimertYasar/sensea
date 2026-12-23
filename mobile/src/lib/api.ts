@@ -270,6 +270,8 @@ export interface AuthReply {
   token: string;
   user: Account;
   created: boolean;
+  /** an unconfirmed password on this address was turned off when its owner signed in with Google or Apple */
+  password_removed?: boolean;
 }
 
 export const authConfig = () =>

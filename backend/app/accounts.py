@@ -62,6 +62,7 @@ ADDED_COLUMNS = [
     "stripe_until INTEGER",
     "consent_at INTEGER",  # when the KVKK explicit consent was given (NULL = not yet)
     "blocked INTEGER",  # 1 = blocked by the admin (abuse / bots)
+    "email_verified INTEGER",  # 1 = the owner of the address proved it (Google/Apple, or a reset code sent to it)
 ]
 LATER_SCHEMA = [
     "CREATE UNIQUE INDEX IF NOT EXISTS users_ref ON users (ref_code)",
@@ -247,9 +248,9 @@ class Accounts:
         uid = "u_" + secrets.token_urlsafe(12)
         if email:
             rows = await self.q(
-                "INSERT INTO users (id, email, pw, name, created, providers, consent_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(email) DO NOTHING RETURNING id",
-                (uid, email, pw or "", name[:40], _now(), provider, _now()))
+                "INSERT INTO users (id, email, pw, name, created, providers, consent_at, email_verified) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING RETURNING id",
+                (uid, email, pw or "", name[:40], _now(), provider, _now(), 0 if provider == "password" else 1))
             if not rows:
                 raise AuthError("EMAIL_TAKEN", 409)
         else:
@@ -264,6 +265,15 @@ class Accounts:
             await self.q("UPDATE users SET providers=? WHERE id=?", (",".join(have), u["id"]))
             u = {**u, "providers": ",".join(have)}
         return u
+
+    async def _claim_email(self, u: dict) -> dict:
+        """The real owner of the address signs in to an account nobody proved the address for. Whoever opened it with
+        a password may be someone else, so that password and its open sessions stop working before the link is made."""
+        had_pw = bool(u.get("pw"))
+        have = ",".join(p for p in (u.get("providers") or "").split(",") if p and p != "password")
+        await self.q("UPDATE users SET pw='', providers=?, email_verified=1 WHERE id=?", (have, u["id"]))
+        await self.end_all_sessions(u["id"])
+        return {**u, "pw": "", "providers": have, "email_verified": 1, "password_removed": had_pw}
 
     async def register(self, email: str, pw: str, name: str, consent: bool = False) -> dict:
         if not consent:
@@ -293,6 +303,8 @@ class Accounts:
         u = await self.user_by_email(info["email"]) if info.get("email") else None
         created = False
         if u:
+            if not u.get("email_verified"):
+                u = await self._claim_email(u)
             u = await self._add_provider(u, provider)
         else:
             if not consent:  # a new account needs the explicit consent first
@@ -521,6 +533,7 @@ class Accounts:
         if not u:
             raise AuthError("CODE_INVALID")
         await self.set_password(u["id"], pw)
+        await self.q("UPDATE users SET email_verified=1 WHERE id=?", (u["id"],))  # the code reached their inbox
         await self.end_all_sessions(u["id"])  # sign out everywhere else
         return u
 

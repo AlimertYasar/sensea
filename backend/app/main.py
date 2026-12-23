@@ -967,7 +967,8 @@ def _auth_guard(request: Request, x_sensea_key: str | None) -> str | None:
 
 
 async def _session_reply(u: dict, created: bool = False) -> dict:
-    return {"token": await accounts().new_session(u["id"]), "user": Accounts.public(u), "created": created}
+    return {"token": await accounts().new_session(u["id"]), "user": Accounts.public(u), "created": created,
+            "password_removed": bool(u.get("password_removed"))}
 
 
 @app.get("/v1/auth/config")

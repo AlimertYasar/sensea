@@ -1,12 +1,14 @@
 import Feather from '@expo/vector-icons/Feather';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { BrandBar } from '@/components/BrandBar';
 import { Row, Section } from '@/components/settings';
 import { Screen, Segmented, Toggle, Txt } from '@/components/ui';
+import { API_URL } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { manageUrl, purchasesAvailable } from '@/lib/purchases';
@@ -211,6 +213,8 @@ export default function Profile() {
       </Section>
 
       <Section title={t.secMore}>
+        <Row icon="help-circle" label={t.helpRow} onPress={() => router.push('/settings/help')} />
+        <Row icon="file-text" label={t.terms} onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)} />
         <Row icon="shield" label={t.privacy} onPress={() => router.push('/privacy')} />
         <Row icon="trash-2" label={t.clearHistory} danger chevron={false} disabled={!entries.length} onPress={confirmClear} />
       </Section>

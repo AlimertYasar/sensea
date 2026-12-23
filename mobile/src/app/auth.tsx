@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
@@ -138,6 +138,10 @@ export default function Auth() {
           ? await loginGoogle(res.idToken, res.name || name.trim() || undefined, invite, agree)
           : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined, invite, agree);
       await signedIn(reply, res.name);
+      if (reply.password_removed) {
+        if (Platform.OS === 'web') globalThis.alert?.(`${t.passwordRemovedTitle}\n\n${t.passwordRemovedBody}`);
+        else Alert.alert(t.passwordRemovedTitle, t.passwordRemovedBody);
+      }
     } catch (e) {
       // a new account from "log in": it needs the consent box, which is on the sign-up form
       if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') {
