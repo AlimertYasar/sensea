@@ -32,7 +32,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 90
     env:
-      UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+      UPLOAD: ${{ github.event_name == 'push' || inputs.upload }}
       IOS_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
       EXPO_PUBLIC_API_URL: https://sensea-api.onrender.com
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'

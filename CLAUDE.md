@@ -272,6 +272,9 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 2. `.github/workflows/render-deploy.yml` değişen klasöre göre Render deploy hook'larını tetikler (`RENDER_HOOK_WEB`, `RENDER_HOOK_API`). Hook hata verirse tekrar dener; API adımı web adımı başarısız olsa da çalışır.
 3. Render Blueprint dosyası `render.yaml`. Yeni ortam değişkeni eklenirse oraya `sync: false` ile yaz ve değeri kullanıcıya Render panelinden girdir.
 4. Web derlemesi deploy'dan sonra 5 dakikaya kadar sürebilir. Telefondaki PWA eski sürümü önbellekte tutabilir; kullanıcıya uygulamayı kapatıp açmasını söyle.
+5. **iPhone (TestFlight):** GitHub > Actions > "iOS TestFlight" > Run workflow (`.github/workflows/ios-testflight.yml`). GitHub'ın Mac'inde `expo prebuild` + `xcodebuild` ile derlenir, Apple bulutta imzalar, TestFlight'a yüklenir; Mac, Xcode ya da Expo hesabı gerekmez, depo herkese açık olduğu için ücretsizdir. "Send to TestFlight" kapalıysa sadece derleme denenir. Yapı numarası çalıştırma numarasından gelir (`IOS_BUILD_NUMBER`, `app.config.ts`); sürüm `app.json`'dan. Arşiv ad hoc imzalanır (kayıtlı cihaz gerekmesin), Apple imzası dışa aktarırken atılır.
+   - GitHub Secrets, zorunlu: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (Admin yetkili Team API anahtarı), `APPLE_TEAM_ID`, `EXPO_PUBLIC_APP_KEY` (Render'daki `SENSEA_APP_KEY` ile aynı).
+   - İsteğe bağlı (yoksa o özellik gizli kalır): `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_RC_IOS_KEY`, `EXPO_PUBLIC_CONTACT_EMAIL`, `EXPO_PUBLIC_SENTRY_DSN`.
 
 ## Önemli ortam değişkenleri (değerleri Render'da)
 
