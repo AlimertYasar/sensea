@@ -145,13 +145,44 @@ def test_google_sign_in_creates_and_links(fake_google):
     assert r["created"] and r["user"]["providers"] == ["google"] and r["user"]["name"] == "Gül"
     again = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-1", email)}).json()
     assert not again["created"] and again["user"]["id"] == r["user"]["id"]
-    # an existing password account with the same verified email gets Google linked, not a second account
-    email2, reg = _register()
-    linked = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-2", email2)}).json()
-    assert linked["user"]["id"] == reg["user"]["id"] and set(linked["user"]["providers"]) == {"password", "google"}
+    assert not r["password_removed"] and not again["password_removed"]
     # wrong audience is refused
     bad = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-3", _email(), aud="someone-else")})
     assert bad.status_code == 401 and bad.json()["detail"] == "TOKEN_INVALID"
+
+
+def test_google_owner_takes_over_an_unproven_password_account(fake_google):
+    # someone opens an account with another person's address; then the real owner signs in with Google
+    email, reg = _register(pw="squatter pw")
+    linked = client.post("/v1/auth/google", json={"id_token": fake_google("g-own", email)}).json()
+    assert linked["user"]["id"] == reg["user"]["id"] and not linked["created"]  # one account per address
+    assert linked["password_removed"] and linked["user"]["providers"] == ["google"] and not linked["user"]["has_password"]
+    # the first person is out: neither their open session nor their password works any more
+    assert client.get("/v1/sync", headers=_auth(reg["token"])).status_code == 401
+    assert client.post("/v1/auth/login", json={"email": email, "password": "squatter pw"}).json()["detail"] == "LOGIN_FAILED"
+    # the owner stays in, and a password they set themselves survives the next sign-in
+    h = _auth(linked["token"])
+    assert client.post("/v1/account/password", json={"password": "owner password"}, headers=h).status_code == 204
+    again = client.post("/v1/auth/google", json={"id_token": fake_google("g-own", email)}).json()
+    assert not again["password_removed"] and set(again["user"]["providers"]) == {"password", "google"}
+    assert client.get("/v1/account", headers=h).status_code == 200
+
+
+def test_linking_keeps_the_password_once_the_address_is_proven(fake_google, monkeypatch):
+    sent = {}
+
+    async def fake_mail(email, code, locale):
+        sent["code"] = code
+
+    monkeypatch.setattr(acc, "RESEND_KEY", "test")
+    monkeypatch.setattr(acc, "send_reset_mail", fake_mail)
+    email, _ = _register()
+    client.post("/v1/auth/forgot", json={"email": email})
+    reset = client.post("/v1/auth/reset", json={"email": email, "code": sent["code"], "password": "new password"}).json()
+    linked = client.post("/v1/auth/google", json={"id_token": fake_google("g-proven", email)}).json()
+    assert not linked["password_removed"] and set(linked["user"]["providers"]) == {"password", "google"}
+    assert client.get("/v1/account", headers=_auth(reset["token"])).status_code == 200  # still signed in
+    assert client.post("/v1/auth/login", json={"email": email, "password": "new password"}).status_code == 200
 
 
 def test_auth_config():
@@ -278,7 +309,7 @@ def test_consent_is_required_for_new_accounts(fake_google):
     ok = client.post("/v1/auth/google", json={"id_token": fake_google("g-c2", email)})
     assert ok.status_code == 200
     # older accounts can give it later
-    assert client.post("/v1/account/consent", headers=_auth(reg["token"])).json()["account"]["consent"] is True
+    assert client.post("/v1/account/consent", headers=_auth(ok.json()["token"])).json()["account"]["consent"] is True
     assert "6698" in client.get("/kvkk").text
 
 
