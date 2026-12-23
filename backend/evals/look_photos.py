@@ -73,7 +73,7 @@ LOOKS: dict[str, str] = {
 def prompt(key: str) -> str:
     return (
         f"Full-body e-commerce catalogue photograph of an adult {WHO[key[0]]}, a professional fashion model, wearing "
-        f"{LOOKS[key]}. All clothes are plain, with no logos, no prints and no text. Calm friendly expression, relaxed "
+        f"{LOOKS[key]}. Every garment, cap and shoe is unbranded and blank: no logos, no small marks or tags, no prints, no text. No rings. Calm friendly expression, relaxed "
         "natural standing pose facing the camera. The whole body is visible from the top of the head to the shoes, centred, "
         "with a little space above the head and below the feet. Plain seamless light warm-grey studio backdrop, soft even "
         "lighting, sharp focus, realistic skin, fabric and proportions. No watermark."
