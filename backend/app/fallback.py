@@ -13,6 +13,7 @@ import uuid
 
 from .catalog import EMOTIONS
 from .color_science import color_distance, in_tune_palette, lift_palette
+from . import taste
 from .postprocess import filter_palette, finalize, swap_candidates
 from .wardrobe_first import recency_penalty
 from .schemas import Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -273,6 +274,9 @@ STYLE_WORDS = {
 }
 
 
+MIN_LEAD_SHARE = 0.25  # with a style mix from the quiz, a style leads the second outfit only from this share up
+
+
 def _allowed(piece: P, req: RecommendRequest) -> bool:
     tags = piece[3]
     if "f" in tags and req.fit != "womenswear":
@@ -285,10 +289,10 @@ def _allowed(piece: P, req: RecommendRequest) -> bool:
     return True
 
 
-def _pick(rng: random.Random, pieces: list[P], req: RecommendRequest, avoid: set[str]) -> P | None:
+def _pick(rng: random.Random, slot: str, pieces: list[P], req: RecommendRequest, avoid: set[str]) -> P | None:
     prefs = req.prefs
     banned = set(prefs.avoid_types) if prefs else set()
-    ok = [p for p in pieces if _allowed(p, req) and p[0] not in banned]
+    ok = taste.prefer_cut([p for p in pieces if _allowed(p, req) and p[0] not in banned], slot, req)
     fresh = [p for p in ok if p[0] not in avoid] or ok
     if prefs:  # soft taste from feedback: skip disliked pieces, favour liked ones
         fresh = [p for p in fresh if p[0] not in prefs.disliked_types] or fresh
@@ -312,8 +316,12 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
     mix_styles = req.style_mix
     # each outfit leans on one style of the blend so two outfits show the range
     lead = mix_styles[idx % len(mix_styles)]
+    shares = {s: n / 100 for s, n in taste.style_shares(req)}
+    if shares and shares.get(lead, 0) < MIN_LEAD_SHARE:
+        lead = mix_styles[0]  # a small taste of a style colours an outfit, it doesn't lead one
     wardrobe = {slot: list(WARDROBE[lead][slot]) + [p for st in mix_styles if st != lead for p in WARDROBE[st][slot]
-                                                     if rng.random() < 0.35] for slot in WARDROBE[lead]}
+                                                     if rng.random() < (shares.get(st, 0) if shares else 0.35)]
+                for slot in WARDROBE[lead]}
     name_i = 2 if lang == "tr" else 1
     temp = req.weather.temp_c if req.weather else None
     items: list[dict] = []
@@ -334,7 +342,7 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
             items.append({"slot": slot, "type": w.type, "name": w.name, "color_hex": w.color_hex,
                           "color_name": w.color_name or w.name, "wardrobe_id": w.id})
             return True
-        p = _pick(rng, wardrobe[slot], req, avoid)
+        p = _pick(rng, slot, wardrobe[slot], req, avoid)
         if p:
             avoid.add(p[0])
             items.append({"slot": slot, "type": p[0], "name": p[name_i], "color_hex": sw.hex, "color_name": sw.name})
@@ -438,6 +446,9 @@ def swap_fallback(req) -> dict:
     pool = [p for st in req.style_mix for p in WARDROBE[st].get(slot, [])]
     pool = [p for p in pool if _allowed(p, req) and p[0] not in banned and p[name_i] != target.name] or \
            [p for st in WARDROBE for p in WARDROBE[st].get(slot, []) if p[0] not in banned and p[name_i] != target.name]
+    if not pool:  # every type for this place is avoided
+        return target.model_dump()
+    pool = taste.prefer_cut(pool, slot, req)
     different_type = [p for p in pool if p[0] != target.type]
     piece = rng.choice(different_type or pool)
     colours = [c for c in palette if c.upper() != target.color_hex.upper()] or palette

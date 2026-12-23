@@ -29,7 +29,7 @@ import { lit, makeStyles, rimOf, R, S, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
-import { buildPrefs } from '@/lib/prefs';
+import { buildPrefs, styleRequest } from '@/lib/prefs';
 import { wardrobePayload } from '@/lib/wear';
 
 /** A fresh seed per swap so repeated taps give different alternatives. */
@@ -224,8 +224,8 @@ export default function Result() {
           index: itemIndex,
           dominant: rec.dominant,
           palette,
+          ...styleRequest(profile),
           style: entry.style,
-          styles: profile.styles,
           fit,
           occasion: entry.occasion,
           locale,

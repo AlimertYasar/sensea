@@ -29,7 +29,8 @@ export const GARMENT_SLOTS: Record<string, Slot> = {
 };
 
 export const STYLES: Style[] = ['casual', 'sporty', 'old_money', 'classic', 'minimal', 'streetwear'];
-export const FITS: Fit[] = ['womenswear', 'menswear', 'unisex'];
+/** The sections people choose from. 'unisex' stays a valid value: nothing chosen yet, or an older account. */
+export const FITS: Fit[] = ['womenswear', 'menswear'];
 export const OCCASIONS: Occasion[] = ['everyday', 'work', 'date', 'sport', 'night_out', 'travel'];
 
 // Signature garment + palette shown on each style card

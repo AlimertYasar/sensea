@@ -200,6 +200,20 @@ export async function makeOutfit(page, words = 'Bugün çok mutluyum') {
   await page.waitForURL(/\/result\//, { timeout: 20_000 });
 }
 
+/** The shortest way through the welcome steps of a new account. */
+export async function throughWelcome(page) {
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('radio', { name: 'Kadın' }).click();
+  await btn(page, 'Devam').click();
+  await btn(page, 'Şimdi değil').click();
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+  await btn(page, 'Atla').click();
+  await expect(text(page, 'Bunları sana hiç önermeyelim')).toBeVisible();
+  await btn(page, 'Atla').click();
+  await btn(page, 'İlk kombinimi oluştur').click();
+  await expect(tab(page, 'index')).toBeVisible();
+}
+
 function period(kind) {
   const now = new Date();
   const day = now.toISOString().slice(0, 10);

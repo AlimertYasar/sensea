@@ -1,5 +1,5 @@
 import type { Profile } from './store';
-import type { Entry } from './types';
+import type { Entry, Style } from './types';
 
 // Colour families users think in ("I never wear orange"). Mirrors family_of() in the
 // backend (app/color_science.py) so both sides classify colours identically.
@@ -46,6 +46,17 @@ export function familyOf(hex: string): Family {
 
 const top = (m: Map<string, number>, n: number, min = 1.5) =>
   [...m.entries()].filter(([, v]) => v >= min).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
+
+/** The style part of a request: today's own style alone, or the saved blend with how much of each. */
+export function styleRequest(profile: Profile, today?: Style | null) {
+  const { top, bottom } = profile.fitPref;
+  return {
+    style: today ?? profile.style,
+    styles: today ? [today] : profile.styles,
+    ...(!today && profile.styleWeights ? { style_weights: profile.styleWeights } : {}),
+    ...(top || bottom ? { fit_pref: { top, bottom } } : {}),
+  };
+}
 
 /** Hard constraints from the profile + soft taste learned from likes, dislikes and worn outfits. */
 export function buildPrefs(entries: Entry[], profile: Profile) {
