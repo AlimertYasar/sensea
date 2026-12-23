@@ -131,7 +131,7 @@ function Body({ entry, index, onClose }: { entry: Entry; index: number; onClose:
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    preview: { alignItems: 'center', paddingVertical: S.sm },
+    preview: { alignItems: 'center' },
     options: { marginTop: S.lg, gap: S.sm },
     option: {
       flexDirection: 'row',
