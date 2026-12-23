@@ -737,6 +737,8 @@ EVENTS = {
     # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
     "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
     "trial_purchase_fail", "trial_converted", "trial_expired",
+    # Discover: the rest (share_done, like, save_from_discover, will_wear, ...) is counted by the server itself
+    "discover_view", "discover_filter", "share_open",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 
@@ -1085,6 +1087,7 @@ async def account_password(body: PasswordIn, request: Request, x_sensea_key: str
 async def account_delete(request: Request, x_sensea_key: str | None = Header(default=None)):
     """Deletes the account and everything stored with it (sessions, sign-in links, synced data)."""
     u = await _signed_in(request, x_sensea_key)
+    await discover_api.store().purge_user(u["id"])  # what they shared with everyone, pictures included
     await accounts().delete_user(u["id"])
 
 
@@ -1423,3 +1426,15 @@ TERMS_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 @app.get("/terms", response_class=HTMLResponse)
 def terms():
     return TERMS_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+
+
+# ================================================================ Discover (its own module; it uses the helpers above)
+from . import discover_api  # noqa: E402
+from .discover import DiscoverError  # noqa: E402
+
+app.include_router(discover_api.router)
+
+
+@app.exception_handler(DiscoverError)
+async def _discover_error(_: Request, e: DiscoverError):
+    return JSONResponse(status_code=e.status, content={"detail": e.code})

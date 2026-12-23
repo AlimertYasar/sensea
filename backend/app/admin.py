@@ -200,7 +200,7 @@ table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{hei
 </style></head><body><main>
 <h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>
 <form id="f"><input id="key" type="password" placeholder="Panel anahtarı (SENSEA_ADMIN_KEY)" autocomplete="current-password"><button>Aç</button></form>
-<div id="err" class="err"></div><div id="mnt"></div><div id="out"></div><div id="rep"></div><div id="rev"></div><div id="act"></div>
+<div id="err" class="err"></div><div id="mnt"></div><div id="out"></div><div id="dis"></div><div id="rep"></div><div id="rev"></div><div id="act"></div>
 <script>
 const $=s=>document.querySelector(s);let key=localStorage.getItem('sensea-admin')||'';
 if(key){$('#key').value=key;load()}
@@ -208,7 +208,7 @@ $('#f').onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();localStorage.
 async function load(){$('#err').textContent='';
  const r=await fetch('/admin/api/stats',{headers:{'X-Admin-Key':key}});
  if(!r.ok){$('#err').textContent=r.status===404?'Anahtar yanlış ya da panel kapalı.':'Sunucu hatası ('+r.status+'). Sunucu uyanıyorsa biraz bekleyip tekrar dene.';return}
- render(await r.json());loadMnt();loadRep();showRev();loadAct()}
+ render(await r.json());loadMnt();loadDis();loadRep();showRev();loadAct()}
 async function loadAct(){const r=await fetch('/admin/api/activity',{headers:{'X-Admin-Key':key}});if(r.ok)renderAct(await r.json())}
 async function block(id,b){if(!confirm(b?'Bu hesap engellensin mi? Oturumu kapanır ve tekrar giremez.':'Engel kaldırılsın mı?'))return;
  await fetch('/admin/api/block',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,blocked:b})});loadAct()}
@@ -225,6 +225,32 @@ function showMnt(m){$('#mnt').innerHTML='<h2>Bakım modu · '+(m.on?'<span style
 async function setMnt(on,textOnly){if(on&&!textOnly&&!confirm('Bakım başlasın mı? Bitirene kadar uygulamayı kimse kullanamaz.'))return;
  const r=await fetch('/admin/api/maintenance',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({on,tr:$('#mTr').value,en:$('#mEn').value})}).catch(()=>null);
  if(r&&r.ok)showMnt(await r.json());else $('#mErr').textContent='Kaydedilemedi'+(r?' ('+r.status+')':'')+'. Tekrar dene.'}
+async function loadDis(){const r=await fetch('/admin/api/discover',{headers:{'X-Admin-Key':key}});
+ if(r.ok)renderDis(await r.json());else $('#dis').innerHTML='<h2>Keşfet</h2><div class="card err">Okunamadı ('+r.status+').</div>'}
+async function disPost(path,body){const r=await fetch('/admin/api/discover/'+path,{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>null);
+ if(!r||!r.ok)alert('Olmadı'+(r?' ('+r.status+')':'')+'. Tekrar dene.');loadDis()}
+function disAct(b){const d=b.dataset;
+ if(d.a==='ban'){if(confirm('Bu kullanıcı Keşfet’ten men edilsin mi? Paylaşımları görünmez olur ve yeni paylaşım yapamaz.'))disPost('ban',{id:d.id,banned:true})}
+ else if(d.a==='unban')disPost('ban',{id:d.id,banned:false});
+ else if(d.a==='remove'){if(confirm('Paylaşım kaldırılsın mı? Görselleri silinir, geri alınamaz.'))disPost('share',{id:d.id,action:'remove'})}
+ else disPost('share',{id:d.id,action:'approve'})}
+function renderDis(d){const why={inappropriate:'uygunsuz görsel',broken:'bozuk görsel',spam:'spam'};
+ const b=(a,id,t)=>'<button class="sm" data-a="'+a+'" data-id="'+esc(id)+'" onclick="disAct(this)">'+t+'</button>';
+ const row=(s,rep)=>'<tr><td style="text-align:left"><div style="display:flex;gap:12px">'+
+  (s.image?'<a href="'+esc(s.image)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(s.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:64px;height:88px;object-fit:cover;border-radius:8px;background:var(--bg)"></a>':'')+
+  '<div style="min-width:0"><b>'+esc(s.title)+'</b>'+(s.status==='pending'?' <span class="tag">gizli, onay bekliyor</span>':'')+
+  (rep?'<div style="color:#C0392B;font-size:12.5px">'+Object.entries(s.reasons).map(([k,v])=>v+' '+esc(why[k]||k)).join(' · ')+'</div>':'')+
+  '<div class="muted" style="font-size:12.5px">'+esc(s.email||s.user_id)+' · '+(s.author?'“'+esc(s.author)+'” adıyla':'anonim')+' · '+ago(s.created)+'</div>'+
+  '<div class="muted" style="font-size:12.5px">'+esc(s.items.join(', '))+'</div>'+
+  '<div class="muted" style="font-size:12.5px">'+s.likes+' beğeni · '+s.saves+' kaydetme · '+s.wears+' giyeceğim</div></div></div></td>'+
+  '<td style="vertical-align:top"><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">'+b('remove',s.id,'Kaldır')+(rep?b('approve',s.id,'Sorun yok'):'')+b('ban',s.user_id,'Men et')+'</div></td></tr>';
+ const none=t=>'<tr><td class="muted" style="text-align:left">'+t+'</td></tr>',c=d.counts||{};
+ $('#dis').innerHTML='<h2>Keşfet · '+d.reported.length+' bildirilen</h2>'+(d.storage?'':'<div class="card err">Görsel deposu (R2) ayarlı değil: görselli kombinler paylaşılamaz.</div>')+
+  '<div class="card"><p class="muted" style="margin:0 0 8px">Yayında '+(c.live||0)+' · gizli '+(c.pending||0)+' · kaldırılan '+(c.removed||0)+(d.trash?' · silinmeyi bekleyen görsel '+d.trash:'')+'. 3 farklı kişinin bildirdiği paylaşım kendiliğinden gizlenir.</p>'+
+  '<table class="act">'+(d.reported.length?d.reported.map(s=>row(s,true)).join(''):none('Bildirilen paylaşım yok'))+'</table>'+
+  '<details style="margin-top:12px"><summary class="muted">Son paylaşımlar ('+d.recent.length+')</summary><table class="act">'+(d.recent.length?d.recent.map(s=>row(s,false)).join(''):none('Henüz paylaşım yok'))+'</table></details>'+
+  '<details style="margin-top:12px"'+(d.bans.length?' open':'')+'><summary class="muted">Men edilenler ('+d.bans.length+')</summary><table class="act">'+
+  (d.bans.length?d.bans.map(x=>'<tr><td style="text-align:left">'+esc(x.email)+'<div class="muted" style="font-size:12.5px">'+ago(x.created)+'</div></td><td>'+b('unban',x.id,'Geri al')+'</td></tr>').join(''):none('Men edilen yok'))+'</table></details></div>'}
 async function loadRep(){const r=await fetch('/admin/api/reports',{headers:{'X-Admin-Key':key}});if(r.ok)renderRep((await r.json()).reports)}
 async function resolveRep(id,v){await fetch('/admin/api/reports/resolve',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,resolved:v})});loadRep()}
 function renderRep(list){const why={inappropriate:'Uygunsuz',broken:'Yanlış / bozuk görsel',other:'Diğer'},what={image:'Görsel',text:'Açıklama'};
@@ -270,7 +296,7 @@ function chart(series){const W=1000,H=180,P=24,max=Math.max(1,...series.map(s=>M
  '<div class="legend"><span><i style="background:var(--ln)"></i>Kombin</span><span><i style="background:#3F49D8"></i>Aktif kullanıcı</span><span><i style="background:#EF7433"></i>Yeni kayıt</span></div>'}
 function render(d){$('#f').style.display='none';$('#when').textContent='Son güncelleme: '+new Date(d.generated*1000).toLocaleString('tr-TR');
  const k=(label,v,sub)=>'<div class="k"><span>'+label+'</span><b>'+n(v)+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>';
- const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan',content_report:'İçerik bildirimi',entries_deleted:'Günlük silme',trial_view:'Deneme ekranı',trial_outfit:'Deneme kombini',trial_signup:'Denemeden kayıt',trial_offer_view:'7 gün deneme teklifi',trial_offer_select:'Deneme seçildi',trial_purchase_start:'Deneme satın alma başladı',trial_purchase_done:'Deneme başladı',trial_purchase_cancel:'Deneme vazgeçildi',trial_purchase_fail:'Deneme hatası',trial_converted:'Denemeden ücretliye',trial_expired:'Deneme bitti (ücretsiz)',product_cheap:'Ürün fotoğrafı (ucuz model)',product_fallback:'Ürün fotoğrafı (yedek model)',product_failed:'Ürün fotoğrafı (başarısız)',product_pack:'Ek ürün fotoğrafı paketi',tryon_view:'Model üzerinde dene ekranı',tryon_done:'Model üzerinde deneme',tryon_redrawn:'Model üzerinde deneme (2 çizim)',tryon_failed:'Model üzerinde deneme (başarısız)',tryon_saved:'Deneme kaydedildi'};
+ const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan',content_report:'İçerik bildirimi',entries_deleted:'Günlük silme',trial_view:'Deneme ekranı',trial_outfit:'Deneme kombini',trial_signup:'Denemeden kayıt',trial_offer_view:'7 gün deneme teklifi',trial_offer_select:'Deneme seçildi',trial_purchase_start:'Deneme satın alma başladı',trial_purchase_done:'Deneme başladı',trial_purchase_cancel:'Deneme vazgeçildi',trial_purchase_fail:'Deneme hatası',trial_converted:'Denemeden ücretliye',trial_expired:'Deneme bitti (ücretsiz)',product_cheap:'Ürün fotoğrafı (ucuz model)',product_fallback:'Ürün fotoğrafı (yedek model)',product_failed:'Ürün fotoğrafı (başarısız)',product_pack:'Ek ürün fotoğrafı paketi',tryon_view:'Model üzerinde dene ekranı',tryon_done:'Model üzerinde deneme',tryon_redrawn:'Model üzerinde deneme (2 çizim)',tryon_failed:'Model üzerinde deneme (başarısız)',tryon_saved:'Deneme kaydedildi',discover_view:'Keşfet ekranı',discover_filter:'Keşfet filtresi',share_open:'Paylaşma önizlemesi',share_done:'Keşfet paylaşımı',share_blocked_tryon:'Engellenen deneme paylaşımı',like:'Keşfet beğenisi',save_from_discover:'Keşfet kaydetme',will_wear:'Bunu giyeceğim',wardrobe_remix:'Gardırobumla kur',hide_less:'Daha az göster',report_share:'Paylaşım bildirimi'};
  const pr=d.products_30d||{cheap:0,fallback:0,failed:0},pt=pr.cheap+pr.fallback+pr.failed,pp=v=>pt?Math.round(v*100/pt):0;
  $('#out').innerHTML='<div class="grid">'+k('Toplam kullanıcı',d.users,'+'+n(d.new_7d)+' son 7 gün')+k('Bugün aktif',d.dau)+k('Haftalık aktif',d.wau)+k('Aylık aktif',d.mau,n(d.returning_30d)+' kişi 2+ gün geldi')+
  k('Bugün kombin',d.outfits_today)+k('30 günde kombin',d.outfits_30d)+k('Premium',d.tiers.premium)+k('Premium Plus',d.tiers.plus,n(d.web_subscribers)+' web aboneliği')+'</div>'+

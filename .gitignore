@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 *.db
+*.db.media/
 .DS_Store
 Thumbs.db
 .idea/

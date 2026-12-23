@@ -46,6 +46,16 @@ services:
         sync: false
       - key: CF_API_TOKEN
         sync: false
+      # Cloudflare R2: pictures people share in Discover (private bucket; the account is CF_ACCOUNT_ID above).
+      # Until all three are set, outfits with pictures can't be shared.
+      - key: CF_R2_BUCKET
+        sync: false
+      - key: CF_R2_ACCESS_KEY_ID
+        sync: false
+      - key: CF_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: SENSEA_SHARES_PER_DAY   # optional: Discover shares a day per account (default 10)
+        sync: false
       - key: SENSEA_CONTACT_EMAIL
         sync: false
       - key: SENSEA_ADMIN_KEY    # opens the usage dashboard at /admin
