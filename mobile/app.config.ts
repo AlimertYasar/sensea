@@ -10,7 +10,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (reversed) plugins.push(['@react-native-google-signin/google-signin', { iosUrlScheme: reversed }]);
   return {
     ...(config as ExpoConfig),
-    ios: { ...config.ios, usesAppleSignIn: true },
+    ios: {
+      ...config.ios,
+      usesAppleSignIn: true,
+      // each TestFlight upload needs a new number (.github/workflows/ios-testflight.yml)
+      buildNumber: process.env.IOS_BUILD_NUMBER || config.ios?.buildNumber,
+    },
     plugins,
   };
 };
