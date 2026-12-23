@@ -17,7 +17,7 @@ import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 import type { Warmth, WardrobeItem } from '@/lib/types';
 
 const PRESETS: [string, string][] = [
@@ -573,7 +573,7 @@ export default function AddPiece() {
                   accessibilityState={{ checked: color.hex === hx }}
                   aria-checked={color.hex === hx}
                   onPress={() => setColor({ hex: hx, name: label })}
-                  style={[styles.colorDot, { backgroundColor: hx }, color.hex === hx && styles.colorOn]}>
+                  style={[styles.colorDot, { backgroundColor: hx }, rimOf(C, hx), color.hex === hx && styles.colorOn]}>
                   {detected && hx === detected.hex && <Feather name="zap" size={12} color="#fff" />}
                 </Pressable>
               ),
@@ -648,6 +648,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   typeOn: { borderColor: C.brandSoft },
   input: { height: 52, paddingHorizontal: 16, borderRadius: R.input, backgroundColor: C.surface, color: C.text, fontFamily: F.body, fontSize: 16 },
   colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  colorDot: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: '#FFFFFF33', alignItems: 'center', justifyContent: 'center' },
+  colorDot: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   colorOn: { borderWidth: 3, borderColor: C.text },
 }));
