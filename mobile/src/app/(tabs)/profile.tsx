@@ -42,7 +42,7 @@ export default function Profile() {
     const counts = new Map<EmotionKey, number>();
     let n = 0;
     for (const e of entries) {
-      if (e.createdAt < start) continue;
+      if (e.tryon || e.createdAt < start) continue;
       n++;
       counts.set(e.rec.dominant, (counts.get(e.rec.dominant) ?? 0) + 1);
       const i = Math.floor((e.createdAt - start) / DAY);

@@ -57,6 +57,13 @@ export interface Recommendation {
 
 export type OutfitMode = 'drawing' | 'real' | 'wardrobe';
 
+/** How faithful a piece came out on the model; verdict null = it could not be compared. */
+export interface TryonVerdict {
+  id: string; // wardrobe id
+  verdict: 'ok' | 'minor' | 'wrong' | null;
+  note?: string | null; // what differs from the user's photo, in their language
+}
+
 export interface Entry {
   id: string;
   createdAt: number;
@@ -71,6 +78,8 @@ export interface Entry {
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
+  /** wardrobe pieces tried on a model: an outfit without a feeling (left out of the journal, see `feelingEntries`) */
+  tryon?: { pieces: TryonVerdict[] };
   trial?: boolean; // made as a guest before sign-up; moves to the account with the first sync
   asked?: boolean; // the evening "how was it?" question was answered or skipped
   shares?: Record<number, string>;

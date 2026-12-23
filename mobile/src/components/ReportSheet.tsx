@@ -74,7 +74,7 @@ export function ReportSheet({
         entry_id: entry.id.slice(0, 64),
         outfit_index: index,
         title: outfit.title.slice(0, 80),
-        emotion: t.emotion[entry.rec.dominant].slice(0, 30),
+        emotion: (entry.tryon ? t.tryonTag : t.emotion[entry.rec.dominant]).slice(0, 30),
         items: outfit.items.slice(0, 8).map((i) => i.name.slice(0, 60)),
         text: [text.why, text.tip].filter(Boolean).join('\n').slice(0, 1200),
         locale,

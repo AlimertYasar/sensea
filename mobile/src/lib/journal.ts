@@ -7,10 +7,13 @@ export const dayKey = (ts: number) => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
+/** Entries that record a feeling: all but the wardrobe try-ons, which only live in "My outfits". */
+export const feelingEntries = <E extends Pick<Entry, 'tryon'>>(entries: E[]): E[] => entries.filter((e) => !e.tryon);
+
 /** Entries grouped by local day, each day newest first (input order is kept: the store is newest first). */
 export function groupByDay(entries: Entry[]): Map<string, Entry[]> {
   const m = new Map<string, Entry[]>();
-  for (const e of [...entries].sort((a, b) => b.createdAt - a.createdAt)) {
+  for (const e of feelingEntries(entries).sort((a, b) => b.createdAt - a.createdAt)) {
     const k = dayKey(e.createdAt);
     const list = m.get(k);
     if (list) list.push(e);
@@ -128,6 +131,12 @@ export function allOutfits(entries: Entry[]): OutfitRef[] {
   return out;
 }
 
+/** The screen that shows an outfit: the result, or the try-on. */
+export const outfitHref = (r: OutfitRef) =>
+  r.entry.tryon
+    ? ({ pathname: '/wardrobe/try', params: { id: r.entry.id } } as const)
+    : ({ pathname: '/result/[id]', params: { id: r.entry.id, o: String(r.index) } } as const);
+
 /** Is this piece one of the user's own clothes? (`source` is new; older outfits only carry `wardrobe_id`.) */
 export const isOwnPiece = (it: Pick<OutfitItem, 'source' | 'wardrobe_id'>) =>
   it.source ? it.source === 'wardrobe' : !!it.wardrobe_id;
@@ -150,8 +159,8 @@ export const filterActive = (f: OutfitFilter) => f.emotions.length > 0 || f.occa
 export function filterOutfits(list: OutfitRef[], f: OutfitFilter): OutfitRef[] {
   return list.filter(
     (r) =>
-      (!f.emotions.length || f.emotions.includes(r.entry.rec.dominant)) &&
-      (!f.occasions.length || f.occasions.includes(r.entry.occasion)) &&
+      (!f.emotions.length || (!r.entry.tryon && f.emotions.includes(r.entry.rec.dominant))) &&
+      (!f.occasions.length || (!r.entry.tryon && f.occasions.includes(r.entry.occasion))) &&
       (!f.photo || hasPhoto(r)) &&
       (!f.wardrobe || fromWardrobe(r)),
   );
@@ -187,9 +196,10 @@ export function facets(list: OutfitRef[]): { emotions: EmotionKey[]; occasions: 
     keys.forEach((k) => m.set(k, (m.get(k) ?? 0) + 1));
     return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   };
+  const felt = list.filter((r) => !r.entry.tryon);
   return {
-    emotions: count(list.map((r) => r.entry.rec.dominant)),
-    occasions: count(list.map((r) => r.entry.occasion)),
+    emotions: count(felt.map((r) => r.entry.rec.dominant)),
+    occasions: count(felt.map((r) => r.entry.occasion)),
     photo: list.some(hasPhoto),
     wardrobe: list.some(fromWardrobe),
   };

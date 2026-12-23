@@ -17,6 +17,7 @@ import {
   isSaved,
   monthRows,
   NO_FILTER,
+  outfitHref,
   type GridRow,
   type OutfitFilter,
   type OutfitRef,
@@ -69,7 +70,7 @@ export default function MyOutfits() {
     setFilter(NO_FILTER);
     setQuery('');
   };
-  const open = (r: OutfitRef) => router.push({ pathname: '/result/[id]', params: { id: r.entry.id, o: String(r.index) } });
+  const open = (r: OutfitRef) => router.push(outfitHref(r));
 
   const picked = sel.picked.map(parseKey);
   const pickedEntries = [...new Set(picked.map((p) => p.id))];

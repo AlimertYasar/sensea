@@ -1,0 +1,230 @@
+"""Dress a model in the user's own wardrobe pieces, one tap at a time (Premium Plus).
+
+Every look is drawn from scratch: our own model photo (assets/tryon/<fit>.jpg: an adult in a plain tank top and shorts)
+plus the user's photo of every piece worn. Drawing the next piece over the look so far was tried (Dec 2026) and spoiled what
+was already on: with no photo of them, a half-zip became an open jacket and its logo another brand's. The person stays the
+same because the model photo does.
+
+Pieces have layers: a sweater goes over a T-shirt, a jacket over both. The edit models take four reference photos, the model
+being one of them, so with more than three pieces two of them share a photo, side by side.
+
+Claude describes the pieces first (details for the prompt), then compares the drawing with the user's photos. The cheap,
+fast model goes first; a serious fault (missing or different garment, wrong colour, another brand's logo,
+broken body) is redrawn once by the
+stronger one. Smaller differences are told to the user piece by piece instead. Image data is never logged.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import logging
+import os
+from functools import lru_cache
+from pathlib import Path
+
+import httpx
+from PIL import Image, ImageOps
+
+from . import images
+from .color_science import name_for
+from .schemas import TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
+
+log = logging.getLogger("sensea.tryon")
+
+MODELS = [m.strip() for m in os.getenv("SENSEA_TRYON_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit").split(",")
+          if m.strip()]
+MAX_TRIES = 2  # the first drawing and one more after a serious fault
+PHOTOS = 3  # reference photos for the pieces; the fourth is the model
+SERIOUS = {"missing", "other_garment", "colour", "wrong_logo"}
+UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
+INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
+ASSETS = Path(__file__).parent / "assets" / "tryon"
+
+STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque light-grey mid-thigh shorts, barefoot"
+
+
+def stock_prompt(fit: str) -> str:
+    """How our own model photos were made (evals/tryon_models.py)."""
+    who = {"menswear": "man", "womenswear": "woman"}.get(fit, "androgynous person with soft, gender-neutral facial features, a slim build and chin-length hair")
+    return (
+        f"Full-body e-commerce catalogue photograph of an adult {who} in their late twenties, a professional fashion "
+        f"model, wearing only basic layers: {STOCK_WEAR}. No other clothing, no jewellery, no logos, no text. Neutral "
+        "friendly expression, relaxed upright pose facing the camera, arms slightly away from the body, legs slightly "
+        "apart. Head-to-toe framing with space above the head and below the feet. Plain seamless light warm-grey studio "
+        "backdrop, soft even lighting, sharp focus, realistic skin and fabric. No watermark."
+    )
+
+
+@lru_cache(maxsize=4)
+def stock_photo(fit: str) -> bytes | None:
+    path = ASSETS / f"{fit}.jpg"
+    return path.read_bytes() if path.exists() else None
+
+
+def _client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=90)
+
+
+def _uri(image_b64: str) -> str:
+    return image_b64 if image_b64.startswith("data:") else f"data:image/jpeg;base64,{image_b64}"
+
+
+def _order(p: TryOnPiece) -> int:
+    return INNER_FIRST.index(tryon_layer(p.slot, p.type))
+
+
+def _name(p: TryOnPiece) -> str:
+    return f"{name_for(p.color_hex, 'en').lower()} {images._garment(p.type)}"
+
+
+def _covered(p: TryOnPiece, pieces: list[TryOnPiece]) -> bool:
+    layer = tryon_layer(p.slot, p.type)
+    return layer in UPPER and any(tryon_layer(q.slot, q.type) in UPPER[UPPER.index(layer) + 1:] for q in pieces)
+
+
+def _groups(pieces: list[TryOnPiece]) -> list[list[int]]:
+    """Which pieces (by index) share a reference photo: one each up to three, then pairs. A covered top shares with shoes or
+    trousers, never with another top: a shirt and a sweater side by side swapped logos (Dec 2026)."""
+    if len(pieces) <= PHOTOS:
+        return [[n] for n in range(len(pieces))]
+    layers = [tryon_layer(p.slot, p.type) for p in pieces]
+    covered = [n for n, p in enumerate(pieces) if _covered(p, pieces)]
+    lower = sorted((n for n, x in enumerate(layers) if x not in UPPER), key=lambda n: ("shoes", "accessory", "bottom").index(layers[n]))
+    left = set(range(len(pieces)))
+    pairs = []
+    for _ in range(len(pieces) - PHOTOS):
+        first = lower.pop(0)
+        second = covered.pop(0) if covered else lower.pop(0) if lower else min(left - {first})
+        left -= {first, second}
+        pairs.append(sorted([first, second]))
+    return sorted(pairs + [[n] for n in left])
+
+
+def _side_by_side(uris: list[str]) -> str:
+    sheet = Image.new("RGB", (768 * len(uris), 1024), "white")
+    for i, uri in enumerate(uris):
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))).convert("RGB")
+        im = ImageOps.contain(im, (748, 1004))
+        sheet.paste(im, (768 * i + (768 - im.width) // 2, (1024 - im.height) // 2))
+    buf = io.BytesIO()
+    sheet.save(buf, "JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def _layering(pieces: list[TryOnPiece]) -> str:
+    """"The grey hoodie goes over the white tshirt": every upper-body piece named with the one beneath it."""
+    upper = [p for p in pieces if tryon_layer(p.slot, p.type) in UPPER]
+    return " ".join(f"The {_name(b)} is worn over the {_name(a)}, which shows only where it naturally would (collar, hem)."
+                    for a, b in zip(upper, upper[1:]))
+
+
+def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: list[str] | None = None, fix: str = "") -> str:
+    """The model is image 1; `groups` says which pieces are in image 2, 3 and 4."""
+    lines = []
+    for image, group in enumerate(groups, 2):
+        for side, n in zip(("Left half of image", "Right half of image") if len(group) > 1 else ("Image",), group):
+            d = (details[n] if details else "").strip().rstrip(".")
+            lines.append(f"{side} {image}: the {_name(pieces[n])}" + (f" ({d})" if d else "") + ".")
+    layering = _layering(pieces)
+    return (
+        "Dress the person in image 1 in the garments shown in the other images, all of them at once. " + " ".join(lines)
+        + " Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1."
+        + (f" {layering}" if layering else "")
+        + " The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show "
+        "under or below a garment that covers them."
+        " Reproduce each garment faithfully: same colour, cut, closure, looseness, leg width, length, fabric, pattern, and "
+        "the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, "
+        "belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, "
+        "blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body "
+        "stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+        + (f" An earlier attempt was rejected: {fix.rstrip('.')}. Avoid exactly this." if fix else "")
+    )
+
+
+async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[str]) -> str:
+    if not images.FAL_KEY:  # Gemini is the only image provider configured
+        data = await images.gemini_image(client, images.GEMINI_MODEL, prompt, "3:4", uris)
+        return images._jpeg(data, 1024)
+    r = await client.post(f"https://fal.run/{model}", headers={"Authorization": f"Key {images.FAL_KEY}"}, json={
+        "prompt": prompt, "image_urls": uris, "image_size": {"width": 768, "height": 1024}, "num_images": 1,
+        "output_format": "jpeg", "enable_safety_checker": True,
+        "sync_mode": True})  # the image comes back inline; nothing is stored on fal's side
+    if r.status_code >= 300:
+        log.warning("try-on failed: model=%s status=%s body=%s", model, r.status_code, images._snippet(r.text))
+        r.raise_for_status()
+    js = r.json()
+    if any(js.get("has_nsfw_concepts") or []):  # the checker blacks the image out
+        raise RuntimeError("blocked by the safety checker")
+    url = js["images"][0]["url"]
+    if url.startswith("data:"):
+        return url
+    img = await client.get(url)
+    img.raise_for_status()
+    return "data:image/jpeg;base64," + base64.b64encode(img.content).decode()
+
+
+def _faults(report: dict) -> list[str]:
+    out = [f"{p['type']}: {p['problem'] or p['broken']}" for p in report["pieces"] if p["broken"] in SERIOUS]
+    return out + ([report["body"]] if report["body"] else [])
+
+
+async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
+                 check=None) -> tuple[str | None, list[TryOnVerdict], int]:
+    """(JPEG data URI, one verdict per piece in the order asked, drawings made). The image is None when every try had a
+    broken body; raises when no image could be made at all.
+
+    `describe(photos, pieces)` gives English details per piece; `check(photos, image, pieces, locale)` the comparison.
+    Without a check (or when it fails) the verdicts are None: the app says the piece wasn't compared.
+    """
+    stock = stock_photo(fit)
+    if not stock:
+        raise RuntimeError(f"model photo missing: {fit}")
+    asked, pieces = pieces, sorted(pieces, key=_order)
+    photos = [_uri(p.image_b64) for p in pieces]
+    unknown = [TryOnVerdict(id=p.id) for p in asked]
+    details = None
+    if describe:
+        try:
+            details = await describe(photos, pieces)
+        except Exception as exc:
+            log.warning("try-on describe failed: %s", type(exc).__name__)
+    groups = _groups(pieces)
+    refs = ["data:image/jpeg;base64," + base64.b64encode(stock).decode(),
+            *(photos[g[0]] if len(g) == 1 else _side_by_side([photos[n] for n in g]) for g in groups)]
+    best: tuple[int, str, dict] | None = None
+    fix, drawn, error = "", 0, None
+    async with _client() as client:
+        for attempt in range(MAX_TRIES):
+            model = MODELS[min(attempt, len(MODELS) - 1)]
+            try:
+                shot = await _draw(client, model, build_prompt(pieces, groups, details, fix), refs)
+            except Exception as exc:
+                error = exc
+                continue
+            drawn += 1
+            if check is None:
+                return shot, unknown, drawn
+            try:
+                report = await check(photos, shot, pieces, locale)
+            except Exception as exc:
+                log.warning("try-on check failed: %s", type(exc).__name__)
+                if best and not best[2]["body"]:
+                    break
+                return shot, unknown, drawn
+            faults = _faults(report)
+            score = len(faults) + (10 if report["body"] else 0)
+            if best is None or score < best[0]:
+                best = (score, shot, report)
+            if not faults:
+                break
+            fix = "; ".join(faults)[:300]
+            log.info("try-on fault: model=%s %s", model, fix)
+    if best is None:
+        raise error or RuntimeError("no drawing")
+    _, shot, report = best
+    if report["body"]:
+        return None, [], drawn
+    verdicts = {p.id: TryOnVerdict(id=p.id, verdict=r["verdict"], note=r["note"] or None)
+                for p, r in zip(pieces, report["pieces"])}
+    return shot, [verdicts[p.id] for p in asked], drawn
