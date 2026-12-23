@@ -1,0 +1,78 @@
+// Watches the server for the maintenance screen (components/ServiceScreen.tsx). The rules are in service.ts.
+import { AppState, Platform } from 'react-native';
+import { create } from 'zustand';
+
+import { API_URL, setTroubleListener } from './api';
+import { afterCheck, nextCheckIn, START, type Answer, type Watch } from './service';
+import { syncNow } from './sync';
+
+const CHECK_TIMEOUT_MS = 30_000;
+
+export const useService = create<Watch & { dismissed: boolean }>(() => ({ ...START, dismissed: false }));
+
+/** "Open the app anyway" while the server is out of reach: what is saved on the phone still works. */
+export const openAnyway = () => useService.setState({ dismissed: true });
+
+async function get(url: string, ms: number): Promise<Response> {
+  const c = new AbortController();
+  const timer = setTimeout(() => c.abort(), ms);
+  try {
+    return await fetch(url, { signal: c.signal, cache: 'no-store' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function ask(): Promise<Answer> {
+  try {
+    const res = await get(`${API_URL}/v1/status`, CHECK_TIMEOUT_MS);
+    if (res.ok) return (await res.json()) as Answer;
+    if (res.status < 500) return { maintenance: false, message: { tr: '', en: '' } }; // it answers: an API older than this check
+  } catch {}
+  return 'unreachable';
+}
+
+/** Does the phone's own internet work? Asks the weather service the app already uses, for a fixed spot (not the user's). */
+async function internetWorks(): Promise<boolean> {
+  if (Platform.OS === 'web' && navigator.onLine === false) return false;
+  try {
+    return (await get('https://api.open-meteo.com/v1/forecast?latitude=0&longitude=0', 8000)).status > 0;
+  } catch {
+    return false;
+  }
+}
+
+let timer: ReturnType<typeof setTimeout> | null = null;
+let checking = false;
+
+async function check() {
+  if (checking) return;
+  checking = true;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const startedAt = Date.now();
+  const answer = await ask();
+  const online = answer !== 'unreachable' || (await internetWorks());
+  const before = useService.getState();
+  const next = afterCheck(before, answer, online, startedAt, Date.now());
+  useService.setState({ ...next, dismissed: next.service.kind === 'down' && before.dismissed });
+  checking = false;
+  const wait = nextCheckIn(next);
+  if (wait !== null) timer = setTimeout(check, wait);
+  if (before.service.kind !== 'ok' && next.service.kind === 'ok') void syncNow(); // send what waited
+}
+
+let started = false;
+
+/** Call once at start-up. Checks when the app opens or comes back, and when a request runs into trouble. */
+export function watchService() {
+  if (started) return;
+  started = true;
+  setTroubleListener(() => {
+    if (timer === null) void check(); // a check is already on its way otherwise
+  });
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active') void check();
+  });
+  void check();
+}

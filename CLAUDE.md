@@ -40,6 +40,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
 | `admin.py` | Panel HTML'i, istatistikler, Bildirimler (çözüldü işareti), mağaza inceleme hesabı kartı, güvenlik/etkinlik görünümü, herkese açık oylama sayfası (`/s/<id>`) |
+| `maintenance.py` | Bakım modu: `settings` tablosundaki anahtar ve yazı (10 sn önbellek) |
 | `billing.py` | Stripe (kapalı; Türkiye desteklenmiyor, web ödemesi bilerek kapalı tutuluyor) |
 
 - **Veritabanı:** Yerelde SQLite. Canlıda Cloudflare D1 (`sensea_db`, id `c6efae3a-659b-4b4c-abd1-4d6f63399fbe`), REST üzerinden `_q` ile.
@@ -170,6 +171,11 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Ana ekranların üstünde geri oku yok; ortada "SENSEA" yazısı (`components/BrandBar.tsx`, `T.brand`: Nunito Sans 800, sadece bu yazı için).
   - Sekmeler açık kalır: ekrana parametreyle gelen istekleri (`?plan=1`, `?focus=1`) ilk değer olarak değil, geldikçe işle. Üstteki bir sayfadan ya da bildirimden sekme açmak için `openTab` (`src/lib/openTab.ts`) kullan; `router.navigate` ikinci bir menü açar.
   - Açılış: gece zemininde ortada logo, uygulama hazır olana kadar yanıp söner (en az 1,4 sn), sonra solarak kaybolur. Telefonda yerel açılış ekranı (`app.json`) → `components/LaunchScreen.tsx`; web'de `public/index.html` içindeki `#boot` (JS inmeden görünür), `LaunchScreen.web.tsx` kaldırır. Süreler `src/lib/launch.ts` ve `index.html`'de aynı olmalı. "Hareketi azalt" açıksa logo sabit durur.
+- **Bakım ve "sunucuya ulaşılamıyor" ekranı (`components/ServiceScreen.tsx`, `src/lib/serviceWatch.ts`, saf kurallar `src/lib/service.ts`):**
+  - Sayfa renginde boş ekran, ortada yanıp sönen gri logo ve altında yazı; menü yok. Uygulama altta açık kalır (yazılan metin silinmez), sorun bitince ekran kendiliğinden kapanır (20 sn'de bir sorulur).
+  - Bakım admin panelindeki "Bakım modu" kartından açılır, yazısı (TR/EN, ≤200) oradan değişir; boşsa `serviceMaintenance` metni. Açıkken `/v1/*` 503 `MAINTENANCE` döner (`/v1/status` ve Stripe webhook hariç); `/admin`, `/health` ve herkese açık sayfalar çalışır.
+  - Sunucuya ulaşılamıyor: 90 sn boyunca hiç yanıt yoksa ve telefonun interneti çalışıyorsa (Open-Meteo'ya sabit bir nokta sorulur). Süre bilerek uzun: ücretsiz Render sunucusunun uyanması ~1 dk sürer. "Yine de uygulamayı aç" ile cihazdaki kayıtlara girilir.
+  - iOS'ta `FullWindowOverlay` (açık modal ekranların da üstünde), Android ve web'de `Modal`. Testler `backend/tests/test_maintenance.py`, `mobile/tests/service.test.mjs`.
 - **Bugün ekranı (`(tabs)/index.tsx`, `components/OutfitOptions.tsx`):**
   - Üstte gece + ışık (son kaydın duyguları; kayıt yoksa sakin, nötr şeritler). Üst bar: ortada "SENSEA" yazısı. Tarih ("Cumartesi, 19 Aralık", selamlama yok) ve büyük soru; şeritler sorunun altında.
   - Yazı alanı + duygu hapları (renkli parlayan nokta) gecenin üstüne binen panelde. Altında ayar paneli: Görünüm (`ModePicker`: Parçalar / Gardırop / Gerçekçi segmenti; kilitli modda kilit/hediye ikonu, seçilinin açıklaması altta), Etkinlik ve Stil satırları (`OptionRow`; dokununca `Sheet` içinde `OccasionPicker` ızgarası / `TodayStylePicker` kartları), Hava satırı (kapalıysa "Kapalı · Aç").

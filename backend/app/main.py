@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import images, tryon
-from . import admin, billing
+from . import admin, billing, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
 from .entitlements import LIMITS, PRODUCT_PACKS, Usage, rc_pack_purchases, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
@@ -54,6 +54,21 @@ TRUSTED_HOPS = int(os.getenv("SENSEA_PROXY_HOPS", "0"))
 TRUST_SOCKET_IP = os.getenv("SENSEA_TRUST_SOCKET_IP", "") == "1"
 
 app = FastAPI(title="Sensea API", version="2.1.0")
+
+# During maintenance the app's API answers 503 MAINTENANCE. Still open: the status itself, the admin panel (to end it),
+# the public pages, and Stripe's webhook (a payment must never be missed).
+MAINTENANCE_OPEN = {"/v1/status", "/v1/billing/webhook"}
+
+
+# Declared before CORS, so CORS wraps it and the website can read the 503.
+@app.middleware("http")
+async def _maintenance_gate(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/v1/") and path not in MAINTENANCE_OPEN and (await maintenance.read(accounts().q))["on"]:
+        return JSONResponse(status_code=503, content={"detail": "MAINTENANCE"})
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("SENSEA_CORS", "*").split(","),
@@ -246,6 +261,13 @@ def health():
         "renders": images.provider(),
         "storage": usage().backend,
     }
+
+
+@app.get("/v1/status")
+async def service_status():
+    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.)"""
+    m = await maintenance.read(accounts().q)
+    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}}
 
 
 @app.get("/v1/me", response_model=MeResponse)
@@ -784,6 +806,24 @@ async def admin_resolve_report(body: ResolveIn, x_admin_key: str | None = Header
     if not await accounts().resolve_report(body.id, body.resolved):
         raise HTTPException(status_code=404)
     return {"ok": True}
+
+
+class MaintenanceIn(BaseModel):
+    on: bool
+    tr: str = Field(default="", max_length=200)
+    en: str = Field(default="", max_length=200)
+
+
+@app.get("/admin/api/maintenance", include_in_schema=False)
+async def admin_maintenance(x_admin_key: str | None = Header(default=None)):
+    _admin_ok(x_admin_key)
+    return await maintenance.read(accounts().q, fresh=True)
+
+
+@app.post("/admin/api/maintenance", include_in_schema=False)
+async def admin_set_maintenance(body: MaintenanceIn, x_admin_key: str | None = Header(default=None)):
+    _admin_ok(x_admin_key)
+    return await maintenance.write(accounts().q, body.on, body.tr, body.en)
 
 
 # ================================================================ store review account
