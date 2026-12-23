@@ -3,11 +3,10 @@
     python -m evals.tryon_models --env .env                          # makes the missing app/assets/tryon/<fit>.jpg
     python -m evals.tryon_models --env .env --dress pieces.json --out ../../deneme-manken
 
-Needs FAL_KEY (and ANTHROPIC_API_KEY for --dress). Costs real money: about $0.03 a model photo and $0.02-0.06 a step. An
-existing model photo is never made again. pieces.json: {"fit": "menswear", "steps": [[{"photo", "slot", "type",
-"color_hex"}, ...], ...]}; every step goes on over the one before, exactly as in the app.
-To go on from an earlier run add "start": {"image": "adim-1.jpg", "worn": [{"slot", "type", "color_hex"}]} (image in --out).
-Every drawing is kept, the rejected ones too (cizim-<step>-<n>.jpg), with the check's report in sonuc.json.
+Needs FAL_KEY (and ANTHROPIC_API_KEY for --dress). Costs real money: about $0.03 a model photo and $0.03-0.08 a look. An
+existing model photo is never made again. pieces.json: {"fit": "menswear", "looks": [[{"photo", "slot", "type",
+"color_hex"}, ...], ...]}; every look is drawn on the bare model, exactly as in the app. Every drawing is kept, the rejected
+ones too (<name>-cizim-<n>.jpg), with the check's reports in <name>.json; --name keeps runs apart.
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ async def make_models(tryon, images) -> None:
             print(dest.name, "made")
 
 
-async def dress(tryon, plan: dict, photos: Path, out: Path) -> None:
+async def dress(tryon, plan: dict, photos: Path, out: Path, name: str) -> None:
     import io
 
     from PIL import Image, ImageOps
@@ -51,45 +50,39 @@ async def dress(tryon, plan: dict, photos: Path, out: Path) -> None:
     from app.schemas import TryOnRequest
 
     out.mkdir(parents=True, exist_ok=True)
-    start = plan.get("start") or {}
-    base, worn, log = None, list(start.get("worn", [])), []
-    if start:
-        base = "data:image/jpeg;base64," + base64.b64encode((out / start["image"]).read_bytes()).decode()
-    reports: list[dict] = []
+    log, drawn_files, reports = [], 0, []
 
     async def check(photo_uris, image, *rest):
-        (out / f"cizim-{n}-{len(reports) + 1}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
+        nonlocal drawn_files
+        drawn_files += 1
+        (out / f"{name}-cizim-{drawn_files}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
         reports.append(await llm.check_tryon(photo_uris, image, *rest))
         return reports[-1]
 
-    for n, step in enumerate(plan["steps"], len(start.get("worn", [])) + 1):
-        reports.clear()
+    for n, look in enumerate(plan["looks"], 1):
         pieces = []
-        for i, p in enumerate(step):
+        for i, p in enumerate(look):
             im = ImageOps.exif_transpose(Image.open(photos / p["photo"])).convert("RGB")
             im.thumbnail((1024, 1024))  # as the app sends it
             buf = io.BytesIO()
             im.save(buf, "JPEG", quality=82)
-            pieces.append({"id": f"{n}-{i}", "slot": p["slot"], "type": p["type"], "color_hex": p["color_hex"],
+            pieces.append({"id": f"{i}", "slot": p["slot"], "type": p["type"], "color_hex": p["color_hex"],
                            "image_b64": base64.b64encode(buf.getvalue()).decode()})
+        reports.clear()
         t = time.monotonic()
-        req = TryOnRequest(pieces=pieces, base_b64=base, worn=worn, fit=plan["fit"], locale="tr")
+        req = TryOnRequest(pieces=pieces, fit=plan["fit"], locale="tr")
         try:
-            image, verdicts, drawn = await tryon.try_on(req, llm.describe_tryon, check)
+            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, llm.describe_tryon, check)
         except Exception as exc:
-            print(f"step {n}: FAILED {type(exc).__name__}")
-            break
-        row = {"step": n, "seconds": round(time.monotonic() - t, 1), "drawings": drawn, "checks": list(reports),
-               "verdicts": [[p["type"], v.verdict, v.note] for p, v in zip(sorted(step, key=lambda x: tryon.INNER_FIRST.index(
-                   tryon.tryon_layer(x["slot"], x["type"]))), verdicts)]}
+            print(f"look {n}: FAILED {type(exc).__name__}")
+            continue
+        row = {"look": n, "seconds": round(time.monotonic() - t, 1), "drawings": drawn, "checks": list(reports),
+               "verdicts": [[p["type"], v.verdict, v.note] for p, v in zip(look, verdicts)]}
         log.append(row)
         print(json.dumps(row, ensure_ascii=False))
-        (out / "sonuc.json").write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf-8")
-        if not image:
-            break
-        (out / f"adim-{n}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
-        base = image
-        worn += [{k: p[k] for k in ("slot", "type", "color_hex")} for p in step]
+        (out / f"{name}.json").write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf-8")
+        if image:
+            (out / f"{name}-{n}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
 
 
 async def main() -> None:
@@ -98,6 +91,7 @@ async def main() -> None:
     a.add_argument("--dress")
     a.add_argument("--photos", default="../../deneme-fotolar")
     a.add_argument("--out", default="../../deneme-manken")
+    a.add_argument("--name", default="gorunum")
     args = a.parse_args()
     load_env(args.env)
     from app import images, tryon
@@ -106,7 +100,7 @@ async def main() -> None:
         raise SystemExit("FAL_KEY missing")
     await make_models(tryon, images)
     if args.dress:
-        await dress(tryon, json.loads(Path(args.dress).read_text(encoding="utf-8")), Path(args.photos), Path(args.out))
+        await dress(tryon, json.loads(Path(args.dress).read_text(encoding="utf-8")), Path(args.photos), Path(args.out), args.name)
 
 
 if __name__ == "__main__":

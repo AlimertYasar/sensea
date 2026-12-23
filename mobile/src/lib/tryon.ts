@@ -5,9 +5,6 @@ import type { Entry, OutfitItem, TryonVerdict, WardrobeItem } from './types';
 export type Layer = 'base' | 'mid' | 'outer' | 'bottom' | 'one_piece' | 'shoes' | 'accessory';
 /** The order of the picker; also head to toe for a saved look. */
 export const LAYERS: Layer[] = ['base', 'mid', 'outer', 'bottom', 'one_piece', 'shoes', 'accessory'];
-/** Pieces one drawing can put on (the server's PER_DRAWING): more take a second one. */
-export const PER_DRAWING = 3;
-
 type Piece = Pick<WardrobeItem, 'id' | 'slot' | 'type'>;
 
 /** Where a piece sits, so a sweater goes over a T-shirt instead of replacing it. Twin of `tryon_layer` on the server. */
@@ -30,28 +27,6 @@ export function toggle<P extends Piece>(list: P[], item: P): P[] {
 
 /** The same pieces are the same look, in whatever order they were put on. */
 export const lookKey = (pieces: Pick<WardrobeItem, 'id'>[]) => pieces.map((p) => p.id).sort().join('|');
-
-export interface Step<P> {
-  /** draw over the look so far, or start again from the bare model */
-  over: boolean;
-  add: P[];
-  worn: P[];
-  replaced: P[];
-  drawings: number;
-}
-
-/**
- * How to get from one look to the next. Pieces are added over the current image, a swap in the same layer included. When
- * something comes off without being replaced there, what was under it has to be drawn anew: start from the bare model.
- */
-export function planStep<P extends Piece>(from: P[], to: P[]): Step<P> {
-  const has = (l: P[], p: P) => l.some((x) => x.id === p.id);
-  const add = to.filter((p) => !has(from, p));
-  const gone = from.filter((p) => !has(to, p));
-  const over = from.length > 0 && add.length > 0 && gone.every((g) => add.some((a) => layerOf(a) === layerOf(g)));
-  const put = over ? add : to;
-  return { over, add: put, worn: over ? from.filter((p) => has(to, p)) : [], replaced: over ? gone : [], drawings: Math.ceil(put.length / PER_DRAWING) };
-}
 
 /**
  * A finished try-on as an entry of "My outfits" (saved = heart on). It carries no feeling: `tryon` keeps it out of the

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layerOf, lookKey, planStep, toggle, tryonEntry, tryonPhoto } from '../src/lib/tryon.ts';
+import { layerOf, lookKey, toggle, tryonEntry, tryonPhoto } from '../src/lib/tryon.ts';
 import { allOutfits, facets, filterOutfits, groupByDay, isSaved, NO_FILTER, outfitHref } from '../src/lib/journal.ts';
 
 const w = (id, slot, over = {}) => ({ id, slot, type: 'x', name: id, color_hex: '#112233', color_name: 'mavi', warmth: 'medium', photoUri: `${id}.jpg`, createdAt: 1, ...over });
@@ -26,24 +26,6 @@ test('a sweater goes over a T-shirt and a coat over both; another sweater replac
 test('a dress replaces the T-shirt and the trousers, not the sweater or the shoes', () => {
   assert.deepEqual(ids(toggle([tee, knit, jeans, shoes], dressy)), ['knit', 'dress', 'shoes']);
   assert.deepEqual(ids(toggle([dressy, shoes], jeans)), ['jeans', 'shoes']);
-});
-
-test('adding or swapping a layer is drawn over the current look', () => {
-  assert.deepEqual(planStep([], [tee]), { over: false, add: [tee], worn: [], replaced: [], drawings: 1 });
-  assert.deepEqual(planStep([tee], [tee, hoodie]), { over: true, add: [hoodie], worn: [tee], replaced: [], drawings: 1 });
-  assert.deepEqual(planStep([tee, hoodie], [tee, knit]), { over: true, add: [knit], worn: [tee], replaced: [hoodie], drawings: 1 });
-});
-
-test('taking something off starts again from the bare model', () => {
-  const s = planStep([tee, hoodie, jeans], [tee, jeans]);
-  assert.equal(s.over, false);
-  assert.deepEqual(ids(s.add), ['tee', 'jeans']);
-  assert.equal(planStep([dressy], [jeans]).over, false); // the dress covered more than the jeans do
-});
-
-test('more than three pieces take two drawings', () => {
-  assert.equal(planStep([], [tee, hoodie, jeans]).drawings, 1);
-  assert.equal(planStep([], [tee, hoodie, coat, jeans, shoes]).drawings, 2);
 });
 
 test('the same pieces are the same look', () => {

@@ -14,7 +14,7 @@ import { track } from '@/lib/monitoring';
 import { newId, useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import { LAYERS, type Layer, layerOf, lookKey, toggle, tryonEntry, tryonPhoto } from '@/lib/tryon';
-import { cancelDress, dress, startOver, stepTo, undo, useTryon } from '@/lib/tryonStore';
+import { cancelDress, dress, isDrawn, startOver, undo, useTryon } from '@/lib/tryonStore';
 import type { WardrobeItem } from '@/lib/types';
 
 /**
@@ -37,6 +37,7 @@ export function TryOnTab() {
   const [open, setOpen] = useState<Layer | null>(null);
   const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<WardrobeItem[] | null>(null);
+  const [out, setOut] = useState(false); // asked for a drawing with no credits left
   const [noModel, setNoModel] = useState(false);
 
   useEffect(() => {
@@ -50,30 +51,26 @@ export function TryOnTab() {
   const layer = open && layers.includes(open) ? open : layers[0];
   const list = items.filter((w) => layerOf(w) === layer);
 
-  // a look drawn before costs nothing; otherwise one credit for every three pieces to put on
-  const cost = (to: WardrobeItem[]) => stepTo(to, fit, { look, made })?.drawings ?? 0;
-  const [short, setShort] = useState<number | null>(null);
   const go = (to: WardrobeItem[]) => {
-    const need = cost(to);
-    if (left !== null && need > left) return setShort(need);
-    setShort(null);
+    const free = isDrawn(to, fit, { look, made });
+    setOut(left === 0 && !free);
+    if (left === 0 && !free) return;
     void dress(to, fit, locale);
   };
   // "pick several": starts from what is worn, so pieces can be added, swapped and taken off before the drawing
   const wanted = picked ?? look.pieces;
   const changed = lookKey(wanted) !== lookKey(look.pieces);
-  const price = cost(wanted);
 
   const tapPiece = (w: WardrobeItem) => {
     if (multi) {
-      setShort(null);
+      setOut(false);
       setPicked(toggle(wanted, w));
     } else go(toggle(look.pieces, w));
   };
 
   const back = (action: () => void) => {
     setPicked(null);
-    setShort(null);
+    setOut(false);
     action();
   };
 
@@ -95,11 +92,7 @@ export function TryOnTab() {
     .filter(Boolean)
     .join('\n');
   const problem =
-    short !== null
-      ? left
-        ? fmt(t.tryonNotEnough, { d: short, n: left })
-        : t.tryonNone
-      : error === 'quota'
+    out || error === 'quota'
         ? t.tryonNone
         : error === 'tryon_daily'
           ? t.tryonDaily
@@ -210,7 +203,7 @@ export function TryOnTab() {
 
       {multi && (
         <Button
-          label={price ? fmt(t.tryonDressN, { d: price }) : t.tryonDress}
+          label={t.tryonDress}
           onPress={() => go(wanted)}
           disabled={busy || !changed}
           style={{ marginTop: S.lg }}

@@ -652,13 +652,12 @@ def tryon_model(fit: Fit):
 @app.post("/v1/wardrobe/tryon", response_model=TryOnResponse)
 async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                        x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
-    """Puts 1-6 wardrobe pieces on the model, over what it already wears. Up to three pieces are one drawing; each
-    drawing uses one of the month's try-ons and one of its images. Both are given back when nothing usable comes out
-    (the daily attempts stay counted)."""
+    """The model wearing 1-6 wardrobe pieces, drawn anew from their photos. Uses one of the month's try-ons and one of its
+    images; both are given back when nothing usable comes out (the daily attempt stays counted)."""
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
-    lim, u, need = LIMITS[tier], usage(), tryon.drawings(len(req.pieces))
+    lim, u = LIMITS[tier], usage()
     taken: list[str] = []
 
     async def back(kinds):
@@ -666,24 +665,24 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
             await u.give_back(user, k)
 
     for kind, code in (("tryon_day", "TRYON_DAILY_LIMIT"), ("tryon_month", "TRYON_LIMIT"), ("render_month", "RENDER_LIMIT")):
-        for _ in range(need):
-            if not await u.take(user, kind, lim[kind]):
-                await back(taken)  # nothing was tried
-                raise HTTPException(status_code=429, detail=code)
-            taken.append(kind)
+        if not await u.take(user, kind, lim[kind]):
+            await back(taken)  # nothing was tried
+            raise HTTPException(status_code=429, detail=code)
+        taken.append(kind)
     await u.log(user, "render", ip)
     drawn = 0
     try:
         if images.render_enabled():
             ai = llm_enabled()
-            image, verdicts, drawn = await tryon.try_on(req, describe_tryon if ai else None, check_tryon if ai else None)
+            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, describe_tryon if ai else None,
+                                                            check_tryon if ai else None)
         else:
             image, verdicts = images.demo_piece("try-on", req.pieces[0].color_hex), [TryOnVerdict(id=p.id) for p in req.pieces]
     except Exception as exc:
         log.warning("try-on failed: %s", type(exc).__name__)
         image, verdicts = None, []
     try:
-        await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > need else "tryon_done", tier)
+        await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > 1 else "tryon_done", tier)
     except Exception:
         pass
     if image is None:

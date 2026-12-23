@@ -197,13 +197,8 @@ export interface ProductResult {
 export const productGarment = (input: ProductInput, installId: string, signal?: AbortSignal) =>
   call<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
 
-export type TryonWorn = { slot: Slot; type: string; color_hex: string };
-
 export interface TryonInput {
-  pieces: (TryonWorn & { id: string; image_b64: string })[]; // to put on now, one per layer
-  base_b64?: string; // the look so far; left out: the server's own model
-  worn: TryonWorn[]; // stays on
-  replaced: TryonWorn[]; // comes off for one of `pieces`
+  pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string }[]; // all the model wears, one per layer
   fit: Fit;
   locale: Locale;
 }
@@ -211,7 +206,7 @@ export interface TryonInput {
 /** The model nothing is worn on yet. */
 export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit}`;
 
-/** Puts wardrobe pieces on the model (Plus): one drawing for up to three pieces, two for more. */
+/** The model wearing the user's wardrobe pieces, drawn from their own photos (Plus). */
 export const tryOnPieces = (input: TryonInput, installId: string, signal?: AbortSignal) =>
   call<{ image: string; provider: string; pieces: TryonVerdict[]; remaining: number }>('/v1/wardrobe/tryon', installId, input, 240000, signal);
 

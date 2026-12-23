@@ -624,10 +624,8 @@ TRYON_CHECK_TOOL = {
             "body": {"type": "string", "description": "English, max 120 chars: a clearly broken body (extra or missing "
                                                       "limbs), more than one person, head or feet cut off, or 'none'. Never "
                                                       "about clothes"},
-            "lost": {"type": "string", "description": "English, max 120 chars: garments from the 'still wears' list that "
-                                                      "are gone although nothing covers them, or 'none'"},
         },
-        "required": ["pieces", "body", "lost"],
+        "required": ["pieces", "body"],
     },
 }
 
@@ -645,26 +643,26 @@ def _clean(v, limit: int) -> str:
 async def describe_tryon(photos: list[str], pieces) -> list[str] | None:
     """English details (cut, pattern, logos) of each wardrobe photo, for the try-on prompt."""
     names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_DESCRIBE_TOOL, max_tokens=500,
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_DESCRIBE_TOOL, max_tokens=800,
                            content=[*map(_image_block, photos), {"type": "text", "text": f"Garments: {names}"}])
     out = [_clean(x, 220) for x in r.get("garments", [])]
     return out if len(out) == len(pieces) else None
 
 
-async def check_tryon(photos: list[str], image: str, pieces, locale: str, worn: str = "") -> dict:
+async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
-    order asked, "body": reason or "", "lost": worn garments that disappeared or ""}."""
+    order asked, "body": reason or ""}."""
     names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
     text = (
         f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
+        "Judge what is really in the last image: a half-zip sweater that became an open jacket is wrong.\n"
         "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
         "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
-        + (f"The model still wears: {worn}. One that is clearly gone, with nothing over it, goes in lost.\n" if worn else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=900,
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=1500,
                            content=[*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}])
     by_n = {int(p.get("n", 0)): p for p in r.get("pieces", []) if isinstance(p, dict)}
     if not all(n in by_n for n in range(1, len(pieces) + 1)):
@@ -677,5 +675,4 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str, worn: 
         broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
         out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
                     "problem": _clean(p.get("problem"), 160), "note": "" if verdict == "ok" else _clean(p.get("note"), 80)})
-    return {"pieces": out, "body": _clean(r.get("body"), 160),
-            "lost": _clean(r.get("lost"), 160) if worn else ""}
+    return {"pieces": out, "body": _clean(r.get("body"), 160)}

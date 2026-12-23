@@ -1,18 +1,20 @@
 """Try wardrobe pieces on a model: prompt, check, one redraw, limits. No network: fal and Claude are faked."""
 import asyncio
+import base64
+import io
 import json
 import logging
-import re
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 import app.images as images
 import app.llm as llm
 import app.main as m
 import app.tryon as tryon
-from app.schemas import TryOnPiece, TryOnRequest, TryOnWorn, tryon_layer
+from app.schemas import TryOnPiece, tryon_layer
 from tests.test_cutout import _photo_b64
 
 client = TestClient(m.app)
@@ -29,7 +31,7 @@ PIECES = [TryOnPiece(**p) for p in (TOP, JEANS, SHOES)]
 
 def _report(*broken, body=""):
     """One entry per piece: '' = ok, otherwise what is broken."""
-    return {"body": body, "lost": "", "pieces": [
+    return {"body": body, "pieces": [
         {"type": "x", "verdict": "wrong" if b else "ok", "broken": b or "none", "problem": b and f"{b} problem",
          "note": b and f"{b} notu"} for b in broken]}
 
@@ -44,9 +46,6 @@ class Fal:
         return httpx.Response(200, json={"images": [{"url": a}]}) if isinstance(a, str) else httpx.Response(a, json={"detail": "x"})
 
 
-asked: list[str] = []  # what the check was told the model still wears
-
-
 @pytest.fixture
 def use(monkeypatch, tmp_path):
     """Fakes fal and Claude; returns a function that dresses the stock model in `pieces`."""
@@ -56,10 +55,8 @@ def use(monkeypatch, tmp_path):
 
     def go(fal, *reports):
         left = list(reports)
-        asked.clear()
 
-        async def check(photos, image, pieces, locale, worn=""):
-            asked.append(worn)
+        async def check(photos, image, pieces, locale):
             r = left.pop(0)
             if isinstance(r, Exception):
                 raise r
@@ -73,33 +70,18 @@ def use(monkeypatch, tmp_path):
         monkeypatch.setattr(m, "llm_enabled", lambda: True)
         monkeypatch.setattr(m, "check_tryon", check)
         monkeypatch.setattr(m, "describe_tryon", describe)
-        return lambda pieces=(TOP, JEANS, SHOES), **kw: asyncio.run(tryon.try_on(
-            TryOnRequest(pieces=list(pieces), fit="menswear", **kw), describe, check))
+        return lambda pieces=(TOP, JEANS, SHOES): asyncio.run(tryon.try_on(
+            [TryOnPiece(**p) for p in pieces], "menswear", "tr", describe, check))
     yield go
     tryon.stock_photo.cache_clear()
-
-
-def test_a_covered_shirt_is_not_asked_about_and_a_lost_piece_is_redrawn_not_fatal(use):
-    use(Fal(SHOTS[0]), OK)([HOODIE], base_b64=PHOTO, worn=[_worn(TEE), _worn(JEANS)])
-    assert "jeans" in asked[0] and "tshirt" not in asked[0]
-    use(Fal(SHOTS[0]), OK)([TEE], base_b64=PHOTO, worn=[_worn(HOODIE)])
-    assert "hoodie" in asked[0]  # what goes on underneath must not take the hoodie off
-    gone = {**OK, "lost": "the jeans are gone"}
-    fal = Fal(*SHOTS)
-    shot, _, drawn = use(fal, gone, gone)([HOODIE], base_b64=PHOTO, worn=[_worn(JEANS)])
-    assert shot == SHOTS[0] and drawn == 2 and "jeans are gone" in fal.bodies[1][1]["prompt"]
 
 
 OK = _report("", "", "")
 
 
-def _post(install, pieces=(TOP, JEANS, SHOES), tier="plus", **kw):
-    return client.post("/v1/wardrobe/tryon", json={"pieces": list(pieces), "fit": "menswear", "locale": "tr", **kw},
+def _post(install, pieces=(TOP, JEANS, SHOES), tier="plus"):
+    return client.post("/v1/wardrobe/tryon", json={"pieces": list(pieces), "fit": "menswear", "locale": "tr"},
                        headers={"X-Dev-Tier": tier, "X-Install-Id": install})
-
-
-def _worn(p):
-    return {k: p[k] for k in ("slot", "type", "color_hex")}
 
 
 def test_layers():
@@ -108,21 +90,30 @@ def test_layers():
 
 
 def test_prompt_keeps_the_person_and_maps_each_photo():
-    p = tryon.build_prompt(PIECES, [], [], ["white logo", "loose cut.", ""])
+    p = tryon.build_prompt(PIECES, [[0], [1], [2]], ["white logo", "loose cut.", ""])
     assert "Image 2: the navy longsleeve (white logo)." in p and "jeans (loose cut)." in p and "Image 4:" in p
     assert "Keep the same person" in p and "same logos and lettering" in p
-    assert "Take off" not in p and "Keep on" not in p
 
 
 def test_prompt_layers_a_hoodie_over_a_tshirt_and_a_coat_over_both():
-    worn = [TryOnWorn(**_worn(TEE)), TryOnWorn(**_worn(JEANS))]
-    p = tryon.build_prompt([TryOnPiece(**COAT), TryOnPiece(**HOODIE)], worn, [])
-    assert re.search(r"hoodie is worn over the [\w -]*white tshirt", p) and "coat is worn over the" in p and re.search(r"Keep on, unchanged: the [\w -]*white tshirt", p)
-    p = tryon.build_prompt([TryOnPiece(**HOODIE)], [], [TryOnWorn(**{**_worn(HOODIE), "color_hex": "#111111"})])
-    assert re.search(r"Take off the [\w -]*black hoodie", p)
+    white, grey, camel = (tryon._name(TryOnPiece(**p)) for p in (TEE, HOODIE, COAT))
+    p = tryon.build_prompt([TryOnPiece(**x) for x in (TEE, HOODIE, COAT)], [[0], [1], [2]])
+    assert f"The {grey} is worn over the {white}" in p and f"The {camel} is worn over the {grey}" in p
 
 
-def test_first_step_starts_from_our_model_with_the_cheap_model(use):
+def test_more_than_three_pieces_share_photos_the_least_visible_first():
+    def groups(*pieces):
+        ps = sorted((TryOnPiece(**p) for p in pieces), key=tryon._order)
+        return [[ps[n].type for n in g] for g in tryon._groups(ps)]
+
+    assert groups(TEE, HOODIE, JEANS) == [["tshirt"], ["hoodie"], ["jeans"]]
+    assert groups(TEE, HOODIE, JEANS, SHOES) == [["tshirt", "sneakers"], ["hoodie"], ["jeans"]]
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE) == [["tshirt", "hoodie"], ["coat"], ["jeans", "sneakers"]]
+    hat = {**SHOES, "id": "w7", "slot": "accessory", "type": "cap"}
+    assert sorted(map(len, groups(COAT, SHOES, HOODIE, JEANS, TEE, hat))) == [2, 2, 2]
+
+
+def test_draws_on_our_model_with_the_cheap_model(use):
     fal = Fal(SHOTS[0])
     shot, verdicts, drawn = use(fal, OK)()
     assert shot == SHOTS[0] and drawn == 1 and [v.verdict for v in verdicts] == ["ok"] * 3
@@ -131,18 +122,14 @@ def test_first_step_starts_from_our_model_with_the_cheap_model(use):
     assert body["image_urls"][0] == "data:image/jpeg;base64,c3RvY2s="  # "stock"
 
 
-def test_next_step_continues_from_the_look_so_far(use):
-    fal = Fal(SHOTS[1])
-    use(fal, OK)([HOODIE], base_b64=PHOTO, worn=[_worn(TEE)])
+def test_five_pieces_are_one_drawing_with_four_photos_and_verdicts_in_the_order_asked(use):
+    fal = Fal(SHOTS[0])
+    _, verdicts, drawn = use(fal, _report("", "", "", "", "detail"))([COAT, SHOES, HOODIE, JEANS, TEE])
     body = fal.bodies[0][1]
-    assert len(body["image_urls"]) == 2 and body["image_urls"][0].endswith(PHOTO) and "Keep on" in body["prompt"]
-
-
-def test_more_than_three_pieces_are_two_drawings_inner_layers_first(use):
-    fal = Fal(*SHOTS)
-    shot, verdicts, drawn = use(fal, OK, OK)([COAT, SHOES, HOODIE, JEANS, TEE])
-    assert drawn == 2 and shot == SHOTS[1] and [v.id for v in verdicts] == ["w4", "w2", "w5", "w6", "w3"]
-    assert fal.bodies[1][1]["image_urls"][0] == SHOTS[0]
+    assert drawn == 1 and len(body["image_urls"]) == 4 and "Left half of image 2: the" in body["prompt"]
+    assert [v.id for v in verdicts] == ["w6", "w3", "w5", "w2", "w4"] and verdicts[1].verdict == "wrong"
+    sheet = Image.open(io.BytesIO(base64.b64decode(body["image_urls"][1].split(",", 1)[1])))
+    assert sheet.size == (1536, 1024)
 
 
 def test_small_faults_are_told_not_redrawn(use):
@@ -174,12 +161,12 @@ def test_failed_check_shows_the_image_without_verdicts(use):
     assert shot == SHOTS[0] and [v.verdict for v in verdicts] == [None] * 3
 
 
-def test_endpoint_counts_one_per_drawing(use):
-    use(Fal(SHOTS[0], *SHOTS), OK, OK, OK)
+def test_endpoint_counts_one_per_look(use):
+    use(Fal(SHOTS[0], *SHOTS), OK, _report("", "", "", ""))
     assert _post("try-1", [TEE]).json()["remaining"] == 59
-    assert _post("try-1", [TEE, HOODIE, COAT, JEANS]).json()["remaining"] == 57
+    assert _post("try-1", [TEE, HOODIE, COAT, JEANS]).json()["remaining"] == 58
     me = client.get("/v1/me", headers={"X-Dev-Tier": "plus", "X-Install-Id": "try-1"}).json()
-    assert me["tryons_left"] == 57 and me["renders_left"] == 57
+    assert me["tryons_left"] == 58 and me["renders_left"] == 58
 
 
 def test_endpoint_gives_both_back_on_failure_but_counts_the_attempt(use, monkeypatch):
@@ -195,18 +182,15 @@ def test_endpoint_gives_both_back_on_failure_but_counts_the_attempt(use, monkeyp
 def test_endpoint_limits_leave_nothing_half_taken(use, monkeypatch):
     use(Fal(*SHOTS), OK, OK)
     assert _post("try-3", tier="premium").status_code == 402
-    monkeypatch.setitem(m.LIMITS["plus"], "render_month", 1)
-    r = _post("try-3", [TEE, HOODIE, COAT, JEANS])  # needs two drawings
+    monkeypatch.setitem(m.LIMITS["plus"], "render_month", 0)
+    r = _post("try-3")
     assert r.status_code == 429 and r.json()["detail"] == "RENDER_LIMIT"
     assert [asyncio.run(m.usage().used("try-3", k)) for k in ("tryon_day", "tryon_month", "render_month")] == [0, 0, 0]
-    assert _post("try-3").json()["remaining"] == 0
 
 
-@pytest.mark.parametrize("pieces,worn", [
-    ([], []), ([TOP, TEE], []), ([TEE], [_worn(TOP)]), ([TOP, {**TOP, "slot": "one_piece", "type": "dress"}], []),
-])
-def test_endpoint_wants_one_piece_per_layer(pieces, worn):
-    assert _post("try-4", pieces, worn=worn).status_code == 422
+@pytest.mark.parametrize("pieces", [[], [TOP, TEE], [TOP, {**TOP, "slot": "one_piece", "type": "dress"}]])
+def test_endpoint_wants_one_piece_per_layer(pieces):
+    assert _post("try-4", pieces).status_code == 422
 
 
 def test_model_photo_is_public_and_404_when_missing(use):
