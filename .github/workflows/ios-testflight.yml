@@ -1,0 +1,133 @@
+# Builds the iPhone app on GitHub's Macs and sends it to TestFlight. No Mac, Xcode or Expo account needed.
+# Run it by hand: GitHub → Actions → "iOS TestFlight" → Run workflow.
+#   upload on  = build, sign and send to TestFlight
+#   upload off = only check that the app compiles (needs no Apple secrets)
+#
+# One-time setup (GitHub → Settings → Secrets and variables → Actions → New repository secret):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 = App Store Connect team API key (must be "Admin": Apple signs in the cloud)
+#   APPLE_TEAM_ID                         = Apple Developer team
+#   EXPO_PUBLIC_APP_KEY                   = same value as SENSEA_APP_KEY on Render
+# Optional, a feature stays hidden without them: EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+#   EXPO_PUBLIC_RC_IOS_KEY, EXPO_PUBLIC_CONTACT_EMAIL, EXPO_PUBLIC_SENTRY_DSN
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Send to TestFlight
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      UPLOAD: ${{ inputs.upload }}
+      IOS_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+      EXPO_PUBLIC_API_URL: https://sensea-api.onrender.com
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          EXPO_PUBLIC_APP_KEY: ${{ secrets.EXPO_PUBLIC_APP_KEY }}
+        run: |
+          missing=0
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID EXPO_PUBLIC_APP_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::The secret $name is not set"; missing=1; fi
+          done
+          if [ -n "$ASC_KEY_P8" ] && ! openssl pkey -noout <<< "$ASC_KEY_P8" 2> /dev/null; then
+            echo "::error::ASC_KEY_P8 is not a complete .p8 file (paste all of it, with the BEGIN and END lines)"; missing=1
+          fi
+          exit $missing
+
+      - name: Newest Xcode 26
+        run: |
+          app=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$app"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      - name: Create the Xcode project
+        env:
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+
+      # Signed ad hoc: keeps the entitlements without needing a certificate or a registered device. Apple's own
+      # signature is put on at the export.
+      - name: Build
+        env:
+          EXPO_PUBLIC_APP_KEY: ${{ secrets.EXPO_PUBLIC_APP_KEY }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+          EXPO_PUBLIC_RC_IOS_KEY: ${{ secrets.EXPO_PUBLIC_RC_IOS_KEY }}
+          EXPO_PUBLIC_CONTACT_EMAIL: ${{ secrets.EXPO_PUBLIC_CONTACT_EMAIL }}
+          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -workspace ios/Sensea.xcworkspace -scheme Sensea -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Sensea.xcarchive" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -nE "error:|\*\* ARCHIVE" "$RUNNER_TEMP/build.log" | head -40; tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+
+      - name: Check the app
+        run: |
+          app="$RUNNER_TEMP/Sensea.xcarchive/Products/Applications/Sensea.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$app/Info.plist"
+          test -s "$app/main.jsbundle"
+          codesign -d --entitlements - --xml "$app" 2> /dev/null | plutil -convert xml1 -o - - | tee "$RUNNER_TEMP/entitlements.plist"
+          grep -q com.apple.developer.applesignin "$RUNNER_TEMP/entitlements.plist"
+
+      - name: Send to TestFlight
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          key="$RUNNER_TEMP/asc.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$key")
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Sensea.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
