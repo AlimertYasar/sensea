@@ -156,8 +156,11 @@ export function ribbonPoints(r: Ribbon, w: number, h: number, t: number, step = 
   return pts;
 }
 
-/** True when a new frame is due (capped at MAX_FPS). */
+/**
+ * True when a new frame is due (capped at MAX_FPS). Phones restart the clock at 0 every time the light is stopped
+ * and started again; without the `now < last` part it would stay frozen until the clock caught up.
+ */
 export function frameDue(last: number, now: number): boolean {
   'worklet';
-  return now - last >= FRAME_MS - 1;
+  return now < last || now - last >= FRAME_MS - 1;
 }

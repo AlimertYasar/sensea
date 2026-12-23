@@ -26,7 +26,7 @@ export type { MoodLightProps };
  * Capped at 30 fps, stopped while the screen is out of view or the app is in the background, a single still frame
  * when Reduce Motion is on. Hidden from screen readers: it only decorates.
  */
-export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate = true, radius = 0, style }: MoodLightProps) {
+export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
   const C = useColors();
   const [w, setW] = useState(0);
   const h = height;
@@ -54,7 +54,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate
     last.value = info.timeSinceFirstFrame;
     t.value += 1000 / 30;
   }, false);
-  const running = animate && !reduced && focused && appActive && w > 0;
+  const running = animate && !paused && !reduced && focused && appActive && w > 0;
   useEffect(() => {
     clock.setActive(running);
   }, [clock, running]);

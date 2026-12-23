@@ -85,4 +85,5 @@ test('the curve moves slowly and stays near its base', () => {
 test('frames are capped at 30 per second', () => {
   assert.equal(frameDue(0, 10), false);
   assert.equal(frameDue(0, 34), true);
+  assert.equal(frameDue(20_000, 0), true, 'the clock starts again at 0 after a pause');
 });
