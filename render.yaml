@@ -24,7 +24,7 @@ services:
         sync: false
       - key: FAL_KEY             # optional: fal.ai renders and wardrobe background removal
         sync: false
-      - key: SENSEA_BG_MODELS    # optional: background removal models in order (default feynobg,birefnet,bria)
+      - key: SENSEA_BG_MODELS    # optional: background removal models in order (default birefnet,bria)
         sync: false
       - key: SENSEA_PRODUCT_MODELS   # optional: wardrobe product shot models, cheap first (only the first 2 are tried)
         sync: false

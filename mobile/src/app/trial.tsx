@@ -15,6 +15,7 @@ import { track } from '@/lib/monitoring';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { wornOrder } from '@/lib/tray';
 import { outfitWeather } from '@/lib/weather';
 
 const MAX = 200;
@@ -96,7 +97,7 @@ export default function Trial() {
           <OutfitBoard outfit={outfit} />
         </View>
         <View style={{ marginTop: S.lg, gap: 6 }}>
-          {outfit.items.map((it, i) => (
+          {wornOrder(outfit.items).map((it, i) => (
             <View key={i} style={styles.piece}>
               <View style={[styles.dot, { backgroundColor: it.color_hex }]} />
               <Txt v="body" style={{ flex: 1 }} numberOfLines={1}>

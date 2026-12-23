@@ -7,35 +7,25 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
-import { TOP_ROW, trayRows } from '@/lib/tray';
 import type { Outfit } from '@/lib/types';
 import { Garment } from './garments';
 import { HangerIcon } from './HangerIcon';
 import { Check } from './Selection';
 import { Tray } from './Tray';
+import { TraySeats } from './TraySeats';
 import { Txt } from './ui';
 
 /** The outfit's pieces laid out small on the tray: up to four, two by two, the top row a little taller. */
 export const MiniBoard = memo(function MiniBoard({ outfit, size }: { outfit: Outfit; size: number }) {
-  const rows = trayRows(outfit.items, 4);
-  const innerW = size * 0.94;
-  const innerH = size * 0.86 - size * 0.04;
   return (
     <View style={{ flex: 1, paddingHorizontal: size * 0.03, paddingVertical: size * 0.02 }}>
-      {rows.map((row, r) => {
-        if (!row.length) return null;
-        const rowH = innerH * (rows[1 - r].length ? (r === 0 ? TOP_ROW : 1 - TOP_ROW) : 1);
-        const cellW = innerW / row.length;
-        return (
-          <View key={r} style={{ height: rowH, flexDirection: 'row' }}>
-            {row.map((it, i) => (
-              <View key={i} style={{ width: cellW, height: rowH, alignItems: 'center', justifyContent: 'center' }}>
-                <Garment type={it.type} color={it.color_hex} size={Math.min(cellW, rowH)} tight />
-              </View>
-            ))}
-          </View>
-        );
-      })}
+      <TraySeats
+        items={outfit.items}
+        max={4}
+        width={size * 0.94}
+        height={size * 0.82}
+        piece={(it, s) => <Garment type={it.type} color={it.color_hex} size={s} tight />}
+      />
     </View>
   );
 });
