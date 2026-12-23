@@ -26,6 +26,7 @@ from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
 from .llm import check_piece, check_product, check_tryon, describe_pieces, describe_tryon, swap_with_llm
 from .catalog import GARMENTS
+from .color_validation.harmony import delta_e
 from .postprocess import split_leak, swap_candidates, validate_swap
 from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
@@ -587,7 +588,17 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
         raise HTTPException(status_code=429, detail="PRODUCT_LIMIT")
     await usage().log(user, "product", client_ip(request))
     gtype = req.type if req.type in GARMENTS else "tshirt"
-    shot = await _make_product(user, tier, source, req.image_b64, gtype, req.color_hex, req.color_name, req.details,
+    colour, details = req.color_hex, req.details
+    if details is None and llm_enabled():  # an older piece: read its details and real colour from the photo first
+        try:
+            fresh = await tag_with_llm(req.image_b64, "en")
+            if fresh and fresh.slot == GARMENTS[gtype]:
+                details = fresh.details
+                if delta_e(fresh.color_hex, colour) < 0.2:  # same colour, read better; a colour the user chose stays
+                    colour = fresh.color_hex
+        except Exception as exc:
+            log.warning("re-reading the piece failed: %s", type(exc).__name__)
+    shot = await _make_product(user, tier, source, req.image_b64, gtype, colour, req.color_name, details,
                                GARMENTS[gtype])
     left, credits = await _product_left(user, tier)
     return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits)

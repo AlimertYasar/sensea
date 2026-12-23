@@ -15,7 +15,7 @@ from .catalog import EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import weather_rules
+from . import garment_color, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse
 
@@ -375,8 +375,16 @@ TAG_TOOL = {
             "is_garment": {"type": "boolean", "description": "False if the photo does not show a clothing item/accessory."},
             "type": {"type": "string", "enum": list(GARMENTS.keys())},
             "name": {"type": "string", "description": "Short specific name, e.g. 'Cropped denim jacket'. Max 40 chars."},
-            "color_hex": {"type": "string", "description": "Main fabric colour as #RRGGBB (ignore background)."},
-            "color_name": {"type": "string", "description": "Colour name, max 20 chars."},
+            "color_hex": {"type": "string", "description": "Main fabric colour as #RRGGBB: the shade this fabric would have in "
+                                                           "daylight. Look closely (petrol, steel blue and navy are "
+                                                           "different colours); ignore background and logos."},
+            "color_name": {"type": "string", "description": "Name of exactly that shade, max 20 chars."},
+            "fabric_points": {"type": "array", "minItems": 5, "maxItems": 7, "description":
+                              "Points on the main fabric, spread over the garment, on evenly lit areas: not on logos, "
+                              "prints, seams, deep folds, shadows, skin or background. x and y in thousandths of the "
+                              "image width and height (0-1000, origin top left).",
+                              "items": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
+                                        "required": ["x", "y"]}},
             "warmth": {"type": "string", "enum": ["light", "medium", "warm"]},
             "details": {"type": "string", "description": "In English, max 160 chars: pattern, print, logo or text "
                                                          "(with placement), and notable details (collar, buttons, "
@@ -386,7 +394,7 @@ TAG_TOOL = {
                                                          "or patches. "
                                                          "Empty if plain."},
         },
-        "required": ["is_garment", "type", "name", "color_hex", "color_name", "warmth"],
+        "required": ["is_garment", "type", "name", "color_hex", "color_name", "fabric_points", "warmth"],
     },
 }
 
@@ -395,7 +403,7 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
     r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=TAG_TOOL, max_tokens=400,
+        model=VISION_MODEL, system=None, tool=TAG_TOOL, max_tokens=700,
         content=[
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
             {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
@@ -410,6 +418,14 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
     if hx is None:  # unusable colour from the model: measure it from the photo instead
         local = tag_locally(image_b64, locale)
         hx, cname = local.color_hex, local.color_name
+    else:
+        try:
+            measured = garment_color.measure(image_b64, r.get("fabric_points"))
+        except Exception as exc:  # an unreadable image: keep Claude's reading
+            log.warning("colour not measured: %s", type(exc).__name__)
+            measured = None
+        named, hx = hx, garment_color.true_colour(hx, measured)
+        log.info("tag colour: named=%s measured=%s used=%s", named, measured, hx)
     warmth = r.get("warmth") if r.get("warmth") in ("light", "medium", "warm") else "medium"
     details = " ".join(str(r.get("details") or "").split())[:160] or None
     return TagResponse(slot=GARMENTS[gtype], type=gtype, name=str(r.get("name", ""))[:48] or cname, color_hex=hx,

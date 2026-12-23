@@ -19,6 +19,7 @@ import httpx
 from PIL import Image, ImageDraw, ImageFilter
 
 from .color_science import name_for
+from .garment_color import match_shot
 from .schemas import Outfit, RenderRef, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
@@ -149,10 +150,14 @@ def _jpeg(data: bytes, size: int) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def _shrink(data: bytes, size: int = 640) -> str:
-    """A product shot is shown as one gallery page, so it can be smaller (and gets a pure white backdrop)."""
+def _shrink(data: bytes, size: int = 640, colour: str = "") -> str:
+    """A product shot is shown as one gallery page, so it can be smaller (and gets a pure white backdrop).
+    `colour`: the wanted fabric colour, when the shot must match a real piece."""
     buf = io.BytesIO()
-    _whiten(Image.open(io.BytesIO(data)).convert("RGB")).save(buf, "PNG")
+    im = _whiten(Image.open(io.BytesIO(data)).convert("RGB"))
+    if colour:
+        im = match_shot(im, colour)
+    im.save(buf, "PNG")
     return _jpeg(buf.getvalue(), size)
 
 
@@ -612,7 +617,7 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                 tries += 1
                 fix = f" An earlier attempt was rejected: {problem.rstrip('.')}. Avoid exactly this." if problem else ""
                 try:
-                    shot = _shrink(await _one_product(client, model, url, prompt + fix), PRODUCT_KEEP)
+                    shot = _shrink(await _one_product(client, model, url, prompt + fix), PRODUCT_KEEP, color_hex)
                 except _FalError as exc:
                     log.warning("product photo failed: model=%s %s status=%s body=%s",
                                 model, exc.what, exc.status, _snippet(exc.text))
