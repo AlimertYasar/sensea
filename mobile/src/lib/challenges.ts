@@ -70,8 +70,8 @@ function progress(key: ChallengeKey, week: Entry[], before: Entry[], wardrobe: W
 /** This week's three challenges. The same three all week (picked from the week's date), different each week. */
 export function weeklyChallenges(entries: Entry[], wardrobe: WardrobeItem[], tier: Tier, now = new Date()) {
   const start = weekStart(0, now);
-  const week = entries.filter((e) => e.createdAt >= start);
-  const before = entries.filter((e) => e.createdAt < start);
+  const week = entries.filter((e) => !e.tryon && e.createdAt >= start);
+  const before = entries.filter((e) => !e.tryon && e.createdAt < start);
   const plusReady = tier === 'plus' && wardrobe.length >= 4;
   const pool = POOL.filter((k) => plusReady || !PLUS_ONLY.includes(k));
   // a simple shuffle seeded by the week number, so everyone's list is stable for the whole week

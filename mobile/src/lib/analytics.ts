@@ -12,6 +12,7 @@ export type EventName =
   | 'content_report'
   | 'ask_friends'
   | 'challenge_done' | 'capsule_view' | 'report_view'
+  | 'tryon_view' | 'tryon_saved'
   | 'trial_view' | 'trial_outfit' | 'trial_signup'
   | 'trial_offer_view' | 'trial_offer_select' | 'trial_purchase_start' | 'trial_purchase_done' | 'trial_purchase_cancel'
   | 'trial_purchase_fail' | 'trial_converted' | 'trial_expired';

@@ -1,12 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
-import { Button, Screen, Txt } from '@/components/ui';
+import { TryOnTab } from '@/components/TryOnTab';
+import { Button, Screen, Segmented, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -113,7 +114,42 @@ export default function Wardrobe() {
   const comeback = useMemo(() => forgotten(items, stats).slice(0, 8), [items, stats]);
   const analysis = useMemo(() => analyzeWardrobe(items, stats), [items, stats]);
 
+  // "?tab=try" opens the try-on tab; the screen stays mounted, so every new request is followed, not just the first
+  const { tab: asked, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
+  const [tab, setTab] = useState<'pieces' | 'try'>(asked === 'try' ? 'try' : 'pieces');
+  const request = `${asked ?? ''}:${at ?? ''}`;
+  const [seen, setSeen] = useState(request);
+  if (request !== seen) {
+    setSeen(request);
+    if (asked === 'try') setTab('try');
+  }
+
   if (tier !== 'plus') return <Locked />;
+
+  const tabs = (
+    <View style={{ marginTop: S.xs }}>
+      <Segmented
+        options={[
+          { key: 'pieces', label: t.wardrobePieces },
+          { key: 'try', label: t.tryonTitle },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+    </View>
+  );
+
+  if (tab === 'try')
+    return (
+      <TryOnTab
+        header={
+          <>
+            <BrandBar />
+            {tabs}
+          </>
+        }
+      />
+    );
 
   const buildWith = (id: string) => router.navigate({ pathname: '/', params: { anchor: id } });
 
@@ -122,6 +158,7 @@ export default function Wardrobe() {
   return (
     <Screen>
       <BrandBar />
+      {tabs}
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <Txt v="h1" accessibilityRole="header">
@@ -228,7 +265,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   tip: { flexDirection: 'row', gap: S.sm },
   capsuleLink: { flexDirection: 'row', alignItems: 'center', marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
-  head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.xs },
+  head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg },
   add: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
   toggle: {
     flexDirection: 'row',

@@ -32,6 +32,12 @@ services:
         sync: false
       - key: SENSEA_PRODUCT_ATTEMPTS_PER_DAY   # optional: product shot attempts a day, failed ones too (default 20)
         sync: false
+      - key: SENSEA_TRYON_MODELS   # optional: "try on a model" image models, cheap first (default flux-2 flash edit, then flux-2 edit)
+        sync: false
+      - key: SENSEA_PLUS_TRYONS   # optional: try-ons a month on Plus, counted inside the monthly images (default 60)
+        sync: false
+      - key: SENSEA_TRYON_ATTEMPTS_PER_DAY   # optional: try-on drawings a day, failed ones too (default 30)
+        sync: false
       - key: SENSEA_PRODUCT_PACKS   # optional: extra shot packs, store product id:shots (default sensea_products_30:30,sensea_products_100:100)
         sync: false
       - key: CF_ACCOUNT_ID       # Cloudflare D1 (quotas + anonymous stats)

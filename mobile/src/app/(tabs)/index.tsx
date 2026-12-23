@@ -18,7 +18,7 @@ import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { allOutfits } from '@/lib/journal';
+import { allOutfits, outfitHref } from '@/lib/journal';
 import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
@@ -39,7 +39,7 @@ export default function Home() {
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
-  const last = useStore((s) => s.entries[0]);
+  const last = useStore((s) => s.entries.find((e) => !e.tryon)); // a try-on has no feeling
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [sheet, setSheet] = useState<'occasion' | 'style' | null>(null);
@@ -447,7 +447,7 @@ function RecentOutfits({ width }: { width: number }) {
             item={r}
             width={width}
             compact
-            onPress={() => router.push({ pathname: '/result/[id]', params: { id: r.entry.id, o: String(r.index) } })}
+            onPress={() => router.push(outfitHref(r))}
           />
         ))}
         <Pressable

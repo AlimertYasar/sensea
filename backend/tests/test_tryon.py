@@ -1,0 +1,234 @@
+"""Try wardrobe pieces on a model: prompt, check, one redraw, limits. No network: fal and Claude are faked."""
+import asyncio
+import base64
+import io
+import json
+import logging
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import app.images as images
+import app.llm as llm
+import app.main as m
+import app.tryon as tryon
+from app.schemas import TryOnPiece, tryon_layer
+from tests.test_cutout import _photo_b64
+
+client = TestClient(m.app)
+PHOTO = _photo_b64()
+SHOTS = ["data:image/jpeg;base64,Zmlyc3Q=", "data:image/jpeg;base64,c2Vjb25k"]
+TOP = {"id": "w1", "slot": "top", "type": "longsleeve", "color_hex": "#1F2A44", "image_b64": PHOTO}
+JEANS = {"id": "w2", "slot": "bottom", "type": "jeans", "color_hex": "#111111", "image_b64": PHOTO}
+SHOES = {"id": "w3", "slot": "shoes", "type": "sneakers", "color_hex": "#FFFFFF", "image_b64": PHOTO}
+TEE = {"id": "w4", "slot": "top", "type": "tshirt", "color_hex": "#FFFFFF", "image_b64": PHOTO}
+HOODIE = {"id": "w5", "slot": "top", "type": "hoodie", "color_hex": "#808080", "image_b64": PHOTO}
+COAT = {"id": "w6", "slot": "outer", "type": "coat", "color_hex": "#C8A070", "image_b64": PHOTO}
+PIECES = [TryOnPiece(**p) for p in (TOP, JEANS, SHOES)]
+
+
+def _report(*broken, body=""):
+    """One entry per piece: '' = ok, otherwise what is broken."""
+    return {"body": body, "pieces": [
+        {"type": "x", "verdict": "wrong" if b else "ok", "broken": b or "none", "problem": b and f"{b} problem",
+         "note": b and f"{b} notu"} for b in broken]}
+
+
+class Fal:
+    def __init__(self, *answers):
+        self.answers, self.bodies = list(answers), []
+
+    def __call__(self, request):
+        self.bodies.append((str(request.url), json.loads(request.content)))
+        a = self.answers.pop(0)
+        return httpx.Response(200, json={"images": [{"url": a}]}) if isinstance(a, str) else httpx.Response(a, json={"detail": "x"})
+
+
+@pytest.fixture
+def use(monkeypatch, tmp_path):
+    """Fakes fal and Claude; returns a function that dresses the stock model in `pieces`."""
+    (tmp_path / "menswear.jpg").write_bytes(b"stock")
+    monkeypatch.setattr(tryon, "ASSETS", tmp_path)
+    tryon.stock_photo.cache_clear()
+
+    def go(fal, *reports):
+        left = list(reports)
+
+        async def check(photos, image, pieces, locale):
+            r = left.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return {**r, "pieces": r["pieces"][:len(pieces)]}
+
+        async def describe(photos, pieces):
+            return ["detail"] * len(pieces)
+
+        monkeypatch.setattr(images, "FAL_KEY", "test-key")
+        monkeypatch.setattr(tryon, "_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(fal)))
+        monkeypatch.setattr(m, "llm_enabled", lambda: True)
+        monkeypatch.setattr(m, "check_tryon", check)
+        monkeypatch.setattr(m, "describe_tryon", describe)
+        return lambda pieces=(TOP, JEANS, SHOES): asyncio.run(tryon.try_on(
+            [TryOnPiece(**p) for p in pieces], "menswear", "tr", describe, check))
+    yield go
+    tryon.stock_photo.cache_clear()
+
+
+OK = _report("", "", "")
+
+
+def _post(install, pieces=(TOP, JEANS, SHOES), tier="plus"):
+    return client.post("/v1/wardrobe/tryon", json={"pieces": list(pieces), "fit": "menswear", "locale": "tr"},
+                       headers={"X-Dev-Tier": tier, "X-Install-Id": install})
+
+
+def test_layers():
+    assert [tryon_layer(p["slot"], p["type"]) for p in (TEE, HOODIE, COAT, JEANS)] == ["base", "mid", "outer", "bottom"]
+    assert tryon_layer("outer", "cardigan") == "mid"
+
+
+def test_prompt_keeps_the_person_and_maps_each_photo():
+    p = tryon.build_prompt(PIECES, [[0], [1], [2]], ["white logo", "loose cut.", ""])
+    assert "Image 2: the navy longsleeve (white logo)." in p and "jeans (loose cut)." in p and "Image 4:" in p
+    assert "Keep the same person" in p and "same logos and lettering" in p
+
+
+def test_prompt_layers_a_hoodie_over_a_tshirt_and_a_coat_over_both():
+    white, grey, camel = (tryon._name(TryOnPiece(**p)) for p in (TEE, HOODIE, COAT))
+    p = tryon.build_prompt([TryOnPiece(**x) for x in (TEE, HOODIE, COAT)], [[0], [1], [2]])
+    assert f"The {grey} is worn over the {white}" in p and f"The {camel} is worn over the {grey}" in p
+
+
+def test_more_than_three_pieces_share_photos_the_least_visible_first():
+    def groups(*pieces):
+        ps = sorted((TryOnPiece(**p) for p in pieces), key=tryon._order)
+        return [[ps[n].type for n in g] for g in tryon._groups(ps)]
+
+    assert groups(TEE, HOODIE, JEANS) == [["tshirt"], ["hoodie"], ["jeans"]]
+    assert groups(TEE, HOODIE, JEANS, SHOES) == [["tshirt", "sneakers"], ["hoodie"], ["jeans"]]
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE) == [["tshirt", "sneakers"], ["hoodie", "jeans"], ["coat"]]
+    hat = {**SHOES, "id": "w7", "slot": "accessory", "type": "cap"}
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE, hat) == [["tshirt", "sneakers"], ["hoodie", "cap"], ["coat", "jeans"]]
+    assert groups(TEE, JEANS, SHOES, hat) == [["tshirt"], ["jeans"], ["sneakers", "cap"]]
+
+
+def test_a_long_note_is_cut_between_words():
+    assert llm._short("bordo manşet eklenmiş", 15) == "bordo manşet…" and llm._short("kısa", 15) == "kısa"
+
+
+def test_another_brands_logo_is_redrawn(use):
+    assert use(Fal(*SHOTS), _report("wrong_logo", "", ""), OK)()[0] == SHOTS[1]
+
+
+def test_draws_on_our_model_with_the_cheap_model(use):
+    fal = Fal(SHOTS[0])
+    shot, verdicts, drawn = use(fal, OK)()
+    assert shot == SHOTS[0] and drawn == 1 and [v.verdict for v in verdicts] == ["ok"] * 3
+    url, body = fal.bodies[0]
+    assert url.endswith("flux-2/flash/edit") and len(body["image_urls"]) == 4 and body["sync_mode"] is True
+    assert body["image_urls"][0] == "data:image/jpeg;base64,c3RvY2s="  # "stock"
+
+
+def test_five_pieces_are_one_drawing_with_four_photos_and_verdicts_in_the_order_asked(use):
+    fal = Fal(SHOTS[0])
+    _, verdicts, drawn = use(fal, _report("", "", "", "", "detail"))([COAT, SHOES, HOODIE, JEANS, TEE])
+    body = fal.bodies[0][1]
+    assert drawn == 1 and len(body["image_urls"]) == 4 and "Left half of image 2: the" in body["prompt"]
+    assert [v.id for v in verdicts] == ["w6", "w3", "w5", "w2", "w4"] and verdicts[1].verdict == "wrong"
+    sheet = Image.open(io.BytesIO(base64.b64decode(body["image_urls"][1].split(",", 1)[1])))
+    assert sheet.size == (1536, 1024)
+
+
+def test_small_faults_are_told_not_redrawn(use):
+    _, verdicts, drawn = use(Fal(SHOTS[0]), _report("", "", "detail"))()
+    assert drawn == 1 and verdicts[2].verdict == "wrong" and verdicts[2].note == "detail notu"
+
+
+def test_serious_fault_is_redrawn_by_the_stronger_model_and_the_better_one_kept(use):
+    fal = Fal(*SHOTS)
+    shot, _, drawn = use(fal, _report("missing", "", ""), OK)()
+    assert shot == SHOTS[1] and drawn == 2 and "missing problem" in fal.bodies[1][1]["prompt"]
+    assert fal.bodies[1][0].endswith("fal-ai/flux-2/edit")
+    shot, _, _ = use(Fal(*SHOTS), _report("colour", "", ""), _report("colour", "missing", ""))()
+    assert shot == SHOTS[0]
+
+
+def test_request_error_moves_to_the_stronger_model(use):
+    assert use(Fal(500, SHOTS[1]), OK)()[0] == SHOTS[1]
+    assert use(Fal(SHOTS[0], 500), _report("colour", "", ""))()[0] == SHOTS[0]  # the first drawing is still there
+
+
+def test_broken_body_twice_gives_nothing(use):
+    shot, _, _ = use(Fal(*SHOTS), _report("", "", "", body="three arms"), _report("", "", "", body="no head"))()
+    assert shot is None
+
+
+def test_failed_check_shows_the_image_without_verdicts(use):
+    shot, verdicts, _ = use(Fal(SHOTS[0]), RuntimeError("down"))()
+    assert shot == SHOTS[0] and [v.verdict for v in verdicts] == [None] * 3
+
+
+def test_endpoint_counts_one_per_look(use):
+    use(Fal(SHOTS[0], *SHOTS), OK, _report("", "", "", ""))
+    assert _post("try-1", [TEE]).json()["remaining"] == 59
+    assert _post("try-1", [TEE, HOODIE, COAT, JEANS]).json()["remaining"] == 58
+    me = client.get("/v1/me", headers={"X-Dev-Tier": "plus", "X-Install-Id": "try-1"}).json()
+    assert me["tryons_left"] == 58 and me["renders_left"] == 58
+
+
+def test_endpoint_gives_both_back_on_failure_but_counts_the_attempt(use, monkeypatch):
+    monkeypatch.setitem(m.LIMITS["plus"], "tryon_day", 1)
+    use(Fal(500, 500))
+    r = _post("try-2")
+    assert r.status_code == 502 and r.json()["detail"] == "TRYON_FAILED"
+    used = lambda k: asyncio.run(m.usage().used("try-2", k))  # noqa: E731
+    assert used("tryon_month") == 0 and used("render_month") == 0 and used("tryon_day") == 1
+    assert _post("try-2").json()["detail"] == "TRYON_DAILY_LIMIT"
+
+
+def test_endpoint_limits_leave_nothing_half_taken(use, monkeypatch):
+    use(Fal(*SHOTS), OK, OK)
+    assert _post("try-3", tier="premium").status_code == 402
+    monkeypatch.setitem(m.LIMITS["plus"], "render_month", 0)
+    r = _post("try-3")
+    assert r.status_code == 429 and r.json()["detail"] == "RENDER_LIMIT"
+    assert [asyncio.run(m.usage().used("try-3", k)) for k in ("tryon_day", "tryon_month", "render_month")] == [0, 0, 0]
+
+
+@pytest.mark.parametrize("pieces", [[], [TOP, TEE], [TOP, {**TOP, "slot": "one_piece", "type": "dress"}]])
+def test_endpoint_wants_one_piece_per_layer(pieces):
+    assert _post("try-4", pieces).status_code == 422
+
+
+def test_model_photo_is_public_and_404_when_missing(use):
+    r = client.get("/v1/tryon/model/menswear")
+    assert r.status_code == 200 and r.content == b"stock" and r.headers["content-type"] == "image/jpeg"
+    assert client.get("/v1/tryon/model/womenswear").status_code == 404
+    assert client.get("/v1/tryon/model/..").status_code in (404, 422)
+
+
+def test_demo_without_keys():
+    r = _post("try-5")
+    assert r.status_code == 200 and r.json()["provider"] == "demo" and r.json()["pieces"][0]["verdict"] is None
+
+
+def test_claude_check_is_read_in_the_order_asked(monkeypatch):
+    async def fake(**kw):
+        assert len([c for c in kw["content"] if c["type"] == "image"]) == 4 and "Turkish" in kw["content"][-1]["text"]
+        return {"body": "None.", "pieces": [
+            {"n": 3, "problem": "heel tab differs", "broken": "detail", "verdict": "wrong", "note": "Topuk farklı"},
+            {"n": 1, "problem": "none", "broken": "none", "verdict": "ok", "note": "Aynı"},
+            {"n": 2, "problem": "slightly darker", "broken": "colour", "verdict": "minor", "note": "Biraz koyu"}]}, {}
+    monkeypatch.setattr(llm, "call_tool", fake)
+    uri = "data:image/jpeg;base64," + PHOTO
+    r = asyncio.run(llm.check_tryon([uri] * 3, uri, PIECES, "tr"))
+    assert r["body"] == "" and [p["note"] for p in r["pieces"]] == ["", "Biraz koyu", "Topuk farklı"]
+    assert [p["broken"] for p in r["pieces"]] == ["none", "none", "detail"]  # a small colour shift is not a fault
+
+
+def test_no_image_data_in_logs(use, caplog):
+    with caplog.at_level(logging.DEBUG, logger="sensea.tryon"):
+        use(Fal(SHOTS[0], 500), _report("colour", "", ""))()
+    assert PHOTO[:40] not in caplog.text and "base64" not in caplog.text
