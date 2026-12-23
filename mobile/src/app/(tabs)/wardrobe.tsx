@@ -141,11 +141,14 @@ export default function Wardrobe() {
 
   if (tab === 'try')
     return (
-      <Screen>
-        <BrandBar />
-        {tabs}
-        <TryOnTab />
-      </Screen>
+      <TryOnTab
+        header={
+          <>
+            <BrandBar />
+            {tabs}
+          </>
+        }
+      />
     );
 
   const buildWith = (id: string) => router.navigate({ pathname: '/', params: { anchor: id } });

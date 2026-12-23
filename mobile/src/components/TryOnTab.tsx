@@ -6,7 +6,7 @@ import { Animated, Easing, Pressable, ScrollView, StyleSheet, useWindowDimension
 
 import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
-import { Button, Chip, Toggle, Txt } from '@/components/ui';
+import { Button, Screen, Txt } from '@/components/ui';
 import { getMe, tryonModelUrl } from '@/lib/api';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { saveJpeg } from '@/lib/media';
@@ -17,11 +17,14 @@ import { LAYERS, type Layer, layerOf, lookKey, toggle, tryonEntry, tryonPhoto } 
 import { cancelDress, dress, isDrawn, startOver, undo, useTryon } from '@/lib/tryonStore';
 import type { WardrobeItem } from '@/lib/types';
 
+// Demo, off for users (the owner put it aside for now): every tap dresses the model at once, without the "dress" button
+const ONE_BY_ONE = process.env.EXPO_PUBLIC_TRYON_ONE_BY_ONE === '1';
+
 /**
- * Dress-up on the wardrobe screen: a model in a plain base layer, and the user's pieces under it by layer. A tap puts the
- * piece on (one drawing) or takes it off; "pick several" collects one piece of each kind and puts them on together.
+ * The try-on tab of the wardrobe page: the model, a slot for each kind of piece the user owns, the pieces of the open slot,
+ * and one button at the bottom that puts everything picked on in a single drawing (then saves it).
  */
-export function TryOnTab() {
+export function TryOnTab({ header }: { header: React.ReactNode }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
@@ -35,7 +38,6 @@ export function TryOnTab() {
   const items = useMemo(() => wardrobe.filter(tryonPhoto), [wardrobe]);
   const layers = LAYERS.filter((l) => items.some((w) => layerOf(w) === l));
   const [open, setOpen] = useState<Layer | null>(null);
-  const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<WardrobeItem[] | null>(null);
   const [out, setOut] = useState(false); // asked for a drawing with no credits left
   const [noModel, setNoModel] = useState(false);
@@ -57,15 +59,14 @@ export function TryOnTab() {
     if (left === 0 && !free) return;
     void dress(to, fit, locale);
   };
-  // "pick several": starts from what is worn, so pieces can be added, swapped and taken off before the drawing
+  // starts from what is worn, so pieces can be added, swapped and taken off before the drawing
   const wanted = picked ?? look.pieces;
   const changed = lookKey(wanted) !== lookKey(look.pieces);
 
   const tapPiece = (w: WardrobeItem) => {
-    if (multi) {
-      setOut(false);
-      setPicked(toggle(wanted, w));
-    } else go(toggle(look.pieces, w));
+    if (ONE_BY_ONE) return go(toggle(look.pieces, w));
+    setOut(false);
+    setPicked(toggle(wanted, w));
   };
 
   const back = (action: () => void) => {
@@ -93,7 +94,7 @@ export function TryOnTab() {
     .join('\n');
   const problem =
     out || error === 'quota'
-        ? t.tryonNone
+      ? t.tryonNone
         : error === 'tryon_daily'
           ? t.tryonDaily
           : error === 'network'
@@ -107,20 +108,40 @@ export function TryOnTab() {
 
   if (!items.length)
     return (
-      <View style={styles.empty}>
+      <Screen>
+        {header}
+        <View style={styles.empty}>
         <Txt v="body" color={C.muted} style={{ textAlign: 'center' }}>
           {t.tryonEmpty}
         </Txt>
         <Button label={t.addPiece} icon="plus" onPress={() => router.push('/wardrobe/add')} style={{ alignSelf: 'stretch' }} />
-      </View>
+        </View>
+      </Screen>
     );
 
   // the model whole (3:4) beside a column of buttons, low enough that the pieces show under it without scrolling
   const column = Math.min(width, 640) - S.gutter * 2 - 56;
-  const photoH = Math.round(Math.min((column * 4) / 3, height * 0.47));
+  const photoH = Math.round(Math.min((column * 4) / 3, height * 0.42));
+
+  const ready = !changed && !!look.image && !busy;
+  const footer = (
+    <View style={{ gap: S.sm }}>
+      {problem && (
+        <Txt v="small" color={C.ink2} accessibilityLiveRegion="polite">
+          {problem}
+        </Txt>
+      )}
+      {ready ? (
+        <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved} />
+      ) : (
+        <Button label={busy ? t.tryonBusy : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
+      )}
+    </View>
+  );
 
   return (
-    <View>
+    <Screen footer={footer}>
+      {header}
       <View style={styles.stage}>
         <View style={[styles.photo, { height: photoH, width: Math.round((photoH * 3) / 4) }]}>
           <Image
@@ -142,41 +163,39 @@ export function TryOnTab() {
         <View style={styles.tools}>
           <Tool icon="corner-up-left" label={t.tryonUndo} onPress={() => back(undo)} disabled={busy || !past.length} />
           <Tool icon="refresh-ccw" label={t.tryonReset} onPress={() => back(startOver)} disabled={busy || !look.pieces.length} />
-          <Tool
-            icon={saved ? 'check' : 'bookmark'}
-            label={saved ? t.tryonSaved : t.tryonSave}
-            onPress={save}
-            disabled={busy || !look.image || saved}
-          />
         </View>
       </View>
 
-      <Txt v="small" color={C.muted} style={{ marginTop: S.md }} accessibilityLiveRegion="polite">
-        {problem ?? (note || (look.pieces.length ? t.tryonNote : multi ? t.tryonMultiHint : t.tryonStart))}
-      </Txt>
-
-      <View style={styles.multi}>
-        <Txt v="bodySemi" style={{ flex: 1 }}>
-          {t.tryonMulti}
-        </Txt>
-        <Toggle
-          label={t.tryonMulti}
-          value={multi}
-          onChange={(v) => {
-            setMulti(v);
-            setPicked(null);
-          }}
-        />
-      </View>
-
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn}>
-        {layers.map((l) => (
-          <Chip key={l} label={t.tryonLayer[l]} selected={layer === l} onPress={() => setOpen(l)} />
-        ))}
+        {layers.map((l) => {
+          const chosen = (target ?? wanted).find((p) => layerOf(p) === l);
+          const isOpen = l === layer;
+          return (
+            <Pressable
+              key={l}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isOpen }}
+              aria-selected={isOpen}
+              accessibilityLabel={chosen ? `${t.tryonLayer[l]}: ${chosen.name}` : t.tryonLayer[l]}
+              onPress={() => setOpen(l)}
+              style={({ pressed }) => [styles.slot, pressed && { opacity: 0.8 }]}>
+              {chosen ? (
+                <PiecePic item={chosen} style={{ ...styles.slotPic, borderColor: isOpen ? C.accent : C.rule }} />
+              ) : (
+                <View style={[styles.slotPic, styles.slotEmpty, isOpen && { borderColor: C.accent }]}>
+                  <Feather name="plus" size={20} color={isOpen ? C.accent : C.muted} />
+                </View>
+              )}
+              <Txt v="tiny" color={isOpen ? C.ink : C.muted} numberOfLines={1} style={{ marginTop: 4, textAlign: 'center' }}>
+                {t.tryonLayer[l]}
+              </Txt>
+            </Pressable>
+          );
+        })}
       </ScrollView>
       <ScrollView key={layer} horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn}>
         {list.map((w) => {
-          const on = (target ?? (multi ? wanted : look.pieces)).some((p) => p.id === w.id);
+          const on = (target ?? wanted).some((p) => p.id === w.id);
           return (
             <Pressable
               key={w.id}
@@ -201,20 +220,15 @@ export function TryOnTab() {
         })}
       </ScrollView>
 
-      {multi && (
-        <Button
-          label={t.tryonDress}
-          onPress={() => go(wanted)}
-          disabled={busy || !changed}
-          style={{ marginTop: S.lg }}
-        />
-      )}
+      <Txt v="small" color={C.muted} style={{ marginTop: S.md }}>
+        {note || (look.pieces.length ? t.tryonNote : ONE_BY_ONE ? t.tryonStart : t.tryonMultiHint)}
+      </Txt>
       {hint && (
-        <Txt v="tiny" color={C.muted} style={{ marginTop: S.md }}>
+        <Txt v="tiny" color={C.muted} style={{ marginTop: S.xs }}>
           {hint}
         </Txt>
       )}
-    </View>
+    </Screen>
   );
 }
 
@@ -288,7 +302,9 @@ const useStyles = makeStyles((C) =>
     busyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     busyPiece: { width: 36, height: 42, borderRadius: 10 },
     bar: { height: 2, backgroundColor: C.rule },
-    multi: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginTop: S.sm },
+    slot: { width: 62 },
+    slotPic: { width: 62, height: 62, borderWidth: 1.5 },
+    slotEmpty: { borderRadius: 16, borderColor: C.rule, backgroundColor: C.paper2, alignItems: 'center', justifyContent: 'center' },
     rail: { marginHorizontal: -S.gutter, flexGrow: 0, marginTop: S.sm },
     railIn: { gap: 8, paddingHorizontal: S.gutter, paddingVertical: 2 },
     tile: { width: 92 },
