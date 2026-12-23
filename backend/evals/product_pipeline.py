@@ -43,6 +43,7 @@ async def main() -> None:
     ap.add_argument("--env", default=".env")
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--size", default="l1024", choices=["w768", "l1024"])
+    ap.add_argument("--tag-only", action="store_true", help="only the tag and its colour, no product shot (almost free)")
     args = ap.parse_args()
     load_env(args.env)
     if not os.getenv("FAL_KEY") or not os.getenv("ANTHROPIC_API_KEY"):
@@ -68,7 +69,9 @@ async def main() -> None:
             if tag is None:
                 print(f"{p.name} #{n + 1}: not a garment")
                 continue
-            print(f"{p.name} #{n + 1}: {tag.type} / {tag.color_name} / {tag.details}")
+            print(f"{p.name} #{n + 1}: {tag.type} / {tag.color_name} {tag.color_hex} / {tag.details}")
+            if args.tag_only:
+                continue
             t0 = time.monotonic()
 
             async def check(original, shot, *rest, n=n):
