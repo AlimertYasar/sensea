@@ -203,6 +203,7 @@ export async function makeOutfit(page, words = 'Bugün çok mutluyum') {
 /** The shortest way through the welcome steps of a new account. */
 export async function throughWelcome(page) {
   await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
   await btn(page, 'Şimdi değil').click();
   await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();

@@ -2,12 +2,11 @@ import { Redirect, router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { Garment } from '@/components/garments';
+import { StyleLook } from '@/components/Look';
 import { StylePicker } from '@/components/StylePicker';
-import { Tray } from '@/components/Tray';
 import { Button, Panel, Sheet, Txt } from '@/components/ui';
 import { WelcomeFrame } from '@/components/WelcomeFrame';
-import { STYLE_PREVIEW, STYLES } from '@/lib/catalog';
+import { STYLES } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
@@ -63,13 +62,7 @@ export default function QuizResult() {
       <Panel style={{ gap: S.lg }}>
         {shares.map(({ style, percent }) => (
           <View key={style} style={styles.row} accessible accessibilityLabel={`${t.style[style]}, ${share(percent)}. ${t.styleDesc[style]}`}>
-            <Tray style={styles.tray}>
-              {STYLE_PREVIEW[style].garments.map((g, i) => (
-                <View key={g} style={{ marginHorizontal: -7 }}>
-                  <Garment type={g} color={STYLE_PREVIEW[style].colors[i]} size={i === 2 ? 40 : 50} />
-                </View>
-              ))}
-            </Tray>
+            <StyleLook value={style} fit={fit} size={90} style={styles.look} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={styles.name}>
                 <Txt v="h3" style={{ flexShrink: 1 }}>
@@ -110,7 +103,7 @@ export default function QuizResult() {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: S.md },
-    tray: { width: 124, height: 84, borderRadius: R.card - 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+    look: { borderRadius: R.card - 6 },
     name: { flexDirection: 'row', justifyContent: 'space-between', gap: S.sm },
     track: { height: 6, borderRadius: 3, backgroundColor: C.rule, marginVertical: 8, overflow: 'hidden' },
     fill: { height: 6, borderRadius: 3, backgroundColor: C.ink },

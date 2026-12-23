@@ -2,7 +2,8 @@
 import { router } from 'expo-router';
 import { create } from 'zustand';
 
-import { STYLES, STYLE_PREVIEW } from './catalog';
+import { FITS, STYLES, STYLE_PREVIEW } from './catalog';
+import { useStore } from './store';
 import { cardsFor, nextCard, type Answer, type Answered, type QuizCard, type Weights } from './styleQuiz';
 import type { Fit, Style } from './types';
 
@@ -39,5 +40,5 @@ export const undoTo = (fit: Fit, answers: Answered[]) => useQuiz.setState((s) =>
 /** Takes the quiz on its own (from Bugün or the settings) and comes back to `from`. */
 export function openQuiz(from: '/' | '/settings/style') {
   resetQuiz();
-  router.push({ pathname: '/welcome/quiz', params: { from } });
+  router.push({ pathname: FITS.includes(useStore.getState().profile.fit) ? '/welcome/quiz' : '/welcome', params: { from } });
 }

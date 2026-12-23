@@ -23,7 +23,9 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   page.on('request', (r) => r.url().endsWith('/v1/events') && events.push(r.postDataJSON().name));
   await open(page);
   await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
-  await page.getByRole('radio', { name: /^Erkek/ }).click();
+  await expect(page.getByRole('radio'), 'only the two sections').toHaveCount(2);
+  await expect(btn(page, 'Devam'), 'has to be chosen').toBeDisabled();
+  await page.getByRole('radio', { name: 'Erkek' }).click();
   await btn(page, 'Devam').click();
 
   // blazers and crisp shirts: classic
@@ -95,6 +97,7 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
 test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', async ({ page }) => {
   await seed(page, { user: await register(), profile: { ...NEW, styles: ['minimal'], style: 'minimal' } });
   await open(page, '/welcome');
+  await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
   await expect(btn(page, 'Geri al')).toHaveCount(0);
   const first = await card(page).getAttribute('aria-label');
@@ -121,6 +124,7 @@ test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', asyn
 test('"Şimdi değil": stil değişmez, Bugün’de kart çıkar ve kapatılınca gelmez', async ({ page }) => {
   await seed(page, { user: await register(), profile: NEW });
   await open(page);
+  await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
   await btn(page, 'Şimdi değil').click();
   await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
@@ -144,6 +148,9 @@ test('mevcut kullanıcı akışa zorlanmaz; testi karttan ve ayarlardan çözer'
   await open(page);
   await expect(tab(page, 'index')).toBeVisible();
   await btn(page, 'Teste başla').click();
+  // no section chosen in the older version: asked once, then straight to the quiz
+  await page.getByRole('radio', { name: 'Kadın' }).click();
+  await btn(page, 'Devam').click();
   await takeQuiz(page, (name) => (/Kapüşonlu/.test(name) ? 'yes' : 'no'));
   await expect(text(page, 'Streetwear')).toBeVisible();
   await btn(page, 'Kaydet').click();

@@ -26,9 +26,7 @@ export const SHOWS = 0.4;
 
 const W: Fit[] = ['womenswear'];
 const M: Fit[] = ['menswear'];
-const U: Fit[] = ['unisex'];
-const MU: Fit[] = ['menswear', 'unisex'];
-const WU: Fit[] = ['womenswear', 'unisex'];
+const WM: Fit[] = ['womenswear', 'menswear'];
 
 // Neutrals the looks are built from
 const WHITE = '#F3F1EC';
@@ -50,47 +48,60 @@ const OLIVE = '#5A5C42';
  * where classic is dark tailoring (blazer, crisp shirt); minimal is tonal without accessories where casual is denim;
  * sporty is training wear where streetwear is hooded layers, denim, boots and headwear.
  */
+// Every card is shown on a model: backend/evals/look_photos.py describes the same looks and makes the photos.
 export const CARDS: QuizCard[] = [
   // ---- casual: denim, tees, canvas shoes
-  { id: 'casual-denim', fits: MU, pieces: [['tshirt', WHITE], ['jeans', DENIM], ['sneakers', WHITE], ['belt', TAN]], weights: { casual: 1 } },
+  { id: 'casual-denim', fits: M, pieces: [['tshirt', WHITE], ['jeans', DENIM], ['sneakers', WHITE], ['belt', TAN]], weights: { casual: 1 } },
   { id: 'casual-tee', fits: W, pieces: [['tshirt', WHITE], ['jeans', DENIM], ['sneakers', WHITE], ['bag', STONE]], weights: { casual: 1 } },
-  { id: 'casual-shirt', fits: MU, pieces: [['jacket', DENIM], ['longsleeve', CREAM], ['trousers', STONE], ['sneakers', WHITE]], weights: { casual: 1, classic: 0.1 } },
-  { id: 'casual-cardigan', fits: WU, pieces: [['cardigan', STONE], ['tshirt', WHITE], ['jeans', DENIM], ['boots', TAN]], weights: { casual: 1, old_money: 0.15 } },
+  { id: 'casual-shirt', fits: M, pieces: [['jacket', DENIM], ['longsleeve', CREAM], ['trousers', STONE], ['sneakers', WHITE]], weights: { casual: 1, classic: 0.1 } },
+  { id: 'casual-cardigan', fits: W, pieces: [['cardigan', STONE], ['tshirt', WHITE], ['jeans', DENIM], ['boots', TAN]], weights: { casual: 1, old_money: 0.15 } },
   { id: 'casual-shorts', fits: M, pieces: [['shirt', DENIM], ['shorts', STONE], ['sneakers', WHITE], ['cap', NAVY]], weights: { casual: 1, sporty: 0.1 } },
   { id: 'casual-skirt', fits: W, pieces: [['tshirt', GREY], ['skirt', DENIM], ['sneakers', WHITE], ['bag', TAN]], weights: { casual: 1 } },
   // ---- sporty: training wear
-  { id: 'sporty-track', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['jacket', COAL], ['tank', WHITE], ['joggers', COAL], ['sneakers', WHITE]], weights: { sporty: 1 } },
-  { id: 'sporty-run', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['tshirt', GREY], ['shorts', BLACK], ['sneakers', GREY], ['watch', BLACK]], weights: { sporty: 1 } },
-  { id: 'sporty-gym', fits: MU, pieces: [['puffer', NAVY], ['longsleeve', GREY], ['joggers', BLACK], ['sneakers', WHITE]], weights: { sporty: 1, streetwear: 0.15 } },
+  { id: 'sporty-track', fits: WM, pieces: [['jacket', COAL], ['tank', WHITE], ['joggers', COAL], ['sneakers', WHITE]], weights: { sporty: 1 } },
+  { id: 'sporty-run', fits: WM, pieces: [['tshirt', GREY], ['shorts', BLACK], ['sneakers', GREY], ['watch', BLACK]], weights: { sporty: 1 } },
+  { id: 'sporty-gym', fits: M, pieces: [['puffer', NAVY], ['longsleeve', GREY], ['joggers', BLACK], ['sneakers', WHITE]], weights: { sporty: 1, streetwear: 0.15 } },
   { id: 'sporty-studio', fits: W, pieces: [['tank', BLACK], ['joggers', GREY], ['sneakers', WHITE], ['bag', BLACK]], weights: { sporty: 1 } },
   // ---- old money: camel and cream, knit polos, loafers
-  { id: 'old-polo', fits: MU, pieces: [['polo', CREAM], ['trousers', CAMEL], ['loafers', TAN], ['belt', TAN]], weights: { old_money: 1, classic: 0.15 } },
-  { id: 'old-knit', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['coat', CAMEL], ['knit', CREAM], ['trousers', CREAM], ['loafers', BROWN]], weights: { old_money: 1, minimal: 0.15 } },
-  { id: 'old-cardigan', fits: MU, pieces: [['cardigan', NAVY], ['shirt', WHITE], ['trousers', CREAM], ['loafers', TAN]], weights: { old_money: 1, classic: 0.3 } },
+  { id: 'old-polo', fits: M, pieces: [['polo', CREAM], ['trousers', CAMEL], ['loafers', TAN], ['belt', TAN]], weights: { old_money: 1, classic: 0.15 } },
+  { id: 'old-knit', fits: WM, pieces: [['coat', CAMEL], ['knit', CREAM], ['trousers', CREAM], ['loafers', BROWN]], weights: { old_money: 1, minimal: 0.15 } },
+  { id: 'old-cardigan', fits: M, pieces: [['cardigan', NAVY], ['shirt', WHITE], ['trousers', CREAM], ['loafers', TAN]], weights: { old_money: 1, classic: 0.3 } },
   { id: 'old-skirt', fits: W, pieces: [['knit', CREAM], ['skirt', CAMEL], ['loafers', BROWN], ['necklace', CREAM]], weights: { old_money: 1 } },
   { id: 'old-blouse', fits: W, pieces: [['cardigan', CREAM], ['blouse', WHITE], ['trousers', CAMEL], ['loafers', TAN]], weights: { old_money: 1, classic: 0.2 } },
   // ---- classic: dark tailoring
-  { id: 'classic-suit', fits: MU, pieces: [['blazer', NAVY], ['shirt', WHITE], ['trousers', NAVY], ['loafers', BLACK]], weights: { classic: 1 } },
-  { id: 'classic-coat', fits: MU, pieces: [['coat', COAL], ['shirt', WHITE], ['trousers', GREY], ['boots', BLACK]], weights: { classic: 1 } },
-  { id: 'classic-grey', fits: MU, pieces: [['blazer', GREY], ['shirt', WHITE], ['jeans', INDIGO], ['loafers', BROWN]], weights: { classic: 1, casual: 0.2 } },
+  { id: 'classic-suit', fits: M, pieces: [['blazer', NAVY], ['shirt', WHITE], ['trousers', NAVY], ['loafers', BLACK]], weights: { classic: 1 } },
+  { id: 'classic-coat', fits: M, pieces: [['coat', COAL], ['shirt', WHITE], ['trousers', GREY], ['boots', BLACK]], weights: { classic: 1 } },
+  { id: 'classic-grey', fits: M, pieces: [['blazer', GREY], ['shirt', WHITE], ['jeans', INDIGO], ['loafers', BROWN]], weights: { classic: 1, casual: 0.2 } },
   { id: 'classic-heels', fits: W, pieces: [['blazer', NAVY], ['blouse', WHITE], ['trousers', NAVY], ['heels', BLACK]], weights: { classic: 1 } },
   { id: 'classic-dress', fits: W, pieces: [['dress', NAVY], ['blazer', COAL], ['heels', BLACK], ['watch', GREY]], weights: { classic: 1 } },
   { id: 'classic-trench', fits: W, pieces: [['coat', STONE], ['shirt', WHITE], ['jeans', INDIGO], ['heels', BLACK]], weights: { classic: 1, old_money: 0.15 } },
   // ---- minimal: one tone, few pieces
-  { id: 'minimal-black', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['knit', BLACK], ['trousers', BLACK], ['boots', BLACK]], weights: { minimal: 1 } },
-  { id: 'minimal-white', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['tshirt', WHITE], ['trousers', BLACK], ['sneakers', WHITE]], weights: { minimal: 1, casual: 0.15 } },
-  { id: 'minimal-grey', fits: MU, pieces: [['coat', GREY], ['longsleeve', GREY], ['trousers', COAL], ['sneakers', WHITE]], weights: { minimal: 1 } },
+  { id: 'minimal-black', fits: WM, pieces: [['knit', BLACK], ['trousers', BLACK], ['boots', BLACK]], weights: { minimal: 1 } },
+  { id: 'minimal-white', fits: WM, pieces: [['tshirt', WHITE], ['trousers', BLACK], ['sneakers', WHITE]], weights: { minimal: 1, casual: 0.15 } },
+  { id: 'minimal-grey', fits: M, pieces: [['coat', GREY], ['longsleeve', GREY], ['trousers', COAL], ['sneakers', WHITE]], weights: { minimal: 1 } },
   { id: 'minimal-dress', fits: W, pieces: [['coat', BLACK], ['dress', BLACK], ['boots', BLACK]], weights: { minimal: 1 } },
   // ---- streetwear: hooded layers, headwear, heavy shoes
-  { id: 'street-hoodie', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['hoodie', GREY], ['jeans', BLACK], ['sneakers', BLACK], ['cap', BLACK]], weights: { streetwear: 1 } },
-  { id: 'street-puffer', fits: ['menswear', 'womenswear', 'unisex'], pieces: [['puffer', BLACK], ['hoodie', STONE], ['joggers', OLIVE], ['boots', BLACK]], weights: { streetwear: 1 } },
-  { id: 'street-varsity', fits: MU, pieces: [['jacket', OLIVE], ['hoodie', BLACK], ['jeans', INDIGO], ['beanie', BLACK]], weights: { streetwear: 1 } },
-  { id: 'street-shades', fits: W, pieces: [['jacket', BLACK], ['tank', WHITE], ['joggers', OLIVE], ['sunglasses', BLACK]], weights: { streetwear: 1 } },
-  { id: 'street-tee', fits: U, pieces: [['tshirt', BLACK], ['jeans', GREY], ['boots', BLACK], ['beanie', COAL]], weights: { streetwear: 1 } },
+  { id: 'street-hoodie', fits: WM, pieces: [['hoodie', GREY], ['jeans', BLACK], ['sneakers', BLACK], ['cap', BLACK]], weights: { streetwear: 1 } },
+  { id: 'street-puffer', fits: WM, pieces: [['puffer', BLACK], ['hoodie', STONE], ['joggers', OLIVE], ['boots', BLACK]], weights: { streetwear: 1 } },
+  { id: 'street-varsity', fits: M, pieces: [['jacket', OLIVE], ['hoodie', BLACK], ['jeans', INDIGO], ['sneakers', BLACK], ['beanie', BLACK]], weights: { streetwear: 1 } },
+  { id: 'street-shades', fits: W, pieces: [['jacket', BLACK], ['tank', WHITE], ['joggers', OLIVE], ['sneakers', WHITE], ['sunglasses', BLACK]], weights: { streetwear: 1 } },
 ];
 
 /** Pieces that only belong in the women's section (same list as the server's MENSWEAR_BLOCK). */
 export const WOMENSWEAR_ONLY = ['dress', 'skirt', 'heels', 'blouse', 'necklace'];
+
+/** The photo of a card in one section (a key of lookPhotos.ts). */
+export const photoKey = (id: string, fit: Fit) => `${fit === 'menswear' ? 'm' : 'w'}-${id}`;
+
+/**
+ * The look that stands for a style outside the quiz: its first card in that section. Without a chosen section (older
+ * accounts, the first screens) the styles take turns between the two.
+ */
+export function styleLook(style: Style, fit: Fit, styles: Style[]): string | null {
+  const section: Fit = fit !== 'unisex' ? fit : styles.indexOf(style) % 2 ? 'menswear' : 'womenswear';
+  const card = CARDS.find((c) => c.fits.includes(section) && c.weights[style] === 1);
+  return card ? photoKey(card.id, section) : null;
+}
 
 type Preview = Partial<Record<Style, { garments: string[]; colors: string[] }>>;
 

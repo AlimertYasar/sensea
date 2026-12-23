@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { FITS, GARMENT_SLOTS, STYLES, STYLE_PREVIEW } from '../src/lib/catalog.ts';
 import {
   CARDS, OPENING, QUIZ_LENGTH, SHOWS, WOMENSWEAR_ONLY,
-  cardsFor, nextCard, percentages, ranking, separation, toWeights, topStyles, withStyles,
+  cardsFor, nextCard, percentages, photoKey, ranking, separation, styleLook, toWeights, topStyles, withStyles,
 } from '../src/lib/styleQuiz.ts';
 
 /** Plays the whole quiz; `answer(card)` decides. */
@@ -16,11 +17,11 @@ function play(fit, answer, styles = STYLES) {
 const likes = (...styles) => (c) => (styles.some((s) => (c.weights[s] ?? 0) >= SHOWS) ? 'yes' : 'no');
 const sum = (list) => list.reduce((a, x) => a + x.percent, 0);
 
-test('every section has at least two cards for every style, with three or four known pieces', () => {
+test('every section has at least two cards for every style, with three to five known pieces', () => {
   for (const fit of FITS)
     for (const s of STYLES) assert.ok(CARDS.filter((c) => c.fits.includes(fit) && c.weights[s] === 1).length >= 2, `${s} / ${fit}`);
   for (const c of CARDS) {
-    assert.ok(c.pieces.length >= 3 && c.pieces.length <= 4, c.id);
+    assert.ok(c.pieces.length >= 3 && c.pieces.length <= 5, c.id);
     for (const [type] of c.pieces) assert.ok(GARMENT_SLOTS[type], `${c.id}: ${type}`);
     for (const s of Object.keys(c.weights)) assert.ok(STYLES.includes(s), `${c.id}: ${s}`);
     const slots = c.pieces.map(([type]) => GARMENT_SLOTS[type]);
@@ -63,8 +64,8 @@ test('the last four cards tell the leading styles apart', () => {
 });
 
 test('undo: the same answers lead to the same card', () => {
-  const cards = cardsFor('unisex', STYLES);
-  const all = play('unisex', likes('casual'));
+  const cards = cardsFor('menswear', STYLES);
+  const all = play('menswear', likes('casual'));
   for (let i = 0; i < all.length; i++) assert.equal(nextCard(all.slice(0, i), cards, STYLES).id, all[i].card.id);
 });
 
@@ -110,4 +111,18 @@ test('a style without cards yet joins with its preview picture', () => {
   const answers = [];
   for (let i = 0; i < OPENING; i++) answers.push({ card: nextCard(answers, cards, styles), answer: 'yes' });
   assert.ok(answers.some((a) => a.card === extra));
+});
+
+test('every card has its model photo in every section, and nothing more is shipped', () => {
+  const dir = new URL('../assets/looks/', import.meta.url);
+  const map = fs.readFileSync(new URL('../src/lib/lookPhotos.ts', import.meta.url), 'utf8');
+  const keys = CARDS.flatMap((c) => c.fits.map((f) => photoKey(c.id, f))).sort();
+  assert.deepEqual(fs.readdirSync(dir).map((f) => f.replace('.webp', '')).sort(), keys);
+  for (const k of keys) assert.ok(map.includes(`'${k}': require('../../assets/looks/${k}.webp')`), k);
+});
+
+test('every style has a look of its own in the chosen section', () => {
+  for (const fit of [...FITS, 'unisex']) assert.equal(new Set(STYLES.map((s) => styleLook(s, fit, STYLES))).size, STYLES.length);
+  assert.ok(STYLES.every((s) => styleLook(s, 'menswear', STYLES).startsWith('m-')));
+  assert.equal(styleLook('preppy', 'menswear', STYLES), null, 'not photographed yet');
 });
