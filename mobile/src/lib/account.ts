@@ -23,6 +23,8 @@ function applyTier() {
 }
 
 export async function signedIn(reply: AuthReply, name?: string) {
+  // a new account starts with the welcome steps (set first, so Bugün doesn't show for a moment)
+  if (reply.created) useStore.getState().setProfile({ tasteDone: false });
   await saveSession(reply.token, reply.user);
   applyTier();
   // the welcome steps asked for a name; keep it if the account doesn't have one

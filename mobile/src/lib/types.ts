@@ -1,6 +1,12 @@
 export type EmotionKey = 'happy' | 'excited' | 'calm' | 'confident' | 'tired' | 'sad' | 'anxious' | 'angry';
 export type Style = 'casual' | 'sporty' | 'old_money' | 'classic' | 'minimal' | 'streetwear';
 export type Fit = 'menswear' | 'womenswear' | 'unisex';
+/** Preferred cut; null = no preference. */
+export type Cut = 'slim' | 'regular' | 'relaxed';
+export interface FitPref {
+  top: Cut | null;
+  bottom: Cut | null;
+}
 export type Occasion = 'everyday' | 'work' | 'date' | 'sport' | 'night_out' | 'travel';
 export type Locale = 'tr' | 'en';
 export type Condition = 'clear' | 'cloudy' | 'rain' | 'snow' | 'fog' | 'storm' | 'wind';

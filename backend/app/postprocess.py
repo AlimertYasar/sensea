@@ -14,7 +14,7 @@ import json
 
 import logging
 
-from . import color_validation, wardrobe_first, weather_rules
+from . import color_validation, taste, wardrobe_first, weather_rules
 from .catalog import EMOTIONS, GARMENTS
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -33,7 +33,7 @@ TYPE_ALIASES = {
     "ankle boots": "boots", "loafer": "loafers", "flats": "loafers", "mules": "loafers", "heel": "heels",
     "tote": "bag", "backpack": "bag", "handbag": "bag", "glasses": "sunglasses", "hat": "cap", "bracelet": "watch",
 }
-MENSWEAR_BLOCK = {"dress", "skirt", "heels", "blouse", "necklace"}
+MENSWEAR_BLOCK = taste.MENSWEAR_BLOCK
 
 def is_cold(req) -> bool:
     """Cold enough for the closed-shoe / no-shorts rules (kept for older callers)."""
@@ -105,6 +105,26 @@ def normalise_emotions(raw: dict) -> list[tuple[str, float]]:
     return rounded
 
 
+def _garment_type(it: dict) -> str:
+    gtype = str(it.get("type", "")).strip().lower()
+    return TYPE_ALIASES.get(gtype, gtype)
+
+
+def _allowed_slots(raw: dict, wardrobe: dict[str, WardrobeItem], avoid_t: set[str]) -> set[str]:
+    """Places the model filled with a piece the user may be shown (their own, or not of an avoided type)."""
+    out = set()
+    for it in raw.get("items") or []:
+        if not isinstance(it, dict):
+            continue
+        owned = wardrobe.get(str(it.get("wardrobe_id")))
+        gtype = _garment_type(it)
+        if owned:
+            out.add(owned.slot)
+        elif gtype in GARMENTS and gtype not in avoid_t:
+            out.add(GARMENTS[gtype])
+    return out
+
+
 def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
                    wardrobe: dict[str, WardrobeItem], palette: list[Swatch] | None = None) -> Outfit | None:
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
@@ -113,6 +133,7 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
     items: list[OutfitItem] = []
     seen_slots: dict[str, int] = {}
     used_ids: set[str] = set()
+    allowed_slots = _allowed_slots(raw, wardrobe, avoid_t)
     for it in raw.get("items") or []:
         if not isinstance(it, dict):
             continue
@@ -124,13 +145,12 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             gtype, slot = owned.type, owned.slot
             name, hx, cname = owned.name, owned.color_hex, owned.color_name or owned.name
         else:
-            gtype = str(it.get("type", "")).strip().lower()
-            gtype = TYPE_ALIASES.get(gtype, gtype)
+            gtype = _garment_type(it)
             if gtype not in GARMENTS:
                 continue
-            if gtype in avoid_t:
-                continue
             slot = GARMENTS[gtype]
+            if gtype in avoid_t and slot in allowed_slots:
+                continue  # another piece already fills this place; otherwise taste.replace_avoided finds a stand-in
             name = _clip(it.get("name") or gtype, 48)
             hx = _hex(it.get("color_hex")) or fallback_colour.hex
             cname = _clip(it.get("color_name") or "", 24) or fallback_colour.name
@@ -291,6 +311,13 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
             items.sort(key=lambda i: SLOT_ORDER[i.slot])
             outfits[n] = o.model_copy(update={"items": items[:7]})
             taken |= {i.wardrobe_id for i in items if i.wardrobe_id and i.wardrobe_id not in anchor_ids}
+
+    # Garment types the user never wants give way to another type in the same place (their own clothes stay).
+    for n, o in enumerate(outfits):
+        pal = [p.hex for p in (tune if n == 0 else lift)]
+        items = taste.replace_avoided(o.items, req, pal, salt=o.title)
+        if items is not o.items:
+            outfits[n] = o.model_copy(update={"items": sorted(items, key=lambda i: SLOT_ORDER[i.slot])[:7]})
 
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.

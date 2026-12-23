@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 
 import type {
   Fit,
+  FitPref,
   Locale,
   Occasion,
   Outfit,
@@ -131,6 +132,8 @@ export interface RecommendInput {
   text: string;
   style: Style;
   styles?: Style[];
+  style_weights?: Partial<Record<Style, number>>;
+  fit_pref?: FitPref;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;
@@ -254,6 +257,8 @@ export interface SwapInput {
   palette: { hex: string; name: string }[];
   style: Style;
   styles?: Style[];
+  style_weights?: Partial<Record<Style, number>>;
+  fit_pref?: FitPref;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;

@@ -15,7 +15,7 @@ from .catalog import EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, weather_rules
+from . import garment_color, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse
 
@@ -319,6 +319,8 @@ def _user_prompt(req: RecommendRequest) -> str:
         + (" (blend these styles naturally; the first one leads)" if len(req.style_mix) > 1 else "")
         + f"\nFit: {req.fit}\nOccasion: {req.occasion}\nWeather: {weather}",
     ]
+    if taste.prompt_lines(req):
+        parts.append("\n".join(taste.prompt_lines(req)))
     rules = weather_prompt(req)
     if rules:
         parts.append(f"Weather rules: {rules}")
@@ -470,6 +472,7 @@ async def swap_with_llm(req) -> dict:
         "It must clearly differ from the replaced piece (type or colour) and work with the rest of the outfit.",
         f"Then rewrite the outfit's 'why_colors', 'why_pieces' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]
+    lines += taste.prompt_lines(req)
     if req.weather:
         lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")
         if weather_prompt(req):

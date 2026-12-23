@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 
-from . import weather_rules
+from . import taste, weather_rules
 from .catalog import GARMENTS
 from .color_science import avoid_safe, color_distance, name_for
 from .color_validation import info, validate
@@ -154,6 +154,18 @@ def best_owned(slot: str, items: list[OutfitItem], n: int | None, req, wardrobe:
     return min(pool, key=lambda w: _rank(w, palette, target), default=None)
 
 
+def named_piece(slot: str, gtype: str, req, hx: str, avoid_c: set[str], palette: list[str]) -> OutfitItem:
+    """A suggested piece of exactly this type, with the catalogue's name for it."""
+    from .fallback import WARDROBE
+
+    name_i = 2 if req.locale == "tr" else 1
+    styles = [*req.style_mix, *WARDROBE]
+    known = next((p for st in styles for p in WARDROBE[st].get(slot, []) if p[0] == gtype), None)
+    name = known[name_i] if known else weather_rules.NAMES.get(gtype, (gtype, gtype))[name_i % 2]
+    hx = avoid_safe(hx.upper(), avoid_c, palette)
+    return OutfitItem(slot=slot, type=gtype, name=name, color_hex=hx, color_name=name_for(hx, req.locale), source="ai")
+
+
 def suggest(slot: str, req, palette: list[str], *, avoid_c: set[str], avoid_t: set[str],
             prefer_type: str | None = None, hex_hint: str | None = None, salt: str = "") -> OutfitItem | None:
     """A specific suggested piece for a slot, from the style catalogue, in a palette colour."""
@@ -173,7 +185,7 @@ def suggest(slot: str, req, palette: list[str], *, avoid_c: set[str], avoid_t: s
     styles = list(req.style_mix) + [s for s in WARDROBE if s not in req.style_mix]
     pool = []
     for st in styles:
-        pool = [p for p in WARDROBE[st].get(slot, []) if ok(p)]
+        pool = taste.prefer_cut([p for p in WARDROBE[st].get(slot, []) if ok(p)], slot, req)
         if pool:
             break
     if prefer_type:

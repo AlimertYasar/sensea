@@ -5,6 +5,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .catalog import GARMENTS, STYLES
+
 EmotionKey = Literal["happy", "excited", "calm", "confident", "tired", "sad", "anxious", "angry"]
 Style = Literal["casual", "sporty", "old_money", "classic", "minimal", "streetwear"]
 Fit = Literal["menswear", "womenswear", "unisex"]
@@ -14,6 +16,7 @@ Condition = Literal["clear", "cloudy", "rain", "snow", "fog", "storm", "wind"]
 Slot = Literal["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 Tier = Literal["free", "premium", "plus"]
 Warmth = Literal["light", "medium", "warm"]
+Cut = Literal["slim", "regular", "relaxed"]
 
 HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -67,11 +70,54 @@ class Prefs(BaseModel):
     # "Add a coat or jacket when it's cold?" True = yes, False = never add one, None = not answered yet (= yes)
     outerwear: Optional[bool] = None
 
+    @field_validator("avoid_types", mode="before")
+    @classmethod
+    def _known_types(cls, v):
+        """Types this server doesn't know (a newer or older app) are ignored."""
+        return list(dict.fromkeys(t for t in v if isinstance(t, str) and t in GARMENTS)) if isinstance(v, list) else v
 
-class RecommendRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=600)
+
+class FitPref(BaseModel):
+    """Preferred cut of tops and bottoms; None = no preference."""
+    top: Optional[Cut] = None
+    bottom: Optional[Cut] = None
+
+    @field_validator("top", "bottom", mode="before")
+    @classmethod
+    def _known_cut(cls, v):
+        return v if v in ("slim", "regular", "relaxed") else None
+
+
+class StyleMix(BaseModel):
+    """The user's style in a request: one lead style, up to 3 to blend, and (newer apps) how much of each."""
     style: Style = "casual"
-    styles: Optional[list[Style]] = Field(default=None, max_length=3)  # blend of up to 3 styles
+    styles: Optional[list[Style]] = Field(default=None, max_length=3)
+    style_weights: Optional[dict[str, float]] = None  # 0-1 per style, from the style quiz
+    fit_pref: Optional[FitPref] = None
+
+    @field_validator("style_weights", mode="before")
+    @classmethod
+    def _known_weights(cls, v):
+        """{style: 0..1}; unknown styles and unusable numbers are dropped, never an error."""
+        if not isinstance(v, dict):
+            return None
+        ok = {s: min(1.0, max(0.0, float(w))) for s, w in v.items()
+              if s in STYLES and isinstance(w, (int, float)) and not isinstance(w, bool) and w == w}
+        return ok or None
+
+    @property
+    def style_mix(self) -> list[str]:
+        """The styles to blend, in priority order (deduplicated)."""
+        weights = self.style_weights or {}
+        if self.styles:
+            picked = list(dict.fromkeys(self.styles))
+        else:
+            picked = [s for s in sorted(weights, key=lambda s: -weights[s]) if weights[s] > 0][:3] or [self.style]
+        return sorted(picked, key=lambda s: -weights.get(s, 0.0))  # stable: without weights the order stays
+
+
+class RecommendRequest(StyleMix):
+    text: str = Field(min_length=1, max_length=600)
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
     locale: Locale = "tr"
@@ -87,15 +133,6 @@ class RecommendRequest(BaseModel):
         if not v:
             raise ValueError("text is empty")
         return v
-
-    @property
-    def style_mix(self) -> list[str]:
-        """The styles to blend, in priority order (deduplicated)."""
-        out: list[str] = []
-        for s in (self.styles or [self.style]):
-            if s not in out:
-                out.append(s)
-        return out or [self.style]
 
 
 class EmotionScore(BaseModel):
@@ -295,13 +332,11 @@ class MeResponse(BaseModel):
 
 
 # ---- swap a single piece ------------------------------------------------------------
-class SwapRequest(BaseModel):
+class SwapRequest(StyleMix):
     outfit: Outfit
     index: int = Field(ge=0, le=6)
     dominant: EmotionKey = "calm"
     palette: list[Swatch] = Field(min_length=1, max_length=5)
-    style: Style = "casual"
-    styles: Optional[list[Style]] = Field(default=None, max_length=3)
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
     locale: Locale = "tr"
@@ -309,14 +344,6 @@ class SwapRequest(BaseModel):
     prefs: Optional[Prefs] = None
     wardrobe: Optional[list[WardrobeItem]] = Field(default=None, max_length=250)
     seed: int = 0  # changes on every tap so repeated swaps give different pieces
-
-    @property
-    def style_mix(self) -> list[str]:
-        out: list[str] = []
-        for s in (self.styles or [self.style]):
-            if s not in out:
-                out.append(s)
-        return out or [self.style]
 
 
 class SwapResponse(BaseModel):
