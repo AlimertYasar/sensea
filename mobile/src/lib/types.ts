@@ -77,6 +77,8 @@ export interface Entry {
   pieces?: Record<number, (string | null)[]>; // outfit index -> product shot uri per item (null = own wardrobe photo)
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
+  todayStyle?: Style; // a style chosen for that outfit only ("make again" uses it too)
+  anchors?: string[]; // wardrobe pieces the outfit was built around
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
   /** wardrobe pieces tried on a model: an outfit without a feeling (left out of the journal, see `feelingEntries`) */
   tryon?: { pieces: TryonVerdict[] };

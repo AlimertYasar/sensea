@@ -71,8 +71,9 @@ export function OutfitCard({
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
-      accessibilityRole="button"
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: !!picked } : undefined}
+      aria-checked={selecting ? !!picked : undefined}
       accessibilityLabel={`${o.title}, ${feeling}, ${shortDate(entry.createdAt, locale)}`}
       style={({ pressed }) => [styles.card, { width }, picked && styles.cardOn, pressed && { opacity: 0.85 }]}>
       <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />

@@ -14,6 +14,7 @@ import { GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
+import { goBack } from '@/lib/openTab';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
@@ -37,6 +38,7 @@ export default function AddPiece() {
   const update = useStore((s) => s.updateWardrobeItem);
   const remove = useStore((s) => s.removeWardrobeItem);
 
+  const leave = () => goBack('/wardrobe');
   const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null);
   // the image kept as cutoutUri for a new photo: the chosen product shot, or a background-removed photo
   const [cutout, setCutout] = useState<string | null>(null);
@@ -324,7 +326,7 @@ export default function AddPiece() {
       });
       track('wardrobe_add');
     }
-    router.back();
+    leave();
   };
 
   const confirmDelete = () => {
@@ -334,7 +336,7 @@ export default function AddPiece() {
       if (existing.cutoutUri) deleteLocal(existing.cutoutUri);
       if (existing.cleanUri) deleteLocal(existing.cleanUri);
       remove(existing.id);
-      router.back();
+      leave();
     };
     if (Platform.OS === 'web') {
       if (globalThis.confirm?.(t.deletePieceConfirm)) go();
@@ -375,7 +377,7 @@ export default function AddPiece() {
         <Txt v="h2" accessibilityRole="header" style={{ flex: 1 }}>
           {existing ? existing.name : t.addPiece}
         </Txt>
-        <IconButton icon="x" label="Close" onPress={() => router.back()} />
+        <IconButton icon="x" label={t.close} onPress={leave} />
       </View>
 
       {!shownPhoto ? (
@@ -541,7 +543,8 @@ export default function AddPiece() {
               <Pressable
                 key={g}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: g === type }}
+                accessibilityState={{ checked: g === type }}
+                aria-checked={g === type}
                 onPress={() => setType(g)}
                 style={[styles.typeChip, g === type && styles.typeOn]}>
                 <Garment type={g} color={color.hex} size={40} />
@@ -555,7 +558,7 @@ export default function AddPiece() {
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceName}
           </Txt>
-          <TextInput value={name} onChangeText={setName} maxLength={48} style={styles.input} placeholderTextColor={C.textFaint} />
+          <TextInput accessibilityLabel={t.pieceName} value={name} onChangeText={setName} maxLength={48} style={styles.input} placeholderTextColor={C.textFaint} />
 
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceColor}: {color.name}
@@ -567,7 +570,8 @@ export default function AddPiece() {
                   key={label + hx}
                   accessibilityRole="radio"
                   accessibilityLabel={label}
-                  accessibilityState={{ selected: color.hex === hx }}
+                  accessibilityState={{ checked: color.hex === hx }}
+                  aria-checked={color.hex === hx}
                   onPress={() => setColor({ hex: hx, name: label })}
                   style={[styles.colorDot, { backgroundColor: hx }, color.hex === hx && styles.colorOn]}>
                   {detected && hx === detected.hex && <Feather name="zap" size={12} color="#fff" />}
@@ -593,7 +597,7 @@ export default function AddPiece() {
                 icon="layers"
                 kind="ghost"
                 onPress={() => {
-                  router.back();
+                  leave();
                   router.navigate({ pathname: '/', params: { anchor: existing.id } });
                 }}
               />

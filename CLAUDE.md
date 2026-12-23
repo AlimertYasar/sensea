@@ -13,7 +13,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Gereksiz dosya yok:** Rehber, özet ya da not için `.md` dosyası oluşturma; proje klasörünü doldurma. Talimatları sohbette ver.
 - **Maliyetler TL olarak:** Maliyet sorulduğunda Türk lirası olarak söyle; güncel kuru araştır.
 - **Arayüz testi:** Ekranları iPhone 13 (390×844) ve iPhone 17 Pro Max (440×956) boyutlarında, açık ve koyu temada dene. iPhone SE yeterli değil.
-- **Bitmeden önce:** "Bitti" demeden önce `tsc`, `eslint` ve `pytest` çalıştır, ekranları kendin kontrol et.
+- **Bitmeden önce:** "Bitti" demeden önce `tsc`, `eslint`, `pytest` ve ilgili E2E testlerini (`e2e/`) çalıştır, ekranları kendin kontrol et.
 
 ## Güvenlik kuralları (kesin)
 
@@ -107,7 +107,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Taşıma (`normalizeEntry`): eski favori → kaydedildi + beğenildi (aynı kombindeki beğenmeme yerine kaydetme korunur), eski beğeni → Kaydedilenler, beğenmeme aynen kalır. Persist `migrate` (v13) ve senkronla gelen her kayıtta çalışır; D1'de şema değişikliği yok (kayıtlar `user_data` içinde JSON).
 - **İlk açılış tanıtımı (`components/Intro.tsx`, `onboarding.tsx` 0. adım):** Kaydırılan 3 sayfa (duygudan kombine, gardırop + model üzerinde dene "Premium Plus" notuyla, duygu takvimi). Üstte dil seçimi ve "Geç" (stil seçimine geçer), altta noktalar, "Devam"/"Başla" ve "Zaten hesabım var". Ardından 3 ayar adımı (stil, kesim + ad, hava/hatırlatma). Işık sabit durur, yalnızca sayfalar kayar; kısa ekranda örnek küçülür. Model fotoğrafı `assets/intro-model.webp` (`tryon/unisex.jpg`'den).
 - **Yardım ve iletişim (`settings/help`):** Profil > Diğer'de; sık sorular (`helpFaq`) ve `EXPO_PUBLIC_CONTACT_EMAIL` adresine e-posta düğmesi (adres yoksa bölüm gizli). Aynı bölümde "Kullanım Koşulları" bağlantısı. Limit rakamı yazma, paywall'a yönlendir.
+- **Oturumlar ve engel:** Şifre değişince o cihaz dışındaki bütün oturumlar kapanır. Engelli hesap her giriş yolunda (şifre, Google, Apple, kod) 403 `ACCOUNT_BLOCKED` alır ve uygulama nedenini söyler; admin panelinde işlemi olmasa da listede kalır ki engeli kaldırılabilsin. Açılamayan hesap (adres kullanımda, kısa şifre) ağın günlük hesap hakkını yemez.
+- **Plan önbelleği (`account.applyTier`, `storeTier`):** Uygulamadaki `tier`, mağazanın bu açılışta söylediği plan ile hesabın kendi planından yüksek olanıdır. Eski önbellek tek başına plan vermez: süresi biten davet ödülü ya da hediye plan uygulamada da biter.
 - **Hesap bağlama (`accounts.social`, `_claim_email`):** E-postayla açılan hesabın adresi doğrulanmış sayılmaz (`users.email_verified`). Aynı e-postanın sahibi Google/Apple ile girince hesap ona geçer: eski şifre silinir, açık oturumlar kapanır, yanıtta `password_removed: true` döner ve uygulama bunu söyler. Google/Apple ile açılan hesap ve e-postaya gelen kodla şifre sıfırlayan doğrulanmış sayılır; onların şifresi korunur.
+- **Yeniden oluştur:** Aynı isteği tekrarlar: metin, etkinlik, o güne özel stil (`entry.todayStyle`), seçilen gardırop parçası (`entry.anchors`) ve görünüm modu. Görsel kendiliğinden çekilmez (hak harcamasın).
 - **"Neden bu kombin" (`why_colors` + `why_pieces`):**
   - Claude her kombin için iki kısa bölüm yazar: Renkler (renk–duygu çağrışımı, doygunluk–uyarılma, açıklık–hoşluk; "uyumlu" duyguyu yansıtır, "moral yükselt" daha açık/orta doygun tonlara yönelir) ve Parçalar (hava, etkinlik, kesim/doku, rahatlık, renk dengesi).
   - Dil dürüst: ortalama eğilim, sağlık/terapi iddiası yok, çalışma adı yazılmaz. Kaynaklar uygulamada "Kaynaklar" açılırında (Jonauskaite 2020, Wilms & Oberfeld 2018, Valdez & Mehrabian 1994).
@@ -117,6 +120,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Oylama sayfası (`/s/<id>`, `admin.share_page`) ve "Arkadaşlarına sor":**
   - Sayfa: büyük model fotoğrafı (yoksa duygu bandı + parça renkleri şeridinden oluşan kombin kartı), yatay kaydırılan parça kartları, iki büyük oy düğmesi. Kombin başlığı bilerek gösterilmez.
   - Oydan sonra teşekkür, animasyonlu yüzde çubukları ("Giysin %75 · 9 oy"), toplam oy ve "Sen de dene" (davet kodlu bağlantı). Açık/koyu tema `prefers-color-scheme`, Geist, uygulama renkleri. Aynı tarayıcıdan daha önce oy verildiyse doğrudan sonuçlar açılır.
+  - Parça değişince ya da sayfanın 30 günü dolunca sonraki "Arkadaşlarına sor" yeni bir bağlantı açar.
   - Uygulamadaki "Arkadaşlarına sor" düğmesi (Sonuç'ta "Bunu giydim"in yanında) aynı çubukları altında gösterir (`AskFriends` > `VoteBars`).
 - **Gardırop ürün fotoğrafı (`images.product_photo`, Plus):**
   - Gardırop fotoğrafı aynı kıyafetin beyaz fonda, insansız (yüz/el/askı yok), düz serilmiş ya da görünmez mankenli, ütülenmiş gibi e-ticaret fotoğrafına dönüşür. Stil cümleleri `render_pieces` ile ortak (`PACKSHOT_FRAME`, `PACKSHOT_STYLE`).
@@ -199,6 +203,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Yüzeyler: paneller radius 20, üstten ışık (`lit(C)`: üstte 1px `edge` çizgisi + yumuşak gölge, paper2→paper3 gradyan; `Panel` bileşeni). Düğmeler ve haplar tam yuvarlak; birincil düğme 52px (`BUTTON_H`). Seçili segment kabarık "metal" kapak (`SegmentItem`, metalHi→metalLo). Okunan bölümlerde kutu yerine 1px çizgi. `Sheet` = alt sayfa (Bugün'de Etkinlik/Stil seçimi).
   - İkonlar Feather (20–22 px). Gardırop ikonu `components/HangerIcon.tsx`. Dokunma alanı en az 44px.
   - Renkleri `useColors()` ve `makeStyles` ile kullan, ham hex ve sabit `#fff` yazma.
+  - Erişilebilirlik: web `accessibilityState`'i yok sayar; seçili/işaretli/açık durumunu `aria-selected` / `aria-checked` / `aria-expanded` ile de yaz. Sayfa kapatırken `router.back()` yerine `goBack()` (`src/lib/openTab.ts`) kullan; yenilenmiş ya da bağlantıyla açılmış sayfada geri gidecek yer yoktur.
 - **Parça fotoğrafları (`components/garments.tsx`, sahibinin kararı: çizim yok, gerçek kumaş fotoğrafı):**
   - `Garment({type, color, size, tight?})`, `memo`'lu. 32 türün her biri iki katman (`mobile/assets/garments/`, 440 px webp, eşleme `src/lib/garmentPhotos.ts`): `<tür>-cloth` parçanın silueti, uygulamada parçanın rengine boyanır; `<tür>-light` kıvrımlar, parlamalar ve rengi değişmeyen yerler (taban, metal, cam). Boyama cihazda, ücretsiz. Çok koyu renkler biraz açılır (`clothColour`).
   - Boyama `components/Cloth.tsx` (telefonda expo-image `tintColor`) ve `Cloth.web.tsx` (web'de CSS mask).
@@ -236,6 +241,16 @@ npm test                                   # saf mantık testleri (planlayıcı,
 npx expo start
 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 EXPO_PUBLIC_DEV_TIER=plus npx expo export -p web --output-dir /tmp/webdist   # yerel web derlemesi
 ```
+
+```bash
+# E2E (e2e/ içinde): gerçek API + gerçek web derlemesi, tarayıcıda. Anahtarsız çalışır, ücretsizdir.
+cd e2e && npm install && npx playwright install chromium   # ilk kez
+npm run build                                              # mobil kod her değiştiğinde web derlemesini yenile
+npm test                                                   # hepsi (~4 dk); tek dosya: npm test -- wardrobe
+E2E_SHOTS=/tmp/shots npm test -- layout                    # her ekranın görüntüsü (iki boyut, iki tema, TR/EN)
+```
+
+E2E notları: API boş bir SQLite ile 8123'te, web 8124'te açılır (`E2E_PYTHON` ile Python seçilir). Hava durumu ve çalışan fotoğraf servisi yanıtları testte taklit edilir; Claude/fal kalitesi, Google/Apple girişi, mağaza ödemesi ve telefona özel davranışlar burada denenmez. Hesap, plan, sayaç ve hazır kayıt kurma yardımcıları `e2e/lib/fixtures.mjs`'de. `service.spec.js` (bakım modu) API'yi herkese kapattığı için en son ve tek başına çalışır. Yeni özellik ya da hata düzeltmesi kendi senaryosuyla gelir.
 
 ```bash
 # EAS (mobile/ içinde)

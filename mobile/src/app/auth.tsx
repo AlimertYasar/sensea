@@ -235,6 +235,7 @@ export default function Auth() {
               value={name}
               onChangeText={setName}
               placeholder={t.namePlaceholder}
+              accessibilityLabel={t.yourName}
               placeholderTextColor={C.textFaint}
               autoCapitalize="words"
               autoComplete="given-name"
@@ -365,6 +366,7 @@ export default function Auth() {
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: agree }}
+          aria-checked={agree}
           onPress={() => setAgree((v) => !v)}
           hitSlop={4}
           style={styles.consent}>

@@ -1,0 +1,13 @@
+{
+  "name": "sensea-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node lib/build-web.mjs",
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

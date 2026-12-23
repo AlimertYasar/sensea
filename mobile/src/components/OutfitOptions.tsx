@@ -132,6 +132,7 @@ export function OccasionPicker({ value, onPick }: { value: Occasion; onPick: (o:
             key={o}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
+            aria-checked={on}
             onPress={() => {
               tap();
               onPick(o);
@@ -188,6 +189,7 @@ export function TodayStylePicker({
             key={o.key ?? 'mine'}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
+            aria-checked={on}
             accessibilityLabel={`${o.name}. ${o.desc}`}
             onPress={() => {
               tap();

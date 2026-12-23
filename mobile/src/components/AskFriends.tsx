@@ -3,7 +3,7 @@ import type React from 'react';
 import { Animated, Easing, Platform, Share, StyleSheet, View } from 'react-native';
 
 import { Button, Txt } from '@/components/ui';
-import { API_URL, createShare, shareVotes } from '@/lib/api';
+import { API_URL, ApiError, createShare, shareVotes } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { resizeToBase64 } from '@/lib/media';
 import { fmt, useLocale, useT } from '@/lib/i18n';
@@ -33,14 +33,19 @@ export function AskFriends({
   const locale = useLocale();
   const name = useStore((s) => s.profile.name);
   const setShareId = useStore((s) => s.setShareId);
-  const sid = entry.shares?.[index];
+  const [gone, setGone] = useState<string | null>(null); // that page has expired (kept 30 days)
+  const shared = entry.shares?.[index];
+  const sid = shared === gone ? undefined : shared;
   const [busy, setBusy] = useState(false);
   const [votes, setVotes] = useState<{ up: number; down: number } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    if (sid) shareVotes(sid).then((v) => live && setVotes(v)).catch(() => {});
+    if (sid)
+      shareVotes(sid)
+        .then((v) => live && setVotes(v))
+        .catch((e) => live && e instanceof ApiError && e.code === 'gone' && setGone(sid));
     return () => {
       live = false;
     };

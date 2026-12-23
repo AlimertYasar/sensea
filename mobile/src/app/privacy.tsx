@@ -1,7 +1,7 @@
-import { router } from 'expo-router';
 
+import { goBack } from '@/lib/openTab';
 import { PrivacyContent } from '@/components/PrivacyContent';
 
 export default function Privacy() {
-  return <PrivacyContent onClose={() => (router.canGoBack() ? router.back() : router.replace('/'))} />;
+  return <PrivacyContent onClose={() => goBack()} />;
 }
