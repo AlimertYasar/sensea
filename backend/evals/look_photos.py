@@ -70,6 +70,20 @@ LOOKS: dict[str, str] = {
 }
 
 
+# Small brand-like marks the model drew anyway, painted over in the app's 660x880 files: (x, y, half width, half height[, dx, dy]);
+# next to an edge the cloth dx, dy away is copied over instead of blending.
+# They belong to the shots of 23 December 2026: drop a line when its photo is retaken.
+RETOUCH: dict[str, list[tuple[int, ...]]] = {
+    "m-sporty-gym": [(411, 195, 10, 7)],
+    "w-sporty-run": [(400, 424, 3, 4, -10, 0)],
+    "m-casual-shirt": [(372, 219, 4, 6)],
+    "w-sporty-studio": [(185, 375, 4, 10)],
+    "m-sporty-run": [(417, 533, 5, 7, 0, -17)],
+    "w-street-hoodie": [(380, 60, 2, 4, -5, 0)],
+    "w-street-puffer": [(403, 209, 14, 9)],
+}
+
+
 def prompt(key: str) -> str:
     return (
         f"Full-body e-commerce catalogue photograph of an adult {WHO[key[0]]}, a professional fashion model, wearing "
@@ -110,6 +124,22 @@ async def shoot(keys: list[str], out: Path, limit: int) -> None:
     print(f"{made} made, about ${made * 0.03:.2f}")
 
 
+def retouch(im, spots: list[tuple[int, ...]]):
+    import cv2  # pip install opencv-python-headless
+    import numpy as np
+    from PIL import Image
+
+    a = np.array(im)
+    mask = np.zeros(a.shape[:2], np.uint8)
+    for x, y, w, h, *shift in spots:
+        if shift:
+            dx, dy = shift
+            a[y - h : y + h + 1, x - w : x + w + 1] = a[y + dy - h : y + dy + h + 1, x + dx - w : x + dx + w + 1].copy()
+            continue
+        mask[y - h : y + h + 1, x - w : x + w + 1] = 255
+    return Image.fromarray(cv2.inpaint(a, mask, 4, cv2.INPAINT_TELEA))
+
+
 def build(src: Path) -> None:
     from PIL import Image
 
@@ -120,6 +150,8 @@ def build(src: Path) -> None:
             print(key, "missing")
             continue
         im = Image.open(photo).convert("RGB").resize((660, 880), Image.LANCZOS)
+        if key in RETOUCH:
+            im = retouch(im, RETOUCH[key])
         im.save(APP_DIR / f"{key}.webp", "WEBP", quality=80, method=6)
     print(f"{sum(f.stat().st_size for f in APP_DIR.glob('*.webp')) // 1024} KB in {APP_DIR}")
 
