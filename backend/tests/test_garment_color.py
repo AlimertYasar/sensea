@@ -57,6 +57,14 @@ def test_colour_comes_from_the_photo_but_neutrals_and_misses_stay_as_named():
     assert true_colour(NAVY, None) == NAVY
 
 
+def test_real_readings_that_went_wrong():
+    """Colours from the 2026-12-23 run on real photos (named, measured)."""
+    assert true_colour("#2F6F7E", "#6C6D69") == "#2F6F7E"  # petrol check averaged to grey
+    hoodie = [true_colour(n, m) for n, m in (("#C8B28F", "#766055"), ("#C8B49A", "#614A3B"), ("#C2AD8E", "#5B463A"))]
+    assert all(delta_e(a, b) < 0.06 for a in hoodie for b in hoodie)  # one dim photo, one colour
+    assert true_colour("#2E4A62", "#345066") == "#314D63"  # a well-lit photo still counts fully
+
+
 def test_shot_is_pulled_to_the_colour_and_white_stays_white():
     out = match_shot(_shot("#252E40"), BLUE)
     assert delta_e("#%02X%02X%02X" % out.getpixel((150, 200)), BLUE) < 0.03
@@ -81,6 +89,15 @@ def test_tag_uses_the_measured_colour(monkeypatch):
     monkeypatch.setattr(llm, "call_tool", answer)
     res = asyncio.run(llm.tag_with_llm(_b64(_photo()), "tr"))
     assert res.color_hex == true_colour(NAVY, measure(_b64(_photo()), ON)) != NAVY
+
+
+def test_patterned_piece_keeps_the_named_colour(monkeypatch):
+    async def answer(**kw):
+        return {"is_garment": True, "type": "shirt", "name": "Ekose", "color_hex": NAVY, "color_name": "Petrol",
+                "patterned": True, "fabric_points": ON, "warmth": "light"}, None
+
+    monkeypatch.setattr(llm, "call_tool", answer)
+    assert asyncio.run(llm.tag_with_llm(_b64(_photo()), "tr")).color_hex == NAVY
 
 
 def test_shrink_keeps_the_wanted_colour():
