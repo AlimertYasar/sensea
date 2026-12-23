@@ -45,6 +45,12 @@ const AUTH_CODES = new Set([
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
 ]);
 
+/** Told when a request finds the server unreachable, failing or closed for maintenance (lib/serviceWatch.ts looks closer). */
+let onTrouble: () => void = () => {};
+export const setTroubleListener = (cb: () => void) => {
+  onTrouble = cb;
+};
+
 async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000, signal?: AbortSignal): Promise<T> {
   const token = getToken();
   const controller = new AbortController();
@@ -68,6 +74,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
       signal: controller.signal,
     });
   } catch {
+    if (!signal?.aborted) onTrouble();
     throw new ApiError(signal?.aborted ? 'cancelled' : 'network');
   } finally {
     clearTimeout(timer);
@@ -78,6 +85,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   try {
     detail = (await res.json()).detail ?? '';
   } catch {}
+  if (detail === 'MAINTENANCE' || res.status === 502 || res.status === 504 || (res.status === 503 && !detail)) onTrouble();
   if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode);
   if (res.status === 401 && detail === 'AUTH_REQUIRED') {
     if (token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)

@@ -193,7 +193,7 @@ table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{hei
 </style></head><body><main>
 <h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>
 <form id="f"><input id="key" type="password" placeholder="Panel anahtarı (SENSEA_ADMIN_KEY)" autocomplete="current-password"><button>Aç</button></form>
-<div id="err" class="err"></div><div id="out"></div><div id="rep"></div><div id="rev"></div><div id="act"></div>
+<div id="err" class="err"></div><div id="mnt"></div><div id="out"></div><div id="rep"></div><div id="rev"></div><div id="act"></div>
 <script>
 const $=s=>document.querySelector(s);let key=localStorage.getItem('sensea-admin')||'';
 if(key){$('#key').value=key;load()}
@@ -201,11 +201,23 @@ $('#f').onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();localStorage.
 async function load(){$('#err').textContent='';
  const r=await fetch('/admin/api/stats',{headers:{'X-Admin-Key':key}});
  if(!r.ok){$('#err').textContent=r.status===404?'Anahtar yanlış ya da panel kapalı.':'Sunucu hatası ('+r.status+'). Sunucu uyanıyorsa biraz bekleyip tekrar dene.';return}
- render(await r.json());loadRep();showRev();loadAct()}
+ render(await r.json());loadMnt();loadRep();showRev();loadAct()}
 async function loadAct(){const r=await fetch('/admin/api/activity',{headers:{'X-Admin-Key':key}});if(r.ok)renderAct(await r.json())}
 async function block(id,b){if(!confirm(b?'Bu hesap engellensin mi? Oturumu kapanır ve tekrar giremez.':'Engel kaldırılsın mı?'))return;
  await fetch('/admin/api/block',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,blocked:b})});loadAct()}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const field='width:100%;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);padding:10px 12px;font:inherit;resize:vertical';
+async function loadMnt(){const r=await fetch('/admin/api/maintenance',{headers:{'X-Admin-Key':key}});
+ if(r.ok)showMnt(await r.json());else $('#mnt').innerHTML='<h2>Bakım modu</h2><div class="card err">Durum okunamadı ('+r.status+').</div>'}
+function showMnt(m){$('#mnt').innerHTML='<h2>Bakım modu · '+(m.on?'<span style="color:#C0392B">açık</span>':'kapalı')+'</h2><div class="card"'+(m.on?' style="border-color:#C0392B"':'')+'>'+
+ '<p class="muted" style="margin:0 0 12px">'+(m.on?'Başlangıç: '+ago(m.since)+'. Uygulamayı kimse kullanamıyor; bu panel çalışmaya devam ediyor.':'Açınca herkes uygulama yerine logo ve aşağıdaki yazıyı görür. Kapatınca uygulama en geç yarım dakikada kendiliğinden geri gelir.')+'</p>'+
+ '<label class="muted" for="mTr" style="font-size:12.5px">Yazı (Türkçe)</label><textarea id="mTr" rows="2" maxlength="200" placeholder="Kısa bir bakımdayız, birazdan döneceğiz." style="'+field+'">'+esc(m.tr)+'</textarea>'+
+ '<label class="muted" for="mEn" style="font-size:12.5px;display:block;margin-top:8px">Yazı (İngilizce)</label><textarea id="mEn" rows="2" maxlength="200" placeholder="We’re doing a little maintenance. We’ll be right back." style="'+field+'">'+esc(m.en)+'</textarea>'+
+ '<p class="muted" style="font-size:12.5px;margin:6px 0 12px">Boş bırakırsan kutuda soluk görünen hazır yazı çıkar.</p>'+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap">'+(m.on?'<button onclick="setMnt(false)">Bakımı bitir</button><button onclick="setMnt(true,true)" style="background:none;color:var(--tx);border:1px solid var(--ln)">Yazıyı güncelle</button>':'<button onclick="setMnt(true)" style="background:#C0392B;color:#fff">Bakımı başlat</button>')+'</div><div id="mErr" class="err"></div></div>'}
+async function setMnt(on,textOnly){if(on&&!textOnly&&!confirm('Bakım başlasın mı? Bitirene kadar uygulamayı kimse kullanamaz.'))return;
+ const r=await fetch('/admin/api/maintenance',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({on,tr:$('#mTr').value,en:$('#mEn').value})}).catch(()=>null);
+ if(r&&r.ok)showMnt(await r.json());else $('#mErr').textContent='Kaydedilemedi'+(r?' ('+r.status+')':'')+'. Tekrar dene.'}
 async function loadRep(){const r=await fetch('/admin/api/reports',{headers:{'X-Admin-Key':key}});if(r.ok)renderRep((await r.json()).reports)}
 async function resolveRep(id,v){await fetch('/admin/api/reports/resolve',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,resolved:v})});loadRep()}
 function renderRep(list){const why={inappropriate:'Uygunsuz',broken:'Yanlış / bozuk görsel',other:'Diğer'},what={image:'Görsel',text:'Açıklama'};
