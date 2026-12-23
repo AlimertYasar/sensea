@@ -66,6 +66,8 @@ export function useGenerate() {
         rec,
         favorite: null,
         mode,
+        ...(styleOverride ? { todayStyle: styleOverride } : {}),
+        ...(anchors.length ? { anchors } : {}),
       };
       addEntry(entry);
       track(anchors.length ? 'anchor_outfit' : 'recommend');

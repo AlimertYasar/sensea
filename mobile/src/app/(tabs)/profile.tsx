@@ -231,7 +231,7 @@ const useStyles = makeStyles((C) =>
     identity: { flexDirection: 'row', alignItems: 'center', gap: S.lg, marginTop: S.sm },
     avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
     avatarText: { ...T.h1 },
-    tier: {
+    tier: { minHeight: 36, justifyContent: 'center',
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: R.chip,

@@ -159,8 +159,15 @@ async def activity(q, free_budget: int) -> dict:
     budget_used = await q("SELECT n FROM usage WHERE user='all' AND kind='free_render_day' AND period=?",
                           (datetime.now(timezone.utc).strftime("%Y-%m-%d"),))
     blocked = await q("SELECT id, email FROM users WHERE blocked=1", ())
+    # a blocked account makes no requests, so it would drop off the list and could never be unblocked: always show it
+    shown, top = {u["id"]: u for u in users}, users[:60]
+    listed = {u["id"] for u in top}
+    top += [shown.get(b["id"]) or {
+        "id": b["id"], "email": b["email"] or b["id"], "created": None, "blocked": True,
+        "today": {k: 0 for k in KINDS}, "total_24h": 0, "total_7d": 0, "peak_hour": 0, "networks": 0, "last": None,
+        "flags": []} for b in blocked if b["id"] not in listed]
     return {
-        "generated": now, "users": users[:60], "hours": hours,
+        "generated": now, "users": top, "hours": hours,
         "shared_networks": [{"net": ip[:8], "accounts": len(us)} for ip, us in
                             sorted(shared.items(), key=lambda kv: -len(kv[1]))[:10]],
         "free_renders_today": int(budget_used[0]["n"]) if budget_used else 0, "free_budget": free_budget,
@@ -240,8 +247,8 @@ function ago(ts){const m=Math.round((Date.now()/1000-ts)/60);return m<1?'şimdi'
 function renderAct(a){const max=Math.max(1,...a.hours);
  const bars=a.hours.map((v,h)=>'<div title="'+h+':00 · '+v+'" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:'+(v/max*110)+'px;background:#3F49D8;border-radius:3px;min-height:2px"></div><span style="font-size:10px;color:var(--t2)">'+(h%3===0?h:'')+'</span></div>').join('');
  const pct=Math.round(a.free_renders_today/Math.max(1,a.free_budget)*100);
- const row=u=>'<tr'+(u.flags.length?' style="background:rgba(192,57,43,.08)"':'')+'><td style="text-align:left"><b>'+u.email+'</b>'+(u.blocked?' <span class="tag">engelli</span>':'')+
-  (u.flags.length?'<div style="color:#C0392B;font-size:12.5px">⚠ '+u.flags.join(' · ')+'</div>':'')+'<div class="muted" style="font-size:12.5px">Son işlem '+ago(u.last)+' · '+u.networks+' ağ</div></td>'+
+ const row=u=>'<tr'+(u.flags.length?' style="background:rgba(192,57,43,.08)"':'')+'><td style="text-align:left"><b>'+esc(u.email)+'</b>'+(u.blocked?' <span class="tag">engelli</span>':'')+
+  (u.flags.length?'<div style="color:#C0392B;font-size:12.5px">⚠ '+u.flags.join(' · ')+'</div>':'')+'<div class="muted" style="font-size:12.5px">'+(u.last?'Son işlem '+ago(u.last):'Son 7 günde işlem yok')+' · '+u.networks+' ağ</div></td>'+
   '<td>'+u.today.recommend+'</td><td>'+u.today.swap+'</td><td>'+u.today.render+'</td><td>'+u.total_24h+'</td><td>'+u.total_7d+'</td><td>'+u.peak_hour+'</td>'+
   '<td>'+(u.id.startsWith('u_')?'<button class="sm" data-id="'+u.id+'" data-b="'+(u.blocked?0:1)+'" onclick="block(this.dataset.id,this.dataset.b==1)">'+(u.blocked?'Engeli kaldır':'Engelle')+'</button>':'')+'</td></tr>';
  $('#act').innerHTML='<h2>Güvenlik · son 7 gün</h2><div class="grid">'+
@@ -269,7 +276,7 @@ function render(d){$('#f').style.display='none';$('#when').textContent='Son gün
  k('Bugün kombin',d.outfits_today)+k('30 günde kombin',d.outfits_30d)+k('Premium',d.tiers.premium)+k('Premium Plus',d.tiers.plus,n(d.web_subscribers)+' web aboneliği')+'</div>'+
  '<h2>Son 30 gün</h2><div class="card">'+chart(d.series)+'</div>'+
  '<div class="two"><div><h2>Davetler</h2><div class="card"><table><tr><td>Toplam davet</td><td>'+n(d.invites.total)+'</td></tr><tr><td>İlk kombinini yapan</td><td>'+n(d.invites.qualified)+'</td></tr>'+
- d.invites.top.map(t=>'<tr><td class="muted">'+t.who+'</td><td>'+t.qualified+' / '+t.invited+'</td></tr>').join('')+'</table></div></div>'+
+ d.invites.top.map(t=>'<tr><td class="muted">'+esc(t.who)+'</td><td>'+t.qualified+' / '+t.invited+'</td></tr>').join('')+'</table></div></div>'+
  '<div><h2>Ürün fotoğrafı · 30 gün</h2><div class="card"><table><tr><td>Toplam deneme</td><td>'+n(pt)+'</td></tr><tr><td colspan="2">ürün fotoğrafı: ucuz model %'+pp(pr.cheap)+', yedek %'+pp(pr.fallback)+', başarısız %'+pp(pr.failed)+'</td></tr></table></div>'+
  '<h2>Son 7 günde olaylar</h2><div class="card"><table>'+(d.events_7d.length?d.events_7d.map(e=>'<tr><td>'+(names[e.name]||e.name)+'</td><td>'+n(e.n)+'</td></tr>').join(''):'<tr><td class="muted">Henüz yok</td><td></td></tr>')+'</table></div></div></div>'}
 </script></main></body></html>"""

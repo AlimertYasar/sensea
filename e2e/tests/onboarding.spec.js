@@ -1,0 +1,139 @@
+// First run: introduction, set-up, the outfit without an account, signing up, signing in.
+import { PASSWORD, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
+
+const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
+
+async function signUp(page, email, { invite } = {}) {
+  await page.getByLabel('E-posta', { exact: true }).fill(email);
+  await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
+  if (invite) {
+    await btn(page, /Davet kodun var mı/).click();
+    await page.getByLabel('Davet kodu').fill(invite);
+  }
+  await expect(btn(page, 'Hesap oluştur')).toBeDisabled();
+  await page.getByRole('checkbox').click({ position: { x: 12, y: 12 } });
+  await btn(page, 'Hesap oluştur').click();
+}
+
+test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kombini hesaba taşınır', async ({ page }) => {
+  await seed(page, fresh);
+  await open(page);
+  await expect(text(page, 'Nasıl hissettiğini giy.')).toBeVisible();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Duygu takvimin.')).toBeInViewport();
+  await btn(page, 'Başla').click();
+
+  await expect(text(page, 'Hangi stiller sana yakın?')).toBeVisible();
+  await page.getByRole('checkbox', { name: /Minimal/ }).click();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await page.getByRole('textbox').filter({ visible: true }).fill('Ece');
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Gününe göre ayarlayalım')).toBeVisible();
+  await btn(page, /Başla|Devam/).last().click();
+
+  // one outfit without an account
+  await expect(text(page, 'Bir cümleyle nasıl hissettiğini yaz').first()).toBeVisible();
+  await page.getByRole('textbox').filter({ visible: true }).fill('Bugün çok mutluyum');
+  await btn(page, 'Kombinimi göster').click();
+  await expect(btn(page, 'Hesap aç')).toBeVisible({ timeout: 20_000 });
+  await expect(btn(page, 'Değiştir'), 'no swaps for a guest').toHaveCount(0);
+  await btn(page, 'Hesap aç').click();
+
+  const email = newEmail();
+  await signUp(page, email);
+  await expect(tab(page, 'index')).toBeVisible({ timeout: 20_000 });
+  await expect(text(page, 'Son kombinlerin')).toBeVisible();
+
+  const { json } = await api('/v1/auth/login', { body: { email, password: PASSWORD } });
+  await expect
+    .poll(async () => (await api('/v1/sync', { token: json.token })).json.items.filter((i) => i.k.startsWith('e:')).length, { message: 'the trial outfit is in the account' })
+    .toBe(1);
+  expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true });
+});
+
+test('tanıtım geçilebilir ve İngilizceye çevrilebilir', async ({ page }) => {
+  await seed(page, fresh);
+  await open(page);
+  await page.getByRole('tab', { name: 'English' }).click();
+  await expect(text(page, 'Nasıl hissettiğini giy.')).toHaveCount(0);
+  await btn(page, 'Skip').click();
+  await expect(page.getByRole('checkbox', { name: /Casual/ })).toBeVisible();
+});
+
+test('denemesi bitmiş misafir hesap açmaya yönlendirilir', async ({ page }) => {
+  const { installId } = await seed(page, { profile: { trialDone: false } });
+  await api('/v1/trial', { install: installId, body: { text: 'Mutluyum', locale: 'tr' } });
+  await open(page);
+  await expect(text(page, /Bugünkü deneme hakkın kullanılmış/)).toBeVisible();
+  await btn(page, /Hesap aç/).click();
+  await expect(text(page, 'Hesabını oluştur')).toBeVisible();
+});
+
+test('kayıt formu yanlış bilgiyi açıklar', async ({ page }) => {
+  const other = await register();
+  await seed(page);
+  await open(page);
+  await signUp(page, other.email);
+  await expect(text(page, 'Bu e-postayla zaten bir hesap var. Giriş yapmayı dene.')).toBeVisible();
+});
+
+test('davet koduyla kayıt sayılır', async ({ page }) => {
+  const host = await register();
+  const { code } = (await api('/v1/invite', { token: host.token })).json;
+  await seed(page);
+  await open(page, `/?ref=${code}`);
+  await expect(text(page, `Davet kodu: ${code}`), 'the code of the link is filled in').toBeVisible();
+  await page.getByLabel('E-posta', { exact: true }).fill(newEmail());
+  await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox').click({ position: { x: 12, y: 12 } });
+  await btn(page, 'Hesap oluştur').click();
+  await expect(tab(page, 'index')).toBeVisible({ timeout: 20_000 });
+  const stats = (await api('/v1/invite', { token: host.token })).json;
+  expect(stats.invited).toBe(1);
+});
+
+test('giriş: yanlış şifre açıklanır, doğru şifre günlüğü geri getirir', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  await api('/v1/sync', { token: u.token, body: { items: [{ k: `e:${e.id}`, v: e, mtime: Date.now() }] } });
+  await seed(page);
+  await open(page);
+  await btn(page, 'Giriş yap').click();
+  await expect(text(page, 'Tekrar hoş geldin')).toBeVisible();
+  await page.getByLabel('E-posta', { exact: true }).fill(u.email);
+  await page.getByLabel('Şifre', { exact: true }).fill('yanlis-sifre');
+  await btn(page, 'Giriş yap').click();
+  await expect(text(page, 'E-posta ya da şifre hatalı.')).toBeVisible();
+  await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
+  await btn(page, 'Göster').click();
+  await expect(page.getByLabel('Şifre', { exact: true })).not.toHaveAttribute('type', 'password');
+  await btn(page, 'Giriş yap').click();
+  await expect(btn(page, /Uyumlu Ton, Mutlu/)).toBeVisible({ timeout: 20_000 });
+});
+
+test('engellenen hesap girişte bunu görür', async ({ page }) => {
+  const u = await register();
+  sql('UPDATE users SET blocked = 1 WHERE id = ?', u.id);
+  await seed(page);
+  await open(page);
+  await btn(page, 'Giriş yap').click();
+  await page.getByLabel('E-posta', { exact: true }).fill(u.email);
+  await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
+  await btn(page, 'Giriş yap').click();
+  await expect(text(page, /Bu hesap kapatıldı/)).toBeVisible();
+});
+
+test('oturum sunucuda kapanınca giriş ekranı gelir, yazılanlar kaybolmaz', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  await seed(page, { user: u, entries: [e] });
+  await open(page);
+  await api('/v1/auth/logout', { token: u.token, body: {} });
+  await page.reload();
+  await ready(page);
+  await expect(btn(page, /^(Giriş yap|Hesap oluştur)$/).first()).toBeVisible({ timeout: 20_000 });
+  expect((await saved(page)).entries).toHaveLength(1);
+});

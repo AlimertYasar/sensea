@@ -38,6 +38,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
             key={s}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: on }}
+            aria-checked={on}
             onPress={() => toggle(s)}
             style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && { opacity: 0.85 }]}>
             <View style={styles.preview}>

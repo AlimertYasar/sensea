@@ -8,7 +8,7 @@ import { capsulePlan, type Look } from '@/lib/capsule';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors, T } from '@/lib/theme';
+import { R, S, makeStyles, rimOf, useColors, T } from '@/lib/theme';
 import type { WardrobeItem } from '@/lib/types';
 
 /** Premium Plus: how far the wardrobe goes, sample looks, and the basic that would add the most. */
@@ -67,7 +67,7 @@ export default function Capsule() {
           </Txt>
           {plan.suggestions.map((s) => (
             <View key={s.key} style={styles.sug}>
-              <View style={[styles.swatch, { backgroundColor: s.hex }]} />
+              <View style={[styles.swatch, { backgroundColor: s.hex }, rimOf(C, s.hex)]} />
               <Txt v="body" style={{ flex: 1 }}>
                 {t.basics[s.key]}
               </Txt>
@@ -114,7 +114,7 @@ const useStyles = makeStyles((C) =>
     big: { ...T.display, color: C.text },
     block: { marginTop: S.xl, paddingTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
     sug: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.line },
-    swatch: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: C.line },
+    swatch: { width: 32, height: 32, borderRadius: 8 },
     look: { width: 150, padding: S.sm, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, gap: 3 },
     lookGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginVertical: 4 },
     lookImg: { width: 63, height: 63, borderRadius: 8, backgroundColor: C.bg },

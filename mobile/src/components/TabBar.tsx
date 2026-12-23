@@ -55,6 +55,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         accessibilityRole="tab"
         accessibilityLabel={spoken}
         accessibilityState={{ selected: on }}
+        aria-selected={on}
         onPress={press}
         style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}>
         <View style={[styles.word, on && { borderBottomColor: C.ink }]}>
@@ -78,6 +79,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         accessibilityRole="tab"
         accessibilityLabel={t.tabToday}
         accessibilityState={{ selected: home.on }}
+        aria-selected={home.on}
         onPress={home.press}
         style={({ pressed }) => [styles.logo, pressed && { opacity: 0.6 }]}>
         <LogoMark width={36} color={home.on ? undefined : C.ink} />

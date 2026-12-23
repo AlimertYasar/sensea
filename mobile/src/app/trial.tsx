@@ -14,7 +14,7 @@ import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
 import { outfitWeather } from '@/lib/weather';
 
@@ -99,7 +99,7 @@ export default function Trial() {
         <View style={{ marginTop: S.lg, gap: 6 }}>
           {wornOrder(outfit.items).map((it, i) => (
             <View key={i} style={styles.piece}>
-              <View style={[styles.dot, { backgroundColor: it.color_hex }]} />
+              <View style={[styles.dot, { backgroundColor: it.color_hex }, rimOf(C, it.color_hex)]} />
               <Txt v="body" style={{ flex: 1 }} numberOfLines={1}>
                 {it.name}
               </Txt>
@@ -185,7 +185,7 @@ const useStyles = makeStyles((C) =>
     },
     login: { alignSelf: 'center', marginTop: S.xl, paddingVertical: 6 },
     piece: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
-    dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: C.line },
+    dot: { width: 14, height: 14, borderRadius: 7 },
     cta: { marginTop: S.xl, padding: S.lg, gap: S.md, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   }),
 );

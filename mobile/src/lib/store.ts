@@ -52,6 +52,8 @@ interface State {
   /** "plan tomorrow": one plan per day, up to 7 days ahead (synced as t:<date>) */
   plans: Plan[];
   tier: Tier; // cached; the server always re-checks
+  /** what the store said since the app opened (null = nothing yet); `tier` is the higher of this and the account's own */
+  storeTier: Tier | null;
   hydrated: boolean;
   setProfile: (p: Partial<Profile>) => void;
   setTier: (t: Tier) => void;
@@ -130,6 +132,7 @@ export const useStore = create<State>()(
       wardrobe: [],
       plans: [],
       tier: 'free',
+      storeTier: null,
       hydrated: false,
       setProfile: (p) =>
         set((s) => {
@@ -142,7 +145,7 @@ export const useStore = create<State>()(
         // a tier granted to the account by hand wins over a lower store subscription
         const granted = useSession.getState().account?.granted_tier;
         const rank = { free: 0, premium: 1, plus: 2 } as const;
-        set({ tier: granted && rank[granted] > rank[tier] ? granted : tier });
+        set({ storeTier: tier, tier: granted && rank[granted] > rank[tier] ? granted : tier });
       },
       addEntry: (e) => set((s) => ({ entries: [e, ...s.entries].slice(0, MAX_ENTRIES) })),
       toggleHeart: (id, idx) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? toggleHeart(e, idx) : e)) })),
@@ -203,7 +206,10 @@ export const useStore = create<State>()(
             // the other pieces' shots still match: keep them, forget only the swapped one
             const pieces = { ...(e.pieces ?? {}) };
             if (pieces[oi]) pieces[oi] = pieces[oi].map((p, j) => (j === ii ? null : p));
-            return { ...e, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces };
+            // friends voted on the outfit as it was: the next "ask" makes a new page
+            const shares = { ...(e.shares ?? {}) };
+            delete shares[oi];
+            return { ...e, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces, shares };
           }),
         })),
       clearHistory: () => set({ entries: [] }),
@@ -222,6 +228,7 @@ export const useStore = create<State>()(
           wardrobe: [],
           plans: [],
           tier: 'free',
+          storeTier: null,
           // keep this phone's language and look, and don't show the welcome steps again
           profile: { ...DEFAULT_PROFILE, locale: s.profile.locale, appearance: s.profile.appearance, onboarded: true, trialDone: true },
         })),

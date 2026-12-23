@@ -1,0 +1,226 @@
+// Bugün and the result: from a sentence to an outfit, and everything one can do with it.
+import { api, btn, entryFor, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, tab, test, text, used } from '../lib/fixtures.mjs';
+
+const field = (page) => page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true });
+
+test('duygu yazılır, kombin çıkar, günlüğe düşer', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page);
+  await expect(btn(page, 'Kombinimi oluştur')).toBeDisabled();
+  await btn(page, 'Yorgun').click();
+  await btn(page, 'Kaygılı').click();
+  await expect(field(page)).toHaveValue(/^Yorgun.*, .*kayg/i);
+  await makeOutfit(page, 'Bugün çok mutluyum');
+  await expect(page.getByRole('heading', { name: 'Mutlu' })).toBeVisible();
+  await expect(text(page, 'Neden bu kombin')).toBeVisible();
+  await page.getByRole('tab', { name: 'Moral yükselt' }).click();
+  await expect(text(page, 'Ruh Hali Yükselt').first()).toBeVisible();
+  await btn(page, 'Geri').click();
+  await expect(field(page)).toHaveValue('');
+  await tab(page, 'journal').click();
+  await expect(btn(page, /Mutlu, 1 kayıt/)).toBeVisible();
+});
+
+test('etkinlik ve bugünkü stil isteğe geçer', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page);
+  await btn(page, /^Etkinlik/).click();
+  await page.getByRole('dialog').getByText('İş / okul').click();
+  await btn(page, /^Etkinlik: İş/).waitFor();
+  await btn(page, /^Stil/).click();
+  await page.getByRole('dialog').getByText('Klasik').click();
+  await btn(page, /^Stil: Klasik/).waitFor();
+  const asked = page.waitForRequest('**/v1/recommend');
+  await makeOutfit(page);
+  expect((await asked).postDataJSON()).toMatchObject({ occasion: 'work', style: 'classic' });
+  // "make again" asks for the same thing
+  const again = page.waitForRequest('**/v1/recommend');
+  await btn(page, /Yeniden oluştur/).click();
+  expect((await again).postDataJSON()).toMatchObject({ occasion: 'work', style: 'classic', text: 'Bugün çok mutluyum' });
+  await expect.poll(async () => (await saved(page)).entries.length).toBe(2);
+});
+
+test('yeniden oluştur gardırop modunu korur', async ({ page }) => {
+  const u = await register({ tier: 'plus' });
+  const e = await entryFor(u, { mode: 'wardrobe' });
+  await seed(page, { user: u, entries: [e] });
+  await open(page, `/result/${e.id}`);
+  await btn(page, /Yeniden oluştur/).click();
+  await expect.poll(async () => (await saved(page)).entries.length).toBe(2);
+  expect((await saved(page)).entries[0].mode).toBe('wardrobe');
+});
+
+test('kalp kaydeder, giydim ve önerme işaretlenir, silinince geri gelmez', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  await seed(page, { user: u, entries: [e] });
+  await open(page, `/result/${e.id}`);
+  const now = async () => (await saved(page)).entries[0];
+  await btn(page, 'Kaydet').click();
+  await expect(btn(page, 'Kaydedildi')).toBeVisible();
+  await expect.poll(now).toMatchObject({ favorite: 0, feedback: { 0: 'like' } });
+  await btn(page, 'Bunu giydim').click();
+  await expect.poll(async () => (await now()).worn).toBe(0);
+  await btn(page, 'Daha fazla').click();
+  await btn(page, 'Bunu bana önerme').click();
+  await expect.poll(now).toMatchObject({ favorite: null, feedback: { 0: 'dislike' } });
+  await expect(btn(page, 'Kaydet')).toBeVisible();
+
+  page.on('dialog', (d) => d.accept());
+  await btn(page, /Bu girişi sil/).click();
+  await expect.poll(async () => (await saved(page)).entries.length).toBe(0);
+  await expect.poll(async () => (await api('/v1/sync', { token: u.token })).json.items.find((i) => i.k === `e:${e.id}`)?.v).toBeNull();
+  await open(page);
+  await page.waitForTimeout(1500); // a sync round
+  expect((await saved(page)).entries).toHaveLength(0);
+});
+
+test('parça değiştirilir; açıklama ve eski oylama bağlantısı da yenilenir', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  e.shares = { 0: 'eski-baglanti' };
+  await seed(page, { user: u, entries: [e] });
+  await open(page, `/result/${e.id}`);
+  await btn(page, 'Değiştir').first().click();
+  await expect.poll(async () => JSON.stringify((await saved(page)).entries[0].rec.outfits[0].items)).not.toBe(JSON.stringify(e.rec.outfits[0].items));
+  await expect(btn(page, 'Arkadaşlarına sor'), 'friends must vote on the new outfit').toBeVisible();
+  expect((await saved(page)).entries[0].shares?.[0]).toBeUndefined();
+});
+
+test('açıklama bildirilir', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  await seed(page, { user: u, entries: [e] });
+  await open(page, `/result/${e.id}`);
+  await btn(page, /Açıklamayı bildir/).click();
+  await page.getByText('Yanlış ya da anlamsız açıklama').click();
+  await page.getByLabel(/^Not/).fill('Renkler tutmuyor');
+  await btn(page, 'Gönder').click();
+  await expect(text(page, /bildirimin bize ulaştı/)).toBeVisible();
+});
+
+test('zor bir gün: destek kartı çıkar', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page);
+  await makeOutfit(page, 'Yaşamak istemiyorum');
+  await expect(text(page, 'Yalnız değilsin')).toBeVisible();
+  await expect(btn(page, /112’yi ara/)).toBeVisible();
+});
+
+test('günlük hak bitince açıklama ve Premium yolu', async ({ page }) => {
+  const u = await register();
+  used(u, 'recommend_day', 3);
+  await seed(page, { user: u });
+  await open(page);
+  await field(page).fill('Mutluyum');
+  await btn(page, 'Kombinimi oluştur').click();
+  await expect(text(page, /Bugünkü ücretsiz kombin hakkın doldu/)).toBeVisible();
+  await expect(field(page), 'the sentence stays').toHaveValue('Mutluyum');
+  await btn(page, /Premium’a geç/).click();
+  await expect(text(page, 'Sensea Premium')).toBeVisible();
+});
+
+test('internet yokken hata açıklanır, yazılan kaybolmaz', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page);
+  await page.route('**/v1/recommend', (r) => r.abort());
+  await field(page).fill('Mutluyum');
+  await btn(page, 'Kombinimi oluştur').click();
+  await expect(text(page, /Sunucuya ulaşılamadı/)).toBeVisible();
+  await expect(field(page)).toHaveValue('Mutluyum');
+  await page.unroute('**/v1/recommend');
+  await btn(page, 'Kombinimi oluştur').click();
+  await page.waitForURL(/\/result\//);
+});
+
+test.describe('hava', () => {
+  test('izin verilince soğukta mont sorulur ve kombine eklenir', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 41, longitude: 29 });
+    await mockWeather(context, { temp: 3 });
+    const u = await register();
+    await seed(page, { user: u, profile: { useWeather: true, outerwear: null } });
+    await open(page);
+    await expect(page.getByLabel(/^Hava: 3°/)).toBeVisible();
+    await expect(text(page, /mont ya da ceket ekleyelim mi/)).toBeVisible();
+    await btn(page, 'Evet').click();
+    const asked = page.waitForRequest('**/v1/recommend');
+    await makeOutfit(page);
+    expect((await asked).postDataJSON()).toMatchObject({ weather: { temp_c: 3 }, prefs: { outerwear: true } });
+    const { entries } = await saved(page);
+    expect(entries[0].rec.outfits[0].items.map((i) => i.slot)).toContain('outer');
+  });
+
+  test('izin verilmezse kombin havasız üretilir', async ({ page }) => {
+    const u = await register();
+    await seed(page, { user: u, profile: { useWeather: true, locationAsked: false } });
+    await open(page);
+    const asked = page.waitForRequest('**/v1/recommend');
+    await makeOutfit(page);
+    expect((await asked).postDataJSON().weather ?? null).toBeNull();
+    expect((await saved(page)).profile).toMatchObject({ useWeather: false, locationAsked: true });
+  });
+});
+
+test('akşam sorusu cevaplanır', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  await seed(page, { user: u, entries: [e] });
+  await open(page, '/?ask=1');
+  await expect(text(page, 'Bugünkü kombin nasıldı?')).toBeVisible();
+  await btn(page, /Çok iyiydi/).click();
+  await expect(text(page, 'Teşekkürler, not ettik.')).toBeVisible();
+  await expect.poll(async () => (await saved(page)).entries[0]).toMatchObject({ worn: 0, asked: true, feedback: { 0: 'like' } });
+});
+
+test('olmayan sayfa ve olmayan kombin çıkmaz sokak değildir', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page, '/boyle-bir-sayfa-yok');
+  await btn(page, 'Ana sayfaya dön').click();
+  await expect(field(page)).toBeVisible();
+  await open(page, '/result/yok');
+  await btn(page, 'Kapat').click();
+  await expect(field(page)).toBeVisible();
+});
+
+test.describe('gerçekçi görsel', () => {
+  test('ücretsiz haftada 3; bitince 7 gün deneme teklifi, bir kez', async ({ page }) => {
+    const u = await register();
+    const e = await entryFor(u);
+    used(u, 'render_week', 2);
+    await seed(page, { user: u, entries: [e] });
+    await open(page, `/result/${e.id}`);
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {})).toEqual(['0']);
+    await page.getByRole('tab', { name: 'Moral yükselt' }).click();
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect(text(page, 'Bu haftaki ücretsiz görsellerin bitti.')).toBeVisible();
+    await expect(text(page, /7 gün ücretsiz, sonra .*otomatik yenilenir/)).toBeVisible();
+    await btn(page, 'Kapat').click();
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect(text(page, 'Sensea Premium'), 'the offer comes once a week').toBeVisible();
+  });
+
+  test('Gerçekçi modunda ilk kombin kendiliğinden çekilir, ikincisi çekilmez', async ({ page }) => {
+    const u = await register({ tier: 'premium' });
+    await seed(page, { user: u });
+    await open(page);
+    await page.getByRole('radio', { name: /Gerçekçi/ }).click();
+    await makeOutfit(page);
+    await expect(text(page, /Bu ay 29 görsel hakkın kaldı/)).toBeVisible({ timeout: 20_000 });
+    await btn(page, 'Parçaları göster').click();
+    await btn(page, 'Fotoğrafı göster').click();
+    await page.getByRole('tab', { name: 'Moral yükselt' }).click();
+    await expect(btn(page, /Gerçekçi görsel oluştur/)).toBeVisible();
+    expect(Object.keys((await saved(page)).entries[0].renders)).toEqual(['0']);
+    await page.reload();
+    await ready(page);
+    await expect(btn(page, 'Parçaları göster'), 'the photo is still there, no new one is made').toBeVisible();
+    expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(29);
+  });
+});

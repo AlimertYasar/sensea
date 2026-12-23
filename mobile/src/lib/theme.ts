@@ -28,6 +28,7 @@ export type Palette = {
   nightInk: string; // text on the night
   nightMuted: string;
   edge: string; // the hairline of light on top of panels
+  rim: string; // outline of a colour sample that would melt into the page (see `rimOf`)
   accentEdge: string; // the same on the accent button
   shadow: string; // panel shadow colour
   scrim: string; // behind bottom sheets
@@ -74,6 +75,7 @@ const DAWN = {
   nightInk: '#EFEBE2',
   nightMuted: '#A9B2BE',
   edge: 'rgba(255,255,255,0.5)',
+  rim: '#857F76',
   accentEdge: 'rgba(255,255,255,0.35)',
   shadow: '#2A231B',
   scrim: 'rgba(19,17,15,0.38)',
@@ -101,6 +103,7 @@ const NIGHT = {
   nightInk: '#EFEBE2',
   nightMuted: '#A9B2BE',
   edge: 'rgba(255,255,255,0.08)',
+  rim: '#7A8491',
   accentEdge: 'rgba(255,255,255,0.35)',
   shadow: '#000000',
   scrim: 'rgba(0,0,0,0.62)',
@@ -291,6 +294,12 @@ export function luminance(hex: string) {
 export function inkOn(hex: string) {
   const l = luminance(hex);
   return (l + 0.05) / (luminance(DAWN.ink) + 0.05) >= 1.05 / (l + 0.05) ? DAWN.ink : '#FFFFFF';
+}
+/** Outline for a colour sample (dot, bar, cap): visible when the colour nearly matches the page, e.g. white by day, black at night. */
+export function rimOf(C: Palette, hex: string) {
+  const [a, b] = [luminance(hex), luminance(C.paper2)];
+  const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  return { borderWidth: 1, borderColor: contrast < 1.35 ? C.rim : 'transparent' } as const;
 }
 export const readableOn = (hex: string) => (luminance(hex) > 0.42 ? '#141414' : '#FFFFFF');
 export const withAlpha = (hex: string, a: number) =>

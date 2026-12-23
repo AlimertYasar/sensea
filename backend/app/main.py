@@ -967,6 +967,8 @@ def _auth_guard(request: Request, x_sensea_key: str | None) -> str | None:
 
 
 async def _session_reply(u: dict, created: bool = False) -> dict:
+    if u.get("blocked"):  # every way in (Google/Apple, a reset code), not only the password
+        raise AuthError("ACCOUNT_BLOCKED", 403)
     return {"token": await accounts().new_session(u["id"]), "user": Accounts.public(u), "created": created,
             "password_removed": bool(u.get("password_removed"))}
 
@@ -981,7 +983,12 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
     ip = _auth_guard(request, x_sensea_key)
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u = await accounts().register(body.email, body.password, body.name, body.consent)
+    try:
+        u = await accounts().register(body.email, body.password, body.name, body.consent)
+    except AuthError:  # no account was opened (address taken, password too short): the network keeps its turn
+        if ip:
+            await usage().give_back(f"ip:{ip}", "signup_day")
+        raise
     await accounts().attach_invite(u["id"], body.invite)
     await usage().log(f"u:{u['id']}", "signup", ip)
     return await _session_reply(u, created=True)
@@ -1069,6 +1076,7 @@ async def account_password(body: PasswordIn, request: Request, x_sensea_key: str
     if u.get("pw"):
         await accounts().login(u.get("email") or "", body.current or "")  # raises LOGIN_FAILED if wrong
     await accounts().set_password(u["id"], body.password)
+    await accounts().end_all_sessions(u["id"], keep=_bearer(request))  # whoever knew the old password is out
 
 
 @app.post("/v1/account/delete", status_code=204)

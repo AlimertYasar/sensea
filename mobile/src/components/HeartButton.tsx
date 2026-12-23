@@ -26,6 +26,7 @@ export function HeartButton({ on, onPress, label, color }: { on: boolean; onPres
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: on }}
+      aria-pressed={on}
       hitSlop={8}
       onPress={press}
       style={({ pressed }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
