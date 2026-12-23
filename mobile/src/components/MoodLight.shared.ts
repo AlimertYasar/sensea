@@ -16,6 +16,8 @@ export type MoodLightProps = {
   fadeTo?: string;
   /** false: one still frame (small cards) */
   animate?: boolean;
+  /** hold the current frame for a moment (while a page is swiped over the light), then carry on from it */
+  paused?: boolean;
   radius?: number;
   style?: StyleProp<ViewStyle>;
 };

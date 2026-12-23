@@ -58,9 +58,13 @@ function draw(ctx: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: nu
  * The feeling drawn as light: a night-blue sky with each feeling's ribbons moving very slowly over it.
  * Capped at 30 fps, paused off screen and in a background tab, one still frame under "reduce motion".
  */
-export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate = true, radius = 0, style }: MoodLightProps) {
+export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
   const C = useColors();
   const canvas = useRef<HTMLCanvasElement | null>(null);
+  const hold = useRef(false);
+  useEffect(() => {
+    hold.current = paused;
+  }, [paused]);
   const ribbons = useMemo(() => buildRibbons(moodColors(moods), seed, horizon), [moods, seed, horizon]);
 
   useEffect(() => {
@@ -87,7 +91,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate
     const loop = (now: number) => {
       raf = 0;
       if (!seen || document.hidden) return;
-      if (frameDue(last, now)) {
+      if (!hold.current && frameDue(last, now)) {
         t += now - last > 200 ? 1000 / 30 : now - last;
         last = now;
         draw(ctx, ribbons, w, h, t);
