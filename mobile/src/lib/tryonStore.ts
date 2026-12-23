@@ -6,13 +6,14 @@ import { ApiError, tryOnPieces, type ApiErrorCode, type TryonWorn } from './api'
 import { resizeToBase64, wardrobePhoto } from './media';
 import { reportError } from './monitoring';
 import { useStore } from './store';
-import { lookKey, planStep, tryonPhoto } from './tryon';
+import { lookKey, planStep, type Step, tryonPhoto } from './tryon';
 import type { Fit, Locale, TryonVerdict, WardrobeItem } from './types';
 
 export interface Look {
   pieces: WardrobeItem[];
   image: string | null; // null: the bare model
   verdicts: TryonVerdict[];
+  fit?: Fit; // whose model it is drawn on; unknown for a look opened from "My outfits"
 }
 
 const BARE: Look = { pieces: [], image: null, verdicts: [] };
@@ -20,7 +21,7 @@ const BARE: Look = { pieces: [], image: null, verdicts: [] };
 interface TryonState {
   look: Look;
   past: Look[]; // for "undo"
-  made: Record<string, Look>; // every look drawn so far, so going back to one is free and instant
+  made: Record<string, Look>; // by `madeKey`: every look drawn so far, so going back to one is free and instant
   target: WardrobeItem[] | null; // being drawn now
   left: number | null;
   error: ApiErrorCode | null;
@@ -29,6 +30,15 @@ interface TryonState {
 
 const START: TryonState = { look: BARE, past: [], made: {}, target: null, left: null, error: null, savedId: null };
 export const useTryon = create<TryonState>()(() => START);
+
+const madeKey = (pieces: WardrobeItem[], fit?: Fit) => `${fit}:${lookKey(pieces)}`;
+
+/** The drawing it takes to get to `to`; null when it was drawn before. A profile change brings the other model: start anew. */
+export function stepTo(to: WardrobeItem[], fit: Fit, { look, made }: Pick<TryonState, 'look' | 'made'>): Step<WardrobeItem> | null {
+  const otherModel = !!look.fit && look.fit !== fit;
+  if (!to.length || made[madeKey(to, fit)] || (!otherModel && lookKey(to) === lookKey(look.pieces))) return null;
+  return planStep(otherModel ? [] : look.pieces, to);
+}
 
 let run: AbortController | null = null;
 
@@ -44,7 +54,7 @@ function show(look: Look, keepPast = true) {
   useTryon.setState({
     look,
     past: keepPast ? [...s.past, s.look].slice(-30) : s.past,
-    made: look.image ? { ...s.made, [lookKey(look.pieces)]: look } : s.made,
+    made: look.image ? { ...s.made, [madeKey(look.pieces, look.fit)]: look } : s.made,
     error: null,
     savedId: null,
   });
@@ -78,15 +88,15 @@ const plain = (w: WardrobeItem): TryonWorn => ({ slot: w.slot, type: w.type, col
 /** Dresses the model in exactly `to`. A look drawn before (or the bare model) comes back at once, without a drawing. */
 export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale) {
   const { look, made, target } = useTryon.getState();
-  if (target || lookKey(to) === lookKey(look.pieces)) return;
+  if (target) return;
   if (!to.length) return show(BARE);
-  const known = made[lookKey(to)];
-  if (known) return show(known);
+  const known = made[madeKey(to, fit)];
+  const step = stepTo(to, fit, { look, made });
+  if (!step) return known && known !== look ? show(known) : undefined;
 
   const mine = new AbortController();
   run = mine;
   useTryon.setState({ target: to, error: null });
-  const step = planStep(look.pieces, to);
   try {
     const [base, ...photos] = await Promise.all([
       step.over && look.image ? resizeToBase64(look.image, 768, 0.92) : null,
@@ -108,7 +118,7 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale) {
     if (run !== mine) return; // cancelled, or signed out
     const kept = look.verdicts.filter((v) => step.worn.some((w) => w.id === v.id));
     useTryon.setState({ target: null, left: r.remaining });
-    show({ pieces: to, image: r.image, verdicts: [...kept, ...r.pieces] });
+    show({ pieces: to, image: r.image, verdicts: [...kept, ...r.pieces], fit: look.fit || !step.over ? fit : undefined });
   } catch (e) {
     if (run !== mine) return;
     const code = e instanceof ApiError ? e.code : 'server';

@@ -13,8 +13,8 @@ import { saveJpeg } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { newId, useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
-import { LAYERS, type Layer, layerOf, lookKey, planStep, toggle, tryonEntry, tryonPhoto } from '@/lib/tryon';
-import { cancelDress, dress, startOver, undo, useTryon } from '@/lib/tryonStore';
+import { LAYERS, type Layer, layerOf, lookKey, toggle, tryonEntry, tryonPhoto } from '@/lib/tryon';
+import { cancelDress, dress, startOver, stepTo, undo, useTryon } from '@/lib/tryonStore';
 import type { WardrobeItem } from '@/lib/types';
 
 /**
@@ -51,7 +51,7 @@ export function TryOnTab() {
   const list = items.filter((w) => layerOf(w) === layer);
 
   // a look drawn before costs nothing; otherwise one credit for every three pieces to put on
-  const cost = (to: WardrobeItem[]) => (!to.length || made[lookKey(to)] || lookKey(to) === lookKey(look.pieces) ? 0 : planStep(look.pieces, to).drawings);
+  const cost = (to: WardrobeItem[]) => stepTo(to, fit, { look, made })?.drawings ?? 0;
   const [short, setShort] = useState<number | null>(null);
   const go = (to: WardrobeItem[]) => {
     const need = cost(to);
