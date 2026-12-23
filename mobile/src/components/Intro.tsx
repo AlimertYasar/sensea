@@ -1,0 +1,332 @@
+import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
+import { useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { EMOTION_COLOR } from '@/lib/catalog';
+import { fmt, useLocale, useT } from '@/lib/i18n';
+import type { Mood } from '@/lib/moodLight';
+import { useStore } from '@/lib/store';
+import { inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
+import type { EmotionKey } from '@/lib/types';
+import { Garment } from './garments';
+import { MoodLight } from './MoodLight';
+import { Tray } from './Tray';
+import { Button, GlowDot, Panel, tap, Txt } from './ui';
+
+// The first thing a new user sees: three pages to swipe through (feeling -> outfit, wardrobe, journal).
+// The night and its light stay still behind them; only the pages move.
+
+const PAGES = 3;
+const BAR = 56; // language and skip
+
+const MIX: Mood[] = [
+  { key: 'excited', share: 0.6 },
+  { key: 'tired', share: 0.4 },
+];
+
+export function Intro({
+  page,
+  onPage,
+  onDone,
+  onLogin,
+}: {
+  page: number;
+  onPage: (n: number) => void;
+  onDone: () => void;
+  /** "I already have an account"; hidden when signed in */
+  onLogin?: () => void;
+}) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const still = useReducedMotion();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [w, setW] = useState(0);
+  const scroller = useRef<ScrollViewInstance>(null);
+  // the example gives way on short screens, so the text and the button always fit
+  const artH = Math.max(210, Math.min(380, Math.round(height * (height < 740 ? 0.37 : 0.42))));
+  // room for the light between the top bar and the example, when there is any
+  const sky = Math.max(S.sm, Math.min(76, Math.round(height * 0.09) - (height < 740 ? 56 : 0)));
+  // the night ends behind the example, so the text always sits on the page colour
+  const lightH = insets.top + BAR + sky + artH;
+
+  const go = (n: number) => {
+    scroller.current?.scrollTo({ x: n * w, animated: !still });
+    onPage(n);
+  };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const n = Math.max(0, Math.min(PAGES - 1, Math.round(e.nativeEvent.contentOffset.x / w)));
+    if (n !== page) onPage(n);
+  };
+
+  const pages = [
+    { title: t.obTitle1, body: t.obBody1, art: <FeelingArt height={artH} /> },
+    { title: t.introWardrobeTitle, body: t.introWardrobeBody, note: t.plus, art: <WardrobeArt height={artH} /> },
+    { title: t.introJournalTitle, body: t.introJournalBody, art: <JournalArt height={artH} /> },
+  ];
+  const last = page === PAGES - 1;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.paper }}>
+      <StatusBar style="light" />
+      <MoodLight moods={MIX} seed={11} horizon={0.32} height={lightH} fadeTo={C.paper} style={[styles.light, { height: lightH }]} />
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
+        <View style={styles.top}>
+          <LanguageSwitch night />
+          {!last && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                tap();
+                onDone();
+              }}
+              style={({ pressed }) => [styles.skip, pressed && { opacity: 0.6 }]}>
+              <Txt v="bodySemi" color={C.nightInk}>
+                {t.introSkip}
+              </Txt>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+          {w > 0 && (
+            <ScrollView
+              ref={scroller}
+              horizontal
+              pagingEnabled
+              contentOffset={{ x: page * w, y: 0 }}
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={onScroll}>
+              {pages.map((p, i) => (
+                <View
+                  key={i}
+                  style={{ width: w }}
+                  aria-hidden={i !== page}
+                  accessibilityElementsHidden={i !== page}
+                  importantForAccessibility={i === page ? 'auto' : 'no-hide-descendants'}>
+                  <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.page, { paddingTop: sky }]}>
+                    {p.art}
+                    <Txt v="display" accessibilityRole="header" style={{ marginTop: S.xl }}>
+                      {p.title}
+                    </Txt>
+                    <Txt v="body" color={C.muted} style={{ marginTop: S.md }}>
+                      {p.body}
+                    </Txt>
+                    {p.note && (
+                      <Txt v="smallSemi" color={C.accent} style={{ marginTop: S.sm }}>
+                        {p.note}
+                      </Txt>
+                    )}
+                  </ScrollView>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
+        <View style={styles.footer}>
+          <View style={styles.dots}>
+            {pages.map((_, i) => (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityLabel={fmt(t.introPage, { n: i + 1 })}
+                accessibilityState={{ selected: i === page }}
+                onPress={() => go(i)}
+                style={styles.dotHit}>
+                <View style={[styles.dot, i === page && styles.dotOn]} />
+              </Pressable>
+            ))}
+          </View>
+          <Button label={last ? t.start : t.next} onPress={() => (last ? onDone() : go(page + 1))} />
+          {onLogin && (
+            <Pressable accessibilityRole="button" onPress={onLogin} style={styles.login}>
+              <Txt v="smallSemi" color={C.accent}>
+                {t.haveAccount}
+              </Txt>
+            </Pressable>
+          )}
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+/** TR / EN, on the page or on the night. */
+export function LanguageSwitch({ night }: { night?: boolean }) {
+  const C = useColors();
+  const styles = useStyles();
+  const locale = useLocale();
+  const setProfile = useStore((s) => s.setProfile);
+  return (
+    <View style={[styles.lang, night && styles.langNight]} accessibilityRole="tablist">
+      {(['tr', 'en'] as const).map((l) => {
+        const on = locale === l;
+        return (
+          <Pressable
+            key={l}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={l === 'tr' ? 'Türkçe' : 'English'}
+            hitSlop={8}
+            onPress={() => setProfile({ locale: l })}
+            style={[styles.langItem, on && (night ? styles.langOnNight : styles.langOn)]}>
+            <Txt v="smallSemi" color={night ? (on ? C.nightInk : C.nightMuted) : on ? C.text : C.textFaint}>
+              {l.toUpperCase()}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const OUTFIT = [
+  { type: 'jacket', color: '#D9CBB0' },
+  { type: 'knit', color: '#E58A4E' },
+  { type: 'jeans', color: '#2F3A4F' },
+  { type: 'sneakers', color: '#F2EEE8' },
+];
+
+/** What you write, the feelings it holds, and the outfit they turn into. */
+function FeelingArt({ height }: { height: number }) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  const cell = Math.min(110, (height - 118) / 2);
+  return (
+    <Panel padded={false} style={[styles.art, { height }]}>
+      <View style={{ padding: S.lg, gap: S.sm }}>
+        <Txt v="lead" numberOfLines={2} maxFontSizeMultiplier={1.15}>
+          {t.demoQuote}
+        </Txt>
+        <View style={styles.mix}>
+          {MIX.map((m) => (
+            <View key={m.key} style={styles.mixItem}>
+              <GlowDot color={EMOTION_COLOR[m.key as EmotionKey]} size={10} />
+              <Txt v="tiny" color={C.muted} maxFontSizeMultiplier={1.2}>
+                {t.emotion[m.key as EmotionKey]}
+              </Txt>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Tray style={styles.tray}>
+        {OUTFIT.map((p) => (
+          <View key={p.type} style={styles.half}>
+            <Garment type={p.type} color={p.color} size={cell} tight />
+          </View>
+        ))}
+      </Tray>
+    </Panel>
+  );
+}
+
+const CLOSET = [
+  { type: 'cardigan', color: '#7C8F6B' },
+  { type: 'tshirt', color: '#F1EDE4' },
+  { type: 'trousers', color: '#8A6F55' },
+  { type: 'loafers', color: '#4A2F22' },
+  { type: 'shirt', color: '#8FB0CC' },
+  { type: 'bag', color: '#B4532F' },
+];
+
+/** Pieces of a wardrobe next to the model they are tried on. */
+function WardrobeArt({ height }: { height: number }) {
+  const styles = useStyles();
+  const cell = Math.min(84, (height - 28) / 3);
+  return (
+    <Panel padded={false} style={[styles.art, { height, flexDirection: 'row' }]}>
+      <Tray style={styles.tray}>
+        {CLOSET.map((p) => (
+          <View key={p.type} style={styles.half}>
+            <Garment type={p.type} color={p.color} size={cell} tight />
+          </View>
+        ))}
+      </Tray>
+      <Image source={require('../../assets/intro-model.webp')} style={{ width: '42%', height: '100%' }} contentFit="cover" contentPosition="top" />
+    </Panel>
+  );
+}
+
+// a sample month: the feeling of each day, '' = nothing written
+const MONTH = (
+  'calm,happy,,excited,tired,happy,calm,,anxious,sad,calm,happy,excited,happy,confident,,tired,calm,calm,happy,' +
+  'excited,angry,,calm,happy,confident,happy,,calm,excited,'
+).split(',') as (EmotionKey | '')[];
+
+/** A month of the journal's calendar, each day in the colour of its feeling. */
+function JournalArt({ height }: { height: number }) {
+  const C = useColors();
+  const styles = useStyles();
+  const size = Math.min(40, (height - 2 * S.lg - 4 * 8) / 5);
+  return (
+    <Panel padded={false} style={[styles.art, styles.month, { height }]}>
+      {[0, 1, 2, 3, 4].map((week) => (
+        <View key={week} style={styles.week}>
+          {Array.from({ length: 7 }, (_, i) => {
+            const n = week * 7 + i;
+            if (n >= MONTH.length) return <View key={i} style={{ width: size, height: size }} />;
+            const k = MONTH[n];
+            const color = k ? EMOTION_COLOR[k] : null;
+            return (
+              <View
+                key={i}
+                style={[
+                  styles.day,
+                  { width: size, height: size, borderRadius: size / 2 },
+                  color && { backgroundColor: color, shadowColor: color, shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
+                ]}>
+                <Txt v="small" color={color ? inkOn(color) : C.muted} maxFontSizeMultiplier={1.1}>
+                  {n + 1}
+                </Txt>
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </Panel>
+  );
+}
+
+const useStyles = makeStyles((C) =>
+  StyleSheet.create({
+    light: { position: 'absolute', left: 0, right: 0, top: 0 },
+    top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: BAR, paddingHorizontal: S.gutter },
+    skip: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+    page: { paddingHorizontal: S.gutter, paddingBottom: S.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
+    footer: { paddingHorizontal: S.gutter, paddingBottom: S.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
+    dots: { flexDirection: 'row', marginLeft: -8, marginBottom: S.xs },
+    dotHit: { paddingHorizontal: 8, height: 44, alignItems: 'center', justifyContent: 'center' },
+    dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.rule },
+    dotOn: { width: 24, backgroundColor: C.accent },
+    login: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: S.md },
+    lang: { flexDirection: 'row', backgroundColor: C.surface, borderRadius: R.chip, padding: 3 },
+    langNight: { backgroundColor: C.nightTop, borderWidth: 1, borderColor: C.nightMuted },
+    langItem: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.chip },
+    langOn: { backgroundColor: C.surfaceHigh },
+    langOnNight: { backgroundColor: withAlpha(C.nightInk, 0.18) },
+    art: { overflow: 'hidden' },
+    mix: { flexDirection: 'row', gap: S.lg },
+    mixItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    tray: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'space-evenly' },
+    half: { width: '50%', alignItems: 'center' },
+    month: { padding: S.lg, justifyContent: 'space-between' },
+    week: { flexDirection: 'row', justifyContent: 'space-between' },
+    day: { alignItems: 'center', justifyContent: 'center' },
+  }),
+);

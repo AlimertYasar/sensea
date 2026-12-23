@@ -47,6 +47,7 @@ const PAGES = [
   "settings/reminders",
   "settings/account",
   "settings/invite",
+  "settings/help",
 ];
 
 function RootLayout() {
