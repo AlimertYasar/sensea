@@ -11,7 +11,10 @@ being one of them, so with more than three pieces two of them share a photo, sid
 Claude describes the pieces first (details for the prompt), then compares the drawing with the user's photos. The cheap,
 fast model goes first; a serious fault (missing or different garment, wrong colour, another brand's logo,
 broken body) is redrawn once by the
-stronger one. Smaller differences are told to the user piece by piece instead. Image data is never logged.
+stronger one. A pullover drawn as an open jacket is one too: with a T-shirt under it the model liked to open it up to show
+the shirt (Dec 2026), so the front of every top is read from its photo, and a T-shirt that a closed top hides is only
+described, not shown to the model. Smaller differences are told to the user piece by piece
+instead. Image data is never logged.
 """
 
 from __future__ import annotations
@@ -36,7 +39,8 @@ MODELS = [m.strip() for m in os.getenv("SENSEA_TRYON_MODELS", "fal-ai/flux-2/fla
           if m.strip()]
 MAX_TRIES = 2  # the first drawing and one more after a serious fault
 PHOTOS = 3  # reference photos for the pieces; the fourth is the model
-SERIOUS = {"missing", "other_garment", "colour", "wrong_logo"}
+SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure"}
+HIDEABLE = {"tshirt", "longsleeve", "tank"}  # no collar: a closed top leaves only the neckline to see
 UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
 ASSETS = Path(__file__).parent / "assets" / "tryon"
@@ -83,17 +87,31 @@ def _covered(p: TryOnPiece, pieces: list[TryOnPiece]) -> bool:
     return layer in UPPER and any(tryon_layer(q.slot, q.type) in UPPER[UPPER.index(layer) + 1:] for q in pieces)
 
 
-def _groups(pieces: list[TryOnPiece]) -> list[list[int]]:
+def _front(p: TryOnPiece, n: int, fronts: list[str] | None) -> str:
+    """"closed", "half_zip", "full_opening" or "" (not an upper-body piece, or unknown)."""
+    if tryon_layer(p.slot, p.type) not in UPPER:
+        return ""
+    return (fronts[n] if fronts else "") or ("closed" if p.type in ("knit", "hoodie") else "")
+
+
+def _hidden(pieces: list[TryOnPiece], fronts: list[str] | None) -> set[int]:
+    """T-shirts (by index) that a pullover or half-zip covers."""
+    closed = any(tryon_layer(p.slot, p.type) == "mid" and _front(p, n, fronts) in ("closed", "half_zip")
+                 for n, p in enumerate(pieces))
+    return {n for n, p in enumerate(pieces) if closed and p.type in HIDEABLE}
+
+
+def _groups(pieces: list[TryOnPiece], hidden: set[int] = frozenset()) -> list[list[int]]:
     """Which pieces (by index) share a reference photo: one each up to three, then pairs. A covered top shares with shoes or
     trousers, never with another top: a shirt and a sweater side by side swapped logos (Dec 2026)."""
-    if len(pieces) <= PHOTOS:
-        return [[n] for n in range(len(pieces))]
+    left = set(range(len(pieces))) - hidden
+    if len(left) <= PHOTOS:
+        return [[n] for n in sorted(left)]
     layers = [tryon_layer(p.slot, p.type) for p in pieces]
-    covered = [n for n, p in enumerate(pieces) if _covered(p, pieces)]
+    covered = [n for n in sorted(left) if _covered(pieces[n], pieces)]
     lower = sorted((n for n, x in enumerate(layers) if x not in UPPER), key=lambda n: ("shoes", "accessory", "bottom").index(layers[n]))
-    left = set(range(len(pieces)))
     pairs = []
-    for _ in range(len(pieces) - PHOTOS):
+    for _ in range(len(left) - PHOTOS):
         first = lower.pop(0)
         second = covered.pop(0) if covered else lower.pop(0) if lower else min(left - {first})
         left -= {first, second}
@@ -112,31 +130,47 @@ def _side_by_side(uris: list[str]) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def _layering(pieces: list[TryOnPiece]) -> str:
-    """"The grey hoodie goes over the white tshirt": every upper-body piece named with the one beneath it."""
-    upper = [p for p in pieces if tryon_layer(p.slot, p.type) in UPPER]
-    return " ".join(f"The {_name(b)} is worn over the {_name(a)}, which shows only where it naturally would (collar, hem)."
-                    for a, b in zip(upper, upper[1:]))
+def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
+    """Which upper-body piece goes over which, and how each one closes in its photo."""
+    upper = [(n, p) for n, p in enumerate(pieces) if tryon_layer(p.slot, p.type) in UPPER]
+    hidden, out = _hidden(pieces, fronts), []
+    for n, p in upper:
+        front = _front(p, n, fronts)
+        if tryon_layer(p.slot, p.type) in ("mid", "outer") and front in ("closed", "half_zip"):
+            out.append(f"The {_name(p)} is a pullover: its front is one closed, unbroken piece of fabric from chest to hem"
+                       + (", with only a short zip at the neck" if front == "half_zip" else ", with no zip or buttons")
+                       + ". Never draw it as an open or zip-up jacket.")
+    for (a, under), (b, over) in zip(upper, upper[1:]):
+        if a in hidden:
+            out.append(f"The {_name(under)} is under the {_name(over)}: at most a thin edge of its neckline shows, no print.")
+        elif _front(over, b, fronts) in ("closed", "half_zip"):
+            out.append(f"The {_name(over)} is worn over the {_name(under)}, of which only the collar, cuffs or hem show.")
+        else:
+            out.append(f"The {_name(over)} is worn over the {_name(under)}, which shows only where it naturally would "
+                       "(collar, open front, hem).")
+    return " ".join(out)
 
 
-def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: list[str] | None = None, fix: str = "") -> str:
+def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: list[str] | None = None, fix: str = "",
+                 fronts: list[str] | None = None) -> str:
     """The model is image 1; `groups` says which pieces are in image 2, 3 and 4."""
     lines = []
     for image, group in enumerate(groups, 2):
         for side, n in zip(("Left half of image", "Right half of image") if len(group) > 1 else ("Image",), group):
             d = (details[n] if details else "").strip().rstrip(".")
             lines.append(f"{side} {image}: the {_name(pieces[n])}" + (f" ({d})" if d else "") + ".")
-    layering = _layering(pieces)
+    layering = _layering(pieces, fronts)
     return (
         "Dress the person in image 1 in the garments shown in the other images, all of them at once. " + " ".join(lines)
         + " Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1."
         + (f" {layering}" if layering else "")
         + " The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show "
         "under or below a garment that covers them."
-        " Reproduce each garment faithfully: same colour, cut, closure, looseness, leg width, length, fabric, pattern, and "
+        " Reproduce each garment faithfully: exactly the colour seen in its photo (the colour words here are only rough), "
+        "same cut, closure, looseness, leg width, length, fabric, pattern, and "
         "the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, "
-        "belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, "
-        "blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body "
+        "zip, lining, belt, garment or accessory that is not listed. Take only the garments "
+        "from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body "
         "stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
         + (f" An earlier attempt was rejected: {fix.rstrip('.')}. Avoid exactly this." if fix else "")
     )
@@ -183,13 +217,14 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
     asked, pieces = pieces, sorted(pieces, key=_order)
     photos = [_uri(p.image_b64) for p in pieces]
     unknown = [TryOnVerdict(id=p.id) for p in asked]
-    details = None
+    details = fronts = None
     if describe:
         try:
-            details = await describe(photos, pieces)
+            details, fronts = await describe(photos, pieces) or (None, None)
         except Exception as exc:
             log.warning("try-on describe failed: %s", type(exc).__name__)
-    groups = _groups(pieces)
+    hidden = _hidden(pieces, fronts)
+    groups = _groups(pieces, hidden)
     refs = ["data:image/jpeg;base64," + base64.b64encode(stock).decode(),
             *(photos[g[0]] if len(g) == 1 else _side_by_side([photos[n] for n in g]) for g in groups)]
     best: tuple[int, str, dict] | None = None
@@ -198,7 +233,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
         for attempt in range(MAX_TRIES):
             model = MODELS[min(attempt, len(MODELS) - 1)]
             try:
-                shot = await _draw(client, model, build_prompt(pieces, groups, details, fix), refs)
+                shot = await _draw(client, model, build_prompt(pieces, groups, details, fix, fronts), refs)
             except Exception as exc:
                 error = exc
                 continue
@@ -212,6 +247,9 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                 if best and not best[2]["body"]:
                     break
                 return shot, unknown, drawn
+            # a hidden T-shirt has nothing to compare: the app says so
+            report = {**report, "pieces": [{**r, "verdict": None, "broken": "none", "note": ""} if n in hidden else r
+                                           for n, r in enumerate(report["pieces"])]}
             faults = _faults(report)
             score = len(faults) + (10 if report["body"] else 0)
             if best is None or score < best[0]:
