@@ -63,7 +63,7 @@ def use(monkeypatch, tmp_path):
             return {**r, "pieces": r["pieces"][:len(pieces)]}
 
         async def describe(photos, pieces):
-            return ["detail"] * len(pieces)
+            return ["detail"] * len(pieces), [""] * len(pieces)
 
         monkeypatch.setattr(images, "FAL_KEY", "test-key")
         monkeypatch.setattr(tryon, "_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(fal)))
@@ -97,8 +97,9 @@ def test_prompt_keeps_the_person_and_maps_each_photo():
 
 def test_prompt_layers_a_hoodie_over_a_tshirt_and_a_coat_over_both():
     white, grey, camel = (tryon._name(TryOnPiece(**p)) for p in (TEE, HOODIE, COAT))
-    p = tryon.build_prompt([TryOnPiece(**x) for x in (TEE, HOODIE, COAT)], [[0], [1], [2]])
-    assert f"The {grey} is worn over the {white}" in p and f"The {camel} is worn over the {grey}" in p
+    pieces = [TryOnPiece(**x) for x in (TEE, HOODIE, COAT)]
+    p = tryon.build_prompt(pieces, [[0], [1], [2]], fronts=["closed", "full_opening", "full_opening"])  # a zip-up hoodie
+    assert f"The {grey} is worn over the {white}" in p and "pullover" not in p and f"The {camel} is worn over the {grey}" in p
 
 
 def test_more_than_three_pieces_share_photos_the_least_visible_first():
@@ -112,6 +113,36 @@ def test_more_than_three_pieces_share_photos_the_least_visible_first():
     hat = {**SHOES, "id": "w7", "slot": "accessory", "type": "cap"}
     assert groups(COAT, SHOES, HOODIE, JEANS, TEE, hat) == [["tshirt", "sneakers"], ["hoodie", "cap"], ["coat", "jeans"]]
     assert groups(TEE, JEANS, SHOES, hat) == [["tshirt"], ["jeans"], ["sneakers", "cap"]]
+
+
+def test_a_pullover_stays_closed_and_the_tshirt_under_it_is_not_shown_to_the_model(use):
+    white, grey = (tryon._name(TryOnPiece(**p)) for p in (TEE, HOODIE))
+    fal = Fal(SHOTS[0])
+    shot, verdicts, drawn = use(fal, _report("missing", "", ""))([TEE, HOODIE, JEANS])
+    body = fal.bodies[0][1]
+    assert len(body["image_urls"]) == 3 and f"Image 2: the {grey}" in body["prompt"]  # model, hoodie, jeans
+    assert f"The {grey} is a pullover" in body["prompt"] and f"The {white} is under the {grey}: at most a thin edge" in body["prompt"]
+    assert drawn == 1 and [v.verdict for v in verdicts] == [None, "ok", "ok"]  # a covered T-shirt is never "missing"
+
+
+def test_a_collared_shirt_keeps_its_photo_under_a_half_zip():
+    ps = [TryOnPiece(**x) for x in ({**TEE, "type": "shirt"}, {**HOODIE, "type": "knit"})]
+    fronts = ["full_opening", "half_zip"]
+    assert tryon._hidden(ps, fronts) == set()
+    p = tryon.build_prompt(ps, [[0], [1]], fronts=fronts)
+    assert "only a short zip at the neck" in p and "only the collar, cuffs or hem show" in p
+
+
+def test_a_pullover_drawn_open_is_redrawn(use, monkeypatch):
+    assert use(Fal(*SHOTS), _report("", "closure", ""), OK)([TEE, HOODIE, JEANS])[0] == SHOTS[1]
+
+    async def fake(**kw):  # Claude sees the difference but shrugs it off
+        return {"body": "none", "pieces": [{"n": 1, "front_photo": "half_zip", "front_drawn": "full_opening",
+                                            "problem": "none", "broken": "none", "verdict": "ok", "note": ""}]}, {}
+    monkeypatch.setattr(llm, "call_tool", fake)
+    uri = "data:image/jpeg;base64," + PHOTO
+    p = asyncio.run(llm.check_tryon([uri], uri, [TryOnPiece(**HOODIE)], "tr"))["pieces"][0]
+    assert (p["verdict"], p["broken"]) == ("wrong", "closure") and p["note"] and "closed" in p["problem"]
 
 
 def test_a_long_note_is_cut_between_words():
