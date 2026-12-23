@@ -108,9 +108,18 @@ def test_more_than_three_pieces_share_photos_the_least_visible_first():
 
     assert groups(TEE, HOODIE, JEANS) == [["tshirt"], ["hoodie"], ["jeans"]]
     assert groups(TEE, HOODIE, JEANS, SHOES) == [["tshirt", "sneakers"], ["hoodie"], ["jeans"]]
-    assert groups(COAT, SHOES, HOODIE, JEANS, TEE) == [["tshirt", "hoodie"], ["coat"], ["jeans", "sneakers"]]
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE) == [["tshirt", "sneakers"], ["hoodie", "jeans"], ["coat"]]
     hat = {**SHOES, "id": "w7", "slot": "accessory", "type": "cap"}
-    assert sorted(map(len, groups(COAT, SHOES, HOODIE, JEANS, TEE, hat))) == [2, 2, 2]
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE, hat) == [["tshirt", "sneakers"], ["hoodie", "cap"], ["coat", "jeans"]]
+    assert groups(TEE, JEANS, SHOES, hat) == [["tshirt"], ["jeans"], ["sneakers", "cap"]]
+
+
+def test_a_long_note_is_cut_between_words():
+    assert llm._short("bordo manşet eklenmiş", 15) == "bordo manşet…" and llm._short("kısa", 15) == "kısa"
+
+
+def test_another_brands_logo_is_redrawn(use):
+    assert use(Fal(*SHOTS), _report("wrong_logo", "", ""), OK)()[0] == SHOTS[1]
 
 
 def test_draws_on_our_model_with_the_cheap_model(use):

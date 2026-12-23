@@ -606,7 +606,7 @@ TRYON_DESCRIBE_TOOL = {
         "required": ["garments"],
     },
 }
-TRYON_BROKEN = ["missing", "other_garment", "colour", "logo_or_print", "cut", "detail", "none"]
+TRYON_BROKEN = ["missing", "other_garment", "colour", "wrong_logo", "logo_or_print", "cut", "detail", "none"]
 TRYON_CHECK_TOOL = {
     "name": "compare_try_on",
     "description": "How faithful each garment on the generated model is to the user's own photo.",
@@ -640,6 +640,11 @@ def _clean(v, limit: int) -> str:
     return "" if text.lower().rstrip(".") in ("none", "ok") else text
 
 
+def _short(text: str, limit: int) -> str:
+    """Cut between words: a note that stops mid-word looks broken in the app."""
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.") + "…"
+
+
 async def describe_tryon(photos: list[str], pieces) -> list[str] | None:
     """English details (cut, pattern, logos) of each wardrobe photo, for the try-on prompt."""
     names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
@@ -658,6 +663,7 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
         "Judge what is really in the last image: a half-zip sweater that became an open jacket is wrong.\n"
         "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
+        "wrong_logo = another brand's logo, or one that belongs to another garment: always wrong; "
         "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
@@ -674,5 +680,5 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         # a fault only counts as one when the verdict agrees
         broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
         out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
-                    "problem": _clean(p.get("problem"), 160), "note": "" if verdict == "ok" else _clean(p.get("note"), 80)})
+                    "problem": _clean(p.get("problem"), 160), "note": "" if verdict == "ok" else _short(_clean(p.get("note"), 200), 90)})
     return {"pieces": out, "body": _clean(r.get("body"), 160)}

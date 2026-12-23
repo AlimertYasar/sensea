@@ -9,7 +9,8 @@ Pieces have layers: a sweater goes over a T-shirt, a jacket over both. The edit 
 being one of them, so with more than three pieces two of them share a photo, side by side.
 
 Claude describes the pieces first (details for the prompt), then compares the drawing with the user's photos. The cheap,
-fast model goes first; a serious fault (missing or different garment, wrong colour, broken body) is redrawn once by the
+fast model goes first; a serious fault (missing or different garment, wrong colour, another brand's logo,
+broken body) is redrawn once by the
 stronger one. Smaller differences are told to the user piece by piece instead. Image data is never logged.
 """
 
@@ -35,7 +36,7 @@ MODELS = [m.strip() for m in os.getenv("SENSEA_TRYON_MODELS", "fal-ai/flux-2/fla
           if m.strip()]
 MAX_TRIES = 2  # the first drawing and one more after a serious fault
 PHOTOS = 3  # reference photos for the pieces; the fourth is the model
-SERIOUS = {"missing", "other_garment", "colour"}
+SERIOUS = {"missing", "other_garment", "colour", "wrong_logo"}
 UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
 ASSETS = Path(__file__).parent / "assets" / "tryon"
@@ -45,7 +46,7 @@ STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque ligh
 
 def stock_prompt(fit: str) -> str:
     """How our own model photos were made (evals/tryon_models.py)."""
-    who = {"menswear": "man", "womenswear": "woman"}.get(fit, "woman with a short cropped haircut and an androgynous, gender-neutral look")
+    who = {"menswear": "man", "womenswear": "woman"}.get(fit, "androgynous person with soft, gender-neutral facial features, a slim build and chin-length hair")
     return (
         f"Full-body e-commerce catalogue photograph of an adult {who} in their late twenties, a professional fashion "
         f"model, wearing only basic layers: {STOCK_WEAR}. No other clothing, no jewellery, no logos, no text. Neutral "
@@ -83,15 +84,21 @@ def _covered(p: TryOnPiece, pieces: list[TryOnPiece]) -> bool:
 
 
 def _groups(pieces: list[TryOnPiece]) -> list[list[int]]:
-    """Which pieces (by index) share a reference photo: one each up to three, then pairs, starting with the ones that
-    show least on the model."""
+    """Which pieces (by index) share a reference photo: one each up to three, then pairs. A covered top shares with shoes or
+    trousers, never with another top: a shirt and a sweater side by side swapped logos (Dec 2026)."""
     if len(pieces) <= PHOTOS:
         return [[n] for n in range(len(pieces))]
     layers = [tryon_layer(p.slot, p.type) for p in pieces]
-    small = {"shoes": 2, "accessory": 1, "bottom": 3}
-    order = sorted(range(len(pieces)), key=lambda n: 0 if _covered(pieces[n], pieces) else small.get(layers[n], 4))
-    paired = 2 * (len(pieces) - PHOTOS)
-    return sorted([sorted(order[i:i + 2]) for i in range(0, paired, 2)] + [[n] for n in order[paired:]])
+    covered = [n for n, p in enumerate(pieces) if _covered(p, pieces)]
+    lower = sorted((n for n, x in enumerate(layers) if x not in UPPER), key=lambda n: ("shoes", "accessory", "bottom").index(layers[n]))
+    left = set(range(len(pieces)))
+    pairs = []
+    for _ in range(len(pieces) - PHOTOS):
+        first = lower.pop(0)
+        second = covered.pop(0) if covered else lower.pop(0) if lower else min(left - {first})
+        left -= {first, second}
+        pairs.append(sorted([first, second]))
+    return sorted(pairs + [[n] for n in left])
 
 
 def _side_by_side(uris: list[str]) -> str:
