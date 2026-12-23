@@ -18,6 +18,11 @@ on:
         description: Send to TestFlight
         type: boolean
         default: true
+      mac:
+        description: Which Mac (pick the Intel one when no Apple silicon Mac is free; it is slower)
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 
 permissions:
   contents: read
@@ -27,8 +32,8 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-26
-    timeout-minutes: 90
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 180
     env:
       UPLOAD: ${{ inputs.upload }}
       IOS_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
