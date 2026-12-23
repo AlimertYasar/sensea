@@ -272,7 +272,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 2. `.github/workflows/render-deploy.yml` değişen klasöre göre Render deploy hook'larını tetikler (`RENDER_HOOK_WEB`, `RENDER_HOOK_API`). Hook hata verirse tekrar dener; API adımı web adımı başarısız olsa da çalışır.
 3. Render Blueprint dosyası `render.yaml`. Yeni ortam değişkeni eklenirse oraya `sync: false` ile yaz ve değeri kullanıcıya Render panelinden girdir.
 4. Web derlemesi deploy'dan sonra 5 dakikaya kadar sürebilir. Telefondaki PWA eski sürümü önbellekte tutabilir; kullanıcıya uygulamayı kapatıp açmasını söyle.
-5. **iPhone (TestFlight):** GitHub > Actions > "iOS TestFlight" > Run workflow (`.github/workflows/ios-testflight.yml`). GitHub'ın Mac'inde `expo prebuild` + `xcodebuild` ile derlenir, Apple bulutta imzalar, TestFlight'a yüklenir; Mac, Xcode ya da Expo hesabı gerekmez, depo herkese açık olduğu için ücretsizdir. "Send to TestFlight" kapalıysa sadece derleme denenir. Yapı numarası çalıştırma numarasından gelir (`IOS_BUILD_NUMBER`, `app.config.ts`); sürüm `app.json`'dan. Arşiv ad hoc imzalanır (kayıtlı cihaz gerekmesin), Apple imzası dışa aktarırken atılır.
+5. **iPhone (TestFlight):** GitHub > Actions > "iOS TestFlight" > Run workflow (`.github/workflows/ios-testflight.yml`). GitHub'ın Mac'inde `expo prebuild` + `xcodebuild` ile derlenir, Apple bulutta imzalar, TestFlight'a yüklenir; Mac, Xcode ya da Expo hesabı gerekmez, depo herkese açık olduğu için ücretsizdir. "Send to TestFlight" kapalıysa sadece derleme denenir. Yapı numarası çalıştırma numarasından gelir (`IOS_BUILD_NUMBER`, `app.config.ts`); sürüm `app.json`'dan. Arşiv ad hoc imzalanır (kayıtlı cihaz gerekmesin), Apple imzası dışa aktarırken atılır. Derleme ~25 dakika sürer. "The job was not acquired by Runner" hatası GitHub'da boş Mac olmadığı anlamına gelir: yeniden çalıştır. Nisan 2027'den itibaren Apple iOS 27 SDK ister: `runs-on: xcode-27`'ye geçilmeli.
    - GitHub Secrets, zorunlu: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (Admin yetkili Team API anahtarı), `APPLE_TEAM_ID`, `EXPO_PUBLIC_APP_KEY` (Render'daki `SENSEA_APP_KEY` ile aynı).
    - İsteğe bağlı (yoksa o özellik gizli kalır): `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_RC_IOS_KEY`, `EXPO_PUBLIC_CONTACT_EMAIL`, `EXPO_PUBLIC_SENTRY_DSN`.
 
@@ -305,7 +305,7 @@ Fiyatlar ve kur değişir; kullanıcıya rakam vermeden önce güncel değerleri
 ## Bekleyen işler
 
 - **Alan adı ve e-posta:** Kendi alan adı alınınca Resend'de doğrula ve `SENSEA_MAIL_FROM`'u ayarla. Şu an şifre sıfırlama e-postası sadece sahibine gidebiliyor. Bu yapılınca e-posta doğrulaması da eklenebilir.
-- **Mağaza sürümü:** Play Console kapalı testi (12 test kullanıcısı, 14 gün), RevenueCat ürünleri (abonelikler + tüketilebilir `sensea_products_30`, `sensea_products_100`), Android OAuth istemcisi (SHA-1), ilk EAS derlemesi, App Store.
+- **Mağaza sürümü:** Play Console kapalı testi (12 test kullanıcısı, 14 gün), RevenueCat ürünleri (abonelikler + tüketilebilir `sensea_products_30`, `sensea_products_100`), Android OAuth istemcisi (SHA-1), ilk Android derlemesi, App Store (ilk TestFlight yüklemesi 23 Aralık 2026'da yapıldı; App Store Connect'teki sürüm 1.0, uygulamanınki `app.json`'da 2.2.0: yayından önce eşitle).
 - **Ürün fikirleri:**
   - Takvim/etkinlik günlerine göre hava durumunu da hesaba katan kombin (ruh hali isteğe bağlı).
   - Renk uyumu kontrolünü koda bağlamak.
