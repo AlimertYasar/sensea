@@ -25,7 +25,7 @@ import { reportError, track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
-import { lit, makeStyles, R, S, useColors } from '@/lib/theme';
+import { lit, makeStyles, rimOf, R, S, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
@@ -447,7 +447,7 @@ export default function Result() {
         <View style={styles.caps} accessibilityLabel={t.outfitColors}>
           {palette.slice(0, 5).map((p) => (
             <View key={p.hex} style={styles.capItem} accessible accessibilityLabel={p.name}>
-              <View style={[styles.cap, { backgroundColor: p.hex }]}>
+              <View style={[styles.cap, { backgroundColor: p.hex }, rimOf(C, p.hex)]}>
                 <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />
               </View>
               <Txt v="tiny" color={C.muted} numberOfLines={2} style={{ textAlign: 'center' }}>
@@ -465,7 +465,7 @@ export default function Result() {
         </Txt>
         {wornOrder(outfit.items).map((it) => [it, outfit.items.indexOf(it)] as const).map(([it, ii]) => (
           <View key={`${ii}-${it.slot}-${it.type}-${it.color_hex}`} style={styles.piece}>
-            <View style={[styles.cap, styles.pieceCap, { backgroundColor: it.color_hex }]}>
+            <View style={[styles.cap, styles.pieceCap, { backgroundColor: it.color_hex }, rimOf(C, it.color_hex)]}>
               <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>

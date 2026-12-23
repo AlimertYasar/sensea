@@ -10,7 +10,7 @@ import { TryOnTab } from '@/components/TryOnTab';
 import { Button, Screen, Segmented, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors } from '@/lib/theme';
+import { R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 import type { Slot } from '@/lib/types';
 import { wardrobeReady } from '@/lib/useGenerate';
 import { FAMILY_SWATCH } from '@/lib/prefs';
@@ -66,13 +66,13 @@ function Analysis({ a }: { a: WardrobeAnalysis }) {
       </Txt>
       <View style={styles.colourBar}>
         {a.colours.map((c) => (
-          <View key={c.family} style={{ flex: c.n, backgroundColor: FAMILY_SWATCH[c.family] }} />
+          <View key={c.family} testID={`colour-${c.family}`} style={[styles.colourPart, { flex: c.n, backgroundColor: FAMILY_SWATCH[c.family] }, rimOf(C, FAMILY_SWATCH[c.family])]} />
         ))}
       </View>
       <View style={styles.legend}>
         {a.colours.slice(0, 6).map((c) => (
           <View key={c.family} style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: FAMILY_SWATCH[c.family] }]} />
+            <View style={[styles.legendDot, { backgroundColor: FAMILY_SWATCH[c.family] }, rimOf(C, FAMILY_SWATCH[c.family])]} />
             <Txt v="tiny" color={C.textDim}>
               {t.colorNames[c.family]} {Math.round((c.n / total) * 100)}%
             </Txt>
@@ -240,7 +240,7 @@ export default function Wardrobe() {
                   contentFit={it.cutoutUri ? 'contain' : 'cover'}
                 />
                 <View style={styles.tileFoot}>
-                  <View style={[styles.dot, { backgroundColor: it.color_hex }]} />
+                  <View style={[styles.dot, { backgroundColor: it.color_hex }, rimOf(C, it.color_hex)]} />
                   <Txt v="tiny" numberOfLines={1} style={{ flex: 1 }}>
                     {it.name}
                   </Txt>
@@ -259,10 +259,11 @@ export default function Wardrobe() {
 
 const useStyles = makeStyles((C) => StyleSheet.create({
   analysis: { marginTop: S.lg, padding: S.lg, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-  colourBar: { flexDirection: 'row', height: 12, borderRadius: 4, overflow: 'hidden', marginTop: S.sm, gap: 2 },
+  colourBar: { flexDirection: 'row', height: 12, marginTop: S.sm, gap: 2 },
+  colourPart: { borderRadius: 4 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: S.sm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  legendDot: { width: 10, height: 10, borderRadius: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
   tip: { flexDirection: 'row', gap: S.sm },
   capsuleLink: { flexDirection: 'row', alignItems: 'center', marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg },
@@ -283,7 +284,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   wear: { paddingHorizontal: 8, paddingBottom: 8, paddingTop: 2 },
   mini: { width: 104, gap: 4 },
   miniPhoto: { width: 104, height: 120, borderRadius: 14, backgroundColor: C.board },
-  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: '#FFFFFF33' },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   lockedBoard: {
     marginVertical: S.xl,
     height: 150,

@@ -14,7 +14,7 @@ import { saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { newId, useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors } from '@/lib/theme';
+import { R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 
 type Exit = 'add' | 'skip';
 
@@ -230,7 +230,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                     {row.tag.name}
                   </Txt>
                   <View style={styles.meta}>
-                    <View style={[styles.dot, { backgroundColor: row.tag.color_hex }]} />
+                    <View style={[styles.dot, { backgroundColor: row.tag.color_hex }, rimOf(C, row.tag.color_hex)]} />
                     <Txt v="tiny" color={C.muted} style={{ flex: 1 }}>
                       {[t.garment[row.tag.type], row.tag.color_name, row.tag.needs_review ? t.batchReview : null].filter(Boolean).join(' · ')}
                     </Txt>
@@ -373,7 +373,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   after: { backgroundColor: '#FFFFFF' },
   busy: { ...StyleSheet.absoluteFill, backgroundColor: C.nightTop + 'C7', alignItems: 'center', justifyContent: 'center', gap: 10, padding: S.md },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: C.rule },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   badge: {
     position: 'absolute', top: S.lg, left: S.lg, flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, minHeight: 36, borderRadius: R.pill, backgroundColor: C.nightTop + 'E6',

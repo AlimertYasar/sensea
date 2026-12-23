@@ -8,7 +8,7 @@ import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { FAMILIES, FAMILY_SWATCH } from '@/lib/prefs';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, readableOn, useColors } from '@/lib/theme';
+import { F, R, S, makeStyles, readableOn, rimOf, useColors } from '@/lib/theme';
 import type { Slot } from '@/lib/types';
 
 const SLOT_ORDER: Slot[] = ['top', 'outer', 'bottom', 'one_piece', 'shoes', 'accessory'];
@@ -77,7 +77,7 @@ export default function AvoidSettings() {
                 accessibilityLabel={t.colorNames[f]}
                 onPress={() => toggle('avoidColors', f)}
                 style={[styles.colorTile, { width: tileW }]}>
-                <View style={[styles.swatch, { backgroundColor: FAMILY_SWATCH[f] }, on && styles.swatchOn]}>
+                <View style={[styles.swatch, { backgroundColor: FAMILY_SWATCH[f] }, rimOf(C, FAMILY_SWATCH[f]), on && styles.swatchOn]}>
                   {on && <Feather name="slash" size={20} color={readableOn(FAMILY_SWATCH[f])} />}
                 </View>
                 <Txt v="tiny" color={on ? C.text : C.textDim} style={on ? styles.strike : undefined} numberOfLines={1}>
@@ -140,8 +140,6 @@ const useStyles = makeStyles((C) =>
       width: 48,
       height: 48,
       borderRadius: 24,
-      borderWidth: 1,
-      borderColor: C.line,
       alignItems: 'center',
       justifyContent: 'center',
     },

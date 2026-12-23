@@ -233,3 +233,16 @@ test('Plus biten hesapta gardırop kilitlenir ama kombinler kalır', async ({ pa
   await tab(page, 'saved').click();
   await expect(page.getByRole('tab', { name: 'Tümü 2' })).toBeVisible();
 });
+
+for (const [colorScheme, family] of [['light', 'white'], ['dark', 'black']])
+  test(`renk çubuğunda zemine karışan renk çerçeveyle ayrılır (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await seed(page, {
+      user: await register({ tier: 'plus' }),
+      wardrobe: [...closet(), piece({ slot: 'shoes', type: 'boots', name: 'Siyah bot', color_hex: '#1C1C1E', color_name: 'Siyah' })],
+    });
+    await open(page, '/wardrobe');
+    const rim = (f) => page.getByTestId(`colour-${f}`).evaluate((el) => getComputedStyle(el).borderTopColor);
+    expect(await rim(family)).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await rim('blue')).toBe('rgba(0, 0, 0, 0)');
+  });
