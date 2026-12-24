@@ -118,7 +118,8 @@ class FeedIn(StyleMix):
 
 
 # ---------------------------------------------------------------- pictures
-SIZES = {"model": (720, 1080), "thumb": (360, 540), "piece": (480, 480)}
+SIZES = {"model": (720, 1080), "thumb": (360, 540), "piece": (480, 480),
+         "look": (960, 1280), "look_piece": (640, 640)}  # the last two: look_photos.py
 
 
 def _webp(im, size: tuple[int, int], quality: int) -> bytes:
