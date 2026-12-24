@@ -1,4 +1,5 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
+import { createHash } from 'node:crypto';
 import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, test, text, throughWelcome } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
@@ -330,4 +331,45 @@ test('oturum sunucuda kapanınca giriş ekranı gelir, yazılanlar kaybolmaz', a
   await ready(page);
   await expect(btn(page, /^(Giriş yap|Hesap oluştur)$/).first()).toBeVisible({ timeout: 20_000 });
   expect((await saved(page)).entries).toHaveLength(1);
+});
+
+test('şifremi unuttum: kod istenir, yanlış kod açıklanır, yeni şifreyle girilir ve eski oturumlar kapanır', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  await api('/v1/sync', { token: u.token, body: { items: [{ k: `e:${e.id}`, v: e, mtime: Date.now() }] } });
+  // no mail service here: the switch is turned on, and the code is put where the server looks for it
+  await page.route('**/v1/auth/config', (r) => r.fulfill({ json: { google: false, apple: false, reset: true } }));
+  await page.route('**/v1/auth/forgot', (r) => r.fulfill({ status: 204 }));
+  sql('INSERT OR REPLACE INTO resets (email, code, expires, tries) VALUES (?, ?, ?, 0)', u.email, createHash('sha256').update('123456').digest('hex'), Math.floor(Date.now() / 1000) + 600);
+  await seed(page);
+  await open(page);
+  await btn(page, 'Giriş yap').click();
+  await btn(page, 'Şifremi unuttum').click();
+  await page.getByLabel('E-posta', { exact: true }).fill(u.email);
+  await btn(page, 'Kod gönder').click();
+  await expect(text(page, new RegExp(`${u.email} adresine bir kod gönderdik`))).toBeVisible();
+  const go = btn(page, 'Şifreyi değiştir ve giriş yap');
+  await page.getByLabel('Yeni şifre', { exact: true }).fill('yepyeni-sifre-3');
+  await page.getByLabel('6 haneli kod').fill('99999');
+  await expect(go, 'a code has six digits').toBeDisabled();
+  await page.getByLabel('6 haneli kod').fill('999999');
+  await go.click();
+  await expect(text(page, /Kod hatalı ya da süresi dolmuş/)).toBeVisible();
+  await page.getByLabel('6 haneli kod').fill('123456');
+  await go.click();
+  await expect(btn(page, /Uyumlu Ton, Mutlu/)).toBeVisible({ timeout: 20_000 });
+  expect((await api('/v1/account', { token: u.token })).status, 'the old session is closed').toBe(401);
+  expect((await api('/v1/auth/login', { body: { email: u.email, password: PASSWORD } })).status).toBe(401);
+});
+
+test('misafir denemesi yoğunken hesap açma yolu gösterilir, yazılan kaybolmaz', async ({ page }) => {
+  await seed(page, { profile: { trialDone: false } });
+  await page.route(/\/v1\/trial$/, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 503, json: { detail: 'TRIALS_PAUSED' } }) : r.continue()));
+  await open(page);
+  const field = page.getByRole('textbox').filter({ visible: true });
+  await field.fill('Bugün çok mutluyum');
+  await btn(page, 'Kombinimi göster').click();
+  await expect(text(page, /Deneme şu an çok yoğun/)).toBeVisible();
+  await btn(page, /Hesap aç/).first().click();
+  await expect(page.getByLabel('E-posta', { exact: true })).toBeVisible();
 });
