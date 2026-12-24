@@ -14,7 +14,7 @@ import { ensurePermission } from '@/lib/notifications';
 import { openQuiz } from '@/lib/quizStore';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { BUTTON_H, F, R, S, makeStyles, useColors } from '@/lib/theme';
 import { getWeather } from '@/lib/weather';
 
 const STEPS = 2; // after the intro pages (step 0)
@@ -253,11 +253,11 @@ const useStyles = makeStyles((C) =>
     privacy: { flexDirection: 'row', gap: 10, marginTop: S.xl },
     footerRow: { flexDirection: 'row', gap: S.sm, alignItems: 'center' },
     back: {
-      width: 56,
-      height: 56,
+      width: BUTTON_H,
+      height: BUTTON_H,
       borderRadius: R.chip,
-      borderWidth: 1.5,
-      borderColor: C.line,
+      borderWidth: 1,
+      borderColor: C.outline,
       alignItems: 'center',
       justifyContent: 'center',
     },

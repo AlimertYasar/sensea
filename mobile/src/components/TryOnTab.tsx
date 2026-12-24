@@ -297,7 +297,7 @@ const useStyles = makeStyles((C) =>
     stage: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: S.lg },
     photo: { borderRadius: R.card, overflow: 'hidden', backgroundColor: C.board, alignItems: 'center', justifyContent: 'center' },
     tools: { gap: 10 },
-    tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.paper3, borderWidth: 1, borderColor: C.rule },
+    tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.outline },
     busy: { position: 'absolute', left: 10, right: 10, bottom: 10, padding: 10, borderRadius: 16, backgroundColor: C.paper, gap: 10 },
     busyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     busyPiece: { width: 36, height: 42, borderRadius: 10 },
