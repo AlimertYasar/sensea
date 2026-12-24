@@ -767,6 +767,21 @@ def _other_hue(wanted: str, image: str, points) -> bool:
         return False
 
 
+def _by_number(raw, count: int) -> dict[int, dict] | None:
+    """The report per garment, numbered from 1; None when one is missing. Now and then the list comes back as a JSON
+    string, or complete but with its own numbering."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    rows = [p for p in raw if isinstance(p, dict)] if isinstance(raw, list) else []
+    by_n = {p["n"]: p for p in rows if isinstance(p.get("n"), int)}
+    if all(n in by_n for n in range(1, count + 1)):
+        return by_n
+    return dict(enumerate(rows, 1)) if len(rows) == count and sorted(by_n) == list(range(count)) else None
+
+
 async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
     order asked, "body": reason or ""}."""
@@ -783,11 +798,17 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=2500,
-                           content=[*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}])
-    by_n = {int(p.get("n", 0)): p for p in r.get("pieces", []) if isinstance(p, dict)}
-    if not all(n in by_n for n in range(1, len(pieces) + 1)):
-        raise RuntimeError("comparison is missing a garment")
+    content = [*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}]
+    for last in (False, True):
+        r, stats = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=2500, content=content)
+        by_n = _by_number(r.get("pieces"), len(pieces))
+        if by_n:
+            break
+        # without a report nothing is redrawn, so an incomplete one is asked for once more
+        log.warning("try-on check incomplete: keys=%s pieces=%s output_tokens=%s", sorted(r), type(r.get("pieces")).__name__,
+                    stats.get("output_tokens"))
+        if last:
+            raise RuntimeError("comparison is missing a garment")
     out, tr = [], locale == "tr"
     outermost = _outermost(pieces) if r.get("sleeves") == "doubled" else None
     for n, piece in enumerate(pieces, 1):

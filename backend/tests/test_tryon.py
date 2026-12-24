@@ -292,6 +292,26 @@ def test_claude_check_is_read_in_the_order_asked(monkeypatch):
     assert [p["broken"] for p in r["pieces"]] == ["none", "none", "detail"]  # a small colour shift is not a fault
 
 
+def test_an_incomplete_comparison_is_asked_once_more(monkeypatch):
+    row = {"front_photo": "none", "front_drawn": "none", "drawn_points": [], "problem": "none", "broken": "none", "verdict": "ok", "note": ""}
+    full = [{"n": n, **row} for n in (1, 2, 3)]
+    uri = "data:image/jpeg;base64," + PHOTO
+
+    def check(*answers):
+        left = list(answers)
+
+        async def fake(**kw):
+            return {"sleeves": "normal", "body": "none", "pieces": left.pop(0)}, {}
+        monkeypatch.setattr(llm, "call_tool", fake)
+        return len(asyncio.run(llm.check_tryon([uri] * 3, uri, PIECES, "tr"))["pieces"]), len(left)
+
+    assert check(full[:2], full) == (3, 0)
+    assert check(json.dumps(full), full) == (3, 1)  # a list sent as text is still a list
+    assert check([{**p, "n": p["n"] - 1} for p in full], full) == (3, 1)  # counted from 0
+    with pytest.raises(RuntimeError):
+        check(full[:2], full[1:], full)
+
+
 def test_no_image_data_in_logs(use, caplog):
     with caplog.at_level(logging.DEBUG, logger="sensea.tryon"):
         use(Fal(SHOTS[0], 500), _report("colour", "", ""))()
