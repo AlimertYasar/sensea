@@ -612,10 +612,14 @@ async def check_share(model_uri: str | None, pieces_uri: str | None, words: list
         "like a studio fashion photo, not a private snapshot, selfie, mirror picture or screenshot; 6) person_in_piece: no face, hands or "
         "body in the PIECES picture; 7) bad_words: no swear words, insults, sexual words or hate in WORDS, in any language; "
         "8) personal_details: no contact details or full home address in WORDS (a plain first name or full name is fine).")})
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=SHARE_CHECK_TOOL, max_tokens=160, content=content)
-    broken, verdict = str(r.get("broken", "")), str(r.get("verdict", ""))
-    if verdict not in ("ok", "minor", "wrong"):
-        raise RuntimeError("no verdict")
+    for _ in range(2):
+        # room to finish: an answer cut off in the middle has no verdict, and without one nothing can be shared
+        r, _stats = await call_tool(model=VISION_MODEL, system=None, tool=SHARE_CHECK_TOOL, max_tokens=500, content=content)
+        broken, verdict = str(r.get("broken", "")), str(r.get("verdict", ""))
+        if verdict in ("ok", "minor", "wrong"):
+            break
+    else:
+        raise RuntimeError(f"no verdict, only {sorted(r)}")
     if verdict != "wrong" and (broken in SHARE_FORGIVEN or broken not in SHARE_RULES):
         return "ok"
     if verdict == "wrong" and broken == "small_flaw":

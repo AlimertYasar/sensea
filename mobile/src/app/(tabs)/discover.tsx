@@ -76,7 +76,7 @@ export default function Discover() {
     setPaging(false);
   };
 
-  const failed = useCallback(() => setNote(t.errGeneric), [t]);
+  const failed = useCallback(() => setNote(t.errOther), [t]);
   const open = useCallback((s: Share) => router.push({ pathname: '/discover/[id]', params: { id: s.id } }), []);
   const onLike = useCallback((s: Share) => void like(s).catch(failed), [failed]);
   const onSave = useCallback((s: Share) => void save(s, !s.saved, t.garment).catch(failed), [failed, t]);

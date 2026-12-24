@@ -161,7 +161,8 @@ async def share(body: ShareOutfitIn, request: Request, x_sensea_key: str | None 
                 verdict = await llm.check_share(discover.data_uri(pictures["model"], "image/webp") if body.image else None,
                                                 discover.data_uri(sheet, "image/jpeg") if sheet else None, words)
             except Exception as e:  # no look, no sharing
-                log.warning("share check failed: %s", type(e).__name__)
+                log.warning("share check failed: %s: %s", type(e).__name__, str(e)[:200])
+                await _count(u, "share_failed_check")
                 raise HTTPException(status_code=502, detail="SHARE_FAILED") from e
             if verdict != "ok":
                 raise HTTPException(status_code=422, detail="SHARE_REJECTED_IMAGE" if verdict == "image" else "SHARE_REJECTED_TEXT")
@@ -170,11 +171,15 @@ async def share(body: ShareOutfitIn, request: Request, x_sensea_key: str | None 
         except Exception as e:
             s = await d.same(uid, body)  # tapped twice: the other request got there first
             if not s:
-                log.warning("share not stored: %s", type(e).__name__)
+                log.warning("share not stored: %s: %s", type(e).__name__, str(e)[:200])
+                await _count(u, "share_failed_store")
                 raise HTTPException(status_code=502, detail="SHARE_FAILED") from e
             await usage.give_back(who, "discover_share_day")
             return {"id": s["id"], "status": s["status"]}
-    except (HTTPException, DiscoverError):
+    except (HTTPException, DiscoverError) as e:
+        if isinstance(e, DiscoverError):
+            log.warning("share picture unusable: %s", e.__cause__)
+            await _count(u, "share_failed_picture")
         await usage.give_back(who, "discover_share_day")
         raise
     await usage.log(who, "discover_share", main.client_ip(request))

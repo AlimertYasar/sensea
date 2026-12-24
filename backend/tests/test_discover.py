@@ -183,6 +183,24 @@ def test_claude_says_wrong(monkeypatch, fresh):
     assert post(h, "share", outfit(image=picture())).status_code == 201
 
 
+def test_an_answer_without_a_verdict_is_asked_again(monkeypatch):
+    """A cut-off answer from Claude used to refuse the share outright."""
+    h, _ = user()
+    answers = [{"problem": "a long description that was cut"}, {"problem": "none", "broken": "none", "verdict": "ok"}]
+    room = []
+
+    async def look(**k):
+        room.append(k["max_tokens"])
+        return answers.pop(0), {}
+
+    monkeypatch.setattr(llm, "llm_enabled", lambda: True)
+    monkeypatch.setattr(llm, "call_tool", look)
+    assert post(h, "share", outfit(image=picture())).status_code == 201
+    assert len(room) == 2 and min(room) >= 400
+    answers[:] = [{"problem": "x"}, {"problem": "x"}]
+    assert post(h, "share", outfit(title="Başka", image=picture())).json()["detail"] == "SHARE_FAILED"
+
+
 def test_real_pictures_need_someone_to_look_at_them(monkeypatch):
     h, _ = user()
     monkeypatch.setattr(discover_api.images, "render_enabled", lambda: True)

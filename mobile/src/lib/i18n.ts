@@ -33,6 +33,7 @@ const tr = {
   serviceOpenAnyway: 'Yine de uygulamayı aç',
   errRate: 'Kısa sürede çok fazla istek gönderdin. 10 dakika sonra tekrar dene.',
   errGeneric: 'Kombin oluşturulamadı. Tekrar dene.',
+  errOther: 'Bir şeyler ters gitti. Tekrar dene.',
   weatherOff: 'Hava durumu kapalı',
   weatherTurnOn: 'Aç',
   outerwearQ: 'Hava soğukken kombinine mont ya da ceket ekleyelim mi?',
@@ -558,6 +559,7 @@ const tr = {
   shareDone: 'Paylaşıldı. Teşekkürler!',
   sharePending: 'Paylaşımın alındı, kısa bir incelemeden sonra yayında olacak.',
   shareAlready: 'Bu kombin Keşfet’te.',
+  shareFailed: 'Kombin paylaşılamadı. Biraz sonra tekrar dene.',
   shareErr: {
     SHARE_REJECTED_IMAGE: 'Bu görselde bir sorun fark ettik, o yüzden paylaşamadık. Görseli yeniden oluşturup tekrar deneyebilirsin.',
     SHARE_REJECTED_TEXT: 'Bu kombinin yazılarında paylaşamayacağımız bir şey var.',
@@ -931,6 +933,7 @@ const en: Dict = {
   shareDone: 'Shared. Thank you!',
   sharePending: 'We’ve got it. It goes live after a short review.',
   shareAlready: 'This outfit is in Discover.',
+  shareFailed: 'The outfit couldn’t be shared. Try again in a while.',
   shareErr: {
     SHARE_REJECTED_IMAGE: 'Something looks off in this picture, so we couldn’t share it. You can make the picture again and retry.',
     SHARE_REJECTED_TEXT: 'There’s something in this outfit’s text we can’t share.',
@@ -970,6 +973,7 @@ const en: Dict = {
   serviceOpenAnyway: 'Open the app anyway',
   errRate: 'That was a lot of requests in a short time. Try again in 10 minutes.',
   errGeneric: 'The outfit couldn’t be created. Try again.',
+  errOther: 'Something went wrong. Try again.',
   weatherOff: 'Weather off',
   weatherTurnOn: 'Turn on',
   outerwearQ: 'When the weather is cold, should we add a coat or jacket to your outfit?',
