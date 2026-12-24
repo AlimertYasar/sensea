@@ -1,0 +1,13 @@
+appId: com.alimertyasar.sensea
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: "tab-index" }, timeout: 40000 }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: "Yarını planla", direction: DOWN, centerElement: true }
+- waitForAnimationToEnd
+- takeScreenshot: 15-home-scrolled
+- tapOn: "Yarını planla"
+- waitForAnimationToEnd
+- tapOn: "Örn: Sabah 10.*"
+- waitForAnimationToEnd
+- takeScreenshot: 16-plan-keyboard

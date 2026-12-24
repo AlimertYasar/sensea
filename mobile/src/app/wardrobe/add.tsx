@@ -372,7 +372,7 @@ export default function AddPiece() {
   const offerPacks = ready && limitHit && !dailyHit && !making && packs.length > 0;
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top', 'bottom']} sheet>
       <View style={styles.header}>
         <Txt v="h2" accessibilityRole="header" style={{ flex: 1 }}>
           {existing ? existing.name : t.addPiece}

@@ -1,0 +1,19 @@
+appId: com.alimertyasar.sensea
+---
+- launchApp
+- extendedWaitUntil: { visible: "I already have an account|Zaten hesabım var", timeout: 60000 }
+- tapOn: "I already have an account|Zaten hesabım var"
+- extendedWaitUntil: { visible: "Welcome back|Tekrar hoş geldin", timeout: 20000 }
+- tapOn: { text: "Email|E-posta", index: 1 }
+- waitForAnimationToEnd
+- takeScreenshot: 01-login-email
+- inputText: "ios@example.com"
+- tapOn: { text: "Password|Şifre", index: 1 }
+- waitForAnimationToEnd
+- takeScreenshot: 02-login-password
+- inputText: "gecici-sifre-1"
+- pressKey: Enter
+- waitForAnimationToEnd
+- tapOn: { text: "Not Now|Şimdi Değil", optional: true }
+- extendedWaitUntil: { visible: "Bugün nasıl hissediyorsun\\?", timeout: 40000 }
+- takeScreenshot: 03-home

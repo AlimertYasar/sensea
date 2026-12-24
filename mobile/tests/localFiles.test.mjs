@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { relocate, relocateAll } from '../src/lib/localFiles.ts';
+
+const OLD = 'file:///var/mobile/Containers/Data/Application/AAAA-1/Documents';
+const NOW = 'file:///var/mobile/Containers/Data/Application/BBBB-2/Documents/';
+const now = (p) => `file:///var/mobile/Containers/Data/Application/BBBB-2/Documents/${p}`;
+
+test('after an app update a saved picture is found in the new folder', () => {
+  assert.equal(relocate(`${OLD}/renders/e1-0-x.jpg`, NOW), now('renders/e1-0-x.jpg'));
+  assert.equal(relocate(now('renders/e1-0-x.jpg'), NOW), now('renders/e1-0-x.jpg'));
+});
+
+test('inline pictures, web addresses and other files are left alone', () => {
+  for (const uri of ['data:image/png;base64,AAAA', 'https://x.test/renders/a.jpg', 'file:///tmp/ImagePicker/a.jpg'])
+    assert.equal(relocate(uri, NOW), uri);
+});
+
+test('model photos, piece photos and wardrobe photos all move; nothing else changes', () => {
+  const data = {
+    tier: 'plus',
+    entries: [
+      { id: 'e1', renders: { 0: `${OLD}/renders/a.jpg` }, pieces: { 0: [`${OLD}/renders/p.jpg`, null] } },
+      { id: 'e2' },
+    ],
+    wardrobe: [{ id: 'w1', photoUri: `${OLD}/wardrobe/w1.jpg`, cutoutUri: `${OLD}/wardrobe/w1-cut.png` }, { id: 'w2', photoUri: '' }],
+  };
+  assert.deepEqual(relocateAll(data, NOW), {
+    tier: 'plus',
+    entries: [{ id: 'e1', renders: { 0: now('renders/a.jpg') }, pieces: { 0: [now('renders/p.jpg'), null] } }, { id: 'e2' }],
+    wardrobe: [{ id: 'w1', photoUri: now('wardrobe/w1.jpg'), cutoutUri: now('wardrobe/w1-cut.png') }, { id: 'w2', photoUri: '' }],
+  });
+  assert.deepEqual(relocateAll({}, NOW), { entries: undefined, wardrobe: undefined });
+});

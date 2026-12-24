@@ -3,7 +3,6 @@ import type React from 'react';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -181,9 +180,10 @@ export default function Home() {
   return (
     <Screen
       edges={[]}
+      nightHeight={heroH}
+      fieldRoom={84} // the feelings under the text
       overlay={loading ? <DyeLoader /> : null}
       footer={<Button label={loading ? t.reading : t.create} onPress={submit} loading={loading} disabled={!text.trim()} />}>
-      <StatusBar style="light" />
       {/* the night, with the latest feelings drawn as light under the question */}
       <View style={[styles.hero, { height: heroH }]}>
         <MoodLight

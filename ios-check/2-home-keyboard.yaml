@@ -1,0 +1,12 @@
+appId: com.alimertyasar.sensea
+---
+- tapOn: { text: "Bugün nasıl hissediyorsun\\?|Örn:.*", index: 1 }
+- waitForAnimationToEnd
+- takeScreenshot: 04-home-keyboard
+- inputText: "Bugun cok mutluyum ama biraz da yorgunum cunku dun gece gec yattim ve sabah erken kalktim, yine de guzel bir gun olacak gibi hissediyorum, aksam arkadaslarimla bulusacagim ve cok heyecanliyim, umarim yagmur yagmaz"
+- waitForAnimationToEnd
+- takeScreenshot: 05-home-typed
+- tapOn: "Kombinimi oluştur"
+- extendedWaitUntil: { visible: "Bunu giydim", timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: 06-result

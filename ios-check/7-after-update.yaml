@@ -1,0 +1,11 @@
+appId: com.alimertyasar.sensea
+---
+- launchApp
+- extendedWaitUntil: { visible: { id: "tab-saved" }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: "tab-saved" }
+- waitForAnimationToEnd
+- takeScreenshot: 20-outfits-after-update
+- tapOn: { id: "tab-wardrobe" }
+- waitForAnimationToEnd
+- takeScreenshot: 21-wardrobe-after-update
