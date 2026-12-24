@@ -33,3 +33,4 @@ for f in pathlib.Path(sys.argv[1]).iterdir():
     f.write_text(s.replace(sys.argv[2], '00000000-0000-4000-8000-000000000000'))
 P
 flow 7-after-update.yaml
+xcrun simctl shutdown "$UDID"
