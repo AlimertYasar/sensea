@@ -134,6 +134,31 @@ test('bölümü ayar adımında seçip geri dönen, testten önce yine kendi se�
   expect((await saved(page)).profile.fit).toBe('womenswear');
 });
 
+test('tanıtım yazıları kaydırmadan sığar (çentikli iPhone boyutları)', async ({ page, context }) => {
+  await seed(page, fresh);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
+  for (const [width, height] of [[390, 844], [393, 852], [440, 956]]) {
+    await page.setViewportSize({ width, height });
+    for (const lang of ['English', 'Türkçe']) {
+      await open(page);
+      await page.getByRole('tab', { name: lang }).click();
+      for (let n = 1; n <= 4; n++) {
+        await btn(page, `${lang === 'English' ? 'Intro page' : 'Tanıtım sayfası'} ${n}`).click();
+        // the page itself: the nearest box around its title that can scroll
+        const over = () =>
+          page.evaluate(() => {
+            const title = [...document.querySelectorAll('[role=heading]')].find((h) => h.getBoundingClientRect().left >= 0 && h.getBoundingClientRect().left < innerWidth);
+            let box = title;
+            while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+            return box.scrollHeight - box.clientHeight;
+          });
+        await expect.poll(over, `${width}x${height} ${lang} ${n}`).toBeLessThanOrEqual(0);
+      }
+    }
+  }
+});
+
 test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfada açılır', async ({ browser }) => {
   // a phone-like page of its own: the shared one has no touch scrolling
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'tr-TR' });
