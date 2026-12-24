@@ -51,7 +51,7 @@ export const MAX_WARDROBE_SENT = 250;
  */
 export function wardrobePayload(wardrobe: WardrobeItem[], entries: Entry[], keep: string[] = []): WardrobePayload[] {
   const stats = wearStats(entries);
-  const all = wardrobe.map(({ id, slot, type, name, color_hex, color_name, warmth }) => ({
+  const all = wardrobe.map(({ id, slot, type, name, color_hex, color_name, warmth, cut }) => ({
     id,
     slot,
     type,
@@ -59,6 +59,7 @@ export function wardrobePayload(wardrobe: WardrobeItem[], entries: Entry[], keep
     color_hex,
     color_name: (color_name || '').slice(0, 30),
     warmth,
+    ...(cut ? { cut } : {}),
     days_since_worn: daysSince(stats[id]?.lastWornAt ?? null),
     wear_count: stats[id]?.count ?? 0,
   }));

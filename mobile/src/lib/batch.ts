@@ -1,6 +1,6 @@
 // Adding several wardrobe photos at once: the steps for one photo (tag -> product shot -> background removal)
 // and which photos to prepare next. Pure: the API calls are passed in, so it can be tested.
-import type { Slot, Warmth } from './types';
+import type { Cut, Slot, Warmth } from './types';
 
 /** Photos per batch: the same as the server's daily product shot attempts. */
 export const BATCH_MAX = 20;
@@ -14,6 +14,7 @@ export type BatchTag = {
   color_hex: string;
   color_name: string;
   warmth: Warmth;
+  cut?: Cut | null;
   needs_review: boolean;
   details?: string | null;
 };

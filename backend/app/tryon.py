@@ -163,7 +163,9 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
     for image, group in enumerate(groups, 2):
         for side, n in zip(("Left half of image", "Right half of image") if len(group) > 1 else ("Image",), group):
             d = (details[n] if details else "").strip().rstrip(".")
-            lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}" + (f" ({d})" if d else "") + ".")
+            cut = images.cut_words(pieces[n].slot, pieces[n].cut)
+            lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}" + (f" ({d})" if d else "") + "."
+                         + (f" Its owner says how it fits when worn, whatever the photo suggests: {cut}." if cut else ""))
     layering = _layering(pieces, fronts)
     return (
         "Dress the person in image 1 in the garments shown in the other images, all of them at once. " + " ".join(lines)

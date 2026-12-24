@@ -25,6 +25,7 @@ export interface OutfitItem {
   color_name: string;
   wardrobe_id?: string | null;
   source?: 'wardrobe' | 'ai' | null; // where the piece comes from (older outfits: derive from wardrobe_id)
+  cut?: Cut | null; // how an owned piece fits
 }
 
 export interface Outfit {
@@ -108,6 +109,7 @@ export interface WardrobeItem {
   color_hex: string;
   color_name: string;
   warmth: Warmth;
+  cut?: Cut | null; // trousers and everyday tops (CUT_TYPES); empty = not known
   photoUri: string;
   cutoutUri?: string; // background removed (PNG), used on the outfit board
   cleanUri?: string; // the same picture put aside while the original photo is shown, so going back needs no waiting

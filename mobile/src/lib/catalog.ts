@@ -28,6 +28,9 @@ export const GARMENT_SLOTS: Record<string, Slot> = {
   sunglasses: 'accessory', belt: 'accessory', necklace: 'accessory',
 };
 
+/** Types whose cut is kept with a wardrobe piece. Twin of CUT_TYPES on the server (catalog.py). */
+export const CUT_TYPES = new Set(['jeans', 'trousers', 'joggers', 'tshirt', 'longsleeve', 'shirt', 'hoodie', 'knit']);
+
 export const STYLES: Style[] = ['casual', 'sporty', 'old_money', 'classic', 'minimal', 'streetwear'];
 /** The sections people choose from. 'unisex' stays a valid value: nothing chosen yet, or an older account. */
 export const FITS: Fit[] = ['womenswear', 'menswear'];

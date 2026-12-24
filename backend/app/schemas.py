@@ -40,6 +40,11 @@ def _clip_to(n: int):
     return classmethod(lambda cls, v: (str(v or "").strip()[:n]))
 
 
+def _known_cut(v):
+    """An unknown cut is dropped: it must never block a request."""
+    return v if v in ("slim", "regular", "relaxed") else None
+
+
 class WardrobeItem(BaseModel):
     id: str = Field(min_length=1, max_length=40)
     slot: Slot
@@ -48,12 +53,14 @@ class WardrobeItem(BaseModel):
     color_hex: str
     color_name: str = ""
     warmth: Warmth = "medium"
+    cut: Optional[Cut] = None  # trousers and everyday tops only (catalog.CUT_TYPES); None = not known
     days_since_worn: Optional[int] = Field(default=None, ge=0, le=3650)  # None = never worn
     wear_count: int = Field(default=0, ge=0, le=100000)
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
     _name = field_validator("name", mode="before")(_clip_to(60))
     _cname = field_validator("color_name", mode="before")(_clip_to(30))
+    _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
 
 
 ColorFamily = Literal["black", "white", "grey", "beige", "brown", "navy", "red", "orange", "yellow", "green", "blue", "purple", "pink"]
@@ -156,7 +163,9 @@ class OutfitItem(BaseModel):
     wardrobe_id: Optional[str] = None  # set when the piece comes from the user's wardrobe
     # where the piece comes from: the user's wardrobe or a suggestion (None in answers from older servers)
     source: Optional[Literal["wardrobe", "ai"]] = None
+    cut: Optional[Cut] = None  # how an owned piece fits, so the model photo is drawn that way
 
+    _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
@@ -228,7 +237,9 @@ class TryOnPiece(BaseModel):
     type: str = Field(max_length=40)
     color_hex: str
     image_b64: str = Field(min_length=100, max_length=700_000)  # the user's own photo, not the product shot
+    cut: Optional[Cut] = None  # what the user says about the fit; a photo of folded clothes doesn't show it
 
+    _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
@@ -307,6 +318,7 @@ class TagResponse(BaseModel):
     color_hex: str
     color_name: str
     warmth: Warmth = "medium"
+    cut: Optional[Cut] = None  # Claude's guess from the photo; None = can't tell, or a type without a cut
     needs_review: bool = False
     cutout: Optional[str] = None  # data:image/png;base64 with the background removed (when available)
     cutout_failed: bool = False  # background removal was asked for but no model gave a clean cutout

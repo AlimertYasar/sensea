@@ -168,7 +168,8 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
         if owned:
             used_ids.add(owned.id)
         items.append(OutfitItem(slot=slot, type=gtype if gtype in GARMENTS else "tshirt", name=name,
-                                color_hex=hx, color_name=cname, wardrobe_id=owned.id if owned else None))
+                                color_hex=hx, color_name=cname, wardrobe_id=owned.id if owned else None,
+                                cut=owned.cut if owned else None))
 
     has = set(seen_slots)
     if "one_piece" in has and ("top" in has or "bottom" in has):
@@ -293,7 +294,7 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
             if a.slot in ("top", "bottom") and "one_piece" in slots:
                 continue
             piece = OutfitItem(slot=a.slot, type=a.type if a.type in GARMENTS else "tshirt", name=a.name,
-                               color_hex=a.color_hex, color_name=a.color_name or a.name, wardrobe_id=a.id)
+                               color_hex=a.color_hex, color_name=a.color_name or a.name, wardrobe_id=a.id, cut=a.cut)
             o.items = [i for i in o.items if i.slot != a.slot] + [piece]
             if a.slot == "one_piece":
                 o.items = [i for i in o.items if i.slot not in ("top", "bottom")]
@@ -375,7 +376,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     if wid and wid in owned and owned[wid].slot == target.slot and wid not in in_use and wid != target.wardrobe_id:
         w = owned[wid]
         return OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
-                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe")
+                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)
     gtype = str(raw.get("type", "")).lower()
     if gtype not in GARMENTS or GARMENTS[gtype] != target.slot or gtype in avoid_t:
         return None
@@ -415,4 +416,4 @@ def swap_candidates(req) -> list[WardrobeItem]:
         trial = items[: req.index] + [wardrobe_first.owned_item(w)] + items[req.index + 1:]
         if wardrobe_first.colour_fits(trial, req.index, palette):
             out.append(w)
-    return sorted(out, key=lambda w: wardrobe_first._rank(w, palette, None))
+    return sorted(out, key=lambda w: wardrobe_first._rank(w, palette, None) + wardrobe_first._cut_cost(w, items, req))
