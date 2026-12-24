@@ -164,6 +164,16 @@ test('tanıtım geçilebilir ve İngilizceye çevrilebilir', async ({ page }) =>
   await expect(text(page, 'Who are we dressing?')).toBeVisible();
 });
 
+test('hesapsız deneme isteğe bağlı: "Şimdi değil" hesap açmaya geçer, sonra bir daha sorulmaz', async ({ page }) => {
+  await seed(page, { profile: { trialDone: false } });
+  await open(page);
+  await btn(page, 'Şimdi değil').click();
+  await expect(text(page, 'Hesabını oluştur')).toBeVisible();
+  await page.reload();
+  await expect(btn(page, 'Hesap oluştur')).toBeVisible();
+  await expect(btn(page, 'Kombinimi göster')).toHaveCount(0);
+});
+
 test('denemesi bitmiş misafir hesap açmaya yönlendirilir', async ({ page }) => {
   const { installId } = await seed(page, { profile: { trialDone: false } });
   await api('/v1/trial', { install: installId, body: { text: 'Mutluyum', locale: 'tr' } });

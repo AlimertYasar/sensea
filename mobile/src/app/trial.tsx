@@ -49,6 +49,11 @@ export default function Trial() {
     router.replace('/auth');
   };
 
+  const skip = () => {
+    track('trial_skip');
+    toAuth('signup');
+  };
+
   const submit = async () => {
     const clean = text.trim();
     if (!clean || busy) return;
@@ -132,7 +137,10 @@ export default function Trial() {
         blocked ? (
           <Button label={t.trialCreate} onPress={() => toAuth('signup')} />
         ) : (
-          <Button label={t.trialCta} onPress={submit} loading={busy} disabled={!text.trim()} />
+          <>
+            <Button label={t.trialCta} onPress={submit} loading={busy} disabled={!text.trim()} />
+            <Button label={t.quizLater} kind="ghost" onPress={skip} disabled={busy} style={{ marginTop: S.sm }} />
+          </>
         )
       }>
       <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl }}>
