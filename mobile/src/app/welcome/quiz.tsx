@@ -20,12 +20,12 @@ import { lit, R, S, makeStyles, useColors } from '@/lib/theme';
 const WAY: Record<Answer, Way> = { no: 'left', maybe: 'up', yes: 'right' };
 const ANSWER: Record<Way, Answer> = { left: 'no', up: 'maybe', right: 'yes' };
 
-/** Step 2: twelve outfits on a model, one at a time. No style names: people should answer the look, not the label. */
+/** The optional style quiz: twelve outfits on a model, one at a time. No style names: people should answer the look, not the label. */
 export default function StyleQuiz() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from = '/settings/style' } = useLocalSearchParams<{ from?: string }>();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const fit = useStore((s) => s.profile.fit);
@@ -39,7 +39,7 @@ export default function StyleQuiz() {
   const way = leaving?.key === key ? leaving.way : null;
 
   // an older account without a section: that comes first
-  if (!FITS.includes(fit)) return <Redirect href={{ pathname: '/welcome', params: from ? { from } : {} }} />;
+  if (!FITS.includes(fit)) return <Redirect href={{ pathname: '/welcome', params: { from } }} />;
   if (!card) return null;
   // the photos that can follow are loaded behind this one, so the next card does not flash
   const coming = new Set((['yes', 'maybe', 'no'] as Answer[]).map((answer) => upcomingCard(fit, [...before, { card, answer }])));
@@ -52,13 +52,12 @@ export default function StyleQuiz() {
   const gone = (w: Way) => {
     if (saveAnswer(fit, before, card, ANSWER[w])) return;
     track('taste_quiz_done');
-    router.push({ pathname: '/welcome/result', params: from ? { from } : {} });
+    router.push({ pathname: '/welcome/result', params: { from } });
   };
   const later = () => {
     track('taste_quiz_skip');
     resetQuiz();
-    if (from) goBack(from);
-    else router.push('/welcome/cut'); // their styles stay as they are ("casual" unless they chose some before)
+    goBack(from); // their styles stay as they are ("casual" unless they chose some before)
   };
 
   const n = before.length + 1;
@@ -70,9 +69,8 @@ export default function StyleQuiz() {
   return (
     <WelcomeFrame
       compact
-      step={from ? undefined : 2}
       part={before.length / QUIZ_LENGTH}
-      onBack={() => goBack(from ?? '/welcome')}
+      onBack={() => goBack(from)}
       skip={{ label: t.quizLater, onPress: later }}
       title={t.quizTitle}
       hint={t.quizHint}

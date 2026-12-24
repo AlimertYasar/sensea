@@ -40,6 +40,15 @@ for (const [device, viewport] of Object.entries(SIZES))
         test(`girişten önce (${locale})`, async ({ page, browser }) => {
           await seed(page, { profile: { onboarded: false, trialDone: false, locale } });
           await visit(page, 'intro', '/', locale);
+          const en = locale === 'en';
+          await btn(page, en ? 'Intro page 4' : 'Tanıtım sayfası 4').click();
+          await page.waitForTimeout(900);
+          if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `intro-style-${device}-${colorScheme}-${locale}.png`) });
+          await expect(btn(page, en ? 'Later' : 'Daha sonra')).toBeInViewport({ ratio: 1 });
+          await expect(page.getByText(en ? 'Optional, about 1 minute' : 'İsteğe bağlı, yaklaşık 1 dakika')).toBeInViewport({ ratio: 1 });
+          await btn(page, en ? 'Later' : 'Daha sonra').click();
+          await page.waitForTimeout(500);
+          if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `setup-${device}-${colorScheme}-${locale}.png`) });
           for (const [name, profile] of [['trial', { trialDone: false }], ['auth', {}]]) {
             const p = await browser.newPage({ viewport, colorScheme });
             await seed(p, { profile: { ...profile, locale } });
@@ -58,7 +67,7 @@ for (const [device, viewport] of Object.entries(SIZES))
             today: '/', plan: '/?plan=1', result: `/result/${e.id}`, journal: '/journal', saved: '/saved', wardrobe: '/wardrobe', tryon: '/wardrobe?tab=try',
             add: '/wardrobe/add', piece: `/wardrobe/add?id=${wardrobe[1].id}`, profile: '/profile', capsule: '/capsule', challenges: '/challenges', report: '/report',
             paywall: '/paywall', offer: '/paywall?offer=trial', privacy: '/privacy', account: '/settings/account', style: '/settings/style', avoid: '/settings/avoid',
-            invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', notfound: '/yok',
+            invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', discover: '/discover', shares: '/discover/mine', notfound: '/yok',
           };
           for (const [name, url] of Object.entries(screens)) await visit(page, name, url, locale);
         });

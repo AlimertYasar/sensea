@@ -16,6 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { LOOK_PHOTOS } from '@/lib/lookPhotos';
 import type { Mood } from '@/lib/moodLight';
 import { useStore } from '@/lib/store';
 import { inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
@@ -25,10 +26,11 @@ import { MoodLight } from './MoodLight';
 import { Tray } from './Tray';
 import { Button, GlowDot, Panel, tap, Txt } from './ui';
 
-// The first thing a new user sees: three pages to swipe through (feeling -> outfit, wardrobe, journal).
+// The first thing a new user sees: four pages to swipe through (feeling -> outfit, wardrobe, journal,
+// style quiz).
 // The night and its light stay still behind them; only the pages move.
 
-const PAGES = 3;
+const PAGES = 4;
 const BAR = 56; // language and skip
 
 const MIX: Mood[] = [
@@ -40,11 +42,14 @@ export function Intro({
   page,
   onPage,
   onDone,
+  onQuiz,
   onLogin,
 }: {
   page: number;
   onPage: (n: number) => void;
   onDone: () => void;
+  /** "Find my style now" on the last page */
+  onQuiz: () => void;
   /** "I already have an account"; hidden when signed in */
   onLogin?: () => void;
 }) {
@@ -99,6 +104,7 @@ export function Intro({
     { title: t.obTitle1, body: t.obBody1, art: <FeelingArt height={artH} /> },
     { title: t.introWardrobeTitle, body: t.introWardrobeBody, note: t.plus, art: <WardrobeArt height={artH} /> },
     { title: t.introJournalTitle, body: t.introJournalBody, art: <JournalArt height={artH} /> },
+    { title: t.introStyleTitle, body: t.introStyleBody, note: t.introStyleNote, art: <StyleArt height={artH - 60} /> },
   ];
   const last = page === PAGES - 1;
 
@@ -176,7 +182,8 @@ export function Intro({
               </Pressable>
             ))}
           </View>
-          <Button label={last ? t.start : t.next} onPress={() => (last ? onDone() : go(page + 1))} />
+          <Button label={last ? t.introStyleGo : t.next} onPress={() => (last ? onQuiz() : go(page + 1))} />
+          {last && <Button label={t.introStyleLater} kind="ghost" onPress={onDone} style={{ marginTop: S.sm }} />}
           {onLogin && (
             <Pressable accessibilityRole="button" onPress={onLogin} style={styles.login}>
               <Txt v="smallSemi" color={C.accent}>
@@ -323,6 +330,20 @@ function JournalArt({ height }: { height: number }) {
             );
           })}
         </View>
+      ))}
+    </Panel>
+  );
+}
+
+const LOOKS = ['w-casual-cardigan', 'm-street-hoodie', 'w-old-knit'];
+
+/** Three outfits of the style quiz, side by side; lower than the others, for the second button under it. */
+function StyleArt({ height }: { height: number }) {
+  const styles = useStyles();
+  return (
+    <Panel padded={false} style={[styles.art, { height, flexDirection: 'row' }]}>
+      {LOOKS.map((k) => (
+        <Image key={k} source={LOOK_PHOTOS[k]} style={{ flex: 1, height: '100%' }} contentFit="cover" />
       ))}
     </Panel>
   );

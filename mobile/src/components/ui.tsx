@@ -247,6 +247,7 @@ export function Chip({
   dot,
   swatch,
   plus,
+  more,
   testID,
 }: {
   label: string;
@@ -258,6 +259,8 @@ export function Chip({
   swatch?: string;
   /** "+ Heyecanlı": adds something rather than selecting it */
   plus?: boolean;
+  /** opens a list of choices: a small arrow at the end */
+  more?: boolean;
   testID?: string;
 }) {
   const C = useColors();
@@ -268,6 +271,7 @@ export function Chip({
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
       aria-pressed={!!selected}
+      accessibilityLabel={more ? label : undefined} // without the arrow's glyph
       onPress={() => {
         tap();
         onPress();
@@ -280,6 +284,7 @@ export function Chip({
       <Txt v="smallSemi" color={C.ink}>
         {label}
       </Txt>
+      {more && <Feather name="chevron-down" size={15} color={C.muted} />}
     </Pressable>
   );
 }

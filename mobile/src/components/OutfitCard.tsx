@@ -5,7 +5,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLocale, useT } from '@/lib/i18n';
-import { fromWardrobe, isSaved, type OutfitRef } from '@/lib/journal';
+import { fromWardrobe, hasFeeling, isSaved, type OutfitRef } from '@/lib/journal';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
 import type { Outfit } from '@/lib/types';
 import { Garment } from './garments';
@@ -66,7 +66,7 @@ export function OutfitCard({
   const photo = entry.renders?.[index];
   const saved = isSaved(entry, index);
   const own = fromWardrobe(item);
-  const feeling = entry.tryon ? t.tryonTag : t.emotion[entry.rec.dominant];
+  const feeling = entry.tryon ? t.tryonTag : hasFeeling(entry) ? t.emotion[entry.rec.dominant] : t.discoverFrom;
   return (
     <Pressable
       onPress={onPress}

@@ -1,4 +1,5 @@
 import { EMOTIONS } from './catalog';
+import { hasFeeling } from './journal';
 import { type Family, familyOf } from './prefs';
 import type { EmotionKey, Entry } from './types';
 
@@ -27,7 +28,7 @@ export function weekStart(offsetWeeks = 0, now = new Date()) {
 export function summarizeWeek(entries: Entry[], offsetWeeks = 0, now = new Date()): WeekSummary {
   const start = weekStart(offsetWeeks, now);
   const end = start + 7 * DAY;
-  const list = entries.filter((e) => !e.tryon && e.createdAt >= start && e.createdAt < end);
+  const list = entries.filter((e) => hasFeeling(e) && e.createdAt >= start && e.createdAt < end);
   const sums = Object.fromEntries(EMOTIONS.map((k) => [k, 0])) as Record<EmotionKey, number>;
   for (const e of list) for (const x of e.rec.emotions) sums[x.key] = (sums[x.key] ?? 0) + x.score;
   const n = Math.max(1, list.length);
@@ -101,8 +102,8 @@ export function summarizeMonth(entries: Entry[], offsetMonths = 0, now = new Dat
   const first = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
   const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
   const prevFirst = new Date(first.getFullYear(), first.getMonth() - 1, 1);
-  const list = entries.filter((e) => !e.tryon && e.createdAt >= first.getTime() && e.createdAt < next.getTime());
-  const prev = entries.filter((e) => !e.tryon && e.createdAt >= prevFirst.getTime() && e.createdAt < first.getTime());
+  const list = entries.filter((e) => hasFeeling(e) && e.createdAt >= first.getTime() && e.createdAt < next.getTime());
+  const prev = entries.filter((e) => hasFeeling(e) && e.createdAt >= prevFirst.getTime() && e.createdAt < first.getTime());
 
   // one main feeling per day: the newest reading of that day (entries are newest first)
   const byDay = new Map<string, Entry>();

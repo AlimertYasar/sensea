@@ -22,7 +22,7 @@ export default function QuizResult() {
   const styles = useStyles();
   const t = useT();
   const locale = useLocale();
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from = '/settings/style' } = useLocalSearchParams<{ from?: string }>();
   const fit = useStore((s) => s.profile.fit);
   const setProfile = useStore((s) => s.setProfile);
   const answers = useAnswers(fit);
@@ -31,7 +31,7 @@ export default function QuizResult() {
   const [saved, setSaved] = useState(false);
 
   // the answers are only in memory: a reloaded page starts the quiz again
-  if (answers.length < QUIZ_LENGTH && !saved) return <Redirect href={{ pathname: '/welcome/quiz', params: from ? { from } : {} }} />;
+  if (answers.length < QUIZ_LENGTH && !saved) return <Redirect href={{ pathname: '/welcome/quiz', params: { from } }} />;
 
   const weights = edited?.weights ?? toWeights(answers, STYLES);
   const top = edited?.styles ?? topStyles(weights, STYLES);
@@ -41,7 +41,6 @@ export default function QuizResult() {
 
   const save = () => {
     setProfile({ styleWeights: weights, styles: top });
-    if (!from) return router.push('/welcome/cut');
     setSaved(true);
     resetQuiz();
     router.dismissTo(from as Href);
@@ -49,13 +48,12 @@ export default function QuizResult() {
 
   return (
     <WelcomeFrame
-      step={from ? undefined : 2}
       onBack={() => goBack('/welcome/quiz')}
       title={t.quizResult}
       hint={t.quizResultHint}
       footer={
         <View style={{ gap: 10 }}>
-          <Button label={from ? t.save : t.next} onPress={save} />
+          <Button label={from === '/onboarding' ? t.next : t.save} onPress={save} />
           <Button kind="ghost" label={t.quizEdit} onPress={() => setPicking(top)} />
         </View>
       }>

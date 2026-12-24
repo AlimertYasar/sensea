@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -14,8 +14,8 @@ import { R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Fit } from '@/lib/types';
 
 /**
- * Step 1: the clothing section outfits are built from. Also asked before the quiz on its own (`from`) when an older
- * account has no section yet.
+ * Step 1: the clothing section outfits are built from; passed over when it was chosen before signing up. Also asked
+ * before the quiz (`from`) when there is no section yet: its photos depend on it.
  */
 export default function WelcomeFit() {
   const C = useColors();
@@ -24,15 +24,20 @@ export default function WelcomeFit() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const setProfile = useStore((s) => s.setProfile);
   const [fit, setFit] = useState<Fit>(() => useStore.getState().profile.fit);
+  const [known] = useState(FITS.includes(fit));
+  // the welcome screens are open before the intro is done (for its quiz), so the app can start here by mistake
+  const introFirst = useStore((s) => !s.profile.onboarded) && !from;
   useEffect(() => {
-    if (!from) track('taste_start');
-  }, [from]);
+    if (!from && !introFirst) track('taste_start');
+  }, [from, introFirst]);
+  if (introFirst) return <Redirect href="/onboarding" />;
+  if (known && !from) return <Redirect href={{ pathname: '/welcome/cut', params: { short: '1' } }} />;
 
   const next = () => {
     setProfile({ fit });
     if (from) return router.replace({ pathname: '/welcome/quiz', params: { from } });
     track('taste_fit_done');
-    router.push('/welcome/quiz');
+    router.push('/welcome/cut');
   };
 
   return (

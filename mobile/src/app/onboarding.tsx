@@ -5,19 +5,18 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Intro, LanguageSwitch } from '@/components/Intro';
 import { PrivacyContent } from '@/components/PrivacyContent';
-import { StylePicker } from '@/components/StylePicker';
 import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { FITS } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { ensurePermission } from '@/lib/notifications';
+import { openQuiz } from '@/lib/quizStore';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
-import type { Fit, Style } from '@/lib/types';
 import { getWeather } from '@/lib/weather';
 
-const STEPS = 3; // after the intro pages (step 0)
+const STEPS = 2; // after the intro pages (step 0)
 
 export default function Onboarding() {
   const C = useColors();
@@ -26,10 +25,9 @@ export default function Onboarding() {
   const setProfile = useStore((s) => s.setProfile);
   const saved = useStore((s) => s.profile);
   const signedIn = useSession((s) => !!s.token);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(saved.styleWeights ? 1 : 0);
   const [introPage, setIntroPage] = useState(0);
-  const [styles_, setStyles] = useState<Style[]>(saved.styles?.length ? saved.styles : ['casual']);
-  const [fit, setFit] = useState<Fit>(saved.fit ?? 'unisex');
+  const quizDone = !!saved.styleWeights; // the section was chosen on the way into the quiz
   const [name, setName] = useState(saved.name ?? '');
   const [weather, setWeather] = useState(saved.useWeather);
   const [askedLocation, setAskedLocation] = useState(false);
@@ -47,9 +45,6 @@ export default function Onboarding() {
     // Weather is on by default; location is asked when they ask for their first outfit, not here.
     useSession.setState({ authMode: 'signup', skippedWelcome: false });
     setProfile({
-      styles: styles_,
-      style: styles_[0],
-      fit,
       name: name.trim(),
       useWeather: weather,
       ...(askedLocation ? { locationAsked: true } : {}),
@@ -89,6 +84,7 @@ export default function Onboarding() {
       </Pressable>
       <Button
         label={last ? t.start : t.next}
+        disabled={!FITS.includes(saved.fit)}
         onPress={() => (last ? finish() : go(step + 1))}
         style={{ flex: 1 }}
       />
@@ -101,6 +97,10 @@ export default function Onboarding() {
         page={introPage}
         onPage={setIntroPage}
         onDone={() => go(1)}
+        onQuiz={() => {
+          go(1); // where they come back to, with or without a result
+          openQuiz('/onboarding');
+        }}
         onLogin={
           signedIn
             ? undefined
@@ -128,24 +128,12 @@ export default function Onboarding() {
       {step === 1 && (
         <Animated.View entering={FadeIn.duration(350)}>
           <Txt v="h1" style={{ marginTop: S.xl }}>
-            {t.obTitle2}
-          </Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.xl }}>
-            {t.obBody2}
-          </Txt>
-          <StylePicker value={styles_} onChange={setStyles} />
-        </Animated.View>
-      )}
-
-      {step === 2 && (
-        <Animated.View entering={FadeIn.duration(350)}>
-          <Txt v="h1" style={{ marginTop: S.xl }}>
-            {t.obTitle3}
+            {quizDone ? t.obNameTitle : t.obTitle3}
           </Txt>
           <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
-            {t.obBody3}
+            {quizDone ? t.obNameBody : t.obBody3}
           </Txt>
-          <Segmented options={FITS.map((f) => ({ key: f, label: t.fit[f] }))} value={fit} onChange={setFit} />
+          {!quizDone && <Segmented options={FITS.map((f) => ({ key: f, label: t.fit[f] }))} value={saved.fit} onChange={(fit) => setProfile({ fit })} />}
           <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl, marginBottom: S.sm }}>
             {t.yourName}
           </Txt>
@@ -160,13 +148,13 @@ export default function Onboarding() {
             textContentType="givenName"
             style={styles.input}
             returnKeyType="next"
-            onSubmitEditing={() => go(3)}
+            onSubmitEditing={() => FITS.includes(saved.fit) && go(2)}
             accessibilityLabel={t.yourName}
           />
         </Animated.View>
       )}
 
-      {step === 3 && (
+      {step === 2 && (
         <Animated.View entering={FadeIn.duration(350)}>
           <Txt v="h1" style={{ marginTop: S.xl }}>
             {name.trim() ? `${t.obNameHello.replace('{name}', name.trim())}. ` : ''}

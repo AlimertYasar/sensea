@@ -18,10 +18,9 @@ import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { allOutfits, outfitHref } from '@/lib/journal';
+import { allOutfits, hasFeeling, outfitHref } from '@/lib/journal';
 import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
-import { openQuiz } from '@/lib/quizStore';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
 import { R, S, T, makeStyles, useColors } from '@/lib/theme';
@@ -40,7 +39,7 @@ export default function Home() {
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
-  const last = useStore((s) => s.entries.find((e) => !e.tryon)); // a try-on has no feeling
+  const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [sheet, setSheet] = useState<'occasion' | 'style' | null>(null);
@@ -265,7 +264,6 @@ export default function Home() {
 
       <ConsentCard />
 
-      <StyleQuizCard />
 
       {/* asked once, on the first cool day: should cold-weather outfits get a coat or jacket? */}
       {useWeather && weather && weather.temp_c <= 15 && outerwear == null && (
@@ -409,6 +407,18 @@ export default function Home() {
           </View>
           <Feather name="chevron-right" size={22} color={C.muted} />
         </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => router.navigate('/discover')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
+          <Feather name="compass" size={20} color={C.ink} />
+          <View style={{ flex: 1 }}>
+            <Txt v="label" color={C.muted}>
+              {t.discover}
+            </Txt>
+            <Txt v="title" numberOfLines={2}>
+              {t.discoverRow}
+            </Txt>
+          </View>
+          <Feather name="chevron-right" size={22} color={C.muted} />
+        </Pressable>
         {last && <ChallengesRow />}
       </View>
       <PlannerSheet visible={planShown} onClose={closePlan} />
@@ -420,34 +430,6 @@ export default function Home() {
         </View>
       )}
     </Screen>
-  );
-}
-
-/** Offered until the quiz is taken or the card is closed: people from before the welcome steps, or who skipped it. */
-function StyleQuizCard() {
-  const C = useColors();
-  const styles = useStyles();
-  const t = useT();
-  const open = useStore((s) => !s.profile.styleWeights && !s.profile.tasteCardHidden);
-  const setProfile = useStore((s) => s.setProfile);
-  if (!open) return null;
-  return (
-    <Panel style={styles.ask}>
-      <View style={styles.quizHead}>
-        <View style={{ flex: 1 }}>
-          <Txt v="title">{t.tasteCard}</Txt>
-          <Txt v="small" color={C.muted} style={{ marginTop: 4 }}>
-            {t.tasteCardHint}
-          </Txt>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={t.close} onPress={() => setProfile({ tasteCardHidden: true })} style={styles.quizX}>
-          <Feather name="x" size={18} color={C.muted} />
-        </Pressable>
-      </View>
-      <View style={styles.askRow}>
-        <Chip label={t.tasteCardGo} onPress={() => openQuiz('/')} />
-      </View>
-    </Panel>
   );
 }
 
@@ -544,8 +526,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   anchorPhoto: { width: 52, height: 60, borderRadius: R.board, backgroundColor: C.board },
   anchorX: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   ask: { marginTop: S.lg },
-  quizHead: { flexDirection: 'row', gap: S.sm },
-  quizX: { width: 44, height: 44, marginTop: -10, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: S.md },
   note: { marginTop: S.md },
   settings: { marginTop: S.lg },

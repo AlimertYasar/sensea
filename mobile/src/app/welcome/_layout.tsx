@@ -3,8 +3,8 @@ import { Stack } from 'expo-router';
 import { useColors } from '@/lib/theme';
 
 // Getting to know a new user, right after the account is made (profile.tasteDone === false, see (tabs)/_layout):
-// clothing section -> style quiz -> its result -> cut -> what never to suggest -> ready.
-// The quiz and its result also open on their own from Bugün and Settings > Style (`from`).
+// clothing section (unless chosen before) -> cut -> what never to suggest -> ready.
+// The style quiz is optional: it opens from the last page of the intro and from Settings > Style (`from`).
 export default function WelcomeLayout() {
   const C = useColors();
   return (

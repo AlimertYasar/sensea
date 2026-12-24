@@ -4,10 +4,13 @@ import { useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { OutfitCard } from '@/components/OutfitCard';
+import { PublishSheet } from '@/components/PublishSheet';
 import { confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
 import { BrandBar } from '@/components/BrandBar';
 import { Button, Chip, Screen, Segmented, Txt } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
+import { canShare } from '@/lib/discover';
+import { letGo } from '@/lib/discoverStore';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import {
   allOutfits,
@@ -48,7 +51,9 @@ export default function MyOutfits() {
   const entries = useStore((s) => s.entries);
   const unsave = useStore((s) => s.unsave);
   const saveMany = useStore((s) => s.saveMany);
+  const removeEntries = useStore((s) => s.removeEntries);
   const sel = useSelection();
+  const [publishing, setPublishing] = useState(false);
   const listRef = useRef<FlatList<GridRow>>(null);
   useScrollToTop(listRef); // tapping the open tab again
   const { width } = useWindowDimensions();
@@ -79,6 +84,9 @@ export default function MyOutfits() {
     const e = byId.get(p.id);
     return !!e && isSaved(e, p.index);
   });
+  // one outfit picked: it can be shared from here too
+  const first = picked.length === 1 ? byId.get(picked[0].id) : undefined;
+  const sharable = !!first && canShare(first);
   const pickedUnsaved = picked.length - pickedSaved.length;
 
   const renderRow = ({ item }: { item: GridRow }) =>
@@ -242,11 +250,16 @@ export default function MyOutfits() {
             icon="heart"
             kind="ghost"
             onPress={() => {
+              // a copy from Discover is only here because it was saved: it goes altogether
+              const copies = entries.filter((e) => e.discover?.kind === 'saved' && pickedSaved.some((p) => p.id === e.id));
+              letGo(copies);
+              removeEntries(copies.map((e) => e.id));
               unsave(pickedSaved);
               sel.stop();
             }}
           />
         )}
+        {sharable && <Button label={t.shareDiscover} icon="compass" kind="ghost" onPress={() => setPublishing(true)} />}
         <Button label={fmt(t.deleteSelected, { n: pickedEntries.length })} icon="trash-2" onPress={() => confirmDelete(pickedEntries, t, sel.stop)} />
       </View>
     ) : undefined;
@@ -267,6 +280,7 @@ export default function MyOutfits() {
         initialNumToRender={8}
         windowSize={7}
       />
+      {first && sharable && <PublishSheet entry={first} index={picked[0].index} open={publishing} onClose={() => setPublishing(false)} />}
     </Screen>
   );
 }
