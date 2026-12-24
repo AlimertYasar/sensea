@@ -175,7 +175,7 @@ export default function Home() {
 
   const moods = useMemo(() => (last ? moodsOf(last.rec.emotions) : CALM_MOODS), [last]);
   const narrow = width < 420;
-  const heroH = insets.top + (narrow ? 392 : 420);
+  const heroH = insets.top + (narrow ? 340 : 380);
 
   return (
     <Screen
@@ -200,7 +200,7 @@ export default function Home() {
         <Txt v="smallSemi" color={C.nightMuted} style={styles.date}>
           {today}
         </Txt>
-        <Txt v="display" color={C.nightInk} style={styles.title} accessibilityRole="header">
+        <Txt v="question" color={C.nightInk} style={styles.title} accessibilityRole="header">
           {t.homeTitle}
         </Txt>
       </View>
@@ -508,7 +508,7 @@ function ChallengesRow() {
 
 const useStyles = makeStyles((C) => StyleSheet.create({
   hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, overflow: 'hidden' },
-  date: { marginTop: S.xxl },
+  date: { marginTop: S.lg },
   title: { marginTop: S.sm, maxWidth: 330 },
   lift: { marginTop: -S.xxl, zIndex: 2 },
   focused: { borderColor: C.accent, borderWidth: 2 },
