@@ -205,6 +205,9 @@ const track = (size: number) => Math.round(size * -0.035 * 100) / 100;
 export const T = {
   mood: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: track(64) },
   moodLg: { fontFamily: F.display, fontSize: 72, lineHeight: 76, letterSpacing: track(72) },
+  // line height 1.23+: tighter lines cut the dots of Ö, Ü and İ off on the iPhone
+  feeling: { fontFamily: F.display, fontSize: 44, lineHeight: 55, letterSpacing: track(44) },
+  outfit: { fontFamily: F.display, fontSize: 22, lineHeight: 28, letterSpacing: track(22) },
   display: { fontFamily: F.display, fontSize: 40, lineHeight: 43, letterSpacing: track(40) },
   h1: { fontFamily: F.display, fontSize: 30, lineHeight: 33, letterSpacing: track(30) },
   h2: { fontFamily: F.display, fontSize: 22, lineHeight: 26, letterSpacing: track(22) },
@@ -229,6 +232,8 @@ export const T = {
 export const MAX_SCALE: Record<keyof typeof T, number> = {
   mood: 1.15,
   moodLg: 1.1,
+  feeling: 1.25,
+  outfit: 1.45,
   display: 1.3,
   h1: 1.35,
   h2: 1.45,

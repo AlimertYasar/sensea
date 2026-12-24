@@ -58,7 +58,7 @@ function draw(ctx: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: nu
  * The feeling drawn as light: a night-blue sky with each feeling's ribbons moving very slowly over it.
  * Capped at 30 fps, paused off screen and in a background tab, one still frame under "reduce motion".
  */
-export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
+export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
   const C = useColors();
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const hold = useRef(false);
@@ -119,9 +119,9 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate
     };
   }, [ribbons, animate]);
 
-  const mask = fadeTo ? 'linear-gradient(180deg, black 66%, transparent)' : undefined;
+  const mask = fadeTo ? `linear-gradient(180deg, black ${(solid ?? 0.66) * 100}%, transparent)` : undefined;
   const sky = fadeTo
-    ? `linear-gradient(180deg, ${C.nightTop}, ${C.nightLow} 78%, ${fadeTo})`
+    ? `linear-gradient(180deg, ${C.nightTop}, ${C.nightLow} ${(solid ?? 0.78) * 100}%, ${fadeTo})`
     : `linear-gradient(180deg, ${C.nightTop}, ${C.nightLow})`;
   const g = grain();
   return (
