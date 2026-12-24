@@ -61,6 +61,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Ağ başına haftada 6 ücretsiz görsel.
   - Tüm ücretsiz kullanıcılar için günlük görsel bütçesi (`SENSEA_FREE_RENDERS_DAILY_BUDGET`; dolunca 503 `FREE_RENDERS_PAUSED`).
   - Tek kullanımlık e-posta alan adları engelli.
+  - 10 dakikalık istek sınırı (`main._burst`, bellekte): hesap başına 30 (`SENSEA_RATE_LIMIT`). Uygulamanın kendiliğinden gönderdiği `/v1/sync` ve `GET /v1/account` ayrı sayılır (`SENSEA_SYNC_RATE_LIMIT`, 300): eskiden aynı 30'dan düşüyor ve "Kombinimi oluştur"u kilitliyordu. Kendiliğinden giden yeni bir istek eklersen `_signed_in(..., background=True)` kullan. Uyarı metni `errRate`; günlük hak değildir, "bugünlük" yazma.
   - Admin hesap engelleyebiliyor.
 - **Hesapsız deneme (`POST /v1/trial`, `GET /v1/trial` uygunluk):**
   - İsteğe bağlıdır: "Şimdi değil" doğrudan hesap açmaya geçirir (sahibinin isteği, 24 Aralık 2026).
@@ -332,7 +333,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - Keşfet görselleri (R2): `CF_R2_BUCKET`, `CF_R2_ACCESS_KEY_ID`, `CF_R2_SECRET_ACCESS_KEY` (hesap `CF_ACCOUNT_ID`'den; farklıysa `CF_R2_ACCOUNT_ID`)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
-  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30), `SENSEA_SHARES_PER_DAY` (10), `SENSEA_SHARE_TRIES_PER_DAY` (30), `SENSEA_DISCOVER_RATE_LIMIT` (300); model `SENSEA_TRYON_MODELS` (isteğe bağlı)
+  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 150), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 20), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_SYNC_RATE_LIMIT` (isteğe bağlı, varsayılan 300), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30), `SENSEA_SHARES_PER_DAY` (10), `SENSEA_SHARE_TRIES_PER_DAY` (30), `SENSEA_DISCOVER_RATE_LIMIT` (300); model `SENSEA_TRYON_MODELS` (isteğe bağlı)
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
