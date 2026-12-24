@@ -12,7 +12,7 @@ import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 import type { Slot } from '@/lib/types';
-import { wardrobeReady } from '@/lib/useGenerate';
+import { missingSlots } from '@/lib/journal';
 import { FAMILY_SWATCH } from '@/lib/prefs';
 import { type WardrobeAnalysis, analyzeWardrobe, daysSince, forgotten, wearStats } from '@/lib/wear';
 
@@ -114,6 +114,8 @@ export default function Wardrobe() {
   const comeback = useMemo(() => forgotten(items, stats).slice(0, 8), [items, stats]);
   const analysis = useMemo(() => analyzeWardrobe(items, stats), [items, stats]);
 
+  const missing = missingSlots(items);
+
   // "?tab=try" opens the try-on tab; the screen stays mounted, so every new request is followed, not just the first
   const { tab: asked, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
   const [tab, setTab] = useState<'pieces' | 'try'>(asked === 'try' ? 'try' : 'pieces');
@@ -177,21 +179,31 @@ export default function Wardrobe() {
         </Pressable>
       </View>
 
-      {wardrobeReady(items) && <Analysis a={analysis} />}
+      {items.length > 0 && !missing.length && <Analysis a={analysis} />}
 
-      {items.length === 0 || !wardrobeReady(items) ? (
+      {items.length === 0 ? (
         <View style={styles.empty}>
           <Feather name="camera" size={22} color={C.textFaint} />
           <Txt v="body" color={C.textDim} style={{ textAlign: 'center' }}>
             {t.wardrobeEmpty}
           </Txt>
-          {items.length === 0 && (
-            <Button label={t.addPiece} icon="plus" onPress={() => router.push('/wardrobe/add')} style={{ alignSelf: 'stretch' }} />
-          )}
+          <Button label={t.addPiece} icon="plus" onPress={() => router.push('/wardrobe/add')} style={{ alignSelf: 'stretch' }} />
         </View>
+      ) : missing.length ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/wardrobe/add')}
+          style={({ pressed }) => [styles.gap, pressed && { opacity: 0.7 }]}>
+          <Txt v="small" color={C.textDim} style={{ flex: 1 }}>
+            {fmt(t.gapSlot, { what: missing.map((slot) => t.gapWhat[slot]).join(', ') })}
+          </Txt>
+          <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
+            {t.gapAdd}
+          </Txt>
+        </Pressable>
       ) : null}
 
-      {comeback.length > 0 && wardrobeReady(items) && (
+      {comeback.length > 0 && !missing.length && (
         <View style={{ marginTop: S.xl }}>
           <Txt v="h3">{t.forgottenTitle}</Txt>
           <Txt v="small" color={C.textDim} style={{ marginBottom: S.md }}>
@@ -277,6 +289,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     backgroundColor: C.surface,
   },
   empty: { alignItems: 'center', gap: S.md, paddingVertical: S.xl },
+  gap: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 52, marginTop: S.lg, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { width: '31.5%', borderRadius: 16, overflow: 'hidden', backgroundColor: C.surface },
   photo: { width: '100%', aspectRatio: 0.85, backgroundColor: C.board },

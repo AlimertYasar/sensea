@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import { Button, Chip, IconButton, Txt } from '@/components/ui';
 import { ApiError, discoverReport, reportContent, type ReportReason, type ReportTarget, type ShareReportReason } from '@/lib/api';
@@ -10,6 +10,7 @@ import { hasFeeling } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Entry, Outfit } from '@/lib/types';
+import { useKeyboardReveal } from '@/lib/useKeyboardReveal';
 
 const REASONS: ReportReason[] = ['inappropriate', 'broken', 'other'];
 
@@ -117,6 +118,8 @@ function ReportForm<K extends string>({
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const scroller = useRef<ScrollViewInstance>(null);
+  const reveal = useKeyboardReveal(scroller, 88); // and the send button
   const [reason, setReason] = useState<K | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -164,7 +167,7 @@ function ReportForm<K extends string>({
               <Button label={t.close} onPress={close} style={{ marginTop: S.xl }} />
             </>
           ) : (
-            <>
+            <ScrollView ref={scroller} {...reveal} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Txt v="small" color={C.textDim} style={{ marginTop: S.xs }}>
                 {sub}
               </Txt>
@@ -202,7 +205,7 @@ function ReportForm<K extends string>({
                   {privacy}
                 </Txt>
               )}
-            </>
+            </ScrollView>
           )}
         </View>
       </KeyboardAvoidingView>
@@ -221,6 +224,7 @@ const useStyles = makeStyles((C) =>
     sheet: {
       width: '100%',
       maxWidth: 520,
+      maxHeight: '92%',
       backgroundColor: C.bg,
       borderTopLeftRadius: R.card + 4,
       borderTopRightRadius: R.card + 4,

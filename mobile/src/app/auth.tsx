@@ -169,7 +169,7 @@ export default function Auth() {
   if (!trialDone && !skippedWelcome) return <Redirect href="/trial" />;
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top', 'bottom']} fieldRoom={88}>
       {skippedWelcome && (mode === 'signup' || mode === 'login') && (
         <Pressable
           accessibilityRole="button"

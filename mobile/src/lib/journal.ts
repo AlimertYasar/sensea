@@ -257,6 +257,13 @@ export function wardrobeGap(
   return gap ? gap.slot : null;
 }
 
+/** What the wardrobe still needs before a whole outfit can come from it. Empty = head to toe is there. */
+export function missingSlots(wardrobe: Pick<WardrobeItem, 'slot'>[]): Slot[] {
+  const has = (slot: Slot) => wardrobe.some((w) => w.slot === slot);
+  const body: Slot[] = has('one_piece') ? [] : ['top', 'bottom'];
+  return [...body, 'shoes' as const].filter((slot) => !has(slot));
+}
+
 // ---------------------------------------------------------------- what the result screen shows for one outfit
 /**
  * photo: the model photo; waiting: it is being made; pieces: the board;

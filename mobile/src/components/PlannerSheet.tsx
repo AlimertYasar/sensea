@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import { Button, Chip, IconButton, Txt } from '@/components/ui';
 import { EMOTIONS } from '@/lib/catalog';
@@ -8,6 +8,7 @@ import { ACTIVITIES, NOTE_MAX, makePlan, planFor, plannableDates, type Activity 
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey } from '@/lib/types';
+import { useKeyboardReveal } from '@/lib/useKeyboardReveal';
 
 /** "Yarın neyin var?" — pick a day (up to 7 ahead), an activity, and optionally a mood and a short note. */
 export function PlannerSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -31,6 +32,8 @@ function PlannerForm({ onClose }: { onClose: () => void }) {
   const plans = useStore((s) => s.plans);
   const setPlan = useStore((s) => s.setPlan);
   const removePlan = useStore((s) => s.removePlan);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const reveal = useKeyboardReveal(scroller, 4);
   const [now] = useState(() => new Date());
   const dates = plannableDates(now);
   const [date, setDate] = useState(dates[0]);
@@ -68,7 +71,7 @@ function PlannerForm({ onClose }: { onClose: () => void }) {
         </Txt>
         <IconButton icon="x" label={t.close} onPress={onClose} />
       </View>
-      <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroller} {...reveal} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Txt v="smallSemi" color={C.textDim} style={styles.label}>
           {t.planDay}
         </Txt>

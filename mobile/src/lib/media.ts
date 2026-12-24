@@ -2,6 +2,8 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
+import { relocateAll } from './localFiles';
+
 const isWeb = Platform.OS === 'web';
 
 /** Resize a picked photo and return it as base64 JPEG (for upload) plus a display uri. */
@@ -41,6 +43,9 @@ export async function savePicture(id: string, url: string): Promise<string> {
   }
   return (await File.downloadFileAsync(url, new File(dir('renders'), `${id}.webp`), { idempotent: true })).uri;
 }
+
+/** Points saved pictures at today's documents folder (see localFiles.ts). On the website they are inline. */
+export const atHome = <D extends Parameters<typeof relocateAll>[0]>(data: D): D => (isWeb ? data : relocateAll(data, Paths.document.uri));
 
 function dir(name: string) {
   const d = new Directory(Paths.document, name);

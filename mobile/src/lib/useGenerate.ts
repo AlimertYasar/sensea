@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { ApiError, type ApiErrorCode, recommend } from './api';
 import { useLocale, useT } from './i18n';
 import { useStore } from './store';
-import type { Entry, Occasion, OutfitMode, Style, WardrobeItem } from './types';
+import type { Entry, Occasion, OutfitMode, Style } from './types';
 import { reportError, track } from './monitoring';
 import { buildPrefs, styleRequest } from './prefs';
 import { outfitWeather } from './weather';
@@ -89,10 +89,4 @@ export function useGenerate() {
   }
 
   return { generate, loading, error, errorCode, setError };
-}
-
-/** Enough pieces to build a whole outfit from the wardrobe. */
-export function wardrobeReady(w: WardrobeItem[]) {
-  const has = (slot: string) => w.some((i) => i.slot === slot);
-  return has('shoes') && (has('one_piece') || (has('top') && has('bottom')));
 }
