@@ -10,7 +10,7 @@ export default function WelcomeLayout() {
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: C.bg } }}>
       <Stack.Screen name="index" />
-      {/* sideways moves answer the cards there, so no swipe back */}
+      {/* sideways moves answer the cards there, so no swipe back (nor in the root layout) */}
       <Stack.Screen name="quiz" options={{ gestureEnabled: false }} />
       <Stack.Screen name="result" />
       <Stack.Screen name="cut" />

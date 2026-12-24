@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Look, LOOK_RATIO } from '@/components/Look';
-import { SwipeCard, type Way } from '@/components/SwipeCard';
+import { SwipeDeck, type DeckItem, type Way } from '@/components/SwipeDeck';
 import { Button, tap, Txt } from '@/components/ui';
 import { WelcomeFrame } from '@/components/WelcomeFrame';
 import { FITS } from '@/lib/catalog';
@@ -14,7 +14,7 @@ import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { resetQuiz, saveAnswer, undoTo, upcomingCard, useAnswers, useQuiz } from '@/lib/quizStore';
 import { useStore } from '@/lib/store';
-import { photoKey, QUIZ_LENGTH, type Answer } from '@/lib/styleQuiz';
+import { photoKey, QUIZ_LENGTH, type Answer, type QuizCard } from '@/lib/styleQuiz';
 import { lit, R, S, makeStyles, useColors } from '@/lib/theme';
 
 const WAY: Record<Answer, Way> = { no: 'left', maybe: 'up', yes: 'right' };
@@ -34,24 +34,31 @@ export default function StyleQuiz() {
   // back from the result: the last card is open again
   const before = given.length >= QUIZ_LENGTH ? given.slice(0, QUIZ_LENGTH - 1) : given;
   const card = upcomingCard(fit, before);
-  const [leaving, setLeaving] = useState<{ key: string; way: Way } | null>(null);
+  const [leaving, setLeaving] = useState<{ key: string; way: Way; thrown: boolean } | null>(null);
   const key = `${card?.id}:${turn}`;
   const way = leaving?.key === key ? leaving.way : null;
+  // goes up when the last card has been answered: coming back from the result, it lies there again
+  const [round, setRound] = useState(0);
 
   // an older account without a section: that comes first
   if (!FITS.includes(fit)) return <Redirect href={{ pathname: '/welcome', params: { from } }} />;
   if (!card) return null;
-  // the photos that can follow are loaded behind this one, so the next card does not flash
-  const coming = new Set((['yes', 'maybe', 'no'] as Answer[]).map((answer) => upcomingCard(fit, [...before, { card, answer }])));
+  // the cards that can follow wait under this one, each with the answers that lead to it
+  const coming = new Map<string, { card: QuizCard; after: Way[] }>();
+  for (const answer of ['yes', 'maybe', 'no'] as Answer[]) {
+    const c = upcomingCard(fit, [...before, { card, answer }]);
+    if (c) coming.set(c.id, { card: c, after: [...(coming.get(c.id)?.after ?? []), WAY[answer]] });
+  }
 
-  const leave = (w: Way) => {
+  const leave = (w: Way, thrown = false) => {
     if (way) return; // already on its way out
     tap();
-    setLeaving({ key, way: w });
+    setLeaving({ key, way: w, thrown });
   };
   const gone = (w: Way) => {
     if (saveAnswer(fit, before, card, ANSWER[w])) return;
     track('taste_quiz_done');
+    setTimeout(() => setRound((r) => r + 1), 500); // once the result covers this screen
     router.push({ pathname: '/welcome/result', params: { from } });
   };
   const later = () => {
@@ -64,11 +71,29 @@ export default function StyleQuiz() {
   // the outfit gives way on short screens, so the answers are always in view
   const lookH = Math.max(260, Math.min((Math.min(width, 440) - 2 * S.gutter) / LOOK_RATIO, height - insets.top - insets.bottom - 312));
   const lookW = lookH * LOOK_RATIO;
-  const pieces = card.pieces.map(([type]) => t.garment[type]).join(', ');
+  const item = (c: QuizCard, after: Way[] | null): DeckItem => ({
+    key: `${c.id}:${round}`,
+    after,
+    node: (
+      <View
+        style={styles.look}
+        {...(after
+          ? {}
+          : {
+              accessible: true,
+              accessibilityRole: 'image' as const,
+              accessibilityLiveRegion: 'polite' as const,
+              accessibilityLabel: fmt(t.quizCard, { n, total: QUIZ_LENGTH, pieces: c.pieces.map(([type]) => t.garment[type]).join(', ') }),
+            })}>
+        <Look photo={photoKey(c.id, fit)} pieces={c.pieces} size={lookW} style={styles.photo} />
+      </View>
+    ),
+  });
 
   return (
     <WelcomeFrame
       compact
+      stillLight
       part={before.length / QUIZ_LENGTH}
       onBack={() => goBack(from)}
       skip={{ label: t.quizLater, onPress: later }}
@@ -88,19 +113,16 @@ export default function StyleQuiz() {
           ))}
         </View>
       }>
-      <SwipeCard key={key} leaving={way} onSwipe={leave} onGone={gone} leftLabel={t.quizNo} rightLabel={t.quizYes}>
-        <View
-          style={styles.look}
-          accessible
-          accessibilityRole="image"
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={fmt(t.quizCard, { n, total: QUIZ_LENGTH, pieces })}>
-          <Look photo={photoKey(card.id, fit)} pieces={card.pieces} size={lookW} style={styles.photo} />
-        </View>
-      </SwipeCard>
-      <View style={styles.coming} aria-hidden pointerEvents="none">
-        {[...coming].map((c) => c && <Look key={c.id} photo={photoKey(c.id, fit)} pieces={[]} size={2} />)}
-      </View>
+      <SwipeDeck
+        items={[item(card, null), ...[...coming.values()].map((c) => item(c.card, c.after))]}
+        height={lookH}
+        leaving={leaving?.thrown ? null : way}
+        locked={!!way}
+        onSwipe={(w) => leave(w, true)}
+        onGone={gone}
+        leftLabel={t.quizNo}
+        rightLabel={t.quizYes}
+      />
       <View style={styles.under}>
         <Txt v="small" color={C.muted}>
           {n} / {QUIZ_LENGTH}
@@ -109,6 +131,7 @@ export default function StyleQuiz() {
           <Pressable
             accessibilityRole="button"
             onPress={() => {
+              if (way) return;
               tap();
               undoTo(fit, before.slice(0, -1));
             }}
@@ -126,7 +149,6 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     look: { alignSelf: 'center', borderRadius: R.panel, ...lit(C) },
     photo: { borderRadius: R.panel },
-    coming: { position: 'absolute', opacity: 0 },
     answers: { flexDirection: 'row', gap: 8 },
     answer: { flexBasis: 0, paddingHorizontal: 6 },
     under: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginTop: S.sm },

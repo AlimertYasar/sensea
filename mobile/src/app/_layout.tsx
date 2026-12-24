@@ -211,7 +211,9 @@ function RootLayout() {
           </Stack.Protected>
           {/* new accounts start here (see (tabs)/_layout); the style quiz also opens from the intro and the settings */}
           <Stack.Protected guard={signedIn || !onboarded}>
-            <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+            {/* no swipe back: sideways moves answer the quiz's cards, and the quiz is the first page of the welcome
+                stack, so the swipe would close all of it. Its own pages still swipe back to each other. */}
+            <Stack.Screen name="welcome" options={{ animation: "fade", gestureEnabled: false }} />
           </Stack.Protected>
           {/* Not signed in: one guest outfit first (trial redirects to auth once used or skipped) */}
           <Stack.Protected guard={!signedIn && onboarded}>
