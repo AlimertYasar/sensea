@@ -47,7 +47,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `maintenance.py` | Bakım modu: `settings` tablosundaki anahtar ve yazı (10 sn önbellek) |
 | `billing.py` | Stripe (kapalı; Türkiye desteklenmiyor, web ödemesi bilerek kapalı tutuluyor) |
 
-- **Veritabanı:** Yerelde SQLite. Canlıda Cloudflare D1 (`sensea_db`, id `c6efae3a-659b-4b4c-abd1-4d6f63399fbe`), REST üzerinden `_q` ile.
+- **Veritabanı:** Yerelde SQLite. Canlıda Cloudflare D1 (`sensea_db`, id `c6efae3a-659b-4b4c-abd1-4d6f63399fbe`), REST üzerinden `_q` ile. D1 SQLite'tan katıdır: bir sorguda en fazla 5 `SELECT` birleşir (`UNION`), sayılar metin olarak gider (hesaplanan değerle karşılaştırırken `CAST(? AS INTEGER)`). Yerel veritabanı da aynı kurallarla çalışır (`tests/test_d1.py`); bu yüzden Keşfet canlıda hiç açılmamıştı.
 - **Şema:** Yeni sütunlar `accounts.ADDED_COLUMNS` ile çalışma anında eklenir (`try/except ALTER`). Yeni tablolar `LATER_SCHEMA` ya da `Usage._ensure` içinde. Canlı D1'i yine de **merge'den önce** elle (D1 MCP aracıyla) migrate et.
 - **Planlar:** `best_tier` = RevenueCat planı ile `Accounts.server_tier` (admin `granted_tier`/`granted_until`) arasından en yüksek olanı. Sıralama: `TIER_RANK` free 0, premium 1, plus 2.
 - **Planlar ve fiyatlar (aylık, mağaza üzerinden):** Premium 149 TL, Premium Plus 299 TL. RevenueCat ürünleri `sensea_premium_monthly` ve `sensea_plus_monthly`; entitlement'lar `premium` ve `plus` (`mobile/src/lib/purchases.ts` ürün kimliğinde `plus` geçiyorsa Plus sayar).
