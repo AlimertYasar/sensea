@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import type {
+  Cut,
   Fit,
   FitPref,
   Locale,
@@ -125,6 +126,7 @@ export interface WardrobePayload {
   color_hex: string;
   color_name: string;
   warmth: Warmth;
+  cut?: Cut | null;
   days_since_worn?: number | null;
   wear_count?: number;
 }
@@ -191,6 +193,7 @@ export interface TagResult {
   color_hex: string;
   color_name: string;
   warmth: Warmth;
+  cut?: Cut | null;
   needs_review: boolean;
   cutout?: string | null; // PNG data URI with the background removed
   cutout_failed?: boolean; // removal was tried but gave no clean cutout (offer "try again")
@@ -223,7 +226,7 @@ export const productGarment = (input: ProductInput, installId: string, signal?: 
   call<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
 
 export interface TryonInput {
-  pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string }[]; // all the model wears, one per layer
+  pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null }[]; // all the model wears, one per layer
   fit: Fit;
   locale: Locale;
 }

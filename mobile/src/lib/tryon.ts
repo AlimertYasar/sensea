@@ -25,8 +25,8 @@ export function toggle<P extends Piece>(list: P[], item: P): P[] {
   return [...list.filter((p) => !clash(layerOf(p), layerOf(item))), item].sort((a, b) => LAYERS.indexOf(layerOf(a)) - LAYERS.indexOf(layerOf(b)));
 }
 
-/** The same pieces are the same look, in whatever order they were put on. */
-export const lookKey = (pieces: Pick<WardrobeItem, 'id'>[]) => pieces.map((p) => p.id).sort().join('|');
+/** The same pieces are the same look, in whatever order they were put on. A corrected cut is worth a new drawing. */
+export const lookKey = (pieces: Pick<WardrobeItem, 'id' | 'cut'>[]) => pieces.map((p) => (p.cut ? `${p.id}:${p.cut}` : p.id)).sort().join('|');
 
 /**
  * A finished try-on as an entry of "My outfits" (saved = heart on). It carries no feeling: `tryon` keeps it out of the
@@ -41,6 +41,7 @@ export function tryonEntry(id: string, now: number, picked: WardrobeItem[], piec
     color_name: w.color_name,
     wardrobe_id: w.id,
     source: 'wardrobe',
+    ...(w.cut ? { cut: w.cut } : {}),
   }));
   return {
     id,

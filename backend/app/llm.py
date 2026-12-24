@@ -11,11 +11,11 @@ from functools import lru_cache
 
 from anthropic import AsyncAnthropic
 
-from .catalog import EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS
+from .catalog import CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, taste, weather_rules
+from . import garment_color, images, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -339,15 +339,22 @@ def _user_prompt(req: RecommendRequest) -> str:
             parts.append("User preferences:\n" + "\n".join(lines))
     if req.wardrobe:
         compact = [{"id": w.id, "slot": w.slot, "type": w.type, "name": w.name, "color": w.color_hex,
-                    "color_name": w.color_name, "warmth": w.warmth,
+                    "color_name": w.color_name, "warmth": w.warmth, **({"cut": w.cut} if w.cut else {}),
                     "days_since_worn": w.days_since_worn, "times_worn": w.wear_count}
                    for w in req.wardrobe]
         parts.append(f"<wardrobe>\n{json.dumps(compact, ensure_ascii=False)}\n</wardrobe>")
+        if any(w.cut for w in req.wardrobe):
+            parts.append(CUT_RULE)
         if req.anchor_ids:
             parts.append(f"BOTH outfits MUST include the wardrobe pieces with these ids: {', '.join(req.anchor_ids)}. "
                          "Build the rest of each look around them.")
     parts.append(f"How the user feels:\n<user_text>\n{req.text}\n</user_text>")
     return "\n\n".join(parts)
+
+
+CUT_RULE = ("\"cut\" is how a wardrobe piece fits (relaxed = baggy trousers or an oversized top). Use it to balance the "
+            "outline: loose trousers go with a slim or regular top and an oversized top with slim or straight trousers, unless "
+            "the style is streetwear or sporty. Name the cut in why_pieces when it matters.")
 
 
 def system_prompt(version: str | None = None) -> str:
@@ -390,6 +397,12 @@ TAG_TOOL = {
                               "items": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
                                         "required": ["x", "y"]}},
             "warmth": {"type": "string", "enum": ["light", "medium", "warm"]},
+            "cut": {"type": "string", "enum": ["slim", "regular", "relaxed", "unclear"], "description":
+                    "Only for trousers, jeans, joggers, T-shirts, shirts, sweatshirts and sweaters. Trousers: compare the "
+                    "leg width with the waist: slim = narrow or tapered close to the leg, regular = straight, relaxed = "
+                    "baggy or wide leg. Tops: slim = narrow body, regular = ordinary, relaxed = oversized or boxy with "
+                    "dropped shoulders. unclear = folded, cropped or crumpled so the width can't be judged, or any other "
+                    "garment. Don't guess: the user is asked instead."},
             "details": {"type": "string", "description": "In English, max 160 chars: pattern, print, logo or text "
                                                          "(with placement), and notable details (collar, buttons, "
                                                          "pockets, hood, length) of the garment itself, not of "
@@ -398,9 +411,13 @@ TAG_TOOL = {
                                                          "or patches. "
                                                          "Empty if plain."},
         },
-        "required": ["is_garment", "type", "name", "color_hex", "color_name", "patterned", "fabric_points", "warmth"],
+        "required": ["is_garment", "type", "name", "color_hex", "color_name", "patterned", "fabric_points", "warmth", "cut"],
     },
 }
+
+
+def cut_for(gtype: str, cut) -> str | None:
+    return cut if gtype in CUT_TYPES and cut in ("slim", "regular", "relaxed") else None
 
 
 async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
@@ -434,7 +451,8 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
     warmth = r.get("warmth") if r.get("warmth") in ("light", "medium", "warm") else "medium"
     details = " ".join(str(r.get("details") or "").split())[:160] or None
     return TagResponse(slot=GARMENTS[gtype], type=gtype, name=str(r.get("name", ""))[:48] or cname, color_hex=hx,
-                       color_name=cname or name_for(hx, locale), warmth=warmth, details=details)
+                       color_name=cname or name_for(hx, locale), warmth=warmth, details=details,
+                       cut=cut_for(gtype, r.get("cut")))
 
 
 # ---------------------------------------------------------------- swap a single piece
@@ -461,7 +479,8 @@ SWAP_TOOL = {
 async def swap_with_llm(req) -> dict:
     target = req.outfit.items[req.index]
     lang = "Turkish" if req.locale == "tr" else "English"
-    others = [f"{i.name} ({i.slot}, {i.color_hex})" for j, i in enumerate(req.outfit.items) if j != req.index]
+    others = [f"{i.name} ({i.slot}, {i.color_hex}" + (f", {i.cut} cut)" if i.cut else ")")
+              for j, i in enumerate(req.outfit.items) if j != req.index]
     allowed = {k: v for k, v in GARMENTS.items() if v == target.slot}
     lines = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}\nFit: {req.fit}\nOccasion: {req.occasion}\nMood: {req.dominant}",
@@ -483,8 +502,10 @@ async def swap_with_llm(req) -> dict:
     if owned:
         lines.append("The user owns pieces that fit this place: you MUST pick one of them (set its exact wardrobe_id "
                      "and copy its type and colour), preferring ones not worn for a while: " + json.dumps(
-            [{"id": w.id, "type": w.type, "name": w.name, "color": w.color_hex, "days_since_worn": w.days_since_worn}
-             for w in owned], ensure_ascii=False))
+            [{"id": w.id, "type": w.type, "name": w.name, "color": w.color_hex, "days_since_worn": w.days_since_worn,
+              **({"cut": w.cut} if w.cut else {})} for w in owned], ensure_ascii=False))
+        if any(w.cut for w in owned):
+            lines.append(CUT_RULE)
     lines.append(f"Variation seed: {req.seed}")
     raw, _ = await call_tool(model=MODEL, system=None, tool=SWAP_TOOL, max_tokens=600, content="\n".join(lines))
     return raw
@@ -785,7 +806,9 @@ def _by_number(raw, count: int) -> dict[int, dict] | None:
 async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
     order asked, "body": reason or ""}."""
-    names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" for n, p in enumerate(pieces, 1))
+    cuts = [images.cut_words(p.slot, p.cut) for p in pieces]
+    names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" + (f" (its owner says the fit is {cut})" if cut else "")
+                      for n, (p, cut) in enumerate(zip(pieces, cuts), 1))
     text = (
         f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"

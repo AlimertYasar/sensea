@@ -5,10 +5,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, PanResponder, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { PieceCut } from '@/components/PieceCut';
 import { Button, IconButton, Panel, Screen, Txt } from '@/components/ui';
 import { cutoutGarment, productGarment, tagGarment } from '@/lib/api';
 import { BATCH_MAX, canRetry, dueRows, isWorking, newRow, processRow, type BatchDeps, type BatchLimits, type BatchRow } from '@/lib/batch';
-import { GARMENT_SLOTS } from '@/lib/catalog';
+import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
@@ -102,7 +103,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     if (!row?.photo || !row.tag || exit) return;
     jobs.current.get(row.key)?.abort(); // the original was chosen before the product shot was ready
     const id = newId();
-    const { type, name, color_hex, color_name, warmth } = row.tag;
+    const { type, name, color_hex, color_name, warmth, cut } = row.tag;
     const finalName = name.trim() || t.garment[type] || type;
     addItem({
       id,
@@ -112,6 +113,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
       color_hex,
       color_name: color_name || finalName,
       warmth,
+      ...(cut ? { cut } : {}),
       photoUri: saveJpeg('wardrobe', id, row.photo.base64),
       ...(cutout ? { cutoutUri: savePng('wardrobe', id, cutout) } : {}),
       // the original was chosen: the cleaned picture is kept for going back without waiting
@@ -236,6 +238,13 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                     </Txt>
                   </View>
                 </View>
+              )}
+              {row.tag && !error && CUT_TYPES.has(row.tag.type) && (
+                <PieceCut
+                  type={row.tag.type}
+                  value={row.tag.cut ?? null}
+                  onChange={(cut) => setRows((all) => all.map((r) => (r.key === row.key && r.tag ? { ...r, tag: { ...r.tag, cut } } : r)))}
+                />
               )}
               {note && (
                 <Txt v="small" color={C.muted} accessibilityLiveRegion="polite" testID="batch-note">

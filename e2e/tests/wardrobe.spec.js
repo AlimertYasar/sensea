@@ -77,6 +77,46 @@ test('parça eklenir: ürün fotoğrafı seçilir, düzenlenir, silinir', async 
   await expect(text(page, /Henüz parça yok/)).toBeVisible();
 });
 
+test('kalıp: fotoğraftan gelen tahmin değiştirilir, tişörtte ayrı adlarla, ayakkabıda yok', async ({ page }) => {
+  await start(page);
+  await photoService(page);
+  await page.route('**/v1/wardrobe/tag', (r) =>
+    r.fulfill({ json: { ...TAG, slot: 'bottom', type: 'jeans', name: 'Mavi kot', cut: 'slim' } }));
+  await open(page, '/wardrobe/add');
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await page.getByTestId('product-use').click();
+  const cut = (name) => page.getByTestId('piece-cut').getByRole('radio', { name, exact: true });
+  await expect(cut('Slim')).toBeChecked();
+  await expect(text(page, /Fotoğraftan tahmin ettik/)).toBeVisible();
+  await cut('Baggy').click();
+  await btn(page, 'Gardıroba ekle').click();
+  await expect(btn(page, 'Mavi kot')).toBeVisible();
+  expect((await saved(page)).wardrobe[0]).toMatchObject({ type: 'jeans', cut: 'relaxed' });
+
+  await btn(page, 'Mavi kot').click();
+  await expect(cut('Baggy')).toBeChecked();
+  await page.getByRole('radio', { name: 'Sneaker' }).click();
+  await expect(page.getByTestId('piece-cut')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Tişört' }).click();
+  await expect(cut('Oversize')).not.toBeChecked(); // said about the trousers, not about a top
+  await btn(page, 'Kaydet').click();
+  await expect.poll(async () => (await saved(page)).wardrobe[0]).toMatchObject({ type: 'tshirt', cut: null });
+});
+
+test('toplu eklemede kalıp kartta seçilir, seçmeden de eklenir', async ({ page }) => {
+  await start(page);
+  await photoService(page);
+  await open(page, '/wardrobe/add');
+  await choose(page, page.getByTestId('batch-pick'), [toFile(await photo(page), 'a.jpg'), toFile(await photo(page, '#8C2F2F'), 'b.jpg')]);
+  await page.getByTestId('piece-cut').getByRole('radio', { name: 'Oversize' }).click();
+  await page.getByTestId('product-use').click();
+  await expect(page.getByTestId('batch-progress')).toHaveText('2 / 2');
+  await page.getByTestId('product-use').click();
+  await expect(page.getByTestId('batch-finished')).toBeVisible();
+  const cuts = (await saved(page)).wardrobe.map((w) => w.cut ?? null);
+  expect(cuts).toEqual([null, 'relaxed']);
+});
+
 test('ayakkabısı olmayan dolu gardırop boş görünmez, eksiği söylenir', async ({ page }) => {
   const [top, knit, jean] = closet();
   await start(page, { wardrobe: [top, knit, jean] });
