@@ -44,8 +44,8 @@ export function OutfitBoard({
 function Piece({ item, size, photos, cutouts }: { item: OutfitItem; size: number; photos: Record<string, string>; cutouts: Record<string, string> }) {
   const styles = useStyles();
   if (item.wardrobe_id && cutouts[item.wardrobe_id]) {
-    // background-removed piece: lies on the tray like the garment photos
-    return <Image source={{ uri: cutouts[item.wardrobe_id] }} style={[styles.cutout, { width: size * 0.92, height: size * 0.92 }]} contentFit="contain" />;
+    // background-removed piece: lies on the tray like the garment photos (no shadow: it would draw the picture's square)
+    return <Image source={{ uri: cutouts[item.wardrobe_id] }} style={{ width: size * 0.92, height: size * 0.92 }} contentFit="contain" />;
   }
   if (item.wardrobe_id && photos[item.wardrobe_id]) {
     return (
@@ -70,6 +70,5 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     elevation: 3,
   },
   photo: { width: '100%', aspectRatio: 0.85, borderRadius: 7 },
-  cutout: { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   board: { borderRadius: R.board },
 }));

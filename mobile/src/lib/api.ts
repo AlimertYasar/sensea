@@ -251,12 +251,17 @@ export const syncProductCredits = (installId: string) =>
 export interface CutoutResult {
   cutout: string | null;
   cutout_failed: boolean;
+  already_clear?: boolean;
   remaining: number;
 }
 
 /** Background removal alone (retry or an older piece); Plus, own monthly limit, tagging quota untouched. */
 export const cutoutGarment = (image_b64: string, installId: string, signal?: AbortSignal) =>
   call<CutoutResult>('/v1/wardrobe/cutout', installId, { image_b64 }, 90000, signal);
+
+/** A saved product shot that may still have its white backdrop; one that is transparent already isn't counted. */
+export const clearShot = (image_b64: string, color_hex: string, slot: Slot, installId: string) =>
+  call<CutoutResult>('/v1/wardrobe/cutout', installId, { image_b64, color_hex, slot, shot: true }, 90000);
 
 /** Tag a wardrobe photo. The app asks for the product shot in a second call (so it can show and cancel it);
  * product/removeBg true make the server do everything in one call (older app versions). */
