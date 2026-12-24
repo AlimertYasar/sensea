@@ -20,6 +20,28 @@ export async function wardrobePhoto(uri: string) {
   return { base64: out.base64 ?? '', uri: out.uri };
 }
 
+/** The same as a PNG, so a cleaned piece keeps its transparent background. */
+export async function resizeToPng(uri: string, width: number) {
+  const ref = await ImageManipulator.manipulate(uri).resize({ width }).renderAsync();
+  return (await ref.saveAsync({ base64: true, format: SaveFormat.PNG })).base64 ?? '';
+}
+
+/** Keeps a picture from the server on this device (inline on the website) and returns its uri. */
+export async function savePicture(id: string, url: string): Promise<string> {
+  if (isWeb) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`picture ${res.status}`);
+    const blob = await res.blob();
+    return new Promise((done, fail) => {
+      const r = new FileReader();
+      r.onload = () => done(String(r.result));
+      r.onerror = () => fail(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  return (await File.downloadFileAsync(url, new File(dir('renders'), `${id}.webp`), { idempotent: true })).uri;
+}
+
 function dir(name: string) {
   const d = new Directory(Paths.document, name);
   d.create({ intermediates: true, idempotent: true });

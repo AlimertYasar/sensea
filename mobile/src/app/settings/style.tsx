@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { CutPicker } from '@/components/CutPicker';
 import { Row } from '@/components/settings';
 import { StylePicker } from '@/components/StylePicker';
-import { Screen, Segmented, TopBar, Txt } from '@/components/ui';
+import { Button, Panel, Screen, Segmented, TopBar, Txt } from '@/components/ui';
 import { FITS, STYLES } from '@/lib/catalog';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
@@ -27,6 +27,14 @@ export default function StyleSettings() {
         {t.styleAndFit}
       </Txt>
 
+      <Panel style={styles.quiz}>
+        <Txt v="h3">{t.quizName}</Txt>
+        <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
+          {t.quizPitch}
+        </Txt>
+        <Button label={profile.styleWeights ? t.quizAgain : t.quizStart} kind="ghost" onPress={() => openQuiz('/settings/style')} style={{ marginTop: S.md }} />
+      </Panel>
+
       <View style={styles.block}>
         <Txt v="h3">{t.yourStyle}</Txt>
         <Txt v="small" color={C.textDim} style={styles.hint}>
@@ -40,14 +48,6 @@ export default function StyleSettings() {
             track('prefs_changed');
           }}
         />
-        <View style={styles.quiz}>
-          <Row
-            icon="layers"
-            label={profile.styleWeights ? t.quizAgain : t.quizFirst}
-            hint={t.quizAgainHint}
-            onPress={() => openQuiz('/settings/style')}
-          />
-        </View>
       </View>
 
       <View style={styles.afterRow}>
@@ -107,7 +107,7 @@ const useStyles = makeStyles((C) =>
     block: { marginTop: S.xl, paddingTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
     row: { marginTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
     afterRow: { paddingTop: S.xl }, // the row above draws the line
-    quiz: { marginTop: S.lg, borderTopWidth: 1, borderTopColor: C.line },
+    quiz: { marginTop: S.xl },
     cutHint: { marginTop: 4, marginBottom: S.sm },
     hint: { marginTop: 4, marginBottom: S.lg },
   }),

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -18,9 +18,10 @@ const COLORS: Family[] = ['yellow', 'orange', 'pink', 'red', 'green', 'purple', 
 
 const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-/** Step 4 (optional): what never to suggest. The same lists as Settings > "Önerilmeyecekler" (avoidTypes, avoidColors). */
+/** The last step (optional): what never to suggest. The same lists as Settings > "Önerilmeyecekler" (avoidTypes, avoidColors). */
 export default function WelcomeAvoid() {
   const t = useT();
+  const { short } = useLocalSearchParams<{ short?: string }>();
   const fit = useStore((s) => s.profile.fit);
   const setProfile = useStore((s) => s.setProfile);
   const [types, setTypes] = useState<string[]>(() => useStore.getState().profile.avoidTypes);
@@ -33,7 +34,8 @@ export default function WelcomeAvoid() {
   const offered = TYPES.filter((g) => fit !== 'menswear' || !WOMENSWEAR_ONLY.includes(g));
   return (
     <WelcomeFrame
-      step={4}
+      step={short ? 2 : 3}
+      of={short ? 2 : 3}
       onBack={() => goBack('/welcome/cut')}
       skip={{ label: t.tasteSkip, onPress: () => router.push('/welcome/ready') }}
       title={t.dislikeTitle}

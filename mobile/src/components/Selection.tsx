@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { letGo } from '@/lib/discoverStore';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
@@ -33,7 +34,9 @@ export function confirmDelete(ids: string[], t: ReturnType<typeof useT>, done: (
   if (!ids.length) return;
   const msg = fmt(ids.length === 1 ? t.deleteOneConfirm : t.deleteManyConfirm, { n: ids.length });
   const go = () => {
-    useStore.getState().removeEntries(ids);
+    const { entries, removeEntries } = useStore.getState();
+    letGo(entries.filter((e) => ids.includes(e.id)));
+    removeEntries(ids);
     track('entries_deleted');
     done();
   };

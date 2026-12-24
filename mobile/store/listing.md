@@ -7,7 +7,11 @@ Görseller bu klasörde:
 - `play-feature-graphic-tr.png`, `play-feature-graphic-en.png`: Google Play tanıtım görseli (1024×500)
 - `play-icon-512.png`: Google Play uygulama simgesi (512×512)
 
-Kategori: Yaşam Tarzı / Lifestyle. İçerik derecelendirmesi: herkese uygun (kullanıcı metni yapay zekaya gider; kullanıcılar arası mesajlaşma yok).
+Kategori: Yaşam Tarzı / Lifestyle. İçerik derecelendirmesi: uygulamada **herkese açık kullanıcı içeriği** var (Keşfet). Anketleri doldururken:
+
+- Google Play (IARC): "Kullanıcılar birbiriyle etkileşime girebiliyor ya da içerik paylaşabiliyor mu?" → **Evet** (kombin görselleri; mesajlaşma, yorum ve serbest metin yok). "Bildirme, engelleme ve kaldırma var mı?" → **Evet**. "Konum paylaşılıyor mu?" → **Hayır**. Şiddet, cinsellik, kumar, uyuşturucu → Hayır. Play'de "Etkileşimli öğeler: Kullanıcılar etkileşime girer" etiketi çıkması normaldir. Hedef yaş grubu: 13+.
+- App Store (yaş derecelendirmesi): "User-Generated Content" → **Yes**; "Messaging and Chat" → No; "Advertising" → No; olgun içerik soruları → None. Çıkan yaşı olduğu gibi bırak, en az 13+ seç.
+- App Store 1.2 ve Play kullanıcı içeriği kuralları için: yayından önce otomatik kontrol, "Bildir", "Kullanıcıyı engelle", 3 bildirimde otomatik gizleme, admin panelinden kaldırma/men, Kullanım Koşulları'nda "Keşfet kuralları", Yardım ekranında iletişim adresi.
 
 ---
 
@@ -37,6 +41,7 @@ Neler var:
 • Beğenmediğin parçayı tek dokunuşla değiştirme
 • Duygu günlüğü: haftalarını renklerle gör, aylık raporunu oku
 • Arkadaşlarına sor: kombinini paylaş, giriş yapmadan oy versinler
+• Keşfet: senin gibi hissedenler ne giymiş gör, beğen, kaydet; kombinini istersen anonim paylaş
 
 Sensea Premium (aylık):
 • Günde 60 kombin önerisi
@@ -67,6 +72,7 @@ Sensea mağazada! Bu sürümde:
 • Hava durumuna göre kombin
 • Duygu günlüğü ve aylık rapor
 • Premium ve Premium Plus abonelikleri
+• Keşfet: kombinini paylaş, başkalarından ilham al
 • Yapay zeka içeriğini "Bildir" ile bize iletebilirsin
 
 ---
@@ -97,6 +103,7 @@ What's inside:
 • Swap any piece you don't like with one tap
 • Mood journal: see your weeks in colour and read your monthly report
 • Ask friends: share an outfit and let them vote without signing in
+• Discover: see what people who feel like you wore, like and save it, and share yours, anonymously if you want
 
 Sensea Premium (monthly):
 • Up to 60 outfit suggestions a day
@@ -127,6 +134,7 @@ Sensea is here! In this version:
 • Weather-aware outfits
 • Mood journal and monthly report
 • Premium and Premium Plus subscriptions
+• Discover: share your outfits and get ideas from others
 • Report AI content with "Report"
 
 ---
@@ -138,7 +146,7 @@ Genel cevaplar:
 - **Uygulama kullanıcı verisi topluyor veya paylaşıyor mu?** Evet.
 - **Aktarım sırasında şifreleniyor mu?** Evet (tüm bağlantılar HTTPS).
 - **Kullanıcı verilerinin silinmesini isteyebilir mi?** Evet. Uygulamada Profil > Hesap > Hesabı sil; web: https://sensea-api.onrender.com/account-deletion
-- **Paylaşım (sharing):** Hayır. Veriler yalnızca hizmeti bizim adımıza sunan sağlayıcılara (Anthropic, fal.ai, Google Gemini, Cloudflare, Render, Resend, RevenueCat, Sentry, Open-Meteo) gider; Google'ın tanımına göre bu "paylaşım" sayılmaz. Reklam ağı veya veri satışı yok.
+- **Paylaşım (sharing):** Hayır. Veriler yalnızca hizmeti bizim adımıza sunan sağlayıcılara (Anthropic, fal.ai, Google Gemini, Cloudflare, Render, Resend, RevenueCat, Sentry, Open-Meteo) gider; Google'ın tanımına göre bu "paylaşım" sayılmaz. Reklam ağı veya veri satışı yok. Keşfet'te bir kombini herkese açık yapan kullanıcının kendisidir (kullanıcının başlattığı, açıkça bilgilendirildiği aktarım); Google bunu da "paylaşım" saymaz.
 - **Hesap oluşturma:** E-posta/şifre, Google veya Apple ile. Hesap silme bağlantısı yukarıda.
 
 Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam için kullanılmaz):
@@ -150,6 +158,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası | Hesap yönetimi | Zorunlu | Evet |
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
+| Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
 | Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | Zorunlu (kombin için) | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
 | Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Evet (mağaza kayıtları mağazada kalır) |
@@ -159,5 +168,5 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 Notlar:
 - IP adresi saklanmaz; yalnızca tuzlanmış ve geri çevrilemez özeti kullanım sayaçları ve 30 günlük güvenlik kaydı için tutulur.
 - His metinleri ruh haline dair bilgi içerebilir. Sensea sağlık uygulaması değildir; bu metinler yalnızca kombin önerisi için işlenir. Formda "Sağlık bilgisi" yerine "Diğer kullanıcı tarafından oluşturulan içerik" olarak işaretlenmesi önerilir.
-- Gerçekçi görseller yalnızca cihazda kalır; sunucuda saklanmaz.
+- Gerçekçi görseller yalnızca cihazda kalır; kullanıcı Keşfet'te kendisi paylaşırsa küçültülmüş kopyası Cloudflare R2'de durur. Duygu metni, açıklama ve konum hiçbir zaman paylaşılmaz.
 - "Arkadaşına sor" ile kullanıcı kendi isteğiyle paylaştığı kombin 30 gün herkese açık bir sayfada durur (kullanıcının başlattığı paylaşım).

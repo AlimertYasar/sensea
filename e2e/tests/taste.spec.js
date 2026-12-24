@@ -1,4 +1,5 @@
-// Getting to know a new user: clothing section, style quiz, cut, what never to suggest; and the same from the settings.
+// Getting to know a new user: clothing section, cut, what never to suggest; and the optional style quiz from the settings
+// (from the intro: onboarding.spec.js).
 import path from 'node:path';
 import { DAY, PASSWORD, api, btn, expect, open, ready, register, saved, seed, tab, test, text } from '../lib/fixtures.mjs';
 
@@ -27,7 +28,26 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   await expect(btn(page, 'Devam'), 'has to be chosen').toBeDisabled();
   await page.getByRole('radio', { name: 'Erkek' }).click();
   await btn(page, 'Devam').click();
+  await expect(text(page, 'Nasıl giyinmeyi seversin?'), 'no quiz here').toBeVisible();
 
+  await page.getByRole('radio', { name: 'Üst: Bol' }).click();
+  await page.getByRole('radio', { name: 'Alt: Dar' }).click();
+  await btn(page, 'Devam').click();
+
+  await expect(btn(page, 'Etek'), 'only pieces of the chosen section').toHaveCount(0);
+  await btn(page, 'Şort').click();
+  await btn(page, 'Şapka').click();
+  await btn(page, 'Sarı').click();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Hazırız')).toBeVisible();
+  await btn(page, 'İlk kombinimi oluştur').click();
+  await expect(tab(page, 'index')).toBeVisible();
+  await expect.poll(async () => (await profileOf(page)).tasteDone).toBe(true);
+  expect(await profileOf(page)).toMatchObject({ styles: ['casual'], styleWeights: null });
+
+  // the quiz, whenever they like, from the style settings
+  await open(page, '/settings/style');
+  await btn(page, 'Testi çözmeye başla').click();
   // blazers and crisp shirts: classic
   await takeQuiz(page, (name) => (/Blazer|Kaban, Gömlek/.test(name) ? 'yes' : 'no'));
   await expect(text(page, 'Senin stilin')).toBeVisible();
@@ -50,23 +70,9 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   await page.getByRole('checkbox', { name: /Minimal/ }).filter({ visible: true }).click();
   await btn(page, 'Bitti').click();
   await expect(text(page, 'Minimal')).toBeVisible();
-  await btn(page, 'Devam').click();
+  await btn(page, 'Kaydet').click();
+  await expect(btn(page, 'Testi yeniden çöz')).toBeVisible();
 
-  await page.getByRole('radio', { name: 'Üst: Bol' }).click();
-  await page.getByRole('radio', { name: 'Alt: Dar' }).click();
-  await btn(page, 'Devam').click();
-
-  await expect(btn(page, 'Etek'), 'only pieces of the chosen section').toHaveCount(0);
-  await btn(page, 'Şort').click();
-  await btn(page, 'Şapka').click();
-  await btn(page, 'Sarı').click();
-  await btn(page, 'Devam').click();
-  await expect(text(page, 'Hazırız')).toBeVisible();
-  await btn(page, 'İlk kombinimi oluştur').click();
-  await expect(tab(page, 'index')).toBeVisible();
-  await expect(text(page, /Stilini bul testini çöz/), 'no card after the quiz').toHaveCount(0);
-
-  await expect.poll(async () => (await profileOf(page)).tasteDone).toBe(true);
   const p = await profileOf(page);
   expect(p).toMatchObject({ fit: 'menswear', fitPref: { top: 'relaxed', bottom: 'slim' }, avoidTypes: ['shorts', 'cap'], avoidColors: ['yellow'] });
   expect(p.styles[0]).toBe('classic');
@@ -78,6 +84,7 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
     .poll(async () => (await api('/v1/sync', { token: u.token })).json.items.find((i) => i.k === 'profile')?.v, { timeout: 15_000 })
     .toMatchObject({ tasteDone: true, fitPref: { top: 'relaxed', bottom: 'slim' }, styleWeights: p.styleWeights });
 
+  await open(page);
   const asked = page.waitForRequest('**/v1/recommend');
   await page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true }).fill('Bugün çok mutluyum');
   await btn(page, 'Kombinimi oluştur').click();
@@ -95,8 +102,9 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
 });
 
 test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', async ({ page }) => {
-  await seed(page, { user: await register(), profile: { ...NEW, styles: ['minimal'], style: 'minimal' } });
-  await open(page, '/welcome');
+  await seed(page, { user: await register(), profile: { styles: ['minimal'], style: 'minimal' } });
+  await open(page, '/settings/style');
+  await btn(page, 'Testi çözmeye başla').click();
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
   await expect(btn(page, 'Geri al')).toHaveCount(0);
@@ -121,44 +129,39 @@ test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', asyn
   await expect(text(page, 'Casual')).toBeVisible();
 });
 
-test('"Şimdi değil": stil değişmez, Bugün’de kart çıkar ve kapatılınca gelmez', async ({ page }) => {
-  await seed(page, { user: await register(), profile: NEW });
+test('bölümü tanıtımda seçen yeni hesap iki isteğe bağlı adım görür', async ({ page }) => {
+  await seed(page, { user: await register(), profile: { ...NEW, fit: 'womenswear' } });
   await open(page);
-  await page.getByRole('radio', { name: 'Kadın' }).click();
-  await btn(page, 'Devam').click();
-  await btn(page, 'Şimdi değil').click();
   await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+  await expect(page.getByLabel('Adım 1/2').filter({ visible: true })).toBeVisible();
+  await expect(btn(page, 'Geri')).toHaveCount(0);
   await btn(page, 'Atla').click();
   await expect(text(page, 'Bunları sana hiç önermeyelim')).toBeVisible();
   await btn(page, 'Atla').click();
   await btn(page, 'İlk kombinimi oluştur').click();
-  await expect(text(page, 'Stilini bul testini çöz (1 dk)')).toBeVisible();
-  expect(await profileOf(page)).toMatchObject({ styles: ['casual'], styleWeights: null, fitPref: { top: null, bottom: null } });
-  await btn(page, 'Kapat').click();
-  await expect(text(page, 'Stilini bul testini çöz (1 dk)')).toHaveCount(0);
-  await expect.poll(async () => (await profileOf(page)).tasteCardHidden).toBe(true);
+  await expect(tab(page, 'index')).toBeVisible();
+  await expect(text(page, /Stilini bul/), 'the quiz is not pushed on the main screen').toHaveCount(0);
   await page.reload();
   await ready(page);
   await expect(tab(page, 'index')).toBeVisible();
-  await expect(text(page, 'Stilini bul testini çöz (1 dk)')).toHaveCount(0);
 });
 
-test('mevcut kullanıcı akışa zorlanmaz; testi karttan ve ayarlardan çözer', async ({ page }) => {
+test('mevcut kullanıcı akışa zorlanmaz; testi ayarlardan çözer, vazgeçer, yeniden çözer', async ({ page }) => {
   await seed(page, { user: await register() }); // saved by the version before the welcome steps
   await open(page);
   await expect(tab(page, 'index')).toBeVisible();
-  await btn(page, 'Teste başla').click();
+  await open(page, '/settings/style');
+  await btn(page, 'Testi çözmeye başla').click();
   // no section chosen in the older version: asked once, then straight to the quiz
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
+  await btn(page, 'Şimdi değil').click();
+  await btn(page, 'Testi çözmeye başla').click();
   await takeQuiz(page, (name) => (/Kapüşonlu/.test(name) ? 'yes' : 'no'));
   await expect(text(page, 'Streetwear')).toBeVisible();
   await btn(page, 'Kaydet').click();
-  await expect(tab(page, 'index')).toBeVisible();
-  await expect(text(page, 'Stilini bul testini çöz (1 dk)')).toHaveCount(0);
   await expect.poll(async () => (await profileOf(page)).styles[0]).toBe('streetwear');
 
-  await open(page, '/settings/style');
   await page.getByRole('radio', { name: 'Üst: Normal' }).click();
   await expect.poll(async () => (await profileOf(page)).fitPref).toEqual({ top: 'regular', bottom: null });
   await btn(page, 'Üst: Fark etmez').click();
@@ -166,11 +169,11 @@ test('mevcut kullanıcı akışa zorlanmaz; testi karttan ve ayarlardan çözer'
   // a style changed by hand keeps the shares in step
   await page.getByRole('checkbox', { name: /Klasik/ }).click();
   await expect.poll(async () => (await profileOf(page)).styleWeights.classic).toBeGreaterThan(0);
-  await btn(page, /Stilini bul testini yeniden çöz/).click();
+  await btn(page, 'Testi yeniden çöz').click();
   await expect(card(page)).toHaveAccessibleName(/ 1\/12: /);
   await takeQuiz(page, () => 'maybe');
   await btn(page, 'Kaydet').click();
-  await expect(btn(page, /Stilini bul testini yeniden çöz/)).toBeVisible();
+  await expect(btn(page, 'Testi yeniden çöz')).toBeVisible();
   await expect.poll(async () => (await profileOf(page)).styles).toEqual(['casual']);
 });
 
@@ -195,7 +198,7 @@ test('yeni cihazda giriş yapan eski kullanıcı akışı görmez, yarım bırak
   await api('/v1/sync', { token: half.token, body: { items: [{ k: 'profile', v: { ...v, tasteDone: false }, mtime: Date.now() - DAY }] } });
   const other = await browser.newPage({ locale: 'tr-TR' });
   await login(other, half);
-  await expect(text(other, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible({ timeout: 20_000 });
+  await expect(text(other, 'Nasıl giyinmeyi seversin?')).toBeVisible({ timeout: 20_000 });
   await other.close();
 });
 
@@ -206,7 +209,7 @@ for (const [device, viewport] of Object.entries(SIZES))
     for (const locale of ['tr', 'en'])
       test(`görünüm: ${device} ${colorScheme} ${locale}`, async ({ browser }) => {
         const page = await browser.newPage({ viewport, colorScheme, deviceScaleFactor: E2E_SHOTS ? 2 : 1 });
-        await seed(page, { user: await register(), profile: { ...NEW, locale, fit: 'womenswear' } });
+        await seed(page, { user: await register(), profile: { ...NEW, locale } });
         const en = locale === 'en';
         const look = async (name) => {
           await page.waitForTimeout(450); // the pictures and the light settle
@@ -222,27 +225,31 @@ for (const [device, viewport] of Object.entries(SIZES))
         };
         const next = () => btn(page, en ? 'Continue' : 'Devam').click();
         await open(page);
+        await page.getByRole('radio', { name: en ? 'Women' : 'Kadın' }).click();
         await look('1-section');
         await next();
+        await page.getByRole('radio', { name: en ? 'Top: Relaxed' : 'Üst: Bol' }).click();
+        await look('2-cut');
+        await next();
+        await btn(page, en ? 'Skirt' : 'Etek').click();
+        await btn(page, en ? 'Yellow' : 'Sarı').click();
+        await look('3-avoid');
+        await next();
+        await expect(text(page, en ? 'We’re ready' : 'Hazırız')).toBeVisible();
+        await look('4-ready');
+        await btn(page, en ? 'Create my first outfit' : 'İlk kombinimi oluştur').click();
+        await expect(tab(page, 'index')).toBeVisible();
+        await open(page, '/settings/style');
+        await look('5-settings');
+        await btn(page, en ? 'Start the quiz' : 'Testi çözmeye başla').click();
         await expect(card(page)).toBeVisible();
-        await look('2-quiz');
+        await look('6-quiz');
         for (const id of ['quiz-no', 'quiz-maybe', 'quiz-yes']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
         await expect(card(page)).toBeInViewport({ ratio: 1 });
         await takeQuiz(page, (name) => (/Kaban|Blazer|Coat/.test(name) ? 'yes' : /Triko|Knit/.test(name) ? 'maybe' : 'no'));
         await expect(text(page, en ? 'Your style' : 'Senin stilin')).toBeVisible();
-        await look('3-result');
+        await look('7-result');
         await btn(page, en ? 'Edit' : 'Düzenle').click();
-        await look('4-edit');
-        await btn(page, en ? 'Done' : 'Bitti').click();
-        await next();
-        await page.getByRole('radio', { name: en ? 'Top: Relaxed' : 'Üst: Bol' }).click();
-        await look('5-cut');
-        await next();
-        await btn(page, en ? 'Skirt' : 'Etek').click();
-        await btn(page, en ? 'Yellow' : 'Sarı').click();
-        await look('6-avoid');
-        await next();
-        await expect(text(page, en ? 'We’re ready' : 'Hazırız')).toBeVisible();
-        await look('7-ready');
+        await look('8-edit');
         await page.close();
       });

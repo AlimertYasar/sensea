@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button, Chip, IconButton, Txt } from '@/components/ui';
-import { ApiError, reportContent, type ReportReason, type ReportTarget } from '@/lib/api';
+import { ApiError, discoverReport, reportContent, type ReportReason, type ReportTarget, type ShareReportReason } from '@/lib/api';
 import { splitLeak } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
+import { hasFeeling } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Entry, Outfit } from '@/lib/types';
@@ -43,11 +44,80 @@ export function ReportSheet({
   outfit: Outfit;
   index: number;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  return (
+    <ReportForm<ReportReason>
+      open={!!target}
+      onClose={onClose}
+      title={target === 'image' ? t.reportImage : t.reportText}
+      sub={t.reportSub}
+      reasons={REASONS.map((r) => ({
+        key: r,
+        label: r === 'broken' ? (target === 'image' ? t.reportBrokenImage : t.reportBrokenText) : t.reportReason[r],
+      }))}
+      note={t.reportPrivacy}
+      send={async (reason, note) => {
+        const text = splitLeak(outfit.why ?? '', outfit.tip);
+        await reportContent({
+          target: target!,
+          reason,
+          note,
+          entry_id: entry.id.slice(0, 64),
+          outfit_index: index,
+          title: outfit.title.slice(0, 80),
+          emotion: (entry.tryon ? t.tryonTag : hasFeeling(entry) ? t.emotion[entry.rec.dominant] : t.discoverFrom).slice(0, 30),
+          items: outfit.items.slice(0, 8).map((i) => i.name.slice(0, 60)),
+          text: [text.why, text.tip].filter(Boolean).join('\n').slice(0, 1200),
+          locale,
+        });
+        track('content_report');
+      }}
+    />
+  );
+}
+
+const SHARE_REASONS: ShareReportReason[] = ['inappropriate', 'broken', 'spam'];
+
+/** Report someone's outfit in Discover: a reason only, there is nothing to write. */
+export function ShareReportSheet({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
+  const t = useT();
+  return (
+    <ReportForm<ShareReportReason>
+      open={open}
+      onClose={onClose}
+      title={t.discoverReportTitle}
+      sub={t.discoverReportSub}
+      reasons={SHARE_REASONS.map((r) => ({ key: r, label: t.discoverReason[r] }))}
+      send={async (reason) => {
+        await discoverReport(id, reason);
+      }}
+    />
+  );
+}
+
+function ReportForm<K extends string>({
+  open,
+  onClose,
+  title,
+  sub,
+  reasons,
+  note: privacy,
+  send: deliver,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  sub: string;
+  reasons: { key: K; label: string }[];
+  /** what happens to the note; without it there is no note field */
+  note?: string;
+  send: (reason: K, note: string) => Promise<void>;
+}) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
-  const locale = useLocale();
-  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [reason, setReason] = useState<K | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -62,24 +132,11 @@ export function ReportSheet({
   };
 
   const send = async () => {
-    if (!reason || !target || busy) return;
+    if (!reason || busy) return;
     setBusy(true);
     setError(null);
-    const text = splitLeak(outfit.why ?? '', outfit.tip);
     try {
-      await reportContent({
-        target,
-        reason,
-        note: note.trim(),
-        entry_id: entry.id.slice(0, 64),
-        outfit_index: index,
-        title: outfit.title.slice(0, 80),
-        emotion: (entry.tryon ? t.tryonTag : t.emotion[entry.rec.dominant]).slice(0, 30),
-        items: outfit.items.slice(0, 8).map((i) => i.name.slice(0, 60)),
-        text: [text.why, text.tip].filter(Boolean).join('\n').slice(0, 1200),
-        locale,
-      });
-      track('content_report');
+      await deliver(reason, note.trim());
       setDone(true);
     } catch (e) {
       setError(e instanceof ApiError && e.code === 'network' ? t.errNetwork : e instanceof ApiError && e.code === 'rate' ? t.reportTooMany : t.errGeneric);
@@ -89,13 +146,13 @@ export function ReportSheet({
   };
 
   return (
-    <Modal visible={!!target} transparent animationType="fade" onRequestClose={close}>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
         <Pressable accessibilityLabel={t.close} style={StyleSheet.absoluteFill} onPress={close} />
         <View style={styles.sheet} accessibilityViewIsModal>
           <View style={styles.head}>
             <Txt v="h3" accessibilityRole="header" style={{ flex: 1 }}>
-              {target === 'image' ? t.reportImage : t.reportText}
+              {title}
             </Txt>
             <IconButton icon="x" label={t.close} onPress={close} />
           </View>
@@ -109,40 +166,41 @@ export function ReportSheet({
           ) : (
             <>
               <Txt v="small" color={C.textDim} style={{ marginTop: S.xs }}>
-                {t.reportSub}
+                {sub}
               </Txt>
               <View style={styles.reasons} accessibilityRole="radiogroup">
-                {REASONS.map((r) => (
-                  <Chip
-                    key={r}
-                    label={r === 'broken' ? (target === 'image' ? t.reportBrokenImage : t.reportBrokenText) : t.reportReason[r]}
-                    selected={reason === r}
-                    onPress={() => setReason(r)}
-                  />
+                {reasons.map((r) => (
+                  <Chip key={r.key} label={r.label} selected={reason === r.key} onPress={() => setReason(r.key)} />
                 ))}
               </View>
-              <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.lg, marginBottom: 6 }}>
-                {t.reportNote}
-              </Txt>
-              <TextInput
-                value={note}
-                onChangeText={setNote}
-                placeholder={t.reportNotePh}
-                placeholderTextColor={C.textFaint}
-                maxLength={500}
-                multiline
-                style={styles.input}
-                accessibilityLabel={t.reportNote}
-              />
+              {!!privacy && (
+                <>
+                  <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.lg, marginBottom: 6 }}>
+                    {t.reportNote}
+                  </Txt>
+                  <TextInput
+                    value={note}
+                    onChangeText={setNote}
+                    placeholder={t.reportNotePh}
+                    placeholderTextColor={C.textFaint}
+                    maxLength={500}
+                    multiline
+                    style={styles.input}
+                    accessibilityLabel={t.reportNote}
+                  />
+                </>
+              )}
               {error && (
                 <Txt v="small" color={C.danger} style={{ marginTop: S.sm }}>
                   {error}
                 </Txt>
               )}
               <Button label={t.reportSend} onPress={send} loading={busy} disabled={!reason} style={{ marginTop: S.lg }} />
-              <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.md }}>
-                {t.reportPrivacy}
-              </Txt>
+              {!!privacy && (
+                <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.md }}>
+                  {privacy}
+                </Txt>
+              )}
             </>
           )}
         </View>

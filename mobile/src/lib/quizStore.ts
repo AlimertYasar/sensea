@@ -37,8 +37,8 @@ export function saveAnswer(fit: Fit, before: Answered[], card: QuizCard, answer:
 
 export const undoTo = (fit: Fit, answers: Answered[]) => useQuiz.setState((s) => ({ fit, answers, edited: null, turn: s.turn + 1 }));
 
-/** Takes the quiz on its own (from Bugün or the settings) and comes back to `from`. */
-export function openQuiz(from: '/' | '/settings/style') {
+/** Takes the quiz (from the end of the intro or the settings) and comes back to `from`. */
+export function openQuiz(from: '/onboarding' | '/settings/style') {
   resetQuiz();
   router.push({ pathname: FITS.includes(useStore.getState().profile.fit) ? '/welcome/quiz' : '/welcome', params: { from } });
 }

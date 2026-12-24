@@ -8,18 +8,18 @@ import { traySeats } from '@/lib/tray';
 const EXTRAS = 0.36;
 
 /** An outfit's pieces in their fixed seats (see lib/tray.ts), filling `width` x `height`. */
-export function TraySeats({
+export function TraySeats<I extends Pick<OutfitItem, 'slot' | 'type'> = OutfitItem>({
   items,
   max,
   width,
   height,
   piece,
 }: {
-  items: OutfitItem[];
+  items: I[];
   max?: number;
   width: number;
   height: number;
-  piece: (item: OutfitItem, size: number) => React.ReactNode;
+  piece: (item: I, size: number) => React.ReactNode;
 }) {
   const rows = traySeats(items, max).filter((r) => r.length);
   const rowH = height / Math.max(rows.length, 1);

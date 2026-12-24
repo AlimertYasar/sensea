@@ -7,9 +7,10 @@ import { ADMIN_KEY, API, API_PORT, DB_FILE, REPO, TMP, WEB } from './env.mjs';
 
 fs.mkdirSync(TMP, { recursive: true });
 for (const end of ['', '-wal', '-shm', '-journal']) fs.rmSync(DB_FILE + end, { force: true });
+fs.rmSync(`${DB_FILE}.media`, { recursive: true, force: true }); // Discover's pictures, kept in a folder when there is no R2
 
 const off = ['ANTHROPIC_API_KEY', 'FAL_KEY', 'GEMINI_API_KEY', 'RESEND_API_KEY', 'REVENUECAT_SECRET_KEY', 'STRIPE_SECRET_KEY',
-  'CF_ACCOUNT_ID', 'CF_D1_DATABASE_ID', 'CF_API_TOKEN', 'GOOGLE_CLIENT_IDS', 'SENSEA_APP_KEY', 'SENSEA_DEV_TIERS'];
+  'CF_ACCOUNT_ID', 'CF_D1_DATABASE_ID', 'CF_API_TOKEN', 'CF_R2_BUCKET', 'CF_R2_ACCESS_KEY_ID', 'CF_R2_SECRET_ACCESS_KEY', 'GOOGLE_CLIENT_IDS', 'SENSEA_APP_KEY', 'SENSEA_DEV_TIERS'];
 const env = { ...process.env };
 for (const k of off) env[k] = '';
 

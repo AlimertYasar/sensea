@@ -15,6 +15,7 @@ import type {
   Warmth,
   Weather,
 } from './types';
+import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
 import { clearSession, getToken, type Account } from './session';
 
 // Set EXPO_PUBLIC_API_URL in .env (see .env.example). For the Android emulator with
@@ -35,7 +36,10 @@ export type ApiErrorCode =
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
   | 'ACCOUNT_BLOCKED'
-  | 'gone'; // an expired "ask friends" page
+  // sharing to Discover
+  | 'SHARE_OWN_PHOTO' | 'NAME_MISSING' | 'SHARE_REJECTED_IMAGE' | 'SHARE_REJECTED_TEXT' | 'IMAGE_INVALID' | 'SHARE_BANNED'
+  | 'SHARE_REMOVED' | 'SHARING_OFF' | 'SHARE_LIMIT' | 'SHARE_FAILED'
+  | 'gone'; // an expired "ask friends" page, a removed share
 
 export class ApiError extends Error {
   constructor(public code: ApiErrorCode) {
@@ -47,6 +51,11 @@ const AUTH_CODES = new Set([
   'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
   'ACCOUNT_BLOCKED',
+]);
+
+const SHARE_CODES = new Set([
+  'SHARE_OWN_PHOTO', 'NAME_MISSING', 'SHARE_REJECTED_IMAGE', 'SHARE_REJECTED_TEXT', 'IMAGE_INVALID', 'SHARE_BANNED', 'SHARE_REMOVED',
+  'SHARING_OFF', 'SHARE_LIMIT', 'SHARE_FAILED',
 ]);
 
 /** Told when a request finds the server unreachable, failing or closed for maintenance (lib/serviceWatch.ts looks closer). */
@@ -89,6 +98,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   try {
     detail = (await res.json()).detail ?? '';
   } catch {}
+  if (typeof detail === 'string' && SHARE_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode); // the server answered: no trouble
   if (detail === 'MAINTENANCE' || res.status === 502 || res.status === 504 || (res.status === 503 && !detail)) onTrouble();
   if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode);
   if (res.status === 401 && detail === 'AUTH_REQUIRED') {
@@ -354,3 +364,33 @@ export interface ReportPayload {
 }
 export const reportContent = (p: ReportPayload) => call<{ id: string }>('/v1/report', '', p);
 export const shareVotes = (id: string) => call<{ up: number; down: number }>(`/v1/share/${encodeURIComponent(id)}`, '');
+
+// ---------------------------------------------------------------- Discover
+export type FeedInput = ReturnType<typeof feedQuery> & { style?: Style; styles?: Style[]; style_weights?: Partial<Record<Style, number>> };
+export interface FeedPage {
+  shares: Share[];
+  more: boolean;
+  /** nothing matched: which filter to drop, and how many outfits that would show */
+  relax: { drop: Drop; n: number }[];
+}
+export type MyShare = Share & { status: ShareStatus };
+export interface MyShares {
+  shares: MyShare[];
+  blocked: { n: number; name: string }[];
+  left: number; // shares left today
+  banned: boolean;
+}
+export type ShareReportReason = 'inappropriate' | 'broken' | 'spam';
+const share = (id: string, action = '') => `/v1/discover/${encodeURIComponent(id)}${action}`;
+
+export const discoverFeed = (q: FeedInput) => call<FeedPage>('/v1/discover/feed', '', q);
+export const discoverShare = (id: string) => call<Share>(share(id), '');
+export const discoverMine = () => call<MyShares>('/v1/discover/mine', '');
+/** Every picture is checked before it is shared, so this can take a while. */
+export const discoverPublish = (d: ShareDraft) => call<{ id: string; status: ShareStatus }>('/v1/discover/share', '', d, 120000);
+export const discoverMark = (id: string, kind: Mark, on: boolean) => call<Counts>(share(id, `/${kind}`), '', { on });
+export const discoverHide = (id: string, on: boolean) => call<void>(share(id, '/hide'), '', { on });
+export const discoverReport = (id: string, reason: ShareReportReason) => call<unknown>(share(id, '/report'), '', { reason });
+export const discoverBlock = (id: string) => call<void>(share(id, '/block'), '', {});
+export const discoverUnblock = (n: number) => call<void>('/v1/discover/unblock', '', { n });
+export const discoverRemove = (id: string) => call<void>(share(id, '/remove'), '', {});

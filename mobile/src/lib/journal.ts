@@ -7,13 +7,17 @@ export const dayKey = (ts: number) => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
-/** Entries that record a feeling: all but the wardrobe try-ons, which only live in "My outfits". */
-export const feelingEntries = <E extends Pick<Entry, 'tryon'>>(entries: E[]): E[] => entries.filter((e) => !e.tryon);
+/** Does this entry record the user's own feeling? Not a wardrobe try-on, nor an outfit from Discover (unless they said how they feel). */
+export const hasFeeling = (e: Pick<Entry, 'tryon' | 'discover'>) => !e.tryon && !e.discover;
+export const feelingEntries = <E extends Pick<Entry, 'tryon' | 'discover'>>(entries: E[]): E[] => entries.filter(hasFeeling);
 
-/** Entries grouped by local day, each day newest first (input order is kept: the store is newest first). */
+/** What the calendar shows: every feeling, and the Discover outfits they said they'd wear that day. */
+const inJournal = (e: Entry) => hasFeeling(e) || e.discover?.kind === 'wear';
+
+/** Journal entries grouped by local day, each day newest first (input order is kept: the store is newest first). */
 export function groupByDay(entries: Entry[]): Map<string, Entry[]> {
   const m = new Map<string, Entry[]>();
-  for (const e of feelingEntries(entries).sort((a, b) => b.createdAt - a.createdAt)) {
+  for (const e of entries.filter(inJournal).sort((a, b) => b.createdAt - a.createdAt)) {
     const k = dayKey(e.createdAt);
     const list = m.get(k);
     if (list) list.push(e);
@@ -23,7 +27,8 @@ export function groupByDay(entries: Entry[]): Map<string, Entry[]> {
 }
 
 /** The day's colour: the feeling that led most of that day's readings (ties: the larger summed share, then the newest). */
-export function dayDominant(list: Entry[]): EmotionKey | null {
+export function dayDominant(all: Entry[]): EmotionKey | null {
+  const list = feelingEntries(all);
   if (!list.length) return null;
   const count = new Map<EmotionKey, number>();
   const share = new Map<EmotionKey, number>();
@@ -131,9 +136,11 @@ export function allOutfits(entries: Entry[]): OutfitRef[] {
   return out;
 }
 
-/** The screen that shows an outfit: the result, or the try-on. */
+/** The screen that shows an outfit: the result, the try-on, or the Discover page it was copied from. */
 export const outfitHref = (r: OutfitRef) =>
-  r.entry.tryon
+  r.entry.discover
+    ? ({ pathname: '/discover/[id]', params: { id: r.entry.discover.id, e: r.entry.id } } as const)
+    : r.entry.tryon
     ? ({ pathname: '/wardrobe/try', params: { id: r.entry.id } } as const)
     : ({ pathname: '/result/[id]', params: { id: r.entry.id, o: String(r.index) } } as const);
 
@@ -159,7 +166,7 @@ export const filterActive = (f: OutfitFilter) => f.emotions.length > 0 || f.occa
 export function filterOutfits(list: OutfitRef[], f: OutfitFilter): OutfitRef[] {
   return list.filter(
     (r) =>
-      (!f.emotions.length || (!r.entry.tryon && f.emotions.includes(r.entry.rec.dominant))) &&
+      (!f.emotions.length || (hasFeeling(r.entry) && f.emotions.includes(r.entry.rec.dominant))) &&
       (!f.occasions.length || (!r.entry.tryon && f.occasions.includes(r.entry.occasion))) &&
       (!f.photo || hasPhoto(r)) &&
       (!f.wardrobe || fromWardrobe(r)),
@@ -196,10 +203,10 @@ export function facets(list: OutfitRef[]): { emotions: EmotionKey[]; occasions: 
     keys.forEach((k) => m.set(k, (m.get(k) ?? 0) + 1));
     return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   };
-  const felt = list.filter((r) => !r.entry.tryon);
+  const felt = list.filter((r) => hasFeeling(r.entry));
   return {
     emotions: count(felt.map((r) => r.entry.rec.dominant)),
-    occasions: count(felt.map((r) => r.entry.occasion)),
+    occasions: count(list.filter((r) => !r.entry.tryon).map((r) => r.entry.occasion)),
     photo: list.some(hasPhoto),
     wardrobe: list.some(fromWardrobe),
   };

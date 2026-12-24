@@ -42,6 +42,8 @@ const PAGES = [
   "report",
   "challenges",
   "capsule",
+  "discover/[id]",
+  "discover/mine",
   "settings/style",
   "settings/avoid",
   "settings/reminders",
@@ -200,12 +202,12 @@ function RootLayout() {
             />
             <Stack.Screen name="wardrobe/try" options={{ animation: "slide_from_bottom" }} />
           </Stack.Protected>
-          {/* new accounts start here (see (tabs)/_layout); the style quiz also opens from Bugün and the settings */}
-          <Stack.Protected guard={signedIn && onboarded}>
-            <Stack.Screen name="welcome" options={{ animation: "fade" }} />
-          </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          {/* new accounts start here (see (tabs)/_layout); the style quiz also opens from the intro and the settings */}
+          <Stack.Protected guard={signedIn || !onboarded}>
+            <Stack.Screen name="welcome" options={{ animation: "fade" }} />
           </Stack.Protected>
           {/* Not signed in: one guest outfit first (trial redirects to auth once used or skipped) */}
           <Stack.Protected guard={!signedIn && onboarded}>

@@ -23,12 +23,13 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
   await btn(page, 'Devam').click();
   await expect(text(page, 'Duygu takvimin.')).toBeInViewport();
-  await btn(page, 'Başla').click();
-
-  await expect(text(page, 'Hangi stiller sana yakın?')).toBeVisible();
-  await page.getByRole('checkbox', { name: /Minimal/ }).click();
   await btn(page, 'Devam').click();
+  await expect(text(page, 'Stilini bul.')).toBeInViewport();
+  await btn(page, 'Daha sonra').click(); // the quiz is optional
+
   await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await expect(btn(page, 'Devam'), 'the section has to be chosen').toBeDisabled();
+  await page.getByRole('tab', { name: 'Kadın' }).click();
   await page.getByRole('textbox').filter({ visible: true }).fill('Ece');
   await btn(page, 'Devam').click();
   await expect(text(page, 'Gününe göre ayarlayalım')).toBeVisible();
@@ -44,14 +45,48 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
 
   const email = newEmail();
   await signUp(page, email);
-  await throughWelcome(page);
+  await throughWelcome(page, { short: true });
   await expect(text(page, 'Son kombinlerin')).toBeVisible();
 
   const { json } = await api('/v1/auth/login', { body: { email, password: PASSWORD } });
   await expect
     .poll(async () => (await api('/v1/sync', { token: json.token })).json.items.filter((i) => i.k.startsWith('e:')).length, { message: 'the trial outfit is in the account' })
     .toBe(1);
-  expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true });
+  expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true, fit: 'womenswear', styleWeights: null });
+});
+
+test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, ayarlar kaldığı yerden sürer', async ({ page }) => {
+  await seed(page, fresh);
+  await open(page);
+  await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport();
+  await btn(page, 'Tanıtım sayfası 4').click();
+  await btn(page, 'Hemen stilini bul').click();
+  await page.getByRole('radio', { name: 'Kadın' }).click();
+  await btn(page, 'Devam').click();
+  const card = page.getByRole('img', { name: /^Kombin \d+\/12/ }).filter({ visible: true });
+  await expect(card).toBeVisible();
+
+  // left halfway: the set-up goes on, and the intro still offers the quiz
+  await btn(page, 'Şimdi değil').click();
+  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await btn(page, 'Geri').click();
+  await btn(page, 'Hemen stilini bul').click();
+  for (let n = 1; n <= 12; n++) {
+    await expect(card).toHaveAccessibleName(new RegExp(` ${n}/12: `));
+    const name = await card.getAttribute('aria-label');
+    await page.getByTestId(/Kapüşonlu/.test(name) ? 'quiz-yes' : 'quiz-no').filter({ visible: true }).click();
+  }
+  await expect(text(page, 'Senin stilin')).toBeVisible();
+  await btn(page, 'Devam').click();
+
+  await expect(text(page, 'Sana nasıl seslenelim?')).toBeVisible(); // the section is known by now
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Gününe göre ayarlayalım')).toBeVisible();
+  await btn(page, 'Başla').click();
+  await expect(text(page, 'Bir cümleyle nasıl hissettiğini yaz').first()).toBeVisible();
+  const { profile } = await saved(page);
+  expect(profile).toMatchObject({ fit: 'womenswear', style: 'streetwear', onboarded: true });
+  expect(profile.styleWeights.streetwear).toBe(1);
 });
 
 test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfada açılır', async ({ browser }) => {
@@ -63,7 +98,7 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport();
   // where the pages stand, noted on every frame
   await page.evaluate(() => {
-    const el = [...document.querySelectorAll('div')].find((d) => d.scrollWidth === d.clientWidth * 3 && d.clientWidth > 300);
+    const el = [...document.querySelectorAll('div')].find((d) => d.scrollWidth === d.clientWidth * 4 && d.clientWidth > 300);
     window.__x = [];
     const note = () => {
       window.__x.push(el.scrollLeft);
@@ -85,10 +120,13 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
   const x = await page.evaluate(() => window.__x);
   expect(x.filter((v, i) => i && v < x[i - 1] - 1), 'the pages never jump back during a swipe').toEqual([]);
 
-  await btn(page, 'Başla').click();
-  await expect(text(page, 'Hangi stiller sana yakın?')).toBeVisible();
+  await swipe();
+  await expect(text(page, 'Stilini bul.')).toBeInViewport({ ratio: 1 });
+
+  await btn(page, 'Daha sonra').click();
+  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
   await btn(page, 'Geri').click();
-  await expect(text(page, 'Duygu takvimin.')).toBeInViewport({ ratio: 1 });
+  await expect(text(page, 'Stilini bul.')).toBeInViewport({ ratio: 1 });
   await btn(page, 'Tanıtım sayfası 1').click();
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport({ ratio: 1 });
   await expect(btn(page, 'Devam')).toBeVisible();
@@ -101,7 +139,7 @@ test('tanıtım geçilebilir ve İngilizceye çevrilebilir', async ({ page }) =>
   await page.getByRole('tab', { name: 'English' }).click();
   await expect(text(page, 'Nasıl hissettiğini giy.')).toHaveCount(0);
   await btn(page, 'Skip').click();
-  await expect(page.getByRole('checkbox', { name: /Casual/ })).toBeVisible();
+  await expect(text(page, 'Who are we dressing?')).toBeVisible();
 });
 
 test('denemesi bitmiş misafir hesap açmaya yönlendirilir', async ({ page }) => {
