@@ -423,7 +423,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     if owned and not (item and item.wardrobe_id in {w.id for w in owned}):
         w = owned[req.seed % min(2, len(owned))]
         item = OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
-                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe")
+                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)
         why = why_colors = why_pieces = tip = None  # the model's text was about another piece: keep the old one
     for attempt in range(4):  # fallback, retrying with new seeds until it yields a valid, different piece
         if item:
@@ -464,6 +464,7 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
             descs = await describe_pieces(req.outfit.items)
         except Exception as exc:
             log.warning("describe pieces failed: %s", type(exc).__name__)
+    descs = images.with_cuts(req.outfit.items, descs)
     only = set(req.piece_indexes) if req.piece_indexes is not None else None
     pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs, only))
                   if req.pieces else None)

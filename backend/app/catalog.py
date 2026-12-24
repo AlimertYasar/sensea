@@ -17,6 +17,10 @@ WEATHER_CONDITIONS = ["clear", "cloudy", "rain", "snow", "fog", "storm", "wind"]
 SLOTS = ["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 
 # garment type -> slot it belongs to
+# Garment types whose cut (slim / regular / relaxed) is kept with a wardrobe piece. Twin of CUT_TYPES in the app
+# (src/lib/catalog.ts). Sweatshirts without a hood are often tagged as knit or longsleeve, so those have one too.
+CUT_TYPES = {"jeans", "trousers", "joggers", "tshirt", "longsleeve", "shirt", "hoodie", "knit"}
+
 GARMENTS: dict[str, str] = {
     "tshirt": "top",
     "longsleeve": "top",

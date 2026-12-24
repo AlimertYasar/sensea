@@ -57,7 +57,7 @@ def recency_penalty(w: WardrobeItem) -> float:
 
 def owned_item(w: WardrobeItem) -> OutfitItem:
     return OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
-                      color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe")
+                      color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)
 
 
 def type_ok(gtype: str, req) -> bool:
@@ -122,6 +122,19 @@ def colour_fits(items: list[OutfitItem], n: int, palette: list[str]) -> bool:
     return True
 
 
+def _cut_cost(w: WardrobeItem, items: list[OutfitItem], req) -> float:
+    """A soft nudge by cut: the user's preferred one first, and not loose on loose outside sporty and streetwear."""
+    if not w.cut:
+        return 0.0
+    want = getattr(getattr(req, "fit_pref", None), w.slot, None) if w.slot in ("top", "bottom") else None
+    cost = 0.0 if not want else -20.0 if w.cut == want else 40.0
+    other = {"top": "bottom", "bottom": "top"}.get(w.slot)
+    loose = any(i.slot == other and i.cut == "relaxed" for i in items)
+    if w.cut == "relaxed" and loose and not {"streetwear", "sporty"} & set(req.style_mix):
+        cost += 30.0
+    return cost
+
+
 def _rank(w: WardrobeItem, palette: list[str], target: str | None) -> float:
     pal = min((color_distance(w.color_hex, p) for p in palette), default=0.0)
     near = color_distance(w.color_hex, target) * 0.5 if target else 0.0
@@ -151,7 +164,7 @@ def best_owned(slot: str, items: list[OutfitItem], n: int | None, req, wardrobe:
         cands.append(w)
     fresh = [w for w in cands if w.id not in taken]
     pool = fresh or (cands if allow_taken else [])
-    return min(pool, key=lambda w: _rank(w, palette, target), default=None)
+    return min(pool, key=lambda w: _rank(w, palette, target) + _cut_cost(w, items, req), default=None)
 
 
 def named_piece(slot: str, gtype: str, req, hx: str, avoid_c: set[str], palette: list[str]) -> OutfitItem:

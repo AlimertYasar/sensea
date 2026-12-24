@@ -30,6 +30,7 @@ test('a dress replaces the T-shirt and the trousers, not the sweater or the shoe
 
 test('the same pieces are the same look', () => {
   assert.equal(lookKey([tee, jeans]), lookKey([jeans, tee]));
+  assert.notEqual(lookKey([jeans]), lookKey([{ ...jeans, cut: 'relaxed' }])); // a corrected cut can be drawn again
 });
 
 test('the original photo is sent, not the product shot', () => {

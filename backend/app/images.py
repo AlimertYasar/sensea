@@ -101,6 +101,25 @@ def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs
     )
 
 
+CUT_WORDS = {
+    "bottom": {"slim": "slim-fit, close to the leg", "regular": "regular straight-leg", "relaxed": "baggy, wide loose-leg"},
+    "top": {"slim": "slim-fit, close to the body", "regular": "regular-fit", "relaxed": "oversized, loose with dropped shoulders"},
+}
+
+
+def cut_words(slot: str, cut: str | None) -> str:
+    """The cut in words an image model follows; empty when it isn't known."""
+    return CUT_WORDS.get(slot, {}).get(cut or "", "")
+
+
+def with_cuts(items, descs: list[str] | None) -> list[str] | None:
+    """Descriptions that also say how the user's own pieces fit (None when there is nothing to say)."""
+    if not any(cut_words(i.slot, i.cut) for i in items):
+        return descs
+    return [f"{cut_words(i.slot, i.cut)} {d}".strip()
+            for i, d in zip(items, descs or [_garment(i.type) for i in items])]
+
+
 def _garment(type_: str) -> str:
     """Catalogue slug -> plain English garment name (image models follow English best)."""
     return type_.replace("_", " ").strip() or "garment"
