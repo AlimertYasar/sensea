@@ -51,7 +51,7 @@ function Body({ entry, index, onClose }: { entry: Entry; index: number; onClose:
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       if (code === 'server') reportError(e);
-      setError(t.shareErr[code] ?? (code === 'network' ? t.errNetwork : code === 'rate' ? t.errRate : t.errGeneric));
+      setError(t.shareErr[code] ?? (code === 'network' ? t.errNetwork : code === 'rate' ? t.errRate : t.shareFailed));
     } finally {
       setBusy(false);
     }

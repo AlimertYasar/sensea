@@ -97,6 +97,10 @@ test('model üzerinde deneme paylaşılamaz, gardırop parçası fotoğrafsız g
   await open(page, `/result/${mine.id}`);
   await btn(page, 'Keşfet’te paylaş').click();
   await expect(text(page, /model fotoğrafı paylaşılmaz/)).toBeVisible();
+  // the server couldn't share it: the message is about sharing, and trying again works
+  await page.route('**/v1/discover/share', (r) => r.fulfill({ status: 502, json: { detail: 'SHARE_FAILED' } }), { times: 1 });
+  await btn(page, 'Paylaş', { exact: true }).last().click();
+  await expect(text(page, 'Kombin paylaşılamadı. Biraz sonra tekrar dene.')).toBeVisible();
   const sent = page.waitForRequest((r) => r.url().endsWith('/v1/discover/share'));
   await btn(page, 'Paylaş', { exact: true }).last().click();
   const body = JSON.parse((await sent).postData());
