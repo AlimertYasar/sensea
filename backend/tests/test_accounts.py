@@ -509,6 +509,25 @@ def test_wardrobe_batch_has_its_own_rate_limit_for_plus(monkeypatch):
     assert [tag("free").status_code for _ in range(4)] == [402] * 3 + [429]
 
 
+def test_background_sync_does_not_use_up_the_request_limit(monkeypatch):
+    """Every small change on the phone syncs by itself (a read and a write): that must never block making an outfit."""
+    monkeypatch.setattr(main, "BURST_LIMIT", 3)
+    monkeypatch.setattr(main, "SYNC_BURST_LIMIT", 12)
+    _, s = _register()
+    h = _auth(s["token"])
+    main._hits.clear()
+    item = {"k": "profile", "v": {"name": "Deniz"}, "mtime": 1}
+    for _ in range(5):
+        assert client.get("/v1/sync?since=0", headers=h).status_code == 200
+        assert client.post("/v1/sync", json={"items": [item]}, headers=h).status_code == 200
+    assert client.get("/v1/account", headers=h).status_code == 200  # read at every start
+    ask = {"text": "Bugün çok mutluyum", "style": "casual", "fit": "unisex", "locale": "tr"}
+    codes = [client.post("/v1/recommend", json=ask, headers=h).status_code for _ in range(4)]
+    assert codes == [200] * 3 + [429]  # the paid calls keep their own limit
+    assert client.get("/v1/sync?since=0", headers=h).status_code == 200
+    assert client.get("/v1/sync?since=0", headers=h).status_code == 429  # and sync has one too
+
+
 def test_changing_the_password_signs_out_the_other_devices():
     email, s = _register()
     other = client.post("/v1/auth/login", json={"email": email, "password": "correct horse"}).json()["token"]

@@ -224,3 +224,12 @@ test.describe('gerçekçi görsel', () => {
     expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(29);
   });
 });
+
+test('kısa süreli istek sınırı kaç dakika bekleneceğini söyler', async ({ page }) => {
+  await seed(page, { user: await register() });
+  await page.route(/\/v1\/recommend$/, (route) => route.fulfill({ status: 429, json: { detail: 'RATE_LIMITED' } }));
+  await open(page);
+  await page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true }).fill('Bugün çok mutluyum');
+  await btn(page, 'Kombinimi oluştur').click();
+  await expect(text(page, 'Kısa sürede çok fazla istek gönderdin. 10 dakika sonra tekrar dene.')).toBeVisible();
+});

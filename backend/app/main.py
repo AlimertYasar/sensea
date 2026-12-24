@@ -85,6 +85,9 @@ REQUIRE_AUTH = os.getenv("SENSEA_REQUIRE_AUTH", "1") == "1"
 # Adding several wardrobe photos at once takes up to three calls a photo (tag, product shot, background removal), so
 # Plus users' wardrobe calls are counted apart from the rest. Each of them also has its own monthly/daily quota.
 WARDROBE_BURST_LIMIT = int(os.getenv("SENSEA_WARDROBE_RATE_LIMIT", str(max(100, BURST_LIMIT))))
+# The app syncs by itself after every small change (a read and a write) and reads the account at start. These cost no AI
+# money, so they are counted apart: they must never use up the limit of the button that makes an outfit.
+SYNC_BURST_LIMIT = int(os.getenv("SENSEA_SYNC_RATE_LIMIT", str(max(300, BURST_LIMIT))))
 AUTH_BURST = int(os.getenv("SENSEA_AUTH_RATE_LIMIT", "20"))  # sign-in attempts per IP per window
 SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "3"))
 # free realistic photos: per network per week (stops one person farming many accounts) and a hard daily budget
@@ -210,12 +213,16 @@ def _check_key(x_sensea_key: str | None) -> None:
         raise HTTPException(status_code=401, detail="UNAUTHORIZED")
 
 
-async def _signed_in(request: Request, x_sensea_key: str | None) -> dict:
+async def _signed_in(request: Request, x_sensea_key: str | None, background: bool = False) -> dict:
+    """The account behind the request. `background`: sent by the app itself, not by a tap (see SYNC_BURST_LIMIT)."""
     _check_key(x_sensea_key)
     u = await accounts().session_user(_bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
-    _burst(f"u:{u['id']}")
+    if background:
+        _burst(f"s:{u['id']}", SYNC_BURST_LIMIT)
+    else:
+        _burst(f"u:{u['id']}")
     return u
 
 
@@ -1066,7 +1073,7 @@ async def logout(request: Request, x_sensea_key: str | None = Header(default=Non
 
 @app.get("/v1/account")
 async def account(request: Request, x_sensea_key: str | None = Header(default=None)):
-    return Accounts.public(await _signed_in(request, x_sensea_key))
+    return Accounts.public(await _signed_in(request, x_sensea_key, background=True))
 
 
 @app.post("/v1/account")
@@ -1096,14 +1103,14 @@ async def account_delete(request: Request, x_sensea_key: str | None = Header(def
 
 @app.get("/v1/sync")
 async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None = Header(default=None)):
-    u = await _signed_in(request, x_sensea_key)
+    u = await _signed_in(request, x_sensea_key, background=True)
     items, rev = await accounts().pull(u["id"], max(0, since))
     return {"items": items, "rev": rev, "more": len(items) >= 300}
 
 
 @app.post("/v1/sync")
 async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = Header(default=None)):
-    u = await _signed_in(request, x_sensea_key)
+    u = await _signed_in(request, x_sensea_key, background=True)
     stored = await accounts().push(u["id"], [i.model_dump() for i in body.items])
     return {"stored": stored}
 
