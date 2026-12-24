@@ -19,7 +19,7 @@ import { fmt, useLocale, useT } from '@/lib/i18n';
 import { LOOK_PHOTOS } from '@/lib/lookPhotos';
 import type { Mood } from '@/lib/moodLight';
 import { useStore } from '@/lib/store';
-import { inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
+import { BUTTON_H, inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
 import type { EmotionKey } from '@/lib/types';
 import { Garment } from './garments';
 import { MoodLight } from './MoodLight';
@@ -32,6 +32,7 @@ import { Button, GlowDot, Panel, tap, Txt } from './ui';
 // The night and its light stay still behind them; only the pages move.
 
 const PAGES = 4;
+const LATER = BUTTON_H + S.sm; // the second button of the last page
 const BAR = 56; // language, theme and skip
 
 const MIX: Mood[] = [
@@ -62,10 +63,14 @@ export function Intro({
   const insets = useSafeAreaInsets();
   const [w, setW] = useState(0);
   const scroller = useRef<ScrollViewInstance>(null);
-  // the example gives way on short screens, so the text and the button always fit
-  const artH = Math.max(210, Math.min(380, Math.round(height * (height < 740 ? 0.37 : 0.42))));
+  // The words come first: the example takes the room they leave, so nothing has to be scrolled into view. Every page
+  // gets the same size, from the longest words. Both are measured; until then these are close guesses.
+  const [room, setRoom] = useState(height - insets.top - insets.bottom - BAR - 156);
+  const [words, setWords] = useState<number[]>([]);
+  const free = room - Math.max(150, ...words.filter(Boolean)) - S.lg;
   // room for the light between the top bar and the example, when there is any
-  const sky = Math.max(S.sm, Math.min(76, Math.round(height * 0.09) - (height < 740 ? 56 : 0)));
+  const sky = Math.max(S.sm, Math.min(64, Math.round(free * 0.16)));
+  const artH = Math.max(170, Math.min(360, free - sky));
   // the night ends behind the example, so the text always sits on the page colour
   const lightH = insets.top + BAR + sky + artH;
 
@@ -105,9 +110,10 @@ export function Intro({
     { title: t.obTitle1, body: t.obBody1, art: <FeelingArt height={artH} /> },
     { title: t.introWardrobeTitle, body: t.introWardrobeBody, note: t.plus, art: <WardrobeArt height={artH} /> },
     { title: t.introJournalTitle, body: t.introJournalBody, art: <JournalArt height={artH} /> },
-    { title: t.introStyleTitle, body: t.introStyleBody, note: t.introStyleNote, art: <StyleArt height={artH - 60} /> },
+    { title: t.introStyleTitle, body: t.introStyleBody, note: t.introStyleNote, art: <StyleArt height={artH - LATER} /> },
   ];
   const last = page === PAGES - 1;
+  const extra = last ? LATER : 0; // the footer is taller there
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
@@ -134,7 +140,10 @@ export function Intro({
           )}
         </View>
 
-        <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        <View style={{ flex: 1 }} onLayout={(e) => {
+            setW(e.nativeEvent.layout.width);
+            setRoom(Math.round(e.nativeEvent.layout.height + extra));
+          }}>
           {w > 0 && (
             <ScrollView
               ref={scroller}
@@ -153,17 +162,24 @@ export function Intro({
                   importantForAccessibility={i === page ? 'auto' : 'no-hide-descendants'}>
                   <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.page, { paddingTop: sky }]}>
                     {p.art}
-                    <Txt v="display" accessibilityRole="header" style={{ marginTop: S.xl }}>
-                      {p.title}
-                    </Txt>
-                    <Txt v="body" color={C.muted} style={{ marginTop: S.md }}>
-                      {p.body}
-                    </Txt>
-                    {p.note && (
-                      <Txt v="smallSemi" color={C.accent} style={{ marginTop: S.sm }}>
-                        {p.note}
+                    <View
+                      onLayout={(e) => {
+                        const h = Math.ceil(e.nativeEvent.layout.height);
+                        setWords((all) => (all[i] === h ? all : pages.map((_, n) => (n === i ? h : (all[n] ?? 0)))));
+                      }}
+                      style={{ paddingTop: S.xl }}>
+                      <Txt v="display" accessibilityRole="header">
+                        {p.title}
                       </Txt>
-                    )}
+                      <Txt v="body" color={C.muted} style={{ marginTop: S.md }}>
+                        {p.body}
+                      </Txt>
+                      {p.note && (
+                        <Txt v="smallSemi" color={C.accent} style={{ marginTop: S.sm }}>
+                          {p.note}
+                        </Txt>
+                      )}
+                    </View>
                   </ScrollView>
                 </View>
               ))}

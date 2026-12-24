@@ -60,6 +60,6 @@ const useStyles = makeStyles((C) =>
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
     any: { minHeight: 44, justifyContent: 'center', paddingLeft: S.md },
     link: { textDecorationLine: 'underline', textDecorationColor: C.rule },
-    seg: { flexDirection: 'row', borderRadius: 999, padding: 4, gap: 4, backgroundColor: C.paper, borderWidth: 1, borderColor: C.rule },
+    seg: { flexDirection: 'row', borderRadius: 999, padding: 3, gap: 2, borderWidth: 1, borderColor: C.rule },
   }),
 );

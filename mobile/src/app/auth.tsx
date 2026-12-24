@@ -24,7 +24,7 @@ import { appleAvailable, googleAvailable, signInWithApple, signInWithGoogle } fr
 import { useLocale, useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
-import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { BUTTON_H, F, R, S, makeStyles, useColors } from '@/lib/theme';
 
 type Mode = 'signup' | 'login' | 'forgot' | 'reset';
 
@@ -480,7 +480,7 @@ const useStyles = makeStyles((C) =>
     boxOn: { backgroundColor: C.brand, borderColor: C.brand },
     back: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', marginTop: S.md },
     provider: {
-      minHeight: 54,
+      minHeight: BUTTON_H,
       borderRadius: R.chip,
       flexDirection: 'row',
       alignItems: 'center',
