@@ -19,6 +19,7 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   await seed(page, fresh);
   await open(page);
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeVisible();
+  await expect(text(page, 'Bugün büyük sunumum var, gerginim ama hazırım')).toBeVisible();
   await btn(page, 'Devam').click();
   await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
   await btn(page, 'Devam').click();
