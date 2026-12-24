@@ -730,7 +730,7 @@ EVENTS = {
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
-    "trial_view", "trial_outfit", "trial_signup",
+    "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
     "taste_start", "taste_fit_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
     "tryon_view", "tryon_saved",  # done / redrawn / failed are counted by the server itself

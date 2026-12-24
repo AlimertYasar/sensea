@@ -62,10 +62,11 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Tek kullanımlık e-posta alan adları engelli.
   - Admin hesap engelleyebiliyor.
 - **Hesapsız deneme (`POST /v1/trial`, `GET /v1/trial` uygunluk):**
+  - İsteğe bağlıdır: "Şimdi değil" doğrudan hesap açmaya geçirir (sahibinin isteği, 24 Aralık 2026).
   - Karşılamadan sonra `trial` ekranı: tek cümle (≤200), tek kombin, sadece parçalar (`drawing` modu); parça değiştirme ve görsel yok (bunlar sunucuda giriş ister).
   - Sunucu karar verir: kurulum (`X-Install-Id` şart) ve ağ başına günde 1 (`SENSEA_TRIALS_PER_IP`), tüm misafirler için günlük bütçe (`SENSEA_TRIALS_DAILY_BUDGET`, dolunca 503 `TRIALS_PAUSED`). Sayaçlar `usage` tablosunda (`trial:<install>`, `ip:<hash>`), `activity`'de `trial` türü; ham IP saklanmaz.
   - Kombin `trial: true` günlük girişi olarak cihazda durur; hesap açılınca ilk senkronla hesaba taşınır (anahtar `e:<id>`, tekrar gönderim kopya yaratmaz). `profile.trialDone` (cihaza özel) deneme bitince/geçilince `auth`'u doğrudan açar.
-  - Olaylar: `trial_view`, `trial_outfit`, `trial_signup`.
+  - Olaylar: `trial_view`, `trial_outfit`, `trial_signup`, `trial_skip`.
 - **Hava durumu (`weather_rules.py`, `finalize` içinde):**
   - Profilde `outerwear` (true/false/null, senkronlanır, Ayarlar > Stil). Null "evet" sayılır. Bugün ekranında ≤15°C ilk günde bir kez sorulur.
   - Evet/null: ≤5°C ya da kar → kaban/şişme mont; 6–12°C → ceket/trençkot. Hayır: dış giyim eklenmez, ince üst triko/uzun kollu olur.
