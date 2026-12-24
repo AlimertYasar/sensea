@@ -146,6 +146,8 @@ class Usage:
         else:
             self.path = path or os.getenv("SENSEA_DB", "sensea_usage.db")
             self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+            if hasattr(self._db, "setlimit"):  # Python 3.11+: D1's own limit, so a query it refuses fails here too
+                self._db.setlimit(sqlite3.SQLITE_LIMIT_COMPOUND_SELECT, 5)
             self._lock = threading.Lock()
             for stmt in self.SCHEMA:
                 self._db.execute(stmt)
@@ -157,9 +159,15 @@ class Usage:
         return "d1" if self.d1 else "sqlite"
 
     async def _q(self, sql: str, params: list | tuple = ()) -> list[dict]:
+        """D1's API takes text only, so numbers reach both databases as text: next to a column that is fine, but compared
+        with a computed value (COUNT(*) >= ?) it needs CAST(? AS INTEGER). None is written into the statement as NULL."""
+        if None in params:
+            parts = sql.split("?")
+            sql = parts[0] + "".join(("NULL" if p is None else "?") + rest for p, rest in zip(params, parts[1:]))
+        params = [str(p) for p in params if p is not None]
         if self.d1:
             url, tok = self.d1
-            r = await self._http.post(url, json={"sql": sql, "params": [str(p) for p in params]},  # the API takes strings
+            r = await self._http.post(url, json={"sql": sql, "params": params},
                                       headers={"Authorization": f"Bearer {tok}"})
             data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
             if r.status_code != 200 or not data.get("success", False):

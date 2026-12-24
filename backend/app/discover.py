@@ -240,10 +240,11 @@ class Discover:
         kinds = [("like", "share_likes", "share_id"), ("save", "share_saves", "share_id"), ("wear", "share_wears", "share_id"),
                  ("hide", "share_hidden", "share_id"), ("report", "share_reports", "share_id"),
                  ("block", "share_blocks", "author_id")]
-        sql = " UNION ALL ".join(f"SELECT '{k}' AS k, {col} AS id FROM {t} WHERE user_id=?" for k, t, col in kinds)
         out: dict[str, set[str]] = {k: set() for k, _, _ in kinds}
-        for r in await self.q(sql, (user_id,) * len(kinds)):
-            out[r["k"]].add(r["id"])
+        for part in (kinds[:3], kinds[3:]):  # D1 refuses more than five SELECTs in one query
+            sql = " UNION ALL ".join(f"SELECT '{k}' AS k, {col} AS id FROM {t} WHERE user_id=?" for k, t, col in part)
+            for r in await self.q(sql, (user_id,) * len(part)):
+                out[r["k"]].add(r["id"])
         return out
 
     @staticmethod
@@ -375,7 +376,7 @@ class Discover:
         new = await self.q("INSERT INTO share_reports (share_id, user_id, reason, created, resolved) VALUES (?, ?, ?, ?, 0) "
                            "ON CONFLICT(share_id, user_id) DO NOTHING RETURNING share_id", (s["id"], user_id, reason, int(time.time())))
         await self.q("UPDATE discover_shares SET status='pending' WHERE id=? AND status='live' AND "
-                     "(SELECT COUNT(*) FROM share_reports WHERE share_id=? AND resolved=0) >= ?", (s["id"], s["id"], HIDE_AT))
+                     "(SELECT COUNT(*) FROM share_reports WHERE share_id=? AND resolved=0) >= CAST(? AS INTEGER)", (s["id"], s["id"], HIDE_AT))
         self._pool = None
         return bool(new)
 
