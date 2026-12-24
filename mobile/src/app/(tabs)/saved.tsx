@@ -17,6 +17,7 @@ import {
   facets,
   filterActive,
   filterOutfits,
+  hasPhoto,
   isSaved,
   monthRows,
   NO_FILTER,
@@ -108,6 +109,7 @@ export default function MyOutfits() {
               key={k}
               item={r}
               width={cardW}
+              tall={item.cards.some(hasPhoto)}
               selecting={sel.selecting}
               picked={sel.picked.includes(k)}
               onPress={() => (sel.selecting ? sel.toggle(k) : open(r))}

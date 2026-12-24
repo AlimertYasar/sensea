@@ -173,7 +173,7 @@ export default function Wardrobe() {
           accessibilityLabel={t.addPiece}
           onPress={() => router.push('/wardrobe/add')}
           style={({ pressed }) => [styles.add, pressed && { opacity: 0.8 }]}>
-          <Feather name="plus" size={22} color={C.onBrand} />
+          <Feather name="plus" size={20} color={C.actionInk} />
         </Pressable>
       </View>
 
@@ -267,7 +267,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   tip: { flexDirection: 'row', gap: S.sm },
   capsuleLink: { flexDirection: 'row', alignItems: 'center', marginTop: S.lg, paddingTop: S.md, borderTopWidth: 1, borderTopColor: C.line },
   head: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg },
-  add: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
+  add: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
