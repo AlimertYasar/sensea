@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { OCCASIONS, STYLE_PREVIEW, STYLES } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
-import { lit, makeStyles, R, S, useColors } from '@/lib/theme';
+import { makeStyles, R, S, useColors } from '@/lib/theme';
 import type { Occasion, OutfitMode, Style } from '@/lib/types';
 import { Garment } from './garments';
 import { SegmentItem, tap, Txt } from './ui';
@@ -19,7 +19,7 @@ export const OCCASION_ICON: Record<Occasion, keyof typeof Feather.glyphMap> = {
 };
 
 
-/** "Görünüm": Parçalar / Gardırop / Gerçekçi as a pill switch; the chosen one is a raised cap. Its hint sits below. */
+/** "Görünüm": Parçalar / Gardırop / Gerçekçi as a pill switch; the chosen one is a flat cap. Its hint sits below. */
 export function ModePicker({
   value,
   locks,
@@ -41,7 +41,7 @@ export function ModePicker({
       <View style={styles.seg} accessibilityRole="radiogroup">
         {(['drawing', 'wardrobe', 'real'] as OutfitMode[]).map((m) => {
           const on = m === value;
-          const fg = on ? C.ink : C.muted;
+          const fg = on ? C.segInk : C.muted;
           return (
             <SegmentItem
               key={m}
@@ -225,7 +225,7 @@ export function TodayStylePicker({
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: R.pill, backgroundColor: C.paper, borderWidth: 1, borderColor: C.rule },
+    seg: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: R.pill, borderWidth: 1, borderColor: C.rule },
     segItem: { flexDirection: 'row', gap: 6, paddingHorizontal: 6 },
     row: {
       flexDirection: 'row',
@@ -284,7 +284,6 @@ const useStyles = makeStyles((C) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: C.accent,
-      ...lit(C, 'part'),
     },
   }),
 );

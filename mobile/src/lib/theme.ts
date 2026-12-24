@@ -4,9 +4,9 @@ import { useStore } from './store';
 
 // Sensea design tokens (v4, "atmospheric").
 // The feeling becomes light: screens open on a night-blue sky where the day's feelings run as ribbons of their own
-// colour. Everything else is quiet paper and ink with a single accent (amber at night, deep teal by day), used only
-// for the primary action, the focus ring and selection. Surfaces are lit from above: a hairline of light on top and a
-// soft shadow under.
+// colour. Everything else is quiet paper and ink with a single accent (amber at night, deep teal by day) for the focus
+// ring and selection. Buttons are flat: ink by day, amber at night. Panels are lit from above: a hairline of light on
+// top and a soft shadow under.
 
 export type Palette = {
   scheme: 'dark' | 'light';
@@ -18,18 +18,20 @@ export type Palette = {
   ink2: string;
   muted: string;
   rule: string; // 1px lines
-  accent: string; // primary button, focus ring, selection
+  accent: string; // focus ring, selection, progress
   accentInk: string; // text on the accent
   accentSoft: string; // selected pill fill
-  metalHi: string; // raised "machined" caps (selected segment, avatar): top
-  metalLo: string; // ... bottom
+  action: string; // primary button: ink by day, amber at night
+  actionInk: string; // text on it
+  segOn: string; // chosen option of a segmented control
+  segInk: string; // text on it
+  outline: string; // border of quiet (ghost) buttons
   nightTop: string; // the night the light is drawn on (dark in both themes)
   nightLow: string;
   nightInk: string; // text on the night
   nightMuted: string;
   edge: string; // the hairline of light on top of panels
   rim: string; // outline of a colour sample that would melt into the page (see `rimOf`)
-  accentEdge: string; // the same on the accent button
   shadow: string; // panel shadow colour
   scrim: string; // behind bottom sheets
   nightGlass: string; // a faint lit fill on the night (avatar)
@@ -68,15 +70,17 @@ const DAWN = {
   accent: '#035F5C',
   accentInk: '#FAF8F4',
   accentSoft: '#D1EBE9',
-  metalHi: '#F7F5F1',
-  metalLo: '#D1CDC7',
+  action: '#13110F',
+  actionInk: '#FCF9F3',
+  segOn: '#13110F',
+  segInk: '#FCF9F3',
+  outline: '#CBC5BA',
   nightTop: '#040913',
   nightLow: '#091521',
   nightInk: '#EFEBE2',
   nightMuted: '#A9B2BE',
   edge: 'rgba(255,255,255,0.5)',
   rim: '#857F76',
-  accentEdge: 'rgba(255,255,255,0.35)',
   shadow: '#2A231B',
   scrim: 'rgba(19,17,15,0.38)',
   nightGlass: 'rgba(255,255,255,0.1)',
@@ -96,15 +100,17 @@ const NIGHT = {
   accent: '#EDB980',
   accentInk: '#201307',
   accentSoft: '#49331A',
-  metalHi: '#4E5359',
-  metalLo: '#1D2228',
+  action: '#EDB980',
+  actionInk: '#201307',
+  segOn: '#2A323D',
+  segInk: '#EDE9E1',
+  outline: '#2C3643',
   nightTop: '#02040C',
   nightLow: '#040C17',
   nightInk: '#EFEBE2',
   nightMuted: '#A9B2BE',
   edge: 'rgba(255,255,255,0.08)',
   rim: '#7A8491',
-  accentEdge: 'rgba(255,255,255,0.35)',
   shadow: '#000000',
   scrim: 'rgba(0,0,0,0.62)',
   nightGlass: 'rgba(255,255,255,0.1)',
@@ -246,7 +252,7 @@ export const HEART = '#E5484D';
 export const R = { chip: 999, pill: 999, button: 999, input: 20, card: 20, panel: 20, board: 6, swatch: 0 } as const;
 
 /** Primary button height. */
-export const BUTTON_H = 52;
+export const BUTTON_H = 48;
 
 /**
  * "Lit from above": a soft shadow under a panel (the hairline of light on top is a 1px top border in `edge`).
@@ -254,14 +260,15 @@ export const BUTTON_H = 52;
  */
 export function lit(C: Palette, depth: 'panel' | 'part' = 'panel') {
   const panel = depth === 'panel';
+  const day = C.scheme === 'light'; // a wide shadow looks puffed up on light paper
   return {
     borderTopWidth: 1,
     borderTopColor: C.edge,
     shadowColor: C.shadow,
-    shadowOpacity: C.scheme === 'dark' ? (panel ? 0.7 : 0.6) : panel ? 0.22 : 0.26,
-    shadowRadius: panel ? 24 : 9,
-    shadowOffset: { width: 0, height: panel ? 16 : 6 },
-    elevation: panel ? 6 : 3,
+    shadowOpacity: day ? (panel ? 0.08 : 0.26) : panel ? 0.7 : 0.6,
+    shadowRadius: panel ? (day ? 14 : 24) : 9,
+    shadowOffset: { width: 0, height: panel ? (day ? 5 : 16) : 6 },
+    elevation: panel && !day ? 6 : 3,
   } as const;
 }
 
