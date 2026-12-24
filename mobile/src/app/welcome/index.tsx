@@ -14,8 +14,8 @@ import { R, S, makeStyles, useColors } from '@/lib/theme';
 import type { Fit } from '@/lib/types';
 
 /**
- * Step 1: the clothing section outfits are built from; passed over when it was chosen before signing up. Also asked
- * before the quiz (`from`) when there is no section yet: its photos depend on it.
+ * Step 1: the clothing section outfits are built from; passed over when it was chosen before signing up. Always
+ * asked before the quiz (`from`), with an earlier choice marked: its photos depend on it.
  */
 export default function WelcomeFit() {
   const C = useColors();

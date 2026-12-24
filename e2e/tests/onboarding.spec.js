@@ -88,11 +88,19 @@ test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, a
   const card = page.getByRole('img', { name: /^Kombin \d+\/12/ }).filter({ visible: true });
   await expect(card).toBeVisible();
 
-  // left halfway: the set-up goes on, and the intro still offers the quiz
+  const models = () => page.locator('img').evaluateAll((l) => l.map((i) => i.currentSrc.match(/looks\/([wm])-/)?.[1]).filter(Boolean));
+  await expect.poll(async () => [...new Set(await models())]).toContain('w');
+
+  // left halfway: the set-up goes on without asking the section again, and the intro still offers the quiz
   await btn(page, 'Şimdi değil').click();
-  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await expect(text(page, 'Sana nasıl seslenelim?')).toBeVisible();
   await btn(page, 'Geri').click();
   await btn(page, 'Hemen stilini bul').click();
+  // the section comes first every time, with the earlier choice marked; the models follow it
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Kadın' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Erkek' }).click();
+  await btn(page, 'Devam').click();
   for (let n = 1; n <= 12; n++) {
     await expect(card).toHaveAccessibleName(new RegExp(` ${n}/12: `));
     const name = await card.getAttribute('aria-label');
@@ -107,8 +115,23 @@ test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, a
   await btn(page, 'Başla').click();
   await expect(text(page, 'Bir cümleyle nasıl hissettiğini yaz').first()).toBeVisible();
   const { profile } = await saved(page);
-  expect(profile).toMatchObject({ fit: 'womenswear', style: 'streetwear', onboarded: true });
+  expect(profile).toMatchObject({ fit: 'menswear', style: 'streetwear', onboarded: true });
   expect(profile.styleWeights.streetwear).toBe(1);
+});
+
+test('bölümü ayar adımında seçip geri dönen, testten önce yine kendi seçimini görür', async ({ page }) => {
+  await seed(page, fresh);
+  await open(page);
+  await btn(page, 'Tanıtım sayfası 4').click();
+  await btn(page, 'Daha sonra').click();
+  await page.getByRole('tab', { name: 'Erkek' }).click();
+  await btn(page, 'Geri').click();
+  await btn(page, 'Hemen stilini bul').click();
+  await expect(page.getByRole('radio', { name: 'Erkek' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Kadın' }).click();
+  await btn(page, 'Devam').click();
+  await expect(page.getByRole('img', { name: /^Kombin 1\/12/ }).filter({ visible: true })).toBeVisible();
+  expect((await saved(page)).profile.fit).toBe('womenswear');
 });
 
 test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfada açılır', async ({ browser }) => {
