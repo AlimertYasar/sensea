@@ -6,7 +6,7 @@ import { purchasesAvailable, purchasesLogIn, purchasesLogOut } from './purchases
 import { clearSession, saveSession, updateAccount, useSession } from './session';
 import { useStore } from './store';
 import { clearTryon } from './tryonStore';
-import { resetSync, syncNow } from './sync';
+import { resetSync, syncNow, syncPhotosNow } from './sync';
 
 /** Re-read the account (name, sign-in methods, granted tier) and apply its tier. */
 export async function refreshAccount() {
@@ -50,6 +50,7 @@ async function forgetHere() {
 
 export async function signOut() {
   await syncNow().catch(() => {}); // send any last changes first
+  await Promise.race([syncPhotosNow(), new Promise((r) => setTimeout(r, 15_000))]); // and the last pictures, if they get there in time
   await logoutRemote().catch(() => {});
   await forgetHere();
 }

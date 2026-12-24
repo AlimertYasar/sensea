@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { AppState, Platform } from 'react-native';
 
+import { resetPhotos, syncPhotos } from './accountPhotos';
 import { normalizeEntry } from './journal';
 import { syncPull, syncPush, type SyncItem } from './api';
 import { savePng, saveJpeg } from './media';
@@ -83,7 +84,7 @@ function profilePayload(p: Profile) {
 }
 
 function entryPayload(e: Entry) {
-  const { renders: _renders, pieces: _pieces, ...rest } = e; // rendered photos are big local files; they stay on the phone
+  const { renders: _renders, pieces: _pieces, ...rest } = e; // rendered photos are big files with their own way to the account (accountPhotos.ts)
   return rest;
 }
 
@@ -199,6 +200,16 @@ function haveKeys() {
   return localKeys({ entries, wardrobe, plans, onboarded: profile.onboarded });
 }
 
+/** A store change that came from the account: not marked as this device's own. */
+function quietly(change: () => void) {
+  applying = true;
+  try {
+    change();
+  } finally {
+    applying = false;
+  }
+}
+
 function applyRemote(items: SyncItem[]) {
   const s = useStore.getState();
   let profile = s.profile;
@@ -260,12 +271,7 @@ function applyRemote(items: SyncItem[]) {
 
   entries = entries.sort((a, b) => b.createdAt - a.createdAt).slice(0, 300);
   wardrobe = wardrobe.sort((a, b) => b.createdAt - a.createdAt);
-  applying = true;
-  try {
-    useStore.setState({ profile, entries, wardrobe, plans });
-  } finally {
-    applying = false;
-  }
+  quietly(() => useStore.setState({ profile, entries, wardrobe, plans }));
 }
 
 // ---------------------------------------------------------------- the sync round
@@ -349,6 +355,7 @@ export function syncNow(): Promise<void> {
         await round();
       } while (again);
       useSyncStatus.set({ busy: false, last: Date.now(), error: false });
+      void syncPhotos(quietly); // on its own: many pictures must not hold up the next sync
     } catch {
       useSyncStatus.set({ busy: false, error: true });
       schedule(30000); // offline or server asleep: try again later
@@ -379,9 +386,13 @@ export async function startSync() {
   void syncNow();
 }
 
+/** Outfit pictures that are still on their way to the account. */
+export const syncPhotosNow = () => syncPhotos(quietly);
+
 /** Forget this device's sync state (on sign-out / account deletion). */
 export async function resetSync() {
   if (timer) clearTimeout(timer);
   meta = { owner: null, rev: 0, mtimes: {}, dirty: [] };
   await saveMeta();
+  await resetPhotos();
 }

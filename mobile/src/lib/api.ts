@@ -1,3 +1,4 @@
+import type { RemotePhoto } from './photoSync';
 import { Platform } from 'react-native';
 
 import type {
@@ -328,6 +329,18 @@ export interface SyncItem {
 export const syncPull = (since: number) =>
   call<{ items: SyncItem[]; rev: number; more: boolean }>(`/v1/sync?since=${since}`, '', undefined, 30000);
 export const syncPush = (items: SyncItem[]) => call<{ stored: number }>('/v1/sync', '', { items }, 30000);
+
+// ---------------------------------------------------------------- outfit pictures in the account (lib/accountPhotos.ts)
+export const listPhotos = () => call<{ on: boolean; photos: RemotePhoto[] }>('/v1/photos', '', undefined, 30000);
+export const sendPhoto = (p: { entry: string; index: number; look: string; image: string; pieces: (string | null)[] }) =>
+  call<{ id: string }>('/v1/photos', '', p, 60000);
+export const removePhoto = (entry: string, index: number) => call<void>('/v1/photos/remove', '', { entry, index });
+export const photoUrl = (id: string, name: string) => `${API_URL}/v1/photos/${id}/${name}.webp`;
+/** The pictures are private: reading one needs the session. */
+export const photoHeaders = (): Record<string, string> => ({
+  Authorization: `Bearer ${getToken()}`,
+  ...(APP_KEY ? { 'X-Sensea-Key': APP_KEY } : {}),
+});
 
 // ---------------------------------------------------------------- invites & web subscriptions
 export interface InviteInfo {

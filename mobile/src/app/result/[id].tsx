@@ -277,6 +277,12 @@ export default function Result() {
     : [whyText.slice(whyLead.length).trim()].filter(Boolean);
 
   const galleryLinks = (
+    <>
+    {!saved && (
+      <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+        {t.photoWeek}
+      </Txt>
+    )}
     <View style={styles.photoLinks}>
       {!hasPieces(entry.pieces?.[idx]) ? (
         <Pressable accessibilityRole="button" onPress={doRender} style={styles.linkHit}>
@@ -289,6 +295,7 @@ export default function Result() {
       )}
       <ReportLink label={t.reportImage} onPress={() => setReporting('image')} />
     </View>
+    </>
   );
 
   return (

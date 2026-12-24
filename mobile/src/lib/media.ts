@@ -29,9 +29,9 @@ export async function resizeToPng(uri: string, width: number) {
 }
 
 /** Keeps a picture from the server on this device (inline on the website) and returns its uri. */
-export async function savePicture(id: string, url: string): Promise<string> {
+export async function savePicture(id: string, url: string, headers?: Record<string, string>): Promise<string> {
   if (isWeb) {
-    const res = await fetch(url);
+    const res = await fetch(url, { headers });
     if (!res.ok) throw new Error(`picture ${res.status}`);
     const blob = await res.blob();
     return new Promise((done, fail) => {
@@ -41,7 +41,7 @@ export async function savePicture(id: string, url: string): Promise<string> {
       r.readAsDataURL(blob);
     });
   }
-  return (await File.downloadFileAsync(url, new File(dir('renders'), `${id}.webp`), { idempotent: true })).uri;
+  return (await File.downloadFileAsync(url, new File(dir('renders'), `${id}.webp`), { idempotent: true, headers })).uri;
 }
 
 /** Points saved pictures at today's documents folder (see localFiles.ts). On the website they are inline. */
