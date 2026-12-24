@@ -102,6 +102,7 @@ function PlannerForm({ onClose }: { onClose: () => void }) {
           placeholder={t.planNotePh}
           placeholderTextColor={C.textFaint}
           maxLength={NOTE_MAX}
+          autoComplete="off"
           style={styles.input}
           accessibilityLabel={t.planNote}
         />

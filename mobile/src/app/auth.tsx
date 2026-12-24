@@ -334,6 +334,7 @@ export default function Auth() {
                 autoCapitalize="characters"
                 autoCorrect={false}
                 maxLength={12}
+                autoComplete="off"
                 style={[styles.input, { letterSpacing: 2 }]}
                 accessibilityLabel={t.inviteCode}
               />

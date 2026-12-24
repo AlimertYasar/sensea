@@ -158,6 +158,7 @@ export default function Trial() {
         placeholder={t.trialPlaceholder}
         placeholderTextColor={C.textFaint}
         maxLength={MAX}
+        autoComplete="off" // free text: no saved name or address here
         returnKeyType="go"
         onSubmitEditing={submit}
         accessibilityLabel={t.trialTitle}

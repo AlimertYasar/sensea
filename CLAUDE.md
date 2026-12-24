@@ -241,6 +241,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Props: `moods` ({key, share}[]), `seed`, `horizon`, `height`, `fadeTo` (alt kısım sayfa rengine erir), `animate`, `radius`. Şerit sayısı pay×10 (en az 2), en fazla 4 duygu; koyu duygu renkleri gecede görünsün diye açılır (`glowColor`).
   - Telefonda `@shopify/react-native-skia` (Reanimated `useFrameCallback`, 30 fps sınırı, ekran odakta değilken ya da uygulama arka plandayken durur, "Hareketi azalt" açıksa tek kare). Web'de `MoodLight.web.tsx` tarayıcının 2D canvas'ı (CanvasKit yüklenmez: ~7 MB wasm, gzip 2,9 MB tasarruf); görünmezken ve arka plan sekmesinde durur.
   - Saf hesap `src/lib/moodLight.ts` (`buildRibbons`, `ribbonY`, `moodsOf`, `monthMoods`, `seedOf`, `CALM_MOODS`), testler `mobile/tests/moodLight.test.mjs`. Kombin kartlarında ışık yok.
+- **Tarayıcının doldurduğu alanlar (web):** Tarayıcı kayıtlı ad/e-posta/şifreyi doldurunca alanı kendi rengine boyar (telefonun temasına göre, uygulamanınkine değil). `public/index.html`'deki `:-webkit-autofill` kuralı bunu `--sensea-field` / `--sensea-ink` ile örter (`_layout.tsx` temayla birlikte yazar). Ad, e-posta ve şifre dışındaki yeni yazı alanlarına (duygu, not, arama) `autoComplete="off"` ver. Test `e2e/tests/autofill.spec.js`.
 - **ESLint (React Compiler kuralları):**
   - Render sırasında `ref.current` yazma.
   - Bileşeni başka bir bileşenin içinde tanımlama.

@@ -62,10 +62,14 @@ function RootLayout() {
     Figtree_600SemiBold,
     NunitoSans_800ExtraBold,
   });
-  // website: the keyboard focus ring follows the theme's accent (see public/index.html)
+  // website: the keyboard focus ring and fields the browser filled in follow the app's theme (see public/index.html)
   useEffect(() => {
-    if (typeof document !== "undefined") document.documentElement.style.setProperty("--sensea-accent", C.accent);
-  }, [C.accent]);
+    if (typeof document === "undefined") return;
+    const root = document.documentElement.style;
+    root.setProperty("--sensea-accent", C.accent);
+    root.setProperty("--sensea-ink", C.text);
+    root.setProperty("--sensea-field", C.surface);
+  }, [C.accent, C.text, C.surface]);
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.profile.onboarded);
   // Never wait forever: if fonts fail or are slow (mobile data, Safari), start with system fonts.

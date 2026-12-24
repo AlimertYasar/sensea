@@ -184,6 +184,7 @@ function ReportForm<K extends string>({
                     placeholder={t.reportNotePh}
                     placeholderTextColor={C.textFaint}
                     maxLength={500}
+                    autoComplete="off"
                     multiline
                     style={styles.input}
                     accessibilityLabel={t.reportNote}
