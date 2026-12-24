@@ -34,8 +34,8 @@ const PAGES = 4;
 const BAR = 56; // language and skip
 
 const MIX: Mood[] = [
-  { key: 'excited', share: 0.6 },
-  { key: 'tired', share: 0.4 },
+  { key: 'confident', share: 0.6 },
+  { key: 'anxious', share: 0.4 },
 ];
 
 export function Intro({
@@ -228,10 +228,10 @@ export function LanguageSwitch({ night }: { night?: boolean }) {
 }
 
 const OUTFIT = [
-  { type: 'jacket', color: '#D9CBB0' },
-  { type: 'knit', color: '#E58A4E' },
-  { type: 'jeans', color: '#2F3A4F' },
-  { type: 'sneakers', color: '#F2EEE8' },
+  { type: 'blazer', color: '#2B3352' },
+  { type: 'shirt', color: '#EFEAE0' },
+  { type: 'trousers', color: '#B5AEA4' },
+  { type: 'loafers', color: '#4A2C20' },
 ];
 
 /** What you write, the feelings it holds, and the outfit they turn into. */
@@ -268,29 +268,30 @@ function FeelingArt({ height }: { height: number }) {
   );
 }
 
+// what both models wear in the photos below
 const CLOSET = [
-  { type: 'cardigan', color: '#7C8F6B' },
-  { type: 'tshirt', color: '#F1EDE4' },
-  { type: 'trousers', color: '#8A6F55' },
-  { type: 'loafers', color: '#4A2F22' },
-  { type: 'shirt', color: '#8FB0CC' },
-  { type: 'bag', color: '#B4532F' },
+  { type: 'coat', color: '#BE9462' },
+  { type: 'knit', color: '#EFE6D6' },
+  { type: 'trousers', color: '#EDE6D8' },
+  { type: 'loafers', color: '#4A2C20' },
 ];
 
-/** Pieces of a wardrobe next to the model they are tried on. */
+/** One outfit on two people, and the pieces of the wardrobe it is made of. */
 function WardrobeArt({ height }: { height: number }) {
   const styles = useStyles();
-  const cell = Math.min(84, (height - 28) / 3);
+  const strip = Math.min(92, Math.round(height * 0.26));
   return (
-    <Panel padded={false} style={[styles.art, { height, flexDirection: 'row' }]}>
-      <Tray style={styles.tray}>
+    <Panel padded={false} style={[styles.art, { height }]}>
+      <View style={{ flexDirection: 'row', height: height - strip }}>
+        {['w-old-knit', 'm-old-knit'].map((k) => (
+          <Image key={k} source={LOOK_PHOTOS[k]} style={{ flex: 1, height: '100%' }} contentFit="cover" contentPosition="top" />
+        ))}
+      </View>
+      <Tray style={[styles.strip, { height: strip }]}>
         {CLOSET.map((p) => (
-          <View key={p.type} style={styles.half}>
-            <Garment type={p.type} color={p.color} size={cell} tight />
-          </View>
+          <Garment key={p.type} type={p.type} color={p.color} size={Math.round(strip * 0.72)} tight />
         ))}
       </Tray>
-      <Image source={require('../../assets/intro-model.webp')} style={{ width: '42%', height: '100%' }} contentFit="cover" contentPosition="top" />
     </Panel>
   );
 }
@@ -370,6 +371,7 @@ const useStyles = makeStyles((C) =>
     mix: { flexDirection: 'row', gap: S.lg },
     mixItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     tray: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'space-evenly' },
+    strip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
     half: { width: '50%', alignItems: 'center' },
     month: { padding: S.lg, justifyContent: 'space-between' },
     week: { flexDirection: 'row', justifyContent: 'space-between' },
