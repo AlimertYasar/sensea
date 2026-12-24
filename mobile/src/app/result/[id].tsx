@@ -13,7 +13,7 @@ import { PublishSheet } from '@/components/PublishSheet';
 import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
 import { MoodLight } from '@/components/MoodLight';
-import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
+import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt, useTextScale } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
@@ -27,7 +27,7 @@ import { goBack } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
-import { lit, makeStyles, rimOf, R, S, useColors } from '@/lib/theme';
+import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
@@ -61,6 +61,7 @@ export default function Result() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
   const insets = useSafeAreaInsets();
+  const textScale = Math.min(useTextScale(), MAX_SCALE.smallSemi);
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
   const tier = useStore((s) => s.tier);
@@ -371,7 +372,7 @@ export default function Result() {
           const v = Math.round((e.score / shownTotal) * 100);
           return (
             <View key={e.key} style={styles.level}>
-              <Txt v="smallSemi" style={styles.levelName}>
+              <Txt v="smallSemi" style={{ width: LEVEL_NAME * textScale }}>
                 {t.emotion[e.key]}
               </Txt>
               <View style={styles.slot}>
@@ -400,7 +401,7 @@ export default function Result() {
               onChange={(k) => setIdx(Number(k))}
             />
           )}
-          <Txt v="outfit" style={{ marginTop: rec.outfits.length > 1 ? S.md : 0 }}>
+          <Txt v="h2" style={{ marginTop: rec.outfits.length > 1 ? S.md : 0 }}>
             {outfit.title}
           </Txt>
           {!!outfit.vibe && (
@@ -684,6 +685,8 @@ const SOURCES = [
 
 /** How much of the bottom of the night melts into the page; no text stands on it. */
 const HERO_FADE = 56;
+/** Width of a feeling's name in the mix (the longest is "Heyecanlı"), so all bars start at the same place. */
+const LEVEL_NAME = 84;
 
 /** Calls `run` once when it first appears. */
 function RunOnce({ run }: { run: () => void }) {
@@ -706,7 +709,6 @@ const useStyles = makeStyles((C) =>
     support: { marginTop: S.lg },
     levels: { marginTop: S.xs, gap: S.xs },
     level: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 24 },
-    levelName: { width: '24%' },
     levelNumber: { minWidth: 24, textAlign: 'right' },
     slot: { flex: 1, height: 6, borderRadius: R.pill, backgroundColor: C.paper3, borderWidth: 1, borderColor: C.rule, overflow: 'visible' },
     fill: {
