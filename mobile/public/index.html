@@ -54,6 +54,19 @@
       textarea:focus-visible {
         outline: none !important;
       }
+      /* Fields the browser fills in (saved name, e-mail, password): browsers paint them blue, grey or yellow with
+         their own text colour, by the phone's theme rather than the app's, and that background can't be overridden.
+         So cover it with the app's field colour; the app sets both variables with its theme. */
+      input:-webkit-autofill,
+      input:-webkit-autofill:hover,
+      input:-webkit-autofill:focus,
+      textarea:-webkit-autofill {
+        -webkit-text-fill-color: var(--sensea-ink, #13110F) !important;
+        caret-color: var(--sensea-ink, #13110F);
+        box-shadow: inset 0 0 0 100px var(--sensea-field, #F5F1E9) !important;
+        -webkit-background-clip: text !important; /* or the browser's colour shows as a hairline at the round corners */
+        background-clip: text !important;
+      }
       body {
         position: fixed;
         inset: 0;
