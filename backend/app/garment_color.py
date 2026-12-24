@@ -23,6 +23,8 @@ WASHED = 0.4         # a measured colour this much paler than the named one mixe
 NEUTRAL = 0.022      # chroma below this is black, grey or white
 LIGHT = 0.90
 SHOT_DRIFT = 0.035   # a product shot closer than this to the wanted colour is left alone
+HUE_CHROMA = 0.03    # below this a hue is too weak to compare
+HUE_DRIFT = 15       # degrees; right drawings were within 9 of the wardrobe colour, a brown jacket drawn olive 19-22
 PLAIN_SHARE = 0.6    # share of the garment near its main colour for it to count as plain
 
 
@@ -83,6 +85,14 @@ def measure(image_b64: str, points) -> str | None:
         return None
     labs = [oklab(h) for h in near]
     return _from_oklab(*(sorted(v[i] for v in labs)[len(labs) // 2] for i in range(3)))
+
+
+def other_hue(wanted: str, drawn: str | None) -> bool:
+    """A brown jacket drawn olive. Brightness doesn't count: studio light changes it."""
+    if drawn is None:
+        return False
+    (_, wc, wh), (_, dc, dh) = oklch(wanted), oklch(drawn)
+    return min(wc, dc) >= HUE_CHROMA and hue_distance(wh, dh) > HUE_DRIFT
 
 
 def true_colour(named: str, measured: str | None) -> str:
