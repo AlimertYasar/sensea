@@ -110,7 +110,7 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
   const pieces = wornOrder(s.items);
   const boardW = Math.min(width, 640) - S.gutter * 2;
   const lightH = 120;
-  const fail = (at: 'top' | 'actions') => setNote({ at, text: t.errGeneric, bad: true });
+  const fail = (at: 'top' | 'actions') => setNote({ at, text: t.errOther, bad: true });
   const away = () => goBack('/discover');
 
   const doSave = async () => {
