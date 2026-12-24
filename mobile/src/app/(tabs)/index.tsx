@@ -220,6 +220,7 @@ export default function Home() {
           placeholderTextColor={C.muted}
           multiline
           maxLength={MAX}
+          autoComplete="off" // free text: no saved name or address here
           style={styles.input}
           accessibilityLabel={t.homeTitle}
           textAlignVertical="top"

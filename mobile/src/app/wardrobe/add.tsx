@@ -558,7 +558,7 @@ export default function AddPiece() {
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceName}
           </Txt>
-          <TextInput accessibilityLabel={t.pieceName} value={name} onChangeText={setName} maxLength={48} style={styles.input} placeholderTextColor={C.textFaint} />
+          <TextInput accessibilityLabel={t.pieceName} value={name} onChangeText={setName} maxLength={48} autoComplete="off" style={styles.input} placeholderTextColor={C.textFaint} />
 
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceColor}: {color.name}

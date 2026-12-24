@@ -148,6 +148,7 @@ export default function MyOutfits() {
               accessibilityLabel={t.outfitsSearch}
               returnKeyType="search"
               autoCorrect={false}
+              autoComplete="off"
             />
             {query ? (
               <Pressable accessibilityRole="button" accessibilityLabel={t.outfitsClear} onPress={() => setQuery('')} style={styles.clearX}>

@@ -87,6 +87,7 @@ export default function AccountSettings() {
             placeholder={t.namePlaceholder}
             placeholderTextColor={C.textFaint}
             maxLength={30}
+            autoComplete="off"
             style={styles.nameInput}
             accessibilityLabel={t.yourName}
           />
