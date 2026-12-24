@@ -110,3 +110,30 @@ for (const [device, viewport] of Object.entries(SIZES))
       expect(tight, url).toEqual([]);
     }
   });
+
+// the feeling's name stands large on one line: every one of them must fit
+for (const [device, viewport] of Object.entries(SIZES))
+  test(`sonuç: bütün duygu adları kısalmadan sığar (${device})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(viewport);
+    const user = await register();
+    const EMOTIONS = ['happy', 'excited', 'calm', 'confident', 'tired', 'sad', 'anxious', 'angry'];
+    for (const locale of ['tr', 'en']) {
+      const base = await entryFor(user, { locale });
+      const entries = EMOTIONS.map((k, i) => ({
+        ...base, id: `${locale}-${k}`, createdAt: Date.now() - i * 1000,
+        rec: { ...base.rec, dominant: k, emotions: [{ key: k, score: 0.7 }, { key: EMOTIONS[(i + 1) % EMOTIONS.length], score: 0.3 }] },
+      }));
+      const p = await (await page.context().browser().newContext({ viewport, locale: locale === 'tr' ? 'tr-TR' : 'en-GB' })).newPage();
+      await seed(p, { user, entries, profile: { locale } });
+      for (const e of entries) {
+        await open(p, `/result/${e.id}`);
+        const name = p.getByRole('heading').filter({ visible: true }).first();
+        const [size, cut] = await name.evaluate((h) => [parseFloat(getComputedStyle(h).fontSize), h.scrollWidth > h.clientWidth + 1]);
+        expect(size, 'the large name').toBeGreaterThanOrEqual(40);
+        expect(cut, `${e.id} is cut off`).toBe(false);
+        expect(await sticksOut(p), e.id).toEqual([]);
+      }
+      await p.context().close();
+    }
+  });
