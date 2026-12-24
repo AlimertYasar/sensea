@@ -159,6 +159,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
 | Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
+| Fotoğraflar ve videolar > Fotoğraflar | Kombinlerin yapay zeka ile üretilmiş gerçekçi görselleri; hesapta gizli | Uygulama işlevi (yedek ve senkron) | İsteğe bağlı | Evet; favori değilse ~1 hafta sonra kendiliğinden, yoksa kombin ya da hesap silinince |
 | Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | Zorunlu (kombin için) | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
 | Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Evet (mağaza kayıtları mağazada kalır) |
@@ -168,5 +169,5 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 Notlar:
 - IP adresi saklanmaz; yalnızca tuzlanmış ve geri çevrilemez özeti kullanım sayaçları ve 30 günlük güvenlik kaydı için tutulur.
 - His metinleri ruh haline dair bilgi içerebilir. Sensea sağlık uygulaması değildir; bu metinler yalnızca kombin önerisi için işlenir. Formda "Sağlık bilgisi" yerine "Diğer kullanıcı tarafından oluşturulan içerik" olarak işaretlenmesi önerilir.
-- Gerçekçi görseller yalnızca cihazda kalır; kullanıcı Keşfet'te kendisi paylaşırsa küçültülmüş kopyası Cloudflare R2'de durur. Duygu metni, açıklama ve konum hiçbir zaman paylaşılmaz.
+- Gerçekçi görseller hesapla birlikte Cloudflare R2'de gizli olarak saklanır; favori olmayan kombinin görselleri yaklaşık bir hafta sonra silinir. Kullanıcı Keşfet'te kendisi paylaşırsa ayrı bir kopyası herkese açık olur. Duygu metni, açıklama ve konum hiçbir zaman paylaşılmaz.
 - "Arkadaşına sor" ile kullanıcı kendi isteğiyle paylaştığı kombin 30 gün herkese açık bir sayfada durur (kullanıcının başlattığı paylaşım).
