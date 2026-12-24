@@ -23,6 +23,7 @@ import { inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
 import type { EmotionKey } from '@/lib/types';
 import { Garment } from './garments';
 import { MoodLight } from './MoodLight';
+import { ThemeSwitch } from './ThemeSwitch';
 import { Tray } from './Tray';
 import { Button, GlowDot, Panel, tap, Txt } from './ui';
 
@@ -31,7 +32,7 @@ import { Button, GlowDot, Panel, tap, Txt } from './ui';
 // The night and its light stay still behind them; only the pages move.
 
 const PAGES = 4;
-const BAR = 56; // language and skip
+const BAR = 56; // language, theme and skip
 
 const MIX: Mood[] = [
   { key: 'confident', share: 0.6 },
@@ -114,7 +115,10 @@ export function Intro({
       <MoodLight moods={MIX} seed={11} horizon={0.32} height={lightH} fadeTo={C.paper} paused={moving} style={[styles.light, { height: lightH }]} />
       <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
         <View style={styles.top}>
-          <LanguageSwitch night />
+          <View style={styles.switches}>
+            <LanguageSwitch night />
+            <ThemeSwitch night />
+          </View>
           {!last && (
             <Pressable
               accessibilityRole="button"
@@ -354,6 +358,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     light: { position: 'absolute', left: 0, right: 0, top: 0 },
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: BAR, paddingHorizontal: S.gutter },
+    switches: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
     skip: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
     page: { paddingHorizontal: S.gutter, paddingBottom: S.lg, width: '100%', maxWidth: 640, alignSelf: 'center' },
     footer: { paddingHorizontal: S.gutter, paddingBottom: S.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },

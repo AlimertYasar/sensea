@@ -56,6 +56,27 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true, fit: 'womenswear', styleWeights: null });
 });
 
+test('tanıtımda ay-güneş düğmesi temayı değiştirir; açık sayfa ve seçim kalır', async ({ page }) => {
+  await seed(page, fresh);
+  await open(page);
+  const background = () => page.evaluate(() => document.body.style.backgroundColor);
+  await btn(page, 'Tanıtım sayfası 2').click();
+  await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
+  const day = await background(); // untouched, it follows the phone (light here)
+  await btn(page, 'Koyu temaya geç').click();
+  await expect(btn(page, 'Açık temaya geç')).toBeVisible();
+  expect(await background()).not.toBe(day);
+  expect((await saved(page)).profile.appearance).toBe('dark');
+  await expect(text(page, 'Dolabından kombin.'), 'the open page stays').toBeInViewport();
+
+  await page.reload();
+  await btn(page, 'Geç', { exact: true }).click();
+  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await btn(page, 'Açık temaya geç').click(); // same button in the set-up steps
+  await expect.poll(background).toBe(day);
+  expect((await saved(page)).profile.appearance).toBe('light');
+});
+
 test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, ayarlar kaldığı yerden sürer', async ({ page }) => {
   await seed(page, fresh);
   await open(page);
