@@ -188,6 +188,81 @@ test('panel: bildirilen paylaşım kaldırılır, kişi men edilir', async ({ pa
   expect((await api(`/v1/discover/${kept}`, { token: reader })).status).toBe(404);
 });
 
+test('paylaşılamayan kombinde neden söylenir, düğme yeniden denenebilir', async ({ page }) => {
+  const user = await register();
+  const e = await outfit(user, word());
+  await seed(page, { user, entries: [e] });
+  await open(page, `/result/${e.id}`);
+  await btn(page, 'Keşfet’te paylaş').click();
+  let answer;
+  await page.route('**/v1/discover/share', (r) => r.fulfill({ status: answer[0], json: { detail: answer[1] } }));
+  for (const [status, detail, says] of [
+    [422, 'SHARE_REJECTED_IMAGE', /Bu görselde bir sorun fark ettik/],
+    [422, 'SHARE_REJECTED_TEXT', /yazılarında paylaşamayacağımız/],
+    [429, 'SHARE_LIMIT', /Bugünlük paylaşım sınırına ulaştın/],
+    [403, 'SHARE_BANNED', /paylaşımın kapatıldı/],
+    [503, 'SHARING_OFF', /Paylaşım şu an kapalı/],
+    [502, 'SHARE_FAILED', /Kombin paylaşılamadı/],
+  ]) {
+    answer = [status, detail];
+    await btn(page, 'Paylaş', { exact: true }).last().click();
+    await expect(text(page, says), detail).toBeVisible();
+  }
+  await page.unroute('**/v1/discover/share');
+  await btn(page, 'Paylaş', { exact: true }).last().click();
+  await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
+});
+
+test('paylaşılan kombinin parçası değişince yeni hali ayrıca paylaşılır', async ({ page }) => {
+  const user = await register();
+  const e = await outfit(user, word());
+  await seed(page, { user, entries: [e] });
+  await open(page, `/result/${e.id}`);
+  const share = async () => {
+    await btn(page, 'Keşfet’te paylaş').click();
+    await btn(page, 'Paylaş', { exact: true }).last().click();
+    await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
+  };
+  await share();
+  await open(page, `/result/${e.id}`);
+  await expect(btn(page, 'Keşfet’te gör')).toBeVisible();
+  await btn(page, 'Değiştir').first().click();
+  await share();
+  expect(sql("SELECT status FROM discover_shares WHERE user_id = ?", user.id).map((r) => r.status)).toEqual(['live', 'live']);
+});
+
+test('akış kaydırdıkça sürer, aynı kombin iki kez gelmez; açılamazsa yeniden denenir', async ({ page }) => {
+  // a style no other test uses keeps their shares out
+  const styles = ['old_money'];
+  const titles = [];
+  for (let i = 0; i < 30; i++) {
+    if (i % 10 === 0) titles.owner = await register();
+    const t = word();
+    titles.push(t);
+    await put(titles.owner, t, { styles, items: ITEMS.map((x, n) => (n ? x : { ...x, color_hex: `#${(0x203040 + i * 4097).toString(16)}` })) });
+  }
+  await seed(page, { user: await register(), profile: { fit: 'womenswear' } });
+  await page.route('**/v1/discover/feed', (r) => r.abort(), { times: 1 });
+  await open(page, '/discover');
+  await expect(text(page, 'Keşfet şu an açılamadı.')).toBeVisible();
+  await btn(page, 'Tekrar dene').click();
+  await expect(btn(page, /^Beğen,/).first()).toBeVisible();
+  await btn(page, 'Stil', { exact: true }).click();
+  await btn(page, 'Old Money', { exact: true }).click();
+  await btn(page, 'Bitti').click();
+  const seen = new Set();
+  await page.mouse.move(195, 600);
+  await expect
+    .poll(async () => {
+      const now = await btn(page, /^Deneme /).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? ''));
+      expect(new Set(now).size, 'no card twice').toBe(now.length);
+      for (const n of now) for (const t of titles) if (n.startsWith(t)) seen.add(t);
+      await page.mouse.wheel(0, 700);
+      return seen.size;
+    }, { timeout: 25_000, intervals: [250] })
+    .toBe(30);
+});
+
 // ---------------------------------------------------------------- how it looks
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 for (const [device, viewport] of Object.entries(SIZES))

@@ -296,11 +296,11 @@ EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 EXPO_PUBLIC_DEV_TIER=plus npx expo exp
 # E2E (e2e/ içinde): gerçek API + gerçek web derlemesi, tarayıcıda. Anahtarsız çalışır, ücretsizdir.
 cd e2e && npm install && npx playwright install chromium   # ilk kez
 npm run build                                              # mobil kod her değiştiğinde web derlemesini yenile
-npm test                                                   # hepsi (~4 dk); tek dosya: npm test -- wardrobe
+npm test                                                   # hepsi (~8 dk); tek dosya: npm test -- wardrobe
 E2E_SHOTS=/tmp/shots npm test -- layout                    # her ekranın görüntüsü (iki boyut, iki tema, TR/EN)
 ```
 
-E2E notları: API boş bir SQLite ile 8123'te, web 8124'te açılır (`E2E_PYTHON` ile Python seçilir). Hava durumu ve çalışan fotoğraf servisi yanıtları testte taklit edilir; Claude/fal kalitesi, Google/Apple girişi, mağaza ödemesi ve telefona özel davranışlar burada denenmez. Hesap, plan, sayaç ve hazır kayıt kurma yardımcıları `e2e/lib/fixtures.mjs`'de. `service.spec.js` (bakım modu) API'yi herkese kapattığı için en son ve tek başına çalışır. Yeni özellik ya da hata düzeltmesi kendi senaryosuyla gelir.
+E2E notları: API boş bir SQLite ile 8123'te, web 8124'te açılır (`E2E_PYTHON` ile Python seçilir). Hava durumu ve çalışan fotoğraf servisi yanıtları testte taklit edilir; Claude/fal kalitesi, Google/Apple girişi, mağaza ödemesi ve telefona özel davranışlar burada denenmez. Hesap, plan, sayaç ve hazır kayıt kurma yardımcıları `e2e/lib/fixtures.mjs`'de. `service.spec.js` (bakım modu) API'yi herkese kapattığı için en son ve tek başına çalışır. Gardırop ve Sonuç ekranı açılınca saydam yapma isteği (`cutout`, `shot: true`) arka planda gider; çağrı sayan testler bunu ayırmalı. İkinci cihazı açmadan önce değişikliğin hesaba ulaştığını `/v1/sync` ile bekle. Yeni özellik ya da hata düzeltmesi kendi senaryosuyla gelir.
 
 ```bash
 # EAS (mobile/ içinde)

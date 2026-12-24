@@ -223,6 +223,25 @@ test.describe('gerçekçi görsel', () => {
     await expect(btn(page, 'Parçaları göster'), 'the photo is still there, no new one is made').toBeVisible();
     expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(29);
   });
+
+  test('görsel çıkmazsa neden söylenir, kombin parçalarıyla kalır ve yeniden denenir', async ({ page }) => {
+    const u = await register();
+    const e = await entryFor(u);
+    await seed(page, { user: u, entries: [e] });
+    await open(page, `/result/${e.id}`);
+    let answer = { status: 503, json: { detail: 'FREE_RENDERS_PAUSED' } };
+    await page.route('**/v1/render', (r) => r.fulfill(answer));
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect(text(page, /Bugünkü ücretsiz görseller doldu/)).toBeVisible();
+    answer = { status: 502, json: { detail: 'RENDER_FAILED' } };
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect(text(page, /Bugünkü ücretsiz görseller doldu/)).toHaveCount(0);
+    await expect(text(page, /Tekrar dene\./)).toBeVisible();
+    await expect(btn(page, 'Değiştir').first()).toBeEnabled();
+    await page.unroute('**/v1/render');
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {})).toEqual(['0']);
+  });
 });
 
 test('kısa süreli istek sınırı kaç dakika bekleneceğini söyler', async ({ page }) => {

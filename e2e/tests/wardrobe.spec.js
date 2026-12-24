@@ -12,7 +12,7 @@ const closet = () => [
 
 const TAG = { slot: 'top', type: 'shirt', name: 'Mavi gömlek', color_hex: '#2F5D8C', color_name: 'Mavi', warmth: 'medium', needs_review: false, details: 'plain blue shirt' };
 
-/** The photo services answering well: a tag, then a product shot. Counts the calls. */
+/** The photo services answering well: a tag, then a product shot. Counts the calls (not the background clean-up of saved shots). */
 async function photoService(page, { product = () => ({ product_image: DOT, product_failed: false, remaining: 149, credits: 0 }) } = {}) {
   const calls = { tag: 0, product: 0, cutout: 0 };
   await page.route('**/v1/wardrobe/tag', (r) => (calls.tag++, r.fulfill({ json: TAG })));
@@ -21,7 +21,7 @@ async function photoService(page, { product = () => ({ product_image: DOT, produ
     const a = product(calls.product);
     return r.fulfill(a.status ? { status: a.status, json: { detail: a.detail } } : { json: a });
   });
-  await page.route('**/v1/wardrobe/cutout', (r) => (calls.cutout++, r.fulfill({ json: { cutout: DOT, cutout_failed: false } })));
+  await page.route('**/v1/wardrobe/cutout', (r) => (calls.cutout += r.request().postDataJSON().shot ? 0 : 1, r.fulfill({ json: { cutout: DOT, cutout_failed: false } })));
   return calls;
 }
 
@@ -265,6 +265,42 @@ test.describe('model üzerinde dene', () => {
     await expect(text(page, /Bu ayki hakkın bitti/).first()).toBeVisible();
     expect(sql("SELECT n FROM usage WHERE user = ? AND kind = 'render_month'", `u:${user.id}`)[0].n).toBe(60);
   });
+
+  test('kalıbı düzeltilen parça yeniden çizilir; aynı parçalara dönmek ücretsizdir', async ({ page }) => {
+    await start(page, { wardrobe: closet() });
+    const sent = [];
+    await page.route('**/v1/wardrobe/tryon', (r) => {
+      const b = r.request().postDataJSON();
+      sent.push(b.pieces.map((p) => [p.id, p.cut ?? null]));
+      return r.fulfill({ json: { image: DOT, remaining: 60 - sent.length, pieces: b.pieces.map((p) => ({ id: p.id, verdict: p.cut ? 'ok' : 'minor', note: p.cut ? '' : 'Paça daha dar çizildi' })) } });
+    });
+    const jean = () => page.getByRole('checkbox', { name: 'Mavi kot' });
+    await open(page, '/wardrobe?tab=try');
+    await page.getByRole('tab', { name: 'Alt', exact: true }).click();
+    await jean().click();
+    await btn(page, 'Giydir').click();
+    await expect(text(page, 'Mavi kot: Paça daha dar çizildi'), 'what came out different is told').toBeVisible();
+    // taken off and put on again: known already
+    await jean().click();
+    await btn(page, 'Giydir').click();
+    await expect(btn(page, 'Geri al')).toBeEnabled();
+    await jean().click();
+    await btn(page, 'Giydir').click();
+    await expect(btn(page, 'Kombinlerime kaydet')).toBeVisible();
+    expect(sent).toHaveLength(1);
+
+    await page.getByRole('tab', { name: 'Parçalarım' }).click();
+    await btn(page, 'Mavi kot').click();
+    await page.getByTestId('piece-cut').getByRole('radio', { name: 'Baggy' }).click();
+    await btn(page, 'Kaydet').click();
+    await page.getByRole('tab', { name: 'Model üzerinde dene' }).click();
+    await btn(page, 'Baştan başla').click();
+    await page.getByRole('tab', { name: /^Alt/ }).click();
+    await jean().click();
+    await btn(page, 'Giydir').click();
+    await expect.poll(() => sent).toEqual([[['w-jean', null]], [['w-jean', 'relaxed']]]);
+    await expect(text(page, /Paça daha dar/)).toHaveCount(0);
+  });
 });
 
 test('Plus biten hesapta gardırop kilitlenir ama kombinler kalır', async ({ page }) => {
@@ -313,4 +349,60 @@ test('beyaz fonla kaydedilmiş parça gardırop açılınca saydam olur', async 
   expect(now.find((w) => w.id === 'w-white').cutoutUri).not.toBe(DOT);
   expect(now.find((w) => w.id === 'w-clear').cutoutUri).toBe(DOT);
   expect(asked.map((b) => b.shot)).toEqual([true, true]);
+});
+
+test('saydam yapılamayan parça olduğu gibi kalır, üç denemeden sonra bir daha sorulmaz', async ({ page }) => {
+  const user = await start(page, { wardrobe: [piece({ id: 'w-white', cutoutUri: DOT })] });
+  const e = await entryFor(user);
+  let asked = 0;
+  await page.route('**/v1/wardrobe/cutout', (r) => (asked++, r.fulfill({ json: { cutout: null, cutout_failed: true, already_clear: false, remaining: 200 } })));
+  const tries = async () => (await saved(page)).wardrobe[0].clearTries;
+  // the result screen asks as well as the wardrobe
+  await api('/v1/sync', { token: user.token, body: { items: [{ k: `e:${e.id}`, v: e, mtime: Date.now() }] } });
+  for (const [n, url] of ['/wardrobe', '/wardrobe', `/result/${e.id}`].entries()) {
+    await open(page, url);
+    await expect.poll(tries, { timeout: 15_000 }).toBe(n + 1);
+  }
+  await open(page, '/wardrobe');
+  await expect(btn(page, 'Beyaz tişört')).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(asked).toBe(3);
+  expect((await saved(page)).wardrobe[0].cutoutUri).toBe(DOT);
+});
+
+test('Plus olmayan hesapta parçalar arka planda işlenmez', async ({ page }) => {
+  await seed(page, { user: await register({ tier: 'premium' }), wardrobe: [piece({ cutoutUri: DOT })] });
+  let asked = 0;
+  await page.route('**/v1/wardrobe/cutout', (r) => (asked++, r.fulfill({ status: 402, json: { detail: 'PLUS_REQUIRED' } })));
+  await open(page, '/wardrobe');
+  await expect(text(page, 'Kendi kıyafetlerinle kombin')).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(asked).toBe(0);
+});
+
+test('seçilen kalıp kombin isteğine ve ikinci cihaza gider', async ({ page, browser }) => {
+  const [top, , jean, shoe] = closet();
+  const user = await start(page, { wardrobe: [top, jean, shoe] });
+  await open(page, '/wardrobe');
+  await btn(page, 'Mavi kot').click();
+  await page.getByTestId('piece-cut').getByRole('radio', { name: 'Baggy' }).click();
+  await btn(page, 'Kaydet').click();
+  await tab(page, 'index').click();
+  await page.getByRole('radio', { name: /Gardırobumdan/ }).click();
+  const asked = page.waitForRequest('**/v1/recommend');
+  await makeOutfit(page);
+  const sent = Object.fromEntries((await asked).postDataJSON().wardrobe.map((w) => [w.id, w.cut ?? null]));
+  expect(sent).toEqual({ 'w-top': null, 'w-jean': 'relaxed', 'w-shoe': null });
+  await expect.poll(async () => (await api('/v1/sync', { token: user.token })).json.items.find((i) => i.k === 'w:w-jean')?.v.cut, { timeout: 15_000 }).toBe('relaxed');
+  const other = await (await browser.newContext()).newPage();
+  await seed(other, { user });
+  await open(other, '/wardrobe');
+  await expect(btn(other, 'Mavi kot')).toBeVisible({ timeout: 15_000 });
+  await btn(other, 'Mavi kot').click();
+  await expect(other.getByTestId('piece-cut').getByRole('radio', { name: 'Baggy' })).toBeChecked();
+  // tapped again: no cut
+  await other.getByTestId('piece-cut').getByRole('radio', { name: 'Baggy' }).click();
+  await btn(other, 'Kaydet').click();
+  await expect.poll(async () => (await saved(other)).wardrobe.find((w) => w.id === 'w-jean').cut).toBeNull();
+  await other.context().close();
 });
