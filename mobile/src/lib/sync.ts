@@ -73,11 +73,12 @@ function schedule(ms = 2500) {
 }
 
 // ---------------------------------------------------------------- what gets stored remotely
-const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked', 'trialDone', 'plannerOn', 'plannerHour', 'plannerMinute', 'trialOfferWeek', 'inTrial'];
+// Reminders and what was already asked are per phone. So is the theme: signing in must not change the look of the screen.
+const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['appearance', 'reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked', 'trialDone', 'plannerOn', 'plannerHour', 'plannerMinute', 'trialOfferWeek', 'inTrial'];
 
 function profilePayload(p: Profile) {
   const out: Partial<Profile> = { ...p };
-  for (const k of LOCAL_ONLY_PROFILE) delete out[k]; // reminders are per phone
+  for (const k of LOCAL_ONLY_PROFILE) delete out[k];
   return out;
 }
 
