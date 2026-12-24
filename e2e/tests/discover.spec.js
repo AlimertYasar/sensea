@@ -126,7 +126,9 @@ test('duygu ve hava filtresi, boş sonuçta gevşetme önerisi', async ({ page }
   await page.context().setGeolocation({ latitude: 41, longitude: 29 });
   await seed(page, { user: await register(), profile: { fit: 'menswear' } });
   await open(page, '/discover');
+  await btn(page, 'Duygu', { exact: true }).click();
   await btn(page, 'Sinirli', { exact: true }).click();
+  await btn(page, 'Bitti').click();
   await expect(text(page, 'Bugün sinirli hissedenler ne giydi?')).toBeVisible();
   await btn(page, 'Bugünün havasına uygun').click();
   await expect(card(page, title)).toBeVisible();
@@ -244,8 +246,11 @@ for (const [device, viewport] of Object.entries(SIZES))
         await open(page, '/discover');
         await expect(btn(page, /^Beğen,/).first()).toBeVisible();
         await shot('kesfet');
+        await btn(page, 'Duygu', { exact: true }).click();
         await btn(page, 'Heyecanlı', { exact: true }).click();
         await shot('kesfet-duygu');
+        await btn(page, 'Bitti').click();
+        await shot('kesfet-secili');
         await btn(page, 'Stil', { exact: true }).click();
         await shot('kesfet-stil');
         await open(page, `/discover/${ids[0]}`);

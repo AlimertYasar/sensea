@@ -37,20 +37,6 @@ export function SharedBoard({ items, width, height, max }: { items: SharedItem[]
   );
 }
 
-/** "Made with AI", on every picture the app drew. */
-export function AiTag({ style }: { style?: object }) {
-  const styles = useStyles();
-  const t = useT();
-  const C = useColors();
-  return (
-    <View style={[styles.ai, style]} pointerEvents="none">
-      <Txt v="tiny" color={C.boardInk} numberOfLines={2} maxFontSizeMultiplier={1.2}>
-        {t.discoverAi}
-      </Txt>
-    </View>
-  );
-}
-
 /** One shared outfit in the feed: the model photo, or its pieces under the feeling's light. */
 export const DiscoverCard = memo(function DiscoverCard({
   share: s,
@@ -92,7 +78,6 @@ export const DiscoverCard = memo(function DiscoverCard({
                 transition={150}
                 recyclingKey={s.id}
               />
-              <AiTag style={styles.aiCard} />
             </>
           ) : (
             <>
@@ -153,9 +138,6 @@ export const DiscoverCard = memo(function DiscoverCard({
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     card: { overflow: 'hidden', borderRadius: R.card, ...lit(C) },
-    ai: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: R.pill, backgroundColor: C.photoFrame, opacity: 0.92 },
-    // sits in the corner, so the whole sentence fits on a narrow phone
-    aiCard: { position: 'absolute', left: 0, bottom: 0, maxWidth: '100%', borderRadius: 0, borderTopRightRadius: 12 },
     meta: { paddingHorizontal: 12, paddingTop: 10, gap: 2 },
     feeling: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     actions: { flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 2 },

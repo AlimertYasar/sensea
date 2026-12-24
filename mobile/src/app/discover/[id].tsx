@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { AiTag, SharedBoard } from '@/components/DiscoverCard';
+import { SharedBoard } from '@/components/DiscoverCard';
 import { LookGallery } from '@/components/LookGallery';
 import { MoodLight } from '@/components/MoodLight';
 import { ShareReportSheet } from '@/components/ReportSheet';
@@ -247,10 +247,7 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
       )}
 
       {s.image ? (
-        <View>
-          <LookGallery model={s.image} outfit={outfit} pieces={s.items.map((i) => i.image ?? null)} own={{}} />
-          <AiTag style={styles.ai} />
-        </View>
+        <LookGallery model={s.image} outfit={outfit} pieces={s.items.map((i) => i.image ?? null)} own={{}} />
       ) : (
         <View style={styles.board}>
           <MoodLight moods={moodsOf(s.emotions)} seed={seedOf(s.id)} horizon={0.6} height={lightH} />
@@ -377,7 +374,6 @@ const useStyles = makeStyles((C) =>
     menu: { position: 'absolute', right: S.gutter, top: 60, zIndex: 10, minWidth: 240, paddingVertical: S.xs },
     menuItem: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48, paddingHorizontal: S.lg },
     menuRule: { borderTopWidth: 1, borderTopColor: C.rule },
-    ai: { position: 'absolute', left: S.md, top: S.md },
     board: { borderRadius: R.panel, overflow: 'hidden' },
     feeling: { flexDirection: 'row', alignItems: 'center', gap: S.sm, marginTop: S.xl },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, marginTop: S.md },

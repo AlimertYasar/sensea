@@ -17,7 +17,7 @@ import type { Weather } from '@/lib/types';
 import { getWeather } from '@/lib/weather';
 
 const GAP = 12;
-type Pick = 'style' | 'occasion' | 'fit';
+type Pick = 'feeling' | 'style' | 'occasion' | 'fit';
 
 /** Keşfet: outfits other people shared, found by how they felt. */
 export default function Discover() {
@@ -98,18 +98,13 @@ export default function Discover() {
         {head}
       </Txt>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn} accessibilityLabel={t.discoverFilters}>
-        {EMOTIONS.map((k) => (
-          <Chip
-            key={k}
-            label={t.emotion[k]}
-            dot={EMOTION_COLOR[k]}
-            selected={filter.emotions.includes(k)}
-            onPress={() => change({ ...filter, emotions: toggled(filter.emotions, k) })}
-          />
-        ))}
-      </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail2} contentContainerStyle={styles.railIn}>
-        <Chip label={t.discoverWeather} selected={filter.weather} onPress={byWeather} />
+        <Chip
+          label={filter.emotions.length ? names(filter.emotions.map((k) => t.emotion[k])) : t.discoverFeeling}
+          dot={filter.emotions.length ? EMOTION_COLOR[filter.emotions[0]] : undefined}
+          selected={filter.emotions.length > 0}
+          onPress={() => setSheet('feeling')}
+          more
+        />
         <Chip
           label={filter.styles.length ? names(filter.styles.map((k) => t.style[k])) : t.styleLabel}
           selected={filter.styles.length > 0}
@@ -122,6 +117,7 @@ export default function Discover() {
           onPress={() => setSheet('occasion')}
           more
         />
+        <Chip label={t.discoverWeather} selected={filter.weather} onPress={byWeather} />
         <Chip label={`${t.discoverSection}: ${filter.fit ? t.fit[filter.fit] : t.discoverEveryone}`} onPress={() => setSheet('fit')} more />
       </ScrollView>
       {note && (
@@ -194,8 +190,18 @@ export default function Discover() {
       <Sheet
         visible={sheet !== null}
         onClose={() => setSheet(null)}
-        title={sheet === 'style' ? t.chooseStyle : sheet === 'occasion' ? t.chooseOccasion : t.discoverSection}>
+        title={sheet === 'feeling' ? t.discoverFeelingPick : sheet === 'style' ? t.chooseStyle : sheet === 'occasion' ? t.chooseOccasion : t.discoverSection}>
         <View style={styles.choices}>
+          {sheet === 'feeling' &&
+            EMOTIONS.map((k) => (
+              <Chip
+                key={k}
+                label={t.emotion[k]}
+                dot={EMOTION_COLOR[k]}
+                selected={filter.emotions.includes(k)}
+                onPress={() => change({ ...filter, emotions: toggled(filter.emotions, k) })}
+              />
+            ))}
           {sheet === 'style' &&
             STYLES.map((k) => (
               <Chip key={k} label={t.style[k]} selected={filter.styles.includes(k)} onPress={() => change({ ...filter, styles: toggled(filter.styles, k) })} />
@@ -232,7 +238,6 @@ const useStyles = makeStyles(() =>
   StyleSheet.create({
     row: { columnGap: GAP, marginBottom: GAP },
     rail: { marginTop: S.lg, marginHorizontal: -S.gutter, flexGrow: 0 },
-    rail2: { marginTop: S.sm, marginHorizontal: -S.gutter, flexGrow: 0 },
     railIn: { gap: 8, paddingHorizontal: S.gutter, paddingVertical: 2 },
     empty: { alignItems: 'center', gap: S.md, paddingVertical: S.xxl },
     center: { textAlign: 'center' },
