@@ -151,6 +151,25 @@ def test_google_sign_in_creates_and_links(fake_google):
     assert bad.status_code == 401 and bad.json()["detail"] == "TOKEN_INVALID"
 
 
+def test_apple_on_the_iphone_and_on_the_website_is_one_account(monkeypatch):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    keys = type("Keys", (), {"get_signing_key_from_jwt": lambda self, _t: type("K", (), {"key": key.public_key()})()})()
+    monkeypatch.setattr(acc._APPLE, "get", lambda: keys)
+    email = f"{_email().split('@')[0]}@privaterelay.appleid.com"  # "Hide My Email"
+
+    def token(aud, nonce):
+        now = int(time.time())
+        return jwt.encode({"iss": "https://appleid.apple.com", "aud": aud, "sub": "apple-1", "email": email, "nonce": acc._sha(nonce),
+                           "email_verified": "true", "iat": now, "exp": now + 600}, key, algorithm="RS256")
+
+    phone = client.post("/v1/auth/apple", json={"consent": True, "nonce": "n1", "id_token": token("com.alimertyasar.sensea", "n1")}).json()
+    web = client.post("/v1/auth/apple", json={"nonce": "n2", "id_token": token("com.alimertyasar.sensea.web", "n2")}).json()
+    assert phone["created"] and not web["created"] and web["user"]["id"] == phone["user"]["id"]
+    assert client.get("/v1/account", headers=_auth(phone["token"])).status_code == 200  # the phone stays signed in
+    for aud, nonce in (("com.someone.else", "n3"), ("com.alimertyasar.sensea.web", "other")):
+        assert client.post("/v1/auth/apple", json={"nonce": "n3", "id_token": token(aud, nonce)}).status_code == 401
+
+
 def test_google_owner_takes_over_an_unproven_password_account(fake_google):
     # someone opens an account with another person's address; then the real owner signs in with Google
     email, reg = _register(pw="squatter pw")

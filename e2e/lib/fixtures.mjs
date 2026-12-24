@@ -135,6 +135,7 @@ export const test = base.extend({
   allowed: async ({}, use) => use([]),
   context: async ({ context }, use) => {
     await mockWeather(context);
+    await context.route(/appleid\.cdn-apple\.com/, (r) => r.abort()); // apple.spec.js puts a stand-in here
     await use(context);
   },
   page: async ({ page, allowed }, use) => {

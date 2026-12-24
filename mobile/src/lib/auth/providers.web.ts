@@ -3,7 +3,8 @@
 // Apple: Sign in with Apple JS (needs a Services ID set up for this domain in the Apple Developer account).
 
 export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
-const APPLE_SERVICE_ID = process.env.EXPO_PUBLIC_APPLE_SERVICE_ID ?? '';
+// a public id, not a secret; the API accepts the same one (accounts.APPLE_WEB_SERVICE_ID)
+const APPLE_SERVICE_ID = process.env.EXPO_PUBLIC_APPLE_SERVICE_ID || 'com.alimertyasar.sensea.web';
 
 export interface ProviderResult {
   idToken: string;
@@ -96,28 +97,49 @@ export async function signInWithGoogle(): Promise<ProviderResult | null> {
 
 export async function googleSignOut() {}
 
+let appleReady: string | null = null; // the nonce Apple's script was set up with; good for one sign-in
+let applePreparing: Promise<void> | null = null;
+
+/** Loads and sets up Apple's script. Done before the button is pressed: Safari blocks the pop-up unless it opens
+ *  straight from the tap, so nothing may be downloaded in between. */
+function prepareApple(): Promise<void> {
+  applePreparing ??= (async () => {
+    try {
+      await loadScript('https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js');
+      const nonce = randomNonce();
+      (window as any).AppleID.auth.init({
+        clientId: APPLE_SERVICE_ID,
+        scope: 'name email',
+        redirectURI: `${window.location.origin}/`,
+        usePopup: true,
+        nonce: await sha256(nonce),
+      });
+      appleReady = nonce;
+    } finally {
+      applePreparing = null;
+    }
+  })();
+  return applePreparing;
+}
+
 export async function appleAvailable(): Promise<boolean> {
-  return !!APPLE_SERVICE_ID;
+  if (!appleReady) prepareApple().catch(() => {}); // no connection yet: tried again when the button is pressed
+  return true;
 }
 
 export async function signInWithApple(): Promise<ProviderResult | null> {
-  await loadScript('https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js');
-  const AppleID = (window as any).AppleID;
-  const nonce = randomNonce();
-  AppleID.auth.init({
-    clientId: APPLE_SERVICE_ID,
-    scope: 'name email',
-    redirectURI: `${window.location.origin}/`,
-    usePopup: true,
-    nonce: await sha256(nonce),
-  });
+  if (!appleReady) await prepareApple();
+  const nonce = appleReady!;
+  appleReady = null;
   try {
-    const res = await AppleID.auth.signIn();
+    const res = await (window as any).AppleID.auth.signIn();
     const token = res?.authorization?.id_token;
     if (!token) return null;
     return { idToken: token, nonce, name: res?.user?.name?.firstName };
   } catch (e: any) {
     if (e?.error === 'popup_closed_by_user' || e?.error === 'user_cancelled_authorize') return null;
     throw e;
+  } finally {
+    prepareApple().catch(() => {}); // a fresh nonce for the next try
   }
 }
