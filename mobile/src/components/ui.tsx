@@ -151,7 +151,7 @@ export function Button({
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  /** primary: the one accent action; ghost: a quiet pill lit from above */
+  /** primary: the one main action (flat ink by day, amber at night); ghost: a quiet outlined pill */
   kind?: 'primary' | 'ghost';
   icon?: keyof typeof Feather.glyphMap;
   /** 36px pill (e.g. "Değiştir") */
@@ -162,7 +162,8 @@ export function Button({
   const C = useColors();
   const styles = useStyles();
   const primary = kind === 'primary';
-  const fg = primary ? C.accentInk : C.ink;
+  const off = primary && !!disabled && !loading && C.scheme === 'light'; // half-faded ink reads as dirty grey on paper
+  const fg = off ? C.muted : primary ? C.actionInk : C.ink;
   return (
     <Pressable
       testID={testID}
@@ -177,11 +178,10 @@ export function Button({
         styles.btn,
         small && styles.btnSmall,
         primary ? styles.btnPrimary : styles.btnGhost,
-        (disabled || loading) && { opacity: 0.55 },
+        off ? styles.btnOff : (disabled || loading) && { opacity: 0.55 },
         pressed && { transform: [{ translateY: 1 }] },
         style,
       ]}>
-      {!primary && <Lit C={C} radius={R.pill} />}
       {loading ? (
         <ActivityIndicator color={fg} />
       ) : icon ? (
@@ -195,11 +195,11 @@ export function Button({
 }
 
 /** The paper2 -> paper3 gradient that makes a surface look lit from above (fills its parent). */
-function Lit({ C, radius, from, to }: { C: Palette; radius: number; from?: string; to?: string }) {
+function Lit({ C, radius }: { C: Palette; radius: number }) {
   return (
     <LinearGradient
       pointerEvents="none"
-      colors={[from ?? C.paper2, to ?? C.paper3]}
+      colors={[C.paper2, C.paper3]}
       style={[StyleSheet.absoluteFill, { borderRadius: radius, zIndex: -1 }]}
     />
   );
@@ -308,13 +308,13 @@ export function Chip({
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
       aria-pressed={!!selected}
+      hitSlop={{ top: 2, bottom: 2 }}
       accessibilityLabel={more ? label : undefined} // without the arrow's glyph
       onPress={() => {
         tap();
         onPress();
       }}
       style={({ pressed }) => [styles.chip, (dot || swatch) && styles.chipDot, selected && styles.chipOn, pressed && { transform: [{ translateY: 1 }] }]}>
-      {!selected && <Lit C={C} radius={R.pill} />}
       {plus && !dot && <Feather name="plus" size={15} color={C.ink} />}
       {dot && <GlowDot color={dot} />}
       {swatch && <View style={[styles.swatch, { backgroundColor: swatch }, rimOf(C, swatch)]} />}
@@ -349,7 +349,7 @@ export function Segmented<K extends string>({
 }
 
 /**
- * One option of a segmented control. The chosen one is a raised "metal" cap (metalHi -> metalLo, lit from above).
+ * One option of a segmented control. The chosen one is a flat cap (`segOn`).
  * `children` replace the label (icon + text).
  */
 export function SegmentItem({
@@ -377,6 +377,7 @@ export function SegmentItem({
     <Pressable
       testID={testID}
       accessibilityRole={role}
+      hitSlop={{ top: 4, bottom: 4 }}
       accessibilityState={role === 'tab' ? { selected: on } : { checked: on }}
       {...(role === 'tab' ? { 'aria-selected': on } : { 'aria-checked': on })}
       accessibilityLabel={accessibilityLabel}
@@ -385,9 +386,8 @@ export function SegmentItem({
         onPress();
       }}
       style={({ pressed }) => [styles.segItem, on && styles.segOn, style, pressed && !on && { opacity: 0.7 }]}>
-      {on && <Lit C={C} radius={R.pill} from={C.metalHi} to={C.metalLo} />}
       {children ?? (
-        <Txt v="smallSemi" color={on ? C.ink : C.muted} numberOfLines={1}>
+        <Txt v="smallSemi" color={on ? C.segInk : C.muted} numberOfLines={1}>
           {label}
         </Txt>
       )}
@@ -531,12 +531,9 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     gap: 8,
   },
   btnSmall: { minHeight: 36, paddingHorizontal: 16, gap: 6 },
-  btnPrimary: {
-    backgroundColor: C.accent,
-    ...lit(C, 'part'),
-    borderTopColor: C.accentEdge,
-  },
-  btnGhost: { borderWidth: 1, borderColor: C.rule, ...lit(C, 'part'), borderTopColor: C.edge },
+  btnPrimary: { backgroundColor: C.action },
+  btnOff: { backgroundColor: C.paper3 },
+  btnGhost: { borderWidth: 1, borderColor: C.outline },
   panel: { zIndex: 0, borderRadius: R.panel, ...lit(C) },
   chip: {
     zIndex: 0,
@@ -544,7 +541,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 16,
-    minHeight: 44,
+    minHeight: 40,
     borderRadius: R.pill,
     borderWidth: 1,
     borderColor: C.rule,
@@ -552,9 +549,9 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   chipDot: { paddingLeft: 12 },
   swatch: { width: 16, height: 16, borderRadius: 8 },
   chipOn: { borderColor: C.accent, backgroundColor: C.accentSoft },
-  seg: { flexDirection: 'row', borderRadius: R.pill, padding: 4, gap: 4, backgroundColor: C.paper, borderWidth: 1, borderColor: C.rule },
-  segItem: { zIndex: 0, flex: 1, minHeight: 44, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segOn: { ...lit(C, 'part') },
+  seg: { flexDirection: 'row', borderRadius: R.pill, padding: 3, gap: 2, borderWidth: 1, borderColor: C.rule },
+  segItem: { flex: 1, minHeight: 36, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segOn: { backgroundColor: C.segOn },
   sheetBack: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {
     width: '100%',
