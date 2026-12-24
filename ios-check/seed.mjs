@@ -14,7 +14,7 @@ const pic = (n) => fs.readFileSync(new URL(`../mobile/assets/looks/${n}.webp`, i
 const files = fs.readdirSync(new URL('../mobile/assets/looks/', import.meta.url)).filter((f) => f.startsWith('m-')).map((f) => f.replace('.webp', ''));
 const now = Date.now();
 const kinds = [['top', 'knit', 'Lacivert kazak'], ['top', 'shirt', 'Ekose gomlek'], ['top', 'tshirt', 'Beyaz tisort'], ['top', 'hoodie', 'Kahve kapusonlu'], ['outer', 'jacket', 'Bomber ceket'], ['bottom', 'jeans', 'Siyah kot'], ['bottom', 'trousers', 'Krem pantolon']];
-const items = [{ k: 'profile', mtime: now, v: { name: 'Deniz', style: 'casual', styles: ['casual'], fit: 'male', locale: 'tr', useWeather: false, outerwear: true, useWardrobe: true, outfitMode: 'real', avoidColors: [], avoidTypes: [], badges: [], onboarded: true, tasteDone: true, styleWeights: null, fitPref: { top: null, bottom: null } } }];
+const items = [{ k: 'profile', mtime: now, v: { name: 'Deniz', style: 'casual', styles: ['casual'], fit: 'menswear', locale: 'tr', useWeather: false, outerwear: true, useWardrobe: true, outfitMode: 'real', avoidColors: [], avoidTypes: [], badges: [], onboarded: true, tasteDone: true, styleWeights: null, fitPref: { top: null, bottom: null } } }];
 kinds.forEach(([slot, type, name], i) => {
   items.push({ k: `w:p${i}`, mtime: now, v: { id: `p${i}`, slot, type, name, color_hex: '#1F2A44', color_name: 'Lacivert', warmth: 'medium', createdAt: now - i } });
   items.push({ k: `p:p${i}`, mtime: now, v: { photo: pic(files[i]), cutout: null, clean: null } });
