@@ -147,7 +147,8 @@ def apply(items: list[OutfitItem], *, weather, prefs, locale: str, style_mix: li
         if not best:
             return None
         return OutfitItem(slot=slot, type=best.type if best.type in GARMENTS else "jacket", name=best.name,
-                          color_hex=best.color_hex, color_name=best.color_name or best.name, wardrobe_id=best.id)
+                          color_hex=best.color_hex, color_name=best.color_name or best.name, wardrobe_id=best.id,
+                          cut=best.cut)
 
     def first_allowed(types: tuple[str, ...]) -> str | None:
         return next((t for t in types if t not in avoid_t), None)

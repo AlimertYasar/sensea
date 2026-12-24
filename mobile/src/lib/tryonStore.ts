@@ -101,7 +101,7 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale) {
     if (mine.signal.aborted) return;
     const r = await tryOnPieces(
       {
-        pieces: to.map((w, i) => ({ id: w.id, slot: w.slot, type: w.type, color_hex: w.color_hex, image_b64: photos[i].base64 })),
+        pieces: to.map((w, i) => ({ id: w.id, slot: w.slot, type: w.type, color_hex: w.color_hex, image_b64: photos[i].base64, ...(w.cut ? { cut: w.cut } : {}) })),
         fit,
         locale,
       },

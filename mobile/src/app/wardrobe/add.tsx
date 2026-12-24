@@ -7,10 +7,11 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, 
 
 import { BatchAdd } from '@/components/BatchAdd';
 import { Garment } from '@/components/garments';
+import { PieceCut } from '@/components/PieceCut';
 import { Button, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
 import { BATCH_MAX } from '@/lib/batch';
-import { GARMENT_SLOTS } from '@/lib/catalog';
+import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
@@ -18,7 +19,7 @@ import { goBack } from '@/lib/openTab';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
 import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
-import type { Warmth, WardrobeItem } from '@/lib/types';
+import type { Cut, Warmth, WardrobeItem } from '@/lib/types';
 
 const PRESETS: [string, string][] = [
   ['black', '#1C1C1E'], ['white', '#F5F5F2'], ['grey', '#9A9AA0'], ['navy', '#1F2A44'], ['beige', '#D8C7A8'],
@@ -58,6 +59,8 @@ export default function AddPiece() {
   );
   const [detected, setDetected] = useState<{ hex: string; name: string } | null>(null);
   const [warmth, setWarmth] = useState<Warmth>(existing?.warmth ?? 'medium');
+  const [cut, setCut] = useState<Cut | null>(existing?.cut ?? null);
+  const [cutGuessed, setCutGuessed] = useState(false);
   const types = useMemo(() => Object.keys(GARMENT_SLOTS), []);
   // product shot: the candidate waiting for "use this / try again / original", progress, notes and the monthly count
   const [details, setDetails] = useState<string | null>(null);
@@ -121,6 +124,8 @@ export default function AddPiece() {
       setColor({ hex: tag.color_hex, name: tag.color_name });
       setDetected({ hex: tag.color_hex, name: tag.color_name });
       setWarmth(tag.warmth);
+      setCut(tag.cut ?? null);
+      setCutGuessed(!!tag.cut);
       setReview(tag.needs_review);
       setDetails(tag.details ?? null);
       tagged = { b64: small.base64, type: tag.type, hex: tag.color_hex, name: tag.color_name, details: tag.details ?? null };
@@ -307,8 +312,9 @@ export default function AddPiece() {
   const save = () => {
     const slot = GARMENT_SLOTS[type] ?? 'top';
     const finalName = name.trim() || t.garment[type] || type;
+    const fits = CUT_TYPES.has(type) ? cut : null;
     if (existing) {
-      update(existing.id, { type, slot, name: finalName, color_hex: color.hex, color_name: color.name || finalName, warmth });
+      update(existing.id, { type, slot, name: finalName, color_hex: color.hex, color_name: color.name || finalName, warmth, cut: fits });
     } else if (photo) {
       const nid = newId();
       add({
@@ -319,6 +325,7 @@ export default function AddPiece() {
         color_hex: color.hex,
         color_name: color.name || finalName,
         warmth,
+        ...(fits ? { cut: fits } : {}),
         photoUri: saveJpeg('wardrobe', nid, photo.base64),
         ...(cutout ? { cutoutUri: savePng('wardrobe', nid, cutout) } : {}),
         ...(!cutout && kept ? { cleanUri: savePng('wardrobe', nid, kept.data) } : {}),
@@ -545,7 +552,11 @@ export default function AddPiece() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: g === type }}
                 aria-checked={g === type}
-                onPress={() => setType(g)}
+                onPress={() => {
+                  // "baggy" was said about trousers: it doesn't carry over to a top
+                  if (GARMENT_SLOTS[g] !== GARMENT_SLOTS[type]) setCut(null);
+                  setType(g);
+                }}
                 style={[styles.typeChip, g === type && styles.typeOn]}>
                 <Garment type={g} color={color.hex} size={40} />
                 <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={1}>
@@ -554,6 +565,20 @@ export default function AddPiece() {
               </Pressable>
             ))}
           </ScrollView>
+
+          {CUT_TYPES.has(type) && (
+            <View style={{ marginTop: S.xl }}>
+              <PieceCut
+                type={type}
+                value={cut}
+                hint={cutGuessed ? t.pieceCutGuess : cut ? undefined : t.pieceCutAsk}
+                onChange={(c) => {
+                  setCut(c);
+                  setCutGuessed(false);
+                }}
+              />
+            </View>
+          )}
 
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceName}
