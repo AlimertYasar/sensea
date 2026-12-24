@@ -30,5 +30,9 @@ test('model photos, piece photos and wardrobe photos all move; nothing else chan
     entries: [{ id: 'e1', renders: { 0: now('renders/a.jpg') }, pieces: { 0: [now('renders/p.jpg'), null] } }, { id: 'e2' }],
     wardrobe: [{ id: 'w1', photoUri: now('wardrobe/w1.jpg'), cutoutUri: now('wardrobe/w1-cut.png') }, { id: 'w2', photoUri: '' }],
   });
-  assert.deepEqual(relocateAll({}, NOW), { entries: undefined, wardrobe: undefined });
+});
+
+test('a first opening, with nothing saved yet, gains no empty fields that would replace the defaults', () => {
+  assert.deepEqual(Object.keys(relocateAll({}, 'file:///now/Documents/')), []);
+  assert.deepEqual({ entries: [], wardrobe: [], ...relocateAll({}, 'file:///now/Documents/') }, { entries: [], wardrobe: [] });
 });

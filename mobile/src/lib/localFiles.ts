@@ -13,18 +13,24 @@ export function relocate(uri: string, documents: string): string {
 
 export function relocateAll<D extends { entries?: Entry[]; wardrobe?: WardrobeItem[] }>(data: D, documents: string): D {
   const fix = <U extends string | null | undefined>(uri: U) => (uri ? relocate(uri, documents) : uri) as U;
+  const { entries, wardrobe } = data;
+  // a list that is not there stays out: written as undefined it would replace the app's empty list on a new phone
   return {
     ...data,
-    entries: data.entries?.map((e) => ({
-      ...e,
-      ...(e.renders ? { renders: Object.fromEntries(Object.entries(e.renders).map(([i, uri]) => [i, fix(uri)])) } : {}),
-      ...(e.pieces ? { pieces: Object.fromEntries(Object.entries(e.pieces).map(([i, list]) => [i, list.map(fix)])) } : {}),
-    })),
-    wardrobe: data.wardrobe?.map((w) => ({
-      ...w,
-      photoUri: fix(w.photoUri),
-      ...(w.cutoutUri ? { cutoutUri: fix(w.cutoutUri) } : {}),
-      ...(w.cleanUri ? { cleanUri: fix(w.cleanUri) } : {}),
-    })),
+    ...(entries && {
+      entries: entries.map((e) => ({
+        ...e,
+        ...(e.renders ? { renders: Object.fromEntries(Object.entries(e.renders).map(([i, uri]) => [i, fix(uri)])) } : {}),
+        ...(e.pieces ? { pieces: Object.fromEntries(Object.entries(e.pieces).map(([i, list]) => [i, list.map(fix)])) } : {}),
+      })),
+    }),
+    ...(wardrobe && {
+      wardrobe: wardrobe.map((w) => ({
+        ...w,
+        photoUri: fix(w.photoUri),
+        ...(w.cutoutUri ? { cutoutUri: fix(w.cutoutUri) } : {}),
+        ...(w.cleanUri ? { cleanUri: fix(w.cleanUri) } : {}),
+      })),
+    }),
   };
 }
