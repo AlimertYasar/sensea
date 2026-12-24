@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+        app: [earlier, branch, main]
+    runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && uname -m
@@ -24,9 +24,12 @@ jobs:
         id: app
         with:
           path: Sensea.app
-          key: simapp-${{ matrix.os }}-${{ hashFiles('mobile/**') }}
+          key: simapp-${{ matrix.app }}-${{ hashFiles('mobile/**') }}
+          restore-keys: ${{ matrix.app == 'earlier' && 'simapp-macos-26-' || 'none-' }}
+      - if: matrix.app == 'main'
+        run: git fetch --depth 1 origin main && rm -rf mobile && git checkout FETCH_HEAD -- mobile
       - name: Build
-        if: steps.app.outputs.cache-hit != 'true'
+        if: steps.app.outputs.cache-hit != 'true' && matrix.app != 'earlier'
         working-directory: mobile
         env:
           EXPO_PUBLIC_API_URL: http://127.0.0.1:8123
@@ -41,7 +44,7 @@ jobs:
             || { grep -nE "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | head -40; tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
           cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Sensea.app" ../Sensea.app
       - uses: actions/cache/save@v4
-        if: steps.app.outputs.cache-hit != 'true'
+        if: steps.app.outputs.cache-hit != 'true' && matrix.app != 'earlier'
         with:
           path: Sensea.app
           key: ${{ steps.app.outputs.cache-primary-key }}
@@ -60,6 +63,7 @@ jobs:
           DEVICE='iPhone 13|iPhone 17e|iPhone 16e|iPhone 17|iPhone 16' ios-check/run.sh "$PWD/Sensea.app" "$PWD/out/small" 2>&1 | tee small.log
           DEVICE='iPhone 17 Pro Max|iPhone 16 Pro Max' ios-check/run.sh "$PWD/Sensea.app" "$PWD/out/large" 2>&1 | tee large.log
           cp api.log small.log large.log out/
+          tail -30 api.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'shots-${{ matrix.os }}', path: out }
+        with: { name: 'shots-${{ matrix.app }}', path: out }
