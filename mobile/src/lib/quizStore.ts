@@ -2,8 +2,7 @@
 import { router } from 'expo-router';
 import { create } from 'zustand';
 
-import { FITS, STYLES, STYLE_PREVIEW } from './catalog';
-import { useStore } from './store';
+import { STYLES, STYLE_PREVIEW } from './catalog';
 import { cardsFor, nextCard, type Answer, type Answered, type QuizCard, type Weights } from './styleQuiz';
 import type { Fit, Style } from './types';
 
@@ -37,8 +36,8 @@ export function saveAnswer(fit: Fit, before: Answered[], card: QuizCard, answer:
 
 export const undoTo = (fit: Fit, answers: Answered[]) => useQuiz.setState((s) => ({ fit, answers, edited: null, turn: s.turn + 1 }));
 
-/** Takes the quiz (from the end of the intro or the settings) and comes back to `from`. */
+/** Takes the quiz (from the end of the intro or the settings) and comes back to `from`. The clothing section is always asked first. */
 export function openQuiz(from: '/onboarding' | '/settings/style') {
   resetQuiz();
-  router.push({ pathname: FITS.includes(useStore.getState().profile.fit) ? '/welcome/quiz' : '/welcome', params: { from } });
+  router.push({ pathname: '/welcome', params: { from } });
 }

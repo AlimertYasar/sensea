@@ -28,7 +28,8 @@ export default function Onboarding() {
   const signedIn = useSession((s) => !!s.token);
   const [step, setStep] = useState(saved.styleWeights ? 1 : 0);
   const [introPage, setIntroPage] = useState(0);
-  const quizDone = !!saved.styleWeights; // the section was chosen on the way into the quiz
+  const [viaQuiz, setViaQuiz] = useState(!!saved.styleWeights);
+  const sectionKnown = viaQuiz && FITS.includes(saved.fit); // chosen on the way into the quiz: not asked twice
   const [name, setName] = useState(saved.name ?? '');
   const [weather, setWeather] = useState(saved.useWeather);
   const [askedLocation, setAskedLocation] = useState(false);
@@ -97,9 +98,13 @@ export default function Onboarding() {
       <Intro
         page={introPage}
         onPage={setIntroPage}
-        onDone={() => go(1)}
+        onDone={() => {
+          setViaQuiz(!!saved.styleWeights);
+          go(1);
+        }}
         onQuiz={() => {
           go(1); // where they come back to, with or without a result
+          setViaQuiz(true);
           openQuiz('/onboarding');
         }}
         onLogin={
@@ -130,12 +135,12 @@ export default function Onboarding() {
       {step === 1 && (
         <Animated.View entering={FadeIn.duration(350)}>
           <Txt v="h1" style={{ marginTop: S.xl }}>
-            {quizDone ? t.obNameTitle : t.obTitle3}
+            {sectionKnown ? t.obNameTitle : t.obTitle3}
           </Txt>
           <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
-            {quizDone ? t.obNameBody : t.obBody3}
+            {sectionKnown ? t.obNameBody : t.obBody3}
           </Txt>
-          {!quizDone && <Segmented options={FITS.map((f) => ({ key: f, label: t.fit[f] }))} value={saved.fit} onChange={(fit) => setProfile({ fit })} />}
+          {!sectionKnown && <Segmented options={FITS.map((f) => ({ key: f, label: t.fit[f] }))} value={saved.fit} onChange={(fit) => setProfile({ fit })} />}
           <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl, marginBottom: S.sm }}>
             {t.yourName}
           </Txt>

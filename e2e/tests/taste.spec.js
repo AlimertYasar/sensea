@@ -48,6 +48,7 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   // the quiz, whenever they like, from the style settings
   await open(page, '/settings/style');
   await btn(page, 'Testi çözmeye başla').click();
+  await btn(page, 'Devam').click(); // the section, already marked
   // blazers and crisp shirts: classic
   await takeQuiz(page, (name) => (/Blazer|Kaban, Gömlek/.test(name) ? 'yes' : 'no'));
   await expect(text(page, 'Senin stilin')).toBeVisible();
@@ -157,6 +158,7 @@ test('mevcut kullanıcı akışa zorlanmaz; testi ayarlardan çözer, vazgeçer,
   await btn(page, 'Devam').click();
   await btn(page, 'Şimdi değil').click();
   await btn(page, 'Testi çözmeye başla').click();
+  await btn(page, 'Devam').click(); // the section, already marked
   await takeQuiz(page, (name) => (/Kapüşonlu/.test(name) ? 'yes' : 'no'));
   await expect(text(page, 'Streetwear')).toBeVisible();
   await btn(page, 'Kaydet').click();
@@ -170,6 +172,7 @@ test('mevcut kullanıcı akışa zorlanmaz; testi ayarlardan çözer, vazgeçer,
   await page.getByRole('checkbox', { name: /Klasik/ }).click();
   await expect.poll(async () => (await profileOf(page)).styleWeights.classic).toBeGreaterThan(0);
   await btn(page, 'Testi yeniden çöz').click();
+  await btn(page, 'Devam').click(); // the section, already marked
   await expect(card(page)).toHaveAccessibleName(/ 1\/12: /);
   await takeQuiz(page, () => 'maybe');
   await btn(page, 'Kaydet').click();
@@ -242,6 +245,7 @@ for (const [device, viewport] of Object.entries(SIZES))
         await open(page, '/settings/style');
         await look('5-settings');
         await btn(page, en ? 'Start the quiz' : 'Testi çözmeye başla').click();
+        await next();
         await expect(card(page)).toBeVisible();
         await look('6-quiz');
         for (const id of ['quiz-no', 'quiz-maybe', 'quiz-yes']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
