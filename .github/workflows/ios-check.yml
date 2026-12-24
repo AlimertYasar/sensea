@@ -25,7 +25,7 @@ jobs:
         with:
           path: Sensea.app
           key: simapp-${{ matrix.app }}-${{ hashFiles('mobile/**') }}
-          restore-keys: ${{ matrix.app == 'earlier' && 'simapp-macos-26-' || 'none-' }}
+          restore-keys: ${{ matrix.app == 'earlier' && 'simapp-macos-26-16941829ed87e2ba5a196d4e5579e1108b8e4c841a2f9c18ff4d49dd563a38d2' || 'none-' }}
       - if: matrix.app == 'main'
         run: git fetch --depth 1 origin main && rm -rf mobile && git checkout FETCH_HEAD -- mobile
       - name: Build
