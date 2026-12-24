@@ -91,7 +91,7 @@ def test_layers():
 
 def test_prompt_keeps_the_person_and_maps_each_photo():
     p = tryon.build_prompt(PIECES, [[0], [1], [2]], ["white logo", "loose cut.", ""])
-    assert "Image 2: the navy longsleeve (white logo)." in p and "jeans (loose cut)." in p and "Image 4:" in p
+    assert "Image 2: the navy longsleeve, main colour #1F2A44 (white logo)." in p and "#111111 (loose cut)." in p and "Image 4:" in p
     assert "Keep the same person" in p and "same logos and lettering" in p
 
 
@@ -143,6 +143,39 @@ def test_a_pullover_drawn_open_is_redrawn(use, monkeypatch):
     uri = "data:image/jpeg;base64," + PHOTO
     p = asyncio.run(llm.check_tryon([uri], uri, [TryOnPiece(**HOODIE)], "tr"))["pieces"][0]
     assert (p["verdict"], p["broken"]) == ("wrong", "closure") and p["note"] and "closed" in p["problem"]
+
+
+def _check(monkeypatch, image, piece, sleeves="normal", **answer):
+    async def fake(**kw):
+        return {"sleeves": sleeves, "body": "none", "pieces": [{"n": 1, "front_photo": "full_opening", "front_drawn": "full_opening",
+                "drawn_points": [], "problem": "none", "broken": "none", "verdict": "ok", "note": "", **answer}]}, {}
+    monkeypatch.setattr(llm, "call_tool", fake)
+    return asyncio.run(llm.check_tryon([image], image, [TryOnPiece(**piece)], "tr"))["pieces"][0]
+
+
+def _plain(colour):
+    buf = io.BytesIO()
+    Image.new("RGB", (300, 400), colour).save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def test_doubled_sleeves_are_redrawn_and_told(use, monkeypatch):
+    assert "Exactly two sleeves of the outermost garment" in tryon.build_prompt(PIECES, [[0], [1], [2]])
+    shot, _, drawn = use(Fal(*SHOTS), _report("", "", "sleeves"), _report("colour", "logo_or_print", ""))([TOP, JEANS, COAT])
+    assert shot == SHOTS[1] and drawn == 2  # a wrong shade beats four sleeves
+    p = _check(monkeypatch, SHOTS[0], COAT, sleeves="doubled")
+    assert (p["verdict"], p["broken"], p["note"]) == ("wrong", "sleeves", "Kolları çift çizildi")
+    assert _check(monkeypatch, SHOTS[0], JEANS, sleeves="doubled")["broken"] == "none"  # trousers have no sleeves
+
+
+@pytest.mark.parametrize("wanted, drawn, broken", [  # measured on the owner's own try-ons
+    ("#533C2C", "#655135", "colour"), ("#533C2C", "#342815", "colour"),  # a brown jacket drawn olive
+    ("#242D3E", "#242A40", "none"), ("#A37B5E", "#CD9B6C", "none"), ("#363636", "#282627", "none")])
+def test_another_hue_is_a_fault_even_when_claude_lets_it_through(monkeypatch, wanted, drawn, broken):
+    points = [{"x": 200 + 100 * i, "y": 500} for i in range(5)]
+    p = _check(monkeypatch, _plain(drawn), {**COAT, "color_hex": wanted}, drawn_points=points)
+    assert p["broken"] == broken and (broken == "none" or wanted in p["problem"])
+    assert _check(monkeypatch, _plain(drawn), {**COAT, "color_hex": wanted})["broken"] == "none"  # patterned: no points
 
 
 def test_a_long_note_is_cut_between_words():
@@ -257,6 +290,26 @@ def test_claude_check_is_read_in_the_order_asked(monkeypatch):
     r = asyncio.run(llm.check_tryon([uri] * 3, uri, PIECES, "tr"))
     assert r["body"] == "" and [p["note"] for p in r["pieces"]] == ["", "Biraz koyu", "Topuk farklı"]
     assert [p["broken"] for p in r["pieces"]] == ["none", "none", "detail"]  # a small colour shift is not a fault
+
+
+def test_an_incomplete_comparison_is_asked_once_more(monkeypatch):
+    row = {"front_photo": "none", "front_drawn": "none", "drawn_points": [], "problem": "none", "broken": "none", "verdict": "ok", "note": ""}
+    full = [{"n": n, **row} for n in (1, 2, 3)]
+    uri = "data:image/jpeg;base64," + PHOTO
+
+    def check(*answers):
+        left = list(answers)
+
+        async def fake(**kw):
+            return {"sleeves": "normal", "body": "none", "pieces": left.pop(0)}, {}
+        monkeypatch.setattr(llm, "call_tool", fake)
+        return len(asyncio.run(llm.check_tryon([uri] * 3, uri, PIECES, "tr"))["pieces"]), len(left)
+
+    assert check(full[:2], full) == (3, 0)
+    assert check(json.dumps(full), full) == (3, 1)  # a list sent as text is still a list
+    assert check([{**p, "n": p["n"] - 1} for p in full], full) == (3, 1)  # counted from 0
+    with pytest.raises(RuntimeError):
+        check(full[:2], full[1:], full)
 
 
 def test_no_image_data_in_logs(use, caplog):

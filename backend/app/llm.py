@@ -17,7 +17,7 @@ from .color_science import name_for
 from .images import tag_locally
 from . import garment_color, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
-from .schemas import Recommendation, RecommendRequest, TagResponse
+from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
 log = logging.getLogger("sensea.llm")
 MODEL = os.getenv("SENSEA_MODEL", "claude-haiku-5-5")
@@ -685,7 +685,7 @@ TRYON_DESCRIBE_TOOL = {
         "required": ["garments", "fronts"],
     },
 }
-TRYON_BROKEN = ["missing", "other_garment", "colour", "wrong_logo", "closure", "logo_or_print", "cut", "detail", "none"]
+TRYON_BROKEN = ["missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves", "logo_or_print", "cut", "detail", "none"]
 TRYON_CHECK_TOOL = {
     "name": "compare_try_on",
     "description": "How faithful each garment on the generated model is to the user's own photo.",
@@ -699,17 +699,25 @@ TRYON_CHECK_TOOL = {
                                 "opens from neck to hem, even when worn shut, none = not a top"},
                 "front_drawn": {"type": "string", "enum": [*TRYON_FRONTS, "hidden"], "description": "The front on the "
                                 "generated model, judged on its own; hidden = another garment covers it"},
+                "drawn_points": {"type": "array", "maxItems": 7, "description": "5-7 points on this garment's main fabric in "
+                                 "the LAST image, evenly lit, not on logos, seams, folds or shadows. x and y in thousandths "
+                                 "of its width and height (0-1000, origin top left). Empty when patterned or hidden.",
+                                 "items": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
+                                           "required": ["x", "y"]}},
                 "problem": {"type": "string", "description": "English, max 120 chars: what differs, or 'none'"},
                 "broken": {"type": "string", "enum": TRYON_BROKEN, "description": "the most serious difference"},
                 "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"]},
                 "note": {"type": "string", "description": "The same difference for the user, in their language, plain "
                                                           "words, max 60 characters; empty when ok"},
-            }, "required": ["n", "front_photo", "front_drawn", "problem", "broken", "verdict", "note"]}},
+            }, "required": ["n", "front_photo", "front_drawn", "drawn_points", "problem", "broken", "verdict", "note"]}},
+            "sleeves": {"type": "string", "enum": ["normal", "doubled"], "description": "Follow each arm of the generated "
+                        "model from shoulder to hand. doubled = two sleeves of the same garment on one side, or an empty "
+                        "sleeve hanging beside an arm; a cuff of the layer below peeking out is normal"},
             "body": {"type": "string", "description": "English, max 120 chars: a clearly broken body (extra or missing "
                                                       "limbs), more than one person, head or feet cut off, or 'none'. Never "
                                                       "about clothes"},
         },
-        "required": ["pieces", "body"],
+        "required": ["sleeves", "pieces", "body"],
     },
 }
 
@@ -745,6 +753,35 @@ def _opened(p: dict) -> bool:
     return p.get("front_photo") in ("closed", "half_zip") and p.get("front_drawn") == "full_opening"
 
 
+def _outermost(pieces) -> int | None:
+    order = ["base", "one_piece", "mid", "outer"]
+    upper = [(order.index(x), n) for n, p in enumerate(pieces) if (x := tryon_layer(p.slot, p.type)) in order]
+    return max(upper)[1] if upper else None
+
+
+def _other_hue(wanted: str, image: str, points) -> bool:
+    try:
+        return garment_color.other_hue(wanted, garment_color.measure(image, points))
+    except Exception as exc:
+        log.warning("try-on colour not measured: %s", type(exc).__name__)
+        return False
+
+
+def _by_number(raw, count: int) -> dict[int, dict] | None:
+    """The report per garment, numbered from 1; None when one is missing. Now and then the list comes back as a JSON
+    string, or complete but with its own numbering."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    rows = [p for p in raw if isinstance(p, dict)] if isinstance(raw, list) else []
+    by_n = {p["n"]: p for p in rows if isinstance(p.get("n"), int)}
+    if all(n in by_n for n in range(1, count + 1)):
+        return by_n
+    return dict(enumerate(rows, 1)) if len(rows) == count and sorted(by_n) == list(range(count)) else None
+
+
 async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
     order asked, "body": reason or ""}."""
@@ -761,22 +798,40 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=1500,
-                           content=[*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}])
-    by_n = {int(p.get("n", 0)): p for p in r.get("pieces", []) if isinstance(p, dict)}
-    if not all(n in by_n for n in range(1, len(pieces) + 1)):
-        raise RuntimeError("comparison is missing a garment")
-    out = []
+    content = [*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}]
+    for last in (False, True):
+        r, stats = await call_tool(model=VISION_MODEL, system=None, tool=TRYON_CHECK_TOOL, max_tokens=2500, content=content)
+        by_n = _by_number(r.get("pieces"), len(pieces))
+        if by_n:
+            break
+        # without a report nothing is redrawn, so an incomplete one is asked for once more
+        log.warning("try-on check incomplete: keys=%s pieces=%s output_tokens=%s", sorted(r), type(r.get("pieces")).__name__,
+                    stats.get("output_tokens"))
+        if last:
+            raise RuntimeError("comparison is missing a garment")
+    out, tr = [], locale == "tr"
+    outermost = _outermost(pieces) if r.get("sleeves") == "doubled" else None
     for n, piece in enumerate(pieces, 1):
         p = by_n[n]
         verdict = p.get("verdict") if p.get("verdict") in ("ok", "minor", "wrong") else "minor"
         # a fault only counts as one when the verdict agrees
         broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
         note, problem = p.get("note"), p.get("problem")
-        if _opened(p) and broken not in ("missing", "other_garment"):  # its own two answers settle it, not the verdict
+        # what can be settled from single answers and pixels doesn't wait for the verdict
+        if broken in ("missing", "other_garment"):
+            pass
+        elif n - 1 == outermost:
+            verdict, broken = "wrong", "sleeves"
+            problem = "it had extra empty sleeves beside the arms; draw one sleeve per arm, two in all"
+            note = "Kolları çift çizildi" if tr else "Drawn with extra sleeves"
+        elif _opened(p):
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
-            note = note or ("Önü açık ceket gibi çizildi" if locale == "tr" else "Drawn like an open jacket")
+            note = note or ("Önü açık ceket gibi çizildi" if tr else "Drawn like an open jacket")
+        elif broken in ("none", "detail", "cut") and _other_hue(piece.color_hex, image, p.get("drawn_points")):
+            verdict, broken = "wrong", "colour"
+            problem = f"its colour was off; it must be {name_for(piece.color_hex, 'en').lower()} {piece.color_hex}"
+            note = "Rengi farklı çıktı" if tr else "The colour came out different"
         out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
                     "problem": _clean(problem, 160), "note": "" if verdict == "ok" else _short(_clean(note, 200), 90)})
     return {"pieces": out, "body": _clean(r.get("body"), 160)}
