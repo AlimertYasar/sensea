@@ -112,6 +112,8 @@ export interface WardrobeItem {
   cut?: Cut | null; // trousers and everyday tops (CUT_TYPES); empty = not known
   photoUri: string;
   cutoutUri?: string; // background removed (PNG), used on the outfit board
+  clear?: boolean; // cutoutUri is known to be transparent (see lib/clearCuts.ts)
+  clearTries?: number; // failed attempts to make it so
   cleanUri?: string; // the same picture put aside while the original photo is shown, so going back needs no waiting
   createdAt: number;
 }

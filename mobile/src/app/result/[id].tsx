@@ -24,6 +24,7 @@ import { HangerIcon } from '@/components/HangerIcon';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
+import { useClearCuts } from '@/lib/clearCuts';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, rimOf, R, S, useColors } from '@/lib/theme';
@@ -68,6 +69,7 @@ export default function Result() {
   const installId = useStore((s) => s.installId);
   const setRender = useStore((s) => s.setRender);
   const wardrobe = useStore((s) => s.wardrobe);
+  useClearCuts();
   const photos = useMemo(() => Object.fromEntries(wardrobe.map((w) => [w.id, w.photoUri])), [wardrobe]);
   const cutouts = useMemo(
     () => Object.fromEntries(wardrobe.filter((w) => w.cutoutUri).map((w) => [w.id, w.cutoutUri!])),

@@ -214,6 +214,18 @@ def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
     assert fal.models() == [CHEAP, FIRST]
 
 
+def test_white_piece_gets_a_transparent_backdrop_too(monkeypatch, on):
+    async def white(image_b64, locale):
+        return TagResponse(slot="bottom", type="jeans", name="Beyaz pantolon", color_hex="#F4F1EA", color_name="beyaz")
+
+    monkeypatch.setattr(m, "tag_with_llm", white)
+    fal = Fal({CHEAP: (200, SHOT), FIRST: (200, {"image": {"url": _data_uri(_png())}})})
+    _use(monkeypatch, fal)
+    assert _tag("prod-white").json()["product_image"].startswith("data:image/png")
+    fal.answers[FIRST] = (500, {})  # no clean cut: the shot on white stays
+    assert _tag("prod-white").json()["product_image"].startswith("data:image/jpeg")
+
+
 def test_failed_product_falls_back_to_background_removal_and_is_given_back(monkeypatch, on, caplog):
     on["check"] = Check("wrong", "wrong", "wrong")
     fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FIRST: (200, {"image": {"url": _data_uri(_png())}})})

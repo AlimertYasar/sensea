@@ -8,6 +8,7 @@ import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
 import { TryOnTab } from '@/components/TryOnTab';
 import { Button, Screen, Segmented, Txt } from '@/components/ui';
+import { useClearCuts } from '@/lib/clearCuts';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
@@ -114,6 +115,7 @@ export default function Wardrobe() {
   const comeback = useMemo(() => forgotten(items, stats).slice(0, 8), [items, stats]);
   const analysis = useMemo(() => analyzeWardrobe(items, stats), [items, stats]);
 
+  useClearCuts();
   const missing = missingSlots(items);
 
   // "?tab=try" opens the try-on tab; the screen stays mounted, so every new request is followed, not just the first

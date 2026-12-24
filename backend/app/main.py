@@ -536,14 +536,8 @@ async def _make_product(user: str, tier: str, source: str, image_b64: str, type_
             await usage().give_back(user, "product_month")
         log.warning("product photo failed for every model; falling back to background removal")
         return None
-    if _is_light(color_hex):  # white-on-white: removing the backdrop could eat into the garment
-        return shot
-    return await images.product_cutout(shot)
-
-
-def _is_light(hx: str) -> bool:
-    r, g, b = (int(hx[i:i + 2], 16) for i in (1, 3, 5))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 225
+    # an accessory can be see-through by nature (a chain, glasses), so its cut isn't checked for lost fabric
+    return await images.product_cutout(shot, images.is_light(color_hex) and slot != "accessory")
 
 
 @app.post("/v1/wardrobe/tag", response_model=TagResponse)
@@ -657,12 +651,20 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
     limit = LIMITS[tier]["cutout_month"]
+    if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
+        try:
+            clear = images.see_through(images._split_uri(req.image_b64)[1])
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
+        if clear:
+            return CutoutResponse(already_clear=True, remaining=await usage().left(user, "cutout_month", limit))
     if not images.cutout_enabled():
         return CutoutResponse(cutout=None, cutout_failed=True, remaining=await usage().left(user, "cutout_month", limit))
     if not await usage().take(user, "cutout_month", limit):
         raise HTTPException(status_code=429, detail="CUTOUT_LIMIT")
     await usage().log(user, "cutout", client_ip(request))
-    cut = await images.remove_background(req.image_b64)
+    light = bool(req.shot and req.color_hex and images.is_light(req.color_hex) and req.slot != "accessory")
+    cut = await images.remove_background(req.image_b64, light)
     return CutoutResponse(cutout=cut, cutout_failed=cut is None, remaining=await usage().left(user, "cutout_month", limit))
 
 
