@@ -292,11 +292,17 @@ class CreditsResponse(BaseModel):
 
 class CutoutRequest(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)
+    shot: bool = False  # a saved product shot that may still have its white backdrop (not the user's own photo)
+    color_hex: Optional[str] = None
+    slot: Optional[Slot] = None
+
+    _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v) if v else None))
 
 
 class CutoutResponse(BaseModel):
     cutout: Optional[str] = None
     cutout_failed: bool = False
+    already_clear: bool = False  # nothing to do, nothing counted
     remaining: int = 0
 
 

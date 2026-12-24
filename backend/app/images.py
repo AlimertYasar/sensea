@@ -150,11 +150,14 @@ def _jpeg(data: bytes, size: int) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def _shrink(data: bytes, size: int = 640, colour: str = "") -> str:
+def _shrink(data: bytes, size: int = 640, colour: str = "", whiten: bool = True) -> str:
     """A product shot is shown as one gallery page, so it can be smaller (and gets a pure white backdrop).
-    `colour`: the wanted fabric colour, when the shot must match a real piece."""
+    `colour`: the wanted fabric colour, when the shot must match a real piece. `whiten=False` leaves the backdrop as
+    drawn: on a white garment the whitening also bleaches the fabric, and its edge is lost for the cutout."""
     buf = io.BytesIO()
-    im = _whiten(Image.open(io.BytesIO(data)).convert("RGB"))
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    if whiten:
+        im = _whiten(im)
     if colour:
         im = match_shot(im, colour)
     im.save(buf, "PNG")
@@ -310,6 +313,7 @@ FAL_UPLOAD_LIFECYCLE = json.dumps({"expiration_duration_seconds": 3600})
 FAL_BG_MODELS = [m.strip() for m in os.getenv(
     "SENSEA_BG_MODELS", "fal-ai/birefnet,fal-ai/bria/background/remove").split(",") if m.strip()]
 MIN_TRANSPARENT = 0.05   # at least 5% of the pixels must be see-through, or nothing was removed
+MAX_SOFT = 0.15          # white garment: clean cuts have 2-8% half see-through pixels, one eaten into has ~25%
 MIN_VISIBLE = 0.01       # and at least 1% must remain, or the garment was erased too
 CUTOUT_PAD = 0.04        # margin around the garment after trimming, as a share of its longer side
 _DATA_URI = re.compile(r"data:[^\s\"']*")
@@ -375,10 +379,32 @@ def _ext(content_type: str) -> str:
     return ".png" if content_type.endswith("png") else ".webp" if content_type.endswith("webp") else ".jpg"
 
 
-def clean_cutout(png: bytes) -> bytes | None:
+def is_light(hx: str) -> bool:
+    """White, ecru and the like: hard to tell from the white backdrop of a product shot."""
+    r, g, b = (int(hx[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 200
+
+
+def _eaten(alpha: Image.Image) -> bool:
+    """The backdrop removal went into the garment: much of what is left is half see-through."""
+    hist = alpha.resize((256, 256)).histogram()
+    return sum(hist[32:224]) > MAX_SOFT * max(1, sum(hist[16:]))
+
+
+def see_through(data: bytes) -> bool:
+    """The picture already has a transparent background."""
+    im = Image.open(io.BytesIO(data))
+    if im.mode not in ("RGBA", "LA", "PA") and "transparency" not in im.info:
+        return False
+    hist = im.convert("RGBA").getchannel("A").histogram()
+    return sum(hist[:16]) >= MIN_TRANSPARENT * im.width * im.height
+
+
+def clean_cutout(png: bytes, light: bool = False) -> bytes | None:
     """Accept a cutout only if it is really transparent and not blank; trim it to the garment.
 
     Returns PNG bytes, or None when the model gave back the photo unchanged, an empty or an all-black image.
+    `light`: a white garment on white, where a cut that ate into the fabric is refused too.
     """
     im = Image.open(io.BytesIO(png))
     im.load()
@@ -392,6 +418,8 @@ def clean_cutout(png: bytes) -> bytes | None:
     if sum(hist[:16]) < MIN_TRANSPARENT * total:   # background still there
         return None
     if sum(hist[128:]) < MIN_VISIBLE * total:      # nothing left
+        return None
+    if light and _eaten(alpha):
         return None
     solid = alpha.point(lambda a: 255 if a >= 128 else 0)
     lum = im.convert("RGB").convert("L")
@@ -425,7 +453,7 @@ async def _one_cutout(client: httpx.AsyncClient, model: str, url: str) -> bytes:
     return img.content
 
 
-async def remove_background(image_b64: str) -> str | None:
+async def remove_background(image_b64: str, light: bool = False) -> str | None:
     """Cut the garment out of its background (Premium Plus wardrobe). Returns a PNG data URI or None.
 
     The photo is uploaded to fal storage (the models need a URL they can fetch), then each model in
@@ -454,7 +482,7 @@ async def remove_background(image_b64: str) -> str | None:
             for model in FAL_BG_MODELS:
                 try:
                     png = await _one_cutout(client, model, url)
-                    clean = clean_cutout(png)
+                    clean = clean_cutout(png, light)
                 except _FalError as exc:
                     log.warning("cutout failed: model=%s %s status=%s body=%s",
                                 model, exc.what, exc.status, _snippet(exc.text))
@@ -463,7 +491,7 @@ async def remove_background(image_b64: str) -> str | None:
                     log.warning("cutout failed: model=%s error=%s", model, type(exc).__name__)
                     continue
                 if clean is None:
-                    log.warning("cutout rejected: model=%s result has no transparent background or is blank", model)
+                    log.warning("cutout rejected: model=%s result has no transparent background, is blank or lost fabric", model)
                     continue
                 return "data:image/png;base64," + base64.b64encode(clean).decode()
     except Exception as exc:
@@ -617,7 +645,8 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                 tries += 1
                 fix = f" An earlier attempt was rejected: {problem.rstrip('.')}. Avoid exactly this." if problem else ""
                 try:
-                    shot = _shrink(await _one_product(client, model, url, prompt + fix), PRODUCT_KEEP, color_hex)
+                    shot = _shrink(await _one_product(client, model, url, prompt + fix), PRODUCT_KEEP, color_hex,
+                                   whiten=not is_light(color_hex))
                 except _FalError as exc:
                     log.warning("product photo failed: model=%s %s status=%s body=%s",
                                 model, exc.what, exc.status, _snippet(exc.text))
@@ -645,12 +674,14 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
     return None, None
 
 
-async def product_cutout(product_uri: str) -> str:
+async def product_cutout(product_uri: str, light: bool = False) -> str:
     """The product shot with its white backdrop made transparent (so it lies on the outfit tray like the
     drawings); the white JPEG itself when background removal gives nothing clean."""
     try:
-        cut = await remove_background(product_uri)
+        cut = await remove_background(product_uri, light)
     except Exception as exc:
         log.warning("product cutout failed: %s", type(exc).__name__)
         cut = None
-    return cut or product_uri
+    if cut or not light:
+        return cut or product_uri
+    return _shrink(_split_uri(product_uri)[1], PRODUCT_KEEP)  # stays on white: now the backdrop must be pure white

@@ -146,7 +146,7 @@ export default function AddPiece() {
   const replaceCut = (piece: WardrobeItem, data: string, shown = true) => {
     const uri = savePng('wardrobe', `${piece.id}-${Date.now().toString(36)}`, data);
     for (const old of [piece.cutoutUri, piece.cleanUri]) if (old) deleteLocal(old);
-    update(piece.id, shown ? { cutoutUri: uri, cleanUri: undefined } : { cutoutUri: undefined, cleanUri: uri });
+    update(piece.id, { ...(shown ? { cutoutUri: uri, cleanUri: undefined } : { cutoutUri: undefined, cleanUri: uri }), clear: undefined, clearTries: undefined });
   };
 
   // Background removal alone: the fallback when no product shot could be made. Returns whether it worked.

@@ -256,3 +256,21 @@ for (const [colorScheme, family] of [['light', 'white'], ['dark', 'black']])
     expect(await rim(family)).not.toBe('rgba(0, 0, 0, 0)');
     expect(await rim('blue')).toBe('rgba(0, 0, 0, 0)');
   });
+
+test('beyaz fonla kaydedilmiş parça gardırop açılınca saydam olur', async ({ page }) => {
+  const [white, clear] = [piece({ id: 'w-white', cutoutUri: DOT }), piece({ id: 'w-clear', name: 'Lacivert kazak', color_hex: '#1F2A44', cutoutUri: DOT })];
+  await start(page, { wardrobe: [white, clear] });
+  const asked = [];
+  await page.route('**/v1/wardrobe/cutout', (r) => {
+    const b = r.request().postDataJSON();
+    asked.push(b);
+    const light = b.color_hex === white.color_hex;
+    return r.fulfill({ json: { cutout: light ? `${DOT.slice(0, -4)}AAAA` : null, cutout_failed: false, already_clear: !light, remaining: 199 } });
+  });
+  await open(page, '/wardrobe');
+  await expect.poll(async () => (await saved(page)).wardrobe.map((w) => w.clear)).toEqual([true, true]);
+  const now = (await saved(page)).wardrobe;
+  expect(now.find((w) => w.id === 'w-white').cutoutUri).not.toBe(DOT);
+  expect(now.find((w) => w.id === 'w-clear').cutoutUri).toBe(DOT);
+  expect(asked.map((b) => b.shot)).toEqual([true, true]);
+});

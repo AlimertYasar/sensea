@@ -110,6 +110,8 @@ export interface WardrobeItem {
   warmth: Warmth;
   photoUri: string;
   cutoutUri?: string; // background removed (PNG), used on the outfit board
+  clear?: boolean; // cutoutUri is known to be transparent (see lib/clearCuts.ts)
+  clearTries?: number; // failed attempts to make it so
   cleanUri?: string; // the same picture put aside while the original photo is shown, so going back needs no waiting
   createdAt: number;
 }

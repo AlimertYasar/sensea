@@ -188,4 +188,40 @@ def test_cutout_endpoint_reports_failure(monkeypatch):
     _use(monkeypatch, fal)
     r = client.post("/v1/wardrobe/cutout", json={"image_b64": _photo_b64()},
                     headers={"X-Dev-Tier": "plus", "X-Install-Id": "cut-fail"})
-    assert r.status_code == 200 and r.json() == {"cutout": None, "cutout_failed": True, "remaining": 199}
+    assert r.status_code == 200 and r.json() == {"cutout": None, "cutout_failed": True, "already_clear": False, "remaining": 199}
+
+
+# ---------------------------------------------------------------- white garments on a white backdrop
+def _eaten_png() -> bytes:
+    """What a failed cut of a white T-shirt looks like: a solid rim, the fabric inside half gone."""
+    im = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+    im.paste((240, 240, 240, 255), (20, 15, 80, 90))
+    im.paste((240, 240, 240, 90), (30, 25, 70, 70))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_a_cut_that_ate_the_fabric_is_refused_only_for_light_pieces():
+    assert images.clean_cutout(_eaten_png(), light=True) is None
+    assert images.clean_cutout(_eaten_png()) is not None
+    assert images.clean_cutout(_png(), light=True) is not None
+
+
+def test_light_colours():
+    assert images.is_light("#FFFFFF") and images.is_light("#EAE4D8")
+    assert not images.is_light("#1F2A44") and not images.is_light("#B99B6B")
+
+
+def test_saved_white_shot_is_cleared_and_a_transparent_one_costs_nothing(monkeypatch):
+    fal = Fal({FIRST: (200, {"image": {"url": _data_uri(_eaten_png())}}), BIREF: (200, {"image": {"url": _data_uri(_png())}})})
+    _use(monkeypatch, fal)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "saved-shot"}
+    body = {"shot": True, "color_hex": "#F4F1EA", "slot": "bottom"}
+    r = client.post("/v1/wardrobe/cutout", json={"image_b64": _data_uri(_png()), **body}, headers=h).json()
+    assert r["already_clear"] is True and r["cutout"] is None and r["remaining"] == 200 and fal.calls == []
+    r = client.post("/v1/wardrobe/cutout", json={"image_b64": _photo_b64(), **body}, headers=h).json()
+    assert r["cutout"].startswith("data:image/png") and r["already_clear"] is False and r["remaining"] == 199
+    assert fal.models() == [FIRST, BIREF]  # the eaten cut went on to the next model
+    r = client.post("/v1/wardrobe/cutout", json={"image_b64": "x" * 200, **body}, headers=h)
+    assert r.status_code == 422
