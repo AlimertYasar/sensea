@@ -4,6 +4,7 @@ import { Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-n
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Intro, LanguageSwitch } from '@/components/Intro';
+import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { PrivacyContent } from '@/components/PrivacyContent';
 import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { FITS } from '@/lib/catalog';
@@ -123,6 +124,7 @@ export default function Onboarding() {
         ))}
         </View>
         <LanguageSwitch />
+        <ThemeSwitch />
       </View>
 
       {step === 1 && (
