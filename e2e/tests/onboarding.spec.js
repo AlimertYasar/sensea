@@ -1,5 +1,5 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
-import { PASSWORD, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, test, text, throughWelcome } from '../lib/fixtures.mjs';
+import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, test, text, throughWelcome } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
@@ -227,6 +227,41 @@ test('davet koduyla kayıt sayılır', async ({ page }) => {
   await throughWelcome(page);
   const stats = (await api('/v1/invite', { token: host.token })).json;
   expect(stats.invited).toBe(1);
+});
+
+for (const [here, there] of [['dark', 'light'], ['light', 'dark'], ['system', 'dark']]) {
+  test(`girişten önceki tema (${here}) hesaptaki eski temayla (${there}) değişmez`, async ({ page }) => {
+    const u = await register();
+    const profile = { ...PROFILE, name: 'Hesaptaki', appearance: there, tasteDone: true };
+    await api('/v1/sync', { token: u.token, body: { items: [{ k: 'profile', v: profile, mtime: Date.now() }] } });
+    await seed(page, { profile: { appearance: here } });
+    await open(page);
+    await btn(page, 'Giriş yap').click();
+    await expect(text(page, 'Tekrar hoş geldin')).toBeVisible();
+    const background = () => page.evaluate(() => document.body.style.backgroundColor);
+    const before = await background();
+    await page.getByLabel('E-posta', { exact: true }).fill(u.email);
+    await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
+    await btn(page, 'Giriş yap').click();
+    await expect.poll(async () => (await saved(page)).profile.name, { message: 'the profile of the account arrived' }).toBe('Hesaptaki');
+    expect((await saved(page)).profile.appearance).toBe(here);
+    expect(await background()).toBe(before);
+  });
+}
+
+test('tanıtımda seçilen tema kayıttan sonra da sürer', async ({ page }) => {
+  await seed(page, { profile: { onboarded: false, name: '', appearance: 'system' } });
+  await open(page);
+  await btn(page, 'Koyu temaya geç').click();
+  await btn(page, 'Zaten hesabım var').click();
+  const background = () => page.evaluate(() => document.body.style.backgroundColor);
+  await expect(text(page, 'Tekrar hoş geldin')).toBeVisible();
+  const night = await background();
+  await btn(page, 'Kayıt ol').click();
+  await signUp(page, newEmail());
+  await throughWelcome(page);
+  expect((await saved(page)).profile.appearance).toBe('dark');
+  expect(await background()).toBe(night);
 });
 
 test('giriş: yanlış şifre açıklanır, doğru şifre günlüğü geri getirir', async ({ page }) => {
