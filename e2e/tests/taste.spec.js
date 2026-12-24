@@ -118,6 +118,21 @@ test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', asyn
     await page.mouse.move(x + dx, y, { steps: 8 });
     await page.mouse.up();
   };
+  // let go too early: it comes back; while it is held, the card that follows is already showing underneath
+  const box = await card(page).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 6 });
+  await expect
+    .poll(() => page.evaluate(() => [...document.querySelector('[data-testid=swipe-card]').parentElement.parentElement.querySelectorAll('[aria-hidden=true] img')].filter((i) => i.closest('[style*="opacity: 1"]')).length))
+    .toBeGreaterThan(0);
+  for (let i = 1; i <= 4; i++) {
+    await page.waitForTimeout(60); // slows down before letting go, so it is not a flick
+    await page.mouse.move(box.x + box.width / 2 + 60 - i, box.y + box.height / 2);
+  }
+  await page.mouse.up();
+  await expect(card(page)).toHaveAccessibleName(first);
+  await expect.poll(async () => Math.round((await card(page).boundingBox()).x)).toBe(Math.round(box.x));
   await throwCard(-160);
   await expect(card(page)).toHaveAccessibleName(/ 2\/12: /);
   await btn(page, 'Geri al').click();
