@@ -21,7 +21,6 @@ import { fmt, useLocale, useT } from '@/lib/i18n';
 import { allOutfits, hasFeeling, outfitHref } from '@/lib/journal';
 import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
-import { openQuiz } from '@/lib/quizStore';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
 import { R, S, T, makeStyles, useColors } from '@/lib/theme';
@@ -265,7 +264,6 @@ export default function Home() {
 
       <ConsentCard />
 
-      <StyleQuizCard />
 
       {/* asked once, on the first cool day: should cold-weather outfits get a coat or jacket? */}
       {useWeather && weather && weather.temp_c <= 15 && outerwear == null && (
@@ -435,34 +433,6 @@ export default function Home() {
   );
 }
 
-/** Offered until the quiz is taken or the card is closed: people from before the welcome steps, or who skipped it. */
-function StyleQuizCard() {
-  const C = useColors();
-  const styles = useStyles();
-  const t = useT();
-  const open = useStore((s) => !s.profile.styleWeights && !s.profile.tasteCardHidden);
-  const setProfile = useStore((s) => s.setProfile);
-  if (!open) return null;
-  return (
-    <Panel style={styles.ask}>
-      <View style={styles.quizHead}>
-        <View style={{ flex: 1 }}>
-          <Txt v="title">{t.tasteCard}</Txt>
-          <Txt v="small" color={C.muted} style={{ marginTop: 4 }}>
-            {t.tasteCardHint}
-          </Txt>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={t.close} onPress={() => setProfile({ tasteCardHidden: true })} style={styles.quizX}>
-          <Feather name="x" size={18} color={C.muted} />
-        </Pressable>
-      </View>
-      <View style={styles.askRow}>
-        <Chip label={t.tasteCardGo} onPress={() => openQuiz('/')} />
-      </View>
-    </Panel>
-  );
-}
-
 /** "Son kombinler": the last six outfits sideways, then "All" (My outfits). */
 function RecentOutfits({ width }: { width: number }) {
   const C = useColors();
@@ -556,8 +526,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   anchorPhoto: { width: 52, height: 60, borderRadius: R.board, backgroundColor: C.board },
   anchorX: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   ask: { marginTop: S.lg },
-  quizHead: { flexDirection: 'row', gap: S.sm },
-  quizX: { width: 44, height: 44, marginTop: -10, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: S.md },
   note: { marginTop: S.md },
   settings: { marginTop: S.lg },

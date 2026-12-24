@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -18,21 +18,24 @@ import type { Cut, FitPref } from '@/lib/types';
 const WIDTH: Record<Cut, number> = { slim: 0.82, regular: 1, relaxed: 1.2 };
 const widthOf = (c: Cut | null) => (c ? WIDTH[c] : 1);
 
-/** Step 3 (optional): how tight or loose they like tops and bottoms. */
+/** Step 2 (optional): how tight or loose they like tops and bottoms. `short` = the section was known, so this is the first step. */
 export default function WelcomeCut() {
   const t = useT();
+  const { short } = useLocalSearchParams<{ short?: string }>();
   const setProfile = useStore((s) => s.setProfile);
+  const goOn = () => router.push({ pathname: '/welcome/avoid', params: short ? { short } : {} });
   const [value, setValue] = useState<FitPref>(() => useStore.getState().profile.fitPref);
   const next = () => {
     setProfile({ fitPref: value });
     track('taste_fitpref_done');
-    router.push('/welcome/avoid');
+    goOn();
   };
   return (
     <WelcomeFrame
-      step={3}
-      onBack={() => goBack('/welcome/quiz')}
-      skip={{ label: t.tasteSkip, onPress: () => router.push('/welcome/avoid') }}
+      step={short ? 1 : 2}
+      of={short ? 2 : 3}
+      onBack={short ? undefined : () => goBack('/welcome')}
+      skip={{ label: t.tasteSkip, onPress: goOn }}
       title={t.cutTitle}
       hint={t.cutHint}
       footer={<Button label={t.next} onPress={next} />}>

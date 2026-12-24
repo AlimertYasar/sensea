@@ -38,7 +38,7 @@ export type ApiErrorCode =
   | 'ACCOUNT_BLOCKED'
   // sharing to Discover
   | 'SHARE_OWN_PHOTO' | 'NAME_MISSING' | 'SHARE_REJECTED_IMAGE' | 'SHARE_REJECTED_TEXT' | 'IMAGE_INVALID' | 'SHARE_BANNED'
-  | 'SHARE_REMOVED' | 'SHARING_OFF' | 'SHARE_LIMIT' | 'SHARE_FAILED' | 'REMIX_FAILED'
+  | 'SHARE_REMOVED' | 'SHARING_OFF' | 'SHARE_LIMIT' | 'SHARE_FAILED'
   | 'gone'; // an expired "ask friends" page, a removed share
 
 export class ApiError extends Error {
@@ -55,7 +55,7 @@ const AUTH_CODES = new Set([
 
 const SHARE_CODES = new Set([
   'SHARE_OWN_PHOTO', 'NAME_MISSING', 'SHARE_REJECTED_IMAGE', 'SHARE_REJECTED_TEXT', 'IMAGE_INVALID', 'SHARE_BANNED', 'SHARE_REMOVED',
-  'SHARING_OFF', 'SHARE_LIMIT', 'SHARE_FAILED', 'REMIX_FAILED',
+  'SHARING_OFF', 'SHARE_LIMIT', 'SHARE_FAILED',
 ]);
 
 /** Told when a request finds the server unreachable, failing or closed for maintenance (lib/serviceWatch.ts looks closer). */
@@ -394,14 +394,3 @@ export const discoverReport = (id: string, reason: ShareReportReason) => call<un
 export const discoverBlock = (id: string) => call<void>(share(id, '/block'), '', {});
 export const discoverUnblock = (n: number) => call<void>('/v1/discover/unblock', '', { n });
 export const discoverRemove = (id: string) => call<void>(share(id, '/remove'), '', {});
-export interface RemixInput {
-  wardrobe: WardrobePayload[];
-  fit: Fit;
-  locale: Locale;
-  weather?: Weather;
-  prefs?: Prefs;
-  fit_pref?: FitPref;
-}
-/** The same look from the user's own wardrobe (Plus; counts as one of the day's outfits). */
-export const discoverRemix = (id: string, input: RemixInput, installId: string) =>
-  call<Recommendation>(share(id, '/remix'), installId, input, 90000);

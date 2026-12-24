@@ -1,19 +1,17 @@
 import { create } from 'zustand';
 
 import {
-  API_URL, discoverBlock, discoverFeed, discoverHide, discoverMark, discoverPublish, discoverRemix, discoverRemove, renameAccount, type FeedPage,
+  API_URL, discoverBlock, discoverFeed, discoverHide, discoverMark, discoverPublish, discoverRemove, renameAccount, type FeedPage,
 } from './api';
 import {
   addPage, feedQuery, isMarked, marked, saveChange, shareDraft, wearChange, type CopyChange, type FeedFilter, type Mark, type Share, type ShareDraft,
 } from './discover';
 import { resizeToBase64, resizeToPng, savePicture } from './media';
 import { reportError } from './monitoring';
-import { buildPrefs, styleRequest } from './prefs';
+import { styleRequest } from './prefs';
 import { updateAccount, useSession } from './session';
 import { newId, useStore } from './store';
 import type { Entry, Locale, Weather } from './types';
-import { getWeather } from './weather';
-import { wardrobePayload } from './wear';
 
 // Discover between the server and the screens. The rules are in discover.ts; the shares themselves are kept here once,
 // so the feed's card and the detail page always show the same numbers.
@@ -104,7 +102,7 @@ export async function wear(s: Share, on: boolean, garment: Record<string, string
 /** Copies taken out of "My outfits" are also taken off the share's count. Quietly: the user's own list is already right. */
 export function letGo(entries: Entry[]) {
   for (const e of entries) {
-    if (!e.discover || e.discover.kind === 'remix') continue;
+    if (!e.discover) continue;
     const id = e.discover.id;
     const kinds: Mark[] = e.discover.kind === 'wear' ? ['wear', 'save'] : ['save'];
     for (const kind of kinds) {
@@ -170,37 +168,4 @@ export async function publish(entry: Entry, index: number, draft: ShareDraft) {
   const r = await discoverPublish({ ...draft, items, image });
   useStore.getState().setPublished(entry.id, index, r.id);
   return r;
-}
-
-/** "Build it from my wardrobe": the same look from the user's own pieces, as a new outfit. Returns its id. */
-export async function remix(s: Share, locale: Locale): Promise<string> {
-  const { profile, wardrobe, entries, installId, addEntry } = useStore.getState();
-  const weather = profile.useWeather ? await getWeather(false) : null;
-  const { fit_pref } = styleRequest(profile) as { fit_pref?: typeof profile.fitPref };
-  const rec = await discoverRemix(
-    s.id,
-    {
-      wardrobe: wardrobePayload(wardrobe, entries),
-      fit: profile.fit,
-      locale,
-      ...(weather ? { weather } : {}),
-      prefs: buildPrefs(entries, profile),
-      ...(fit_pref ? { fit_pref } : {}),
-    },
-    installId,
-  );
-  const id = rec.id || newId();
-  addEntry({
-    id,
-    createdAt: Date.now(),
-    text: '',
-    occasion: s.occasion,
-    style: s.styles[0] ?? profile.style,
-    ...(weather ? { weather } : {}),
-    rec,
-    favorite: null,
-    mode: 'wardrobe',
-    discover: { id: s.id, kind: 'remix', mood: s.emotions[0]?.key ?? rec.dominant },
-  });
-  return id;
 }

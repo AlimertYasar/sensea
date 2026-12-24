@@ -117,14 +117,6 @@ class FeedIn(StyleMix):
                 "weather": self.weather.model_dump() if self.weather else None}
 
 
-class RemixIn(StyleMix):
-    wardrobe: list[WardrobeItem] = Field(min_length=1, max_length=250)
-    fit: Fit = "unisex"
-    locale: Locale = "tr"
-    weather: Optional[Weather] = None
-    prefs: Optional[Prefs] = None
-
-
 # ---------------------------------------------------------------- pictures
 SIZES = {"model": (720, 1080), "thumb": (360, 540), "piece": (480, 480)}
 

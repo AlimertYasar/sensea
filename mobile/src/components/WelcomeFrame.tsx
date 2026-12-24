@@ -12,11 +12,10 @@ import { fmt, useT } from '@/lib/i18n';
 import { CALM_MOODS } from '@/lib/moodLight';
 import { S, makeStyles, useColors, withAlpha } from '@/lib/theme';
 
-export const WELCOME_STEPS = 4;
-
 /** One step of the welcome flow: the night with calm light, progress, back and skip; the content rides on a panel. */
 export function WelcomeFrame({
   step,
+  of = 3,
   part = 1,
   onBack,
   skip,
@@ -26,8 +25,9 @@ export function WelcomeFrame({
   compact,
   children,
 }: {
-  /** 1–4; without it (the quiz on its own) one bar shows `part` */
+  /** which step this is, `of` how many; without it (the quiz) one bar shows `part` */
   step?: number;
+  of?: number;
   /** how much of this step is done, 0–1 (the quiz moves card by card) */
   part?: number;
   onBack?: () => void;
@@ -46,7 +46,7 @@ export function WelcomeFrame({
   // the light sits just under the words, however many lines they take
   const [wordsEnd, setWordsEnd] = useState(insets.top + (compact ? 124 : 200));
   const heroH = wordsEnd + 120;
-  const bars = step ? Array.from({ length: WELCOME_STEPS }, (_, i) => (i + 1 < step ? 1 : i + 1 === step ? part : 0)) : [part];
+  const bars = step ? Array.from({ length: of }, (_, i) => (i + 1 < step ? 1 : i + 1 === step ? part : 0)) : [part];
   return (
     <Screen edges={['bottom']} footer={footer}>
       <StatusBar style="light" />
@@ -76,7 +76,7 @@ export function WelcomeFrame({
           style={styles.bars}
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel={step ? fmt(t.tasteStep, { n: step }) : t.quizTitle}
+          accessibilityLabel={step ? fmt(t.tasteStep, { n: step, total: of }) : t.quizTitle}
           accessibilityValue={{ min: 0, max: 100, now: Math.round((bars.reduce((a, b) => a + b, 0) / bars.length) * 100) }}>
           {bars.map((v, i) => (
             <View key={i} style={styles.bar}>

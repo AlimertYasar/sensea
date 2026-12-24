@@ -8,17 +8,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import uuid
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import discover, images, llm, main, storage, wardrobe_first
-from .color_science import color_distance
-from .discover import CONTACT_RE, Discover, DiscoverError, FeedIn, RemixIn, ShareOutfitIn
-from .postprocess import finalize
-from .schemas import Recommendation, RecommendRequest
+from . import discover, images, llm, main, storage
+from .discover import CONTACT_RE, Discover, DiscoverError, FeedIn, ShareOutfitIn
 
 log = logging.getLogger("sensea")
 router = APIRouter()
@@ -270,62 +266,6 @@ async def block(sid: str, request: Request, x_sensea_key: str | None = Header(de
 async def unblock(body: UnblockIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _viewer(request, x_sensea_key)
     await store().unblock(u["id"], body.n)
-
-
-# ---------------------------------------------------------------- "make it with my wardrobe"
-WHY = {
-    "tr": ("Renkler Keşfet'te beğendiğin kombinin tonlarını izliyor.",
-           "Parçalar aynı görünümden yola çıkıyor: gardırobunda uyanlar kullanıldı, eksik kalan yerlere öneri eklendi.",
-           "Aynı parçan yoksa rengi yakın olan da aynı havayı verir."),
-    "en": ("The colours follow the outfit you liked in Discover.",
-           "The pieces start from the same look: what fits in your wardrobe is used, and suggestions fill the gaps.",
-           "If you don't own the same piece, one in a close colour gives the same feel."),
-}
-
-
-def rebuild(s: dict, body: RemixIn, tier: str) -> Recommendation:
-    """The shared look from the viewer's own clothes: for each piece the owned one of the same kind and nearest colour,
-    then the usual rules (weather, occasion, taste, colours) through `finalize`. No Claude call."""
-    req = RecommendRequest(text=s["title"], style=s["styles"][0], styles=s["styles"], style_weights=None, fit_pref=body.fit_pref,
-                           fit=body.fit, occasion=s["occasion"], locale=body.locale, weather=body.weather, prefs=body.prefs,
-                           wardrobe=body.wardrobe)
-    used: set[str] = set()
-    items, close = [], []
-    for i in s["items"]:
-        near = [w for w in body.wardrobe if w.slot == i["slot"] and w.type == i["type"] and w.id not in used
-                and wardrobe_first.piece_fits(w, req)]
-        best = min(near, key=lambda w: color_distance(w.color_hex, i["color_hex"]), default=None)
-        if best:
-            used.add(best.id)
-            if color_distance(best.color_hex, i["color_hex"]) < wardrobe_first.PALETTE_NEAR:
-                close.append(best.id)
-        items.append({"slot": i["slot"], "type": i["type"], "name": i["name"] or i["color_name"] or i["type"],
-                      "color_hex": i["color_hex"], "color_name": i["color_name"], "wardrobe_id": best.id if best else None})
-    req.anchor_ids = close  # nearly the shared piece: worn whatever the feeling's palette says (the look decides here)
-    colors, pieces, tip = WHY[body.locale]
-    raw = {"emotions": {e["key"]: e["score"] for e in s["emotions"]}, "intensity": 0.5, "mood_summary": "",
-           "outfits": [{"title": s["title"], "vibe": "", "items": items, "why_colors": colors, "why_pieces": pieces, "tip": tip}]}
-    return finalize(raw, req, source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=body.wardrobe)
-
-
-@router.post("/v1/discover/{sid}/remix", response_model=Recommendation)
-async def remix(sid: str, body: RemixIn, request: Request, x_sensea_key: str | None = Header(default=None),
-                x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
-    u = await _viewer(request, x_sensea_key)
-    s = await store().open_share(sid, u["id"])
-    user, tier, ip = await main._context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if tier != "plus":
-        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
-    if not await main._take_daily(user, ip, tier, "recommend_day"):
-        raise HTTPException(status_code=429, detail="DAILY_LIMIT")
-    try:
-        rec = rebuild(s, body, tier)
-    except ValueError as e:
-        await main._give_back_daily(user, ip, tier, "recommend_day")
-        raise HTTPException(status_code=422, detail="REMIX_FAILED") from e
-    await main.usage().log(user, "recommend", ip)
-    await _count(u, "wardrobe_remix")
-    return rec
 
 
 # ---------------------------------------------------------------- admin

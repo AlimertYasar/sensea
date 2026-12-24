@@ -20,7 +20,7 @@ import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { hasFeeling, isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
+import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
@@ -82,7 +82,7 @@ export default function Result() {
   const [showDraw, setShowDraw] = useState(false);
 
   if (entry?.tryon) return <Redirect href={{ pathname: '/wardrobe/try', params: { id: entry.id } }} />;
-  if (entry?.discover && entry.discover.kind !== 'remix') return <Redirect href={{ pathname: '/discover/[id]', params: { id: entry.discover.id, e: entry.id } }} />;
+  if (entry?.discover) return <Redirect href={{ pathname: '/discover/[id]', params: { id: entry.discover.id, e: entry.id } }} />;
   if (!entry) {
     return (
       <Screen>
@@ -102,7 +102,6 @@ export default function Result() {
   const sharable = canShare(entry);
   const published = entry.published?.[idx];
   const openShare = () => (published ? router.push({ pathname: '/discover/[id]', params: { id: published } }) : setPublishing(true));
-  const felt = hasFeeling(entry); // an outfit rebuilt from Discover has no feeling of the user's
   const fb = entry.feedback?.[idx];
   const worn = entry.worn === idx;
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
@@ -309,12 +308,12 @@ export default function Result() {
         />
         <View style={styles.heroBody}>
           <Txt v="smallSemi" color={C.nightMuted}>
-            {felt ? fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText }) : dateText}
+            {fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText })}
           </Txt>
-          <Txt v={!felt ? 'display' : width >= 420 ? 'moodLg' : 'mood'} color={C.nightInk} accessibilityRole="header" numberOfLines={1} style={styles.moodName}>
-            {felt ? t.emotion[rec.dominant] : t.discoverFrom}
+          <Txt v={width >= 420 ? 'moodLg' : 'mood'} color={C.nightInk} accessibilityRole="header" numberOfLines={1} style={styles.moodName}>
+            {t.emotion[rec.dominant]}
           </Txt>
-          {felt && !!rec.mood_summary && (
+          {!!rec.mood_summary && (
             <Txt v="body" color={C.nightMuted} style={styles.summary} numberOfLines={3}>
               {rec.mood_summary}
             </Txt>
@@ -364,7 +363,7 @@ export default function Result() {
       )}
 
       {/* the mix of feelings as levels: name, number, and a thin slot filled with the feeling's colour */}
-      {felt && <View
+      <View
         style={styles.levels}
         accessible
         accessibilityLabel={`${t.moodMixTitle}: ${shown.map((e) => `${t.emotion[e.key]} ${pct(e.score / shownTotal)}`).join(', ')}`}>
@@ -389,7 +388,7 @@ export default function Result() {
             </View>
           );
         })}
-      </View>}
+      </View>
 
       {/* the outfit */}
       <Panel padded={false} style={styles.outfit}>
@@ -651,7 +650,7 @@ export default function Result() {
             {error}
           </Txt>
         )}
-        {felt && <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />}
+        <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
         <Pressable accessibilityRole="button" onPress={removeThis} style={styles.deleteLink}>
           <Feather name="trash-2" size={14} color={C.muted} />
           <Txt v="small" color={C.muted} style={{ textDecorationLine: 'underline' }}>

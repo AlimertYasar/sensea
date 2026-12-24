@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import {
   addPage, canShare, copyOf, feedQuery, marked, outfitOf, relaxed, savedCopy, saveChange, shareDraft, sharedPhoto, shareFromCopy, startFilter,
-  toggled, wearChange, withOwnFeeling, wornToday,
+  toggled, wearChange, wornToday,
 } from '../src/lib/discover.ts';
 import { allOutfits, dayDominant, facets, feelingEntries, groupByDay, hasFeeling, isSaved, outfitHref } from '../src/lib/journal.ts';
 
@@ -132,14 +132,4 @@ test('a saved copy moves to today when worn, and is still saved when that is tak
   assert.deepEqual(l.map((e) => [e.discover.kind, isSaved(e, 0)]), [['saved', true]]);
   assert.equal(groupByDay(l).size, 0);
   assert.equal(savedCopy(l, 's1')?.id, 'new');
-});
-
-test('the user’s own feeling is optional and can be taken back', () => {
-  const e = copyOf(share(), 'wear', G, 'n', 1);
-  const felt = withOwnFeeling(e, 'tired');
-  assert.equal(hasFeeling(felt), true);
-  assert.equal(felt.rec.dominant, 'tired');
-  assert.equal(hasFeeling(withOwnFeeling(felt, 'tired')), false);
-  assert.equal(shareFromCopy(felt).emotions[0].key, 'calm'); // the page still shows the sharer's
-  assert.equal(withOwnFeeling(copyOf(share(), 'saved', G, 'n', 1), 'sad').discover.felt, undefined);
 });

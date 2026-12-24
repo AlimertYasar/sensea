@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -8,13 +8,12 @@ import { SharedBoard } from '@/components/DiscoverCard';
 import { LookGallery } from '@/components/LookGallery';
 import { MoodLight } from '@/components/MoodLight';
 import { ShareReportSheet } from '@/components/ReportSheet';
-import { Button, Chip, GlowDot, IconButton, Panel, Screen, tap, TopBar, Txt } from '@/components/ui';
+import { Button, GlowDot, IconButton, Panel, Screen, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, discoverShare } from '@/lib/api';
-import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
-import { outfitOf, savedCopy, shareFromCopy, withOwnFeeling, wornToday, type Share } from '@/lib/discover';
-import { block, letGo, like, putShare, remix, removeShare, save, showLess, useDiscover, wear } from '@/lib/discoverStore';
+import { EMOTION_COLOR } from '@/lib/catalog';
+import { outfitOf, savedCopy, shareFromCopy, wornToday, type Share } from '@/lib/discover';
+import { block, letGo, like, putShare, removeShare, save, showLess, useDiscover, wear } from '@/lib/discoverStore';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { hasFeeling } from '@/lib/journal';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { goBack } from '@/lib/openTab';
 import { useStore } from '@/lib/store';
@@ -41,7 +40,7 @@ export default function SharedOutfit() {
   const { id, e } = useLocalSearchParams<{ id: string; e?: string }>();
   const cached = useDiscover((d) => d.shares[id]);
   const entries = useStore((s) => s.entries);
-  const copy = useMemo(() => entries.find((x) => x.id === e && x.discover) ?? entries.find((x) => x.discover?.id === id && x.discover.kind !== 'remix'), [entries, e, id]);
+  const copy = useMemo(() => entries.find((x) => x.id === e && x.discover) ?? entries.find((x) => x.discover?.id === id), [entries, e, id]);
   const [state, setState] = useState<State>(cached ? 'ready' : 'loading');
   const [round, setRound] = useState(0);
 
@@ -98,14 +97,11 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
   const t = useT();
   const locale = useLocale();
   const { width } = useWindowDimensions();
-  const tier = useStore((st) => st.tier);
-  const wardrobeN = useStore((st) => st.wardrobe.length);
   const entries = useStore((st) => st.entries);
-  const applyCopy = useStore((st) => st.applyCopy);
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [busy, setBusy] = useState<'remix' | 'wear' | null>(null);
-  const [note, setNote] = useState<{ at: 'top' | 'wear' | 'remix'; text: string; bad?: boolean } | null>(null);
+  const [busy, setBusy] = useState<'save' | 'wear' | null>(null);
+  const [note, setNote] = useState<{ at: 'top' | 'actions'; text: string; bad?: boolean } | null>(null);
 
   const lead = s.emotions[0]?.key ?? 'calm';
   const today = wornToday(entries, s.id);
@@ -114,7 +110,7 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
   const pieces = wornOrder(s.items);
   const boardW = Math.min(width, 640) - S.gutter * 2;
   const lightH = 120;
-  const fail = (at: 'top' | 'wear' | 'remix') => setNote({ at, text: t.errGeneric, bad: true });
+  const fail = (at: 'top' | 'actions') => setNote({ at, text: t.errGeneric, bad: true });
   const away = () => goBack('/discover');
 
   const doSave = async () => {
@@ -129,12 +125,15 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
       }
       return;
     }
+    setBusy('save');
     try {
       const on = !saved;
       await save(s, on, t.garment);
-      if (on) setNote({ at: 'top', text: t.discoverSaveNote });
+      if (on) setNote({ at: 'actions', text: t.discoverSaveNote });
     } catch {
-      fail('top');
+      fail('actions');
+    } finally {
+      setBusy(null);
     }
   };
   const doWear = async () => {
@@ -143,30 +142,13 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
     try {
       const on = !today;
       await wear(s, on, t.garment);
-      if (on) setNote({ at: 'wear', text: t.discoverWearNote });
+      if (on) setNote({ at: 'actions', text: t.discoverWearNote });
     } catch {
-      fail('wear');
+      fail('actions');
     } finally {
       setBusy(null);
     }
   };
-  const doRemix = async () => {
-    setNote(null);
-    if (tier !== 'plus') return router.push('/paywall');
-    if (!wardrobeN) return setNote({ at: 'remix', text: t.discoverRemixEmpty });
-    setBusy('remix');
-    try {
-      const id = await remix(s, locale);
-      router.push({ pathname: '/result/[id]', params: { id } });
-    } catch (e) {
-      const code = e instanceof ApiError ? e.code : 'server';
-      if (code === 'plus') router.push('/paywall');
-      else setNote({ at: 'remix', bad: true, text: code === 'REMIX_FAILED' ? t.discoverRemixFail : code === 'daily' ? t.errDaily : code === 'network' ? t.errNetwork : t.errGeneric });
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const items: { icon: keyof typeof Feather.glyphMap; label: string; press: () => void }[] = s.mine
     ? [
         {
@@ -204,23 +186,7 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
       <TopBar
         onBack={away}
         right={
-          <>
-            {!s.mine && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={saved ? t.discoverSaved : t.discoverSave}
-                accessibilityState={{ selected: saved }}
-                aria-pressed={saved}
-                onPress={() => {
-                  tap();
-                  void doSave();
-                }}
-                style={({ pressed }) => [styles.icon, pressed && { opacity: 0.6 }]}>
-                <Feather name="bookmark" size={22} color={saved ? C.accent : C.ink} />
-              </Pressable>
-            )}
-            {!offline && <IconButton icon="more-horizontal" label={t.more} onPress={() => setMenu(!menu)} />}
-          </>
+          offline ? undefined : <IconButton icon="more-horizontal" label={t.more} onPress={() => setMenu(!menu)} />
         }
       />
       {menu && (
@@ -302,47 +268,29 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
       )}
 
       {!s.mine && !offline && (
-        <>
-          <Button
-            label={today ? t.discoverWearing : t.discoverWear}
-            icon={today ? 'check' : undefined}
-            kind={today ? 'ghost' : 'primary'}
-            loading={busy === 'wear'}
-            onPress={doWear}
-            style={{ marginTop: S.md }}
-          />
-          {note?.at === 'wear' && (
-            <Txt v="small" color={note.bad ? C.danger : C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-              {note.text}
-            </Txt>
-          )}
-        </>
+        <Button
+          label={today ? t.discoverWearing : t.discoverWear}
+          icon={today ? 'check' : undefined}
+          kind={today ? 'ghost' : 'primary'}
+          loading={busy === 'wear'}
+          onPress={doWear}
+          style={{ marginTop: S.md }}
+        />
       )}
-      {today && (
-        <View style={{ marginTop: S.lg }}>
-          <Txt v="smallSemi" color={C.muted}>
-            {t.discoverFelt}
-          </Txt>
-          <View style={styles.felt}>
-            {EMOTIONS.map((k) => (
-              <Chip
-                key={k}
-                label={t.emotion[k]}
-                dot={EMOTION_COLOR[k]}
-                selected={hasFeeling(today) && today.rec.dominant === k}
-                onPress={() => applyCopy({ patch: withOwnFeeling(today, k) })}
-              />
-            ))}
-          </View>
-        </View>
+      {!s.mine && (!offline || saved) && (
+        <Button
+          label={saved ? t.discoverFaved : t.discoverFave}
+          icon={saved ? 'check' : 'bookmark'}
+          kind="ghost"
+          loading={busy === 'save'}
+          onPress={doSave}
+          style={{ marginTop: S.md }}
+        />
       )}
-      {!s.mine && !offline && (
-        <>
-          <Button label={t.discoverRemix} kind="ghost" icon={tier === 'plus' ? undefined : 'lock'} loading={busy === 'remix'} onPress={doRemix} style={{ marginTop: S.md }} />
-          <Txt v="small" color={note?.at === 'remix' && note.bad ? C.danger : C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-            {note?.at === 'remix' ? note.text : t.discoverRemixHint}
-          </Txt>
-        </>
+      {note?.at === 'actions' && (
+        <Txt v="small" color={note.bad ? C.danger : C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
+          {note.text}
+        </Txt>
       )}
 
       <Txt v="h2" accessibilityRole="header" style={{ marginTop: S.xxl, marginBottom: S.md }}>
@@ -370,7 +318,6 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     menu: { position: 'absolute', right: S.gutter, top: 60, zIndex: 10, minWidth: 240, paddingVertical: S.xs },
     menuItem: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48, paddingHorizontal: S.lg },
     menuRule: { borderTopWidth: 1, borderTopColor: C.rule },
@@ -380,7 +327,6 @@ const useStyles = makeStyles((C) =>
     tag: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: R.pill, borderWidth: 1, borderColor: C.rule },
     counts: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: S.md, marginTop: S.md },
     like: { flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 44 },
-    felt: { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, marginTop: S.sm },
     piece: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.rule },
     cap: { width: 36, height: 36, borderRadius: 999, overflow: 'hidden', ...lit(C, 'part'), borderTopWidth: 0 },
   }),

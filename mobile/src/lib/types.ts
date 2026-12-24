@@ -89,10 +89,10 @@ export interface Entry {
   /** wardrobe pieces tried on a model: an outfit without a feeling (left out of the journal, see `feelingEntries`) */
   tryon?: { pieces: TryonVerdict[] };
   /**
-   * came from Discover: a saved copy, an outfit they'll wear that day, or one rebuilt from their wardrobe.
-   * It has no feeling of the user's (`mood` is the sharer's) unless they picked one themselves (`felt`).
+   * came from Discover: a saved copy, or an outfit they'll wear that day. It has no feeling of the user's
+   * (`rec.dominant` is the sharer's).
    */
-  discover?: { id: string; kind: 'saved' | 'wear' | 'remix'; mood: EmotionKey; felt?: boolean };
+  discover?: { id: string; kind: 'saved' | 'wear' };
   published?: Record<number, string>; // outfit index -> its id in Discover
   trial?: boolean; // made as a guest before sign-up; moves to the account with the first sync
   asked?: boolean; // the evening "how was it?" question was answered or skipped

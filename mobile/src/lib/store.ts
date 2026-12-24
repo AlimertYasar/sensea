@@ -21,7 +21,6 @@ export interface Profile {
       null = an account from before them (never forced; Bugün shows a card instead) */
   tasteDone: boolean | null;
   /** the "Find your style" card on Bugün was closed */
-  tasteCardHidden: boolean;
   locale: Locale | null; // null = follow device
   useWeather: boolean;
   /** location permission was asked on this device (asked on the first outfit, not during the welcome steps) */
@@ -118,7 +117,6 @@ export const DEFAULT_PROFILE: Profile = {
   styleWeights: null,
   fitPref: { top: null, bottom: null },
   tasteDone: null,
-  tasteCardHidden: false,
   locale: null,
   useWeather: true, // on by default; the first outfit asks for location and turns it off if refused
   locationAsked: false,
@@ -316,7 +314,6 @@ export const useStore = create<State>()(
           styleWeights: null,
           fitPref: { top: null, bottom: null },
           tasteDone: null,
-          tasteCardHidden: false,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
           ...(persisted?.profile ?? {}),

@@ -1,6 +1,6 @@
 // Keşfet (Discover): pure logic (no React Native imports), so it can be tested with `node --test`.
 // What may be shared, what is sent, the feed's pages and filters, and the copies kept in the user's own outfits.
-import { hasFeeling, isOwnPiece, isSaved, withFeedback } from './journal.ts'; // with its ending: `node --test` needs it
+import { isOwnPiece, isSaved, withFeedback } from './journal.ts'; // with its ending: `node --test` needs it
 import type { EmotionKey, Entry, Fit, Locale, Occasion, Outfit, OutfitItem, Slot, Style, Weather } from './types';
 
 export interface SharedItem {
@@ -217,7 +217,7 @@ export function copyOf(s: Share, kind: 'saved' | 'wear', garment: Record<string,
     style: s.styles[0] ?? 'casual',
     ...(s.weather ? { weather: s.weather } : {}),
     favorite: null,
-    discover: { id: s.id, kind, mood },
+    discover: { id: s.id, kind },
     rec: {
       id,
       source: 'ai',
@@ -236,7 +236,7 @@ export function copyOf(s: Share, kind: 'saved' | 'wear', garment: Record<string,
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
 export const savedCopy = (entries: Entry[], shareId: string) =>
-  entries.find((e) => e.discover?.id === shareId && e.discover.kind !== 'remix' && isSaved(e, 0));
+  entries.find((e) => e.discover?.id === shareId && isSaved(e, 0));
 export const wornToday = (entries: Entry[], shareId: string, now = Date.now()) =>
   entries.find((e) => e.discover?.id === shareId && e.discover.kind === 'wear' && sameDay(e.createdAt, now));
 
@@ -261,25 +261,12 @@ export function wearChange(entries: Entry[], s: Share, on: boolean, garment: Rec
   const today = wornToday(entries, s.id, now);
   if (!on) {
     if (!today) return {};
-    return isSaved(today, 0) ? { patch: unfelt({ ...today, discover: { ...today.discover!, kind: 'saved' } }) } : { remove: today.id };
+    return isSaved(today, 0) ? { patch: { ...today, discover: { ...today.discover!, kind: 'saved' } } } : { remove: today.id };
   }
   if (today) return {};
   const saved = entries.find((e) => e.discover?.id === s.id && e.discover.kind === 'saved');
   const fresh = { ...copyOf(s, 'wear', garment, id, now), ...(saved?.renders ? { renders: saved.renders, pieces: saved.pieces } : {}) };
   return saved ? { add: withFeedback(fresh, 0, 'like'), remove: saved.id } : { add: fresh };
-}
-
-const unfelt = (e: Entry): Entry => ({
-  ...e,
-  discover: { ...e.discover!, felt: undefined },
-  rec: { ...e.rec, dominant: e.discover!.mood, emotions: [] },
-});
-
-/** "How do you feel today?" on an outfit they'll wear: optional, and pressed again it is taken back. */
-export function withOwnFeeling(e: Entry, k: EmotionKey): Entry {
-  if (!e.discover || e.discover.kind !== 'wear') return e;
-  if (hasFeeling(e) && e.rec.dominant === k) return unfelt(e);
-  return { ...e, discover: { ...e.discover, felt: true }, rec: { ...e.rec, dominant: k, emotions: [{ key: k, score: 1 }] } };
 }
 
 /** The shared outfit from the copy on this device, when it can no longer be read from the server. */
@@ -291,7 +278,7 @@ export function shareFromCopy(e: Entry): Share {
     title: o.title,
     author: null,
     mine: false,
-    emotions: [{ key: e.discover!.mood, score: 1 }],
+    emotions: [{ key: e.rec.dominant, score: 1 }],
     styles: [e.style],
     occasion: e.occasion,
     fit: 'unisex',

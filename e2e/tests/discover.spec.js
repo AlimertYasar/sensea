@@ -60,8 +60,9 @@ test('paylaş, başka hesapla bul, beğen, kaydet, giy: sayılar paylaşana dön
   await expect(text(p, 'Anonim paylaşıldı')).toBeVisible();
   await btn(p, /^Beğen, 0/).click();
   await expect(btn(p, /^Beğen, 1/)).toHaveAttribute('aria-pressed', 'true');
-  await btn(p, 'Kaydet', { exact: true }).click();
+  await btn(p, 'Favorilerime ekle').click();
   await expect(text(p, 'Kombinlerim > Kaydedilenler’e eklendi.')).toBeVisible();
+  await expect(btn(p, 'Favorilerinde')).toBeVisible();
   await btn(p, 'Bunu giyeceğim').click();
   await expect(text(p, 'Günlüğünde bugüne eklendi.')).toBeVisible();
   await expect(text(p, '1 kişi bunu giyecek')).toBeVisible();
@@ -80,18 +81,6 @@ test('paylaş, başka hesapla bul, beğen, kaydet, giy: sayılar paylaşana dön
   await btn(page, `Paylaşımı kaldır: ${title}`).click();
   await expect(text(page, title)).toHaveCount(0);
   expect((await saved(page)).entries[0].published).toEqual({});
-});
-
-test('kendi duygun isteğe bağlı: seçince günlükte renk olur', async ({ page }) => {
-  const title = word();
-  const id = await put(await register(), title);
-  await seed(page, { user: await register() });
-  await open(page, `/discover/${id}`);
-  await btn(page, 'Bunu giyeceğim').click();
-  await btn(page, 'Yorgun', { exact: true }).click();
-  await expect.poll(async () => (await saved(page)).entries[0]?.rec.dominant).toBe('tired');
-  await open(page, '/journal');
-  await expect(text(page, 'Duygu kaydı')).toBeVisible();
 });
 
 test('model üzerinde deneme paylaşılamaz, gardırop parçası fotoğrafsız gider', async ({ page }) => {
@@ -166,27 +155,6 @@ test('daha az göster, engelle ve bildir; üç bildirimde gizlenir', async ({ pa
   await expect(text(page, named.account.name)).toBeVisible();
   await btn(page, 'Engeli kaldır').click();
   await expect(text(page, named.account.name)).toHaveCount(0);
-});
-
-test('gardırobumla kur: Plus’ta kendi parçalarından yeni kombin', async ({ page }) => {
-  const id = await put(await register(), word());
-  const user = await register({ tier: 'plus' });
-  const wardrobe = [piece({ type: 'shirt', name: 'Krem gömleğim', color_hex: '#E9DCC3' }), piece({ slot: 'bottom', type: 'trousers', name: 'Yeşil pantolonum', color_hex: '#3B4A3F' })];
-  await seed(page, { user, wardrobe });
-  await open(page, `/discover/${id}`);
-  await btn(page, 'Gardırobumla kur').click();
-  await page.waitForURL(/\/result\//);
-  await expect(text(page, 'Krem gömleğim')).toBeVisible();
-  await expect(text(page, 'Keşfet’ten')).toBeVisible();
-  await expect(btn(page, 'Keşfet’te paylaş')).toHaveCount(0);
-});
-
-test('ücretsiz planda gardırobumla kur abonelik ekranını açar', async ({ page }) => {
-  const id = await put(await register(), word());
-  await seed(page, { user: await register() });
-  await open(page, `/discover/${id}`);
-  await btn(page, 'Gardırobumla kur').click();
-  await page.waitForURL(/\/paywall/);
 });
 
 test('panel: bildirilen paylaşım kaldırılır, kişi men edilir', async ({ page }) => {

@@ -411,28 +411,6 @@ def test_filters_and_pages_over_http(monkeypatch):
     assert empty["shares"] == [] and empty["relax"] == [{"drop": "emotions", "n": 3}]
 
 
-# ---------------------------------------------------------------- with my wardrobe
-def closet():
-    return [{"id": "w1", "slot": "top", "type": "knit", "name": "Kırmızı kazağım", "color_hex": "#A83A2A", "warmth": "warm"},
-            {"id": "w2", "slot": "top", "type": "knit", "name": "Yeşil kazağım", "color_hex": "#2A8A4A", "warmth": "warm"},
-            {"id": "w3", "slot": "bottom", "type": "jeans", "name": "Kotum", "color_hex": "#30496A"}]
-
-
-def test_remix_uses_own_clothes_and_the_daily_outfits():
-    h, _ = user()
-    sid = shared(h)
-    a, uid = user()
-    body = {"wardrobe": closet(), "locale": "tr", "fit": "womenswear", "weather": {"temp_c": 9, "condition": "cloudy"}}
-    assert post(a, f"{sid}/remix", body).status_code == 402
-    r = client.post(f"/v1/discover/{sid}/remix", json=body, headers={**a, "X-Dev-Tier": "plus"})
-    assert r.status_code == 200, r.text
-    items = r.json()["outfits"][0]["items"]
-    assert {"w1", "w3"} <= {i["wardrobe_id"] for i in items} and "w2" not in {i["wardrobe_id"] for i in items}
-    assert any(i["slot"] == "shoes" and i["source"] == "ai" for i in items)
-    assert asyncio.run(main.usage().used(f"u:{uid}", "recommend_day")) == 1
-    assert client.post(f"/v1/discover/{sid}/remix", json={**body, "wardrobe": []}, headers={**a, "X-Dev-Tier": "plus"}).status_code == 422
-
-
 # ---------------------------------------------------------------- R2
 def test_r2_requests_are_signed():
     import httpx

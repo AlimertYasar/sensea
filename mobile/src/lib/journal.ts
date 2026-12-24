@@ -8,7 +8,7 @@ export const dayKey = (ts: number) => {
 };
 
 /** Does this entry record the user's own feeling? Not a wardrobe try-on, nor an outfit from Discover (unless they said how they feel). */
-export const hasFeeling = (e: Pick<Entry, 'tryon' | 'discover'>) => !e.tryon && (!e.discover || !!e.discover.felt);
+export const hasFeeling = (e: Pick<Entry, 'tryon' | 'discover'>) => !e.tryon && !e.discover;
 export const feelingEntries = <E extends Pick<Entry, 'tryon' | 'discover'>>(entries: E[]): E[] => entries.filter(hasFeeling);
 
 /** What the calendar shows: every feeling, and the Discover outfits they said they'd wear that day. */
@@ -138,7 +138,7 @@ export function allOutfits(entries: Entry[]): OutfitRef[] {
 
 /** The screen that shows an outfit: the result, the try-on, or the Discover page it was copied from. */
 export const outfitHref = (r: OutfitRef) =>
-  r.entry.discover && r.entry.discover.kind !== 'remix'
+  r.entry.discover
     ? ({ pathname: '/discover/[id]', params: { id: r.entry.discover.id, e: r.entry.id } } as const)
     : r.entry.tryon
     ? ({ pathname: '/wardrobe/try', params: { id: r.entry.id } } as const)
