@@ -87,3 +87,26 @@ test('dokunma alanları en az 36 piksel', async ({ page }) => {
     expect(small, url).toEqual([]);
   }
 });
+
+// the owner's phone, 2026-12-24: the summary faded into the page, the outfit was below the first screen, and Ö lost its dots
+for (const [device, viewport] of Object.entries(SIZES))
+  test(`sonuç: özet koyu zeminde, parçalar ilk ekranda, başlıklar kesilmiyor (${device})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const user = await register();
+    const e = await entryFor(user);
+    e.rec.mood_summary = 'Kendinden emin olduğun belli; bu özgüven bugün işinde de seninle olsun, akşam da böyle sürsün.';
+    await seed(page, { user, entries: [e] });
+    await open(page, `/result/${e.id}`);
+    const summary = await page.getByText(e.rec.mood_summary).filter({ visible: true }).boundingBox();
+    const night = await page.locator('canvas').filter({ visible: true }).first().boundingBox();
+    expect(summary.y + summary.height).toBeLessThanOrEqual(night.y + night.height - 56);
+    const title = await page.getByText(e.rec.outfits[0].title).filter({ visible: true }).first().boundingBox();
+    expect(title.y + title.height).toBeLessThan(viewport.height * 0.6);
+    for (const url of [`/result/${e.id}`, '/journal', '/saved', '/settings/help']) {
+      await open(page, url);
+      const tight = await page.getByRole('heading').filter({ visible: true }).evaluateAll((all) =>
+        all.map((h) => [h.innerText, parseFloat(getComputedStyle(h).lineHeight) / parseFloat(getComputedStyle(h).fontSize)]).filter(([, ratio]) => ratio < 1.22),
+      );
+      expect(tight, url).toEqual([]);
+    }
+  });

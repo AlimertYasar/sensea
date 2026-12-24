@@ -198,16 +198,17 @@ export const F = {
   brand: 'NunitoSans_800ExtraBold', // only the SENSEA wordmark
 } as const;
 
-// Instrument Sans for headings (400; small headings 500), tracking -0.035em, tight leading; Figtree for text.
+// Instrument Sans for headings (400; small headings 500), tracking -0.035em; Figtree for text.
 const track = (size: number) => Math.round(size * -0.035 * 100) / 100;
 
 // Type scale (size / line height). Use these through <Txt v="..."> rather than raw font sizes.
+// Instrument Sans needs a line height of at least 1.22 x its size: tighter lines cut the dots of Ö, Ü and İ off on the iPhone.
 export const T = {
-  mood: { fontFamily: F.display, fontSize: 64, lineHeight: 68, letterSpacing: track(64) },
-  moodLg: { fontFamily: F.display, fontSize: 72, lineHeight: 76, letterSpacing: track(72) },
-  display: { fontFamily: F.display, fontSize: 40, lineHeight: 43, letterSpacing: track(40) },
-  h1: { fontFamily: F.display, fontSize: 30, lineHeight: 33, letterSpacing: track(30) },
-  h2: { fontFamily: F.display, fontSize: 22, lineHeight: 26, letterSpacing: track(22) },
+  mood: { fontFamily: F.display, fontSize: 64, lineHeight: 79, letterSpacing: track(64) },
+  feeling: { fontFamily: F.display, fontSize: 44, lineHeight: 55, letterSpacing: track(44) },
+  display: { fontFamily: F.display, fontSize: 40, lineHeight: 49, letterSpacing: track(40) },
+  h1: { fontFamily: F.display, fontSize: 30, lineHeight: 37, letterSpacing: track(30) },
+  h2: { fontFamily: F.display, fontSize: 22, lineHeight: 27, letterSpacing: track(22) },
   h3: { fontFamily: F.displayMed, fontSize: 17, lineHeight: 22, letterSpacing: track(17) * 0.6 },
   title: { fontFamily: F.display, fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
   lead: { fontFamily: F.display, fontSize: 19, lineHeight: 26, letterSpacing: -0.35 },
@@ -228,7 +229,7 @@ export const T = {
  */
 export const MAX_SCALE: Record<keyof typeof T, number> = {
   mood: 1.15,
-  moodLg: 1.1,
+  feeling: 1.25,
   display: 1.3,
   h1: 1.35,
   h2: 1.45,

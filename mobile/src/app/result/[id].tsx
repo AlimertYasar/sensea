@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartButton } from '@/components/HeartButton';
@@ -13,7 +13,7 @@ import { PublishSheet } from '@/components/PublishSheet';
 import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
 import { MoodLight } from '@/components/MoodLight';
-import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt } from '@/components/ui';
+import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt, useTextScale } from '@/components/ui';
 import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
@@ -27,7 +27,7 @@ import { goBack } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
-import { lit, makeStyles, rimOf, R, S, useColors } from '@/lib/theme';
+import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
@@ -60,8 +60,8 @@ export default function Result() {
   const [menu, setMenu] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [reporting, setReporting] = useState<'image' | 'text' | null>(null);
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const textScale = Math.min(useTextScale(), MAX_SCALE.smallSemi);
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
   const tier = useStore((s) => s.tier);
@@ -81,6 +81,8 @@ export default function Result() {
   }, []);
 
   const [showDraw, setShowDraw] = useState(false);
+  // the night is as tall as its text: a longer summary makes it taller
+  const [heroH, setHeroH] = useState(insets.top + 280);
 
   if (entry?.tryon) return <Redirect href={{ pathname: '/wardrobe/try', params: { id: entry.id } }} />;
   if (entry?.discover) return <Redirect href={{ pathname: '/discover/[id]', params: { id: entry.discover.id, e: entry.id } }} />;
@@ -265,7 +267,6 @@ export default function Result() {
   };
 
   const moodsHere = moodsOf(rec.emotions);
-  const heroH = insets.top + (width >= 420 ? 470 : 440);
   const isToday = new Date(entry.createdAt).toDateString() === new Date().toDateString();
   const dateText = new Date(entry.createdAt).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
   // the reasoning: its first sentence large, the rest as plain text
@@ -301,8 +302,8 @@ export default function Result() {
   return (
     <Screen edges={['bottom']} nightHeight={heroH}>
       {/* the night: today's feelings as light, the feeling's name under it */}
-      <View style={[styles.hero, { height: heroH }]}>
-        <MoodLight moods={moodsHere} seed={seedOf(entry.id)} horizon={0.42} height={heroH} fadeTo={C.paper} style={StyleSheet.absoluteFill} />
+      <View style={styles.hero} onLayout={(e) => setHeroH(Math.round(e.nativeEvent.layout.height))}>
+        <MoodLight moods={moodsHere} seed={seedOf(entry.id)} horizon={0.3} height={heroH} fadeTo={C.paper} solid={1 - HERO_FADE / heroH} style={StyleSheet.absoluteFill} />
         <TopBar
           tint={C.nightInk}
           style={{ marginTop: insets.top }}
@@ -317,11 +318,11 @@ export default function Result() {
           <Txt v="smallSemi" color={C.nightMuted}>
             {fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText })}
           </Txt>
-          <Txt v={width >= 420 ? 'moodLg' : 'mood'} color={C.nightInk} accessibilityRole="header" numberOfLines={1} style={styles.moodName}>
+          <Txt v="feeling" color={C.nightInk} accessibilityRole="header" numberOfLines={1}>
             {t.emotion[rec.dominant]}
           </Txt>
           {!!rec.mood_summary && (
-            <Txt v="body" color={C.nightMuted} style={styles.summary} numberOfLines={3}>
+            <Txt v="body" color={C.nightInk} style={styles.summary} numberOfLines={3}>
               {rec.mood_summary}
             </Txt>
           )}
@@ -378,12 +379,9 @@ export default function Result() {
           const v = Math.round((e.score / shownTotal) * 100);
           return (
             <View key={e.key} style={styles.level}>
-              <View style={styles.levelHead}>
-                <Txt v="title" style={{ flex: 1 }}>
-                  {t.emotion[e.key]}
-                </Txt>
-                <Txt v="h2">{v}</Txt>
-              </View>
+              <Txt v="smallSemi" style={{ width: LEVEL_NAME * textScale }}>
+                {t.emotion[e.key]}
+              </Txt>
               <View style={styles.slot}>
                 <View
                   style={[
@@ -392,6 +390,9 @@ export default function Result() {
                   ]}
                 />
               </View>
+              <Txt v="smallSemi" style={styles.levelNumber}>
+                {v}
+              </Txt>
             </View>
           );
         })}
@@ -407,11 +408,11 @@ export default function Result() {
               onChange={(k) => setIdx(Number(k))}
             />
           )}
-          <Txt v="h1" style={{ marginTop: rec.outfits.length > 1 ? S.lg : 0 }}>
+          <Txt v="h2" style={{ marginTop: rec.outfits.length > 1 ? S.md : 0 }}>
             {outfit.title}
           </Txt>
           {!!outfit.vibe && (
-            <Txt v="body" color={C.muted} style={{ marginTop: S.xs }}>
+            <Txt v="small" color={C.muted}>
               {outfit.vibe}
             </Txt>
           )}
@@ -481,7 +482,7 @@ export default function Result() {
 
       {/* the pieces: a colour cap, name and colour, and a small "Swap" pill */}
       <View style={styles.section}>
-        <Txt v="h2" accessibilityRole="header" style={{ marginBottom: S.md }}>
+        <Txt v="h2" accessibilityRole="header" style={{ marginBottom: S.sm }}>
           {t.piecesTitle}
         </Txt>
         {wornOrder(outfit.items).map((it) => [it, outfit.items.indexOf(it)] as const).map(([it, ii]) => (
@@ -490,7 +491,7 @@ export default function Result() {
               <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Txt v="title" numberOfLines={2}>
+              <Txt v="bodySemi" numberOfLines={2}>
                 {it.name}
               </Txt>
               <Txt v="small" color={C.muted} numberOfLines={1}>
@@ -550,12 +551,12 @@ export default function Result() {
           {t.why}
         </Txt>
         {!!whyLead && (
-          <Txt v="lead" style={{ marginTop: S.md }}>
+          <Txt v="title" style={{ marginTop: S.sm }}>
             {whyLead}
           </Txt>
         )}
         {whyRest.map((p, i) => (
-          <Txt key={i} v="body" color={C.muted} style={{ marginTop: S.md }}>
+          <Txt key={i} v="small" color={C.ink2} style={{ marginTop: S.sm }}>
             {p}
           </Txt>
         ))}
@@ -689,6 +690,11 @@ const SOURCES = [
   },
 ];
 
+/** How much of the bottom of the night melts into the page; no text stands on it. */
+const HERO_FADE = 56;
+/** Width of a feeling's name in the mix (the longest is "Heyecanlı"), so all bars start at the same place. */
+const LEVEL_NAME = 84;
+
 /** Calls `run` once when it first appears. */
 function RunOnce({ run }: { run: () => void }) {
   const first = useRef(run);
@@ -702,17 +708,16 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     header: { flexDirection: 'row', justifyContent: 'space-between', marginTop: S.sm },
     hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, overflow: 'hidden' },
-    heroBody: { flex: 1, justifyContent: 'flex-end', paddingBottom: S.xxxl + S.md },
-    moodName: { marginTop: S.xs },
-    summary: { marginTop: S.sm, maxWidth: 320 },
+    heroBody: { paddingTop: 44, paddingBottom: HERO_FADE + S.xs },
+    summary: { marginTop: 2, maxWidth: 360 },
     menu: { position: 'absolute', right: S.gutter, zIndex: 10, minWidth: 220, paddingVertical: S.xs },
     menuItem: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48, paddingHorizontal: S.lg },
     menuRule: { borderTopWidth: 1, borderTopColor: C.rule },
     support: { marginTop: S.lg },
-    levels: { marginTop: S.lg },
-    level: { paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.rule },
-    levelHead: { flexDirection: 'row', alignItems: 'flex-end', gap: S.md, marginBottom: S.sm },
-    slot: { height: 6, borderRadius: R.pill, backgroundColor: C.paper3, borderWidth: 1, borderColor: C.rule, overflow: 'visible' },
+    levels: { marginTop: S.xs, gap: S.xs },
+    level: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 24 },
+    levelNumber: { minWidth: 24, textAlign: 'right' },
+    slot: { flex: 1, height: 6, borderRadius: R.pill, backgroundColor: C.paper3, borderWidth: 1, borderColor: C.rule, overflow: 'visible' },
     fill: {
       height: '100%',
       borderRadius: R.pill,
@@ -720,24 +725,24 @@ const useStyles = makeStyles((C) =>
       shadowRadius: 8,
       shadowOffset: { width: 0, height: 0 },
     },
-    outfit: { marginTop: S.xl, overflow: 'hidden' },
-    outfitTop: { padding: S.lg },
+    outfit: { marginTop: S.lg, overflow: 'hidden' },
+    outfitTop: { padding: S.md, paddingHorizontal: S.lg },
     plateWrap: { marginHorizontal: S.lg, borderRadius: R.board, overflow: 'hidden' },
     offer: { marginHorizontal: S.lg, marginTop: S.md },
-    caps: { flexDirection: 'row', gap: S.sm, padding: S.lg },
-    capItem: { flex: 1, minWidth: 0, alignItems: 'center', gap: S.sm },
+    caps: { flexDirection: 'row', gap: S.sm, padding: S.lg, paddingVertical: S.md },
+    capItem: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6 },
     cap: {
       width: '100%',
       aspectRatio: 1,
-      maxWidth: 48,
+      maxWidth: 36,
       borderRadius: 999,
       overflow: 'hidden',
       ...lit(C, 'part'),
       borderTopWidth: 0,
     },
-    pieceCap: { width: 36, height: 36 },
-    section: { marginTop: S.xxl },
-    piece: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.rule },
+    pieceCap: { width: 32, height: 32 },
+    section: { marginTop: 28 },
+    piece: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.sm, borderTopWidth: 1, borderTopColor: C.rule },
     swapBusy: { width: 88, alignItems: 'center' },
     source: {
       alignSelf: 'flex-start',

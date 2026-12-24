@@ -14,6 +14,8 @@ export type MoodLightProps = {
   height: number;
   /** melt the bottom of the night into this colour (the page), as on Today and Result */
   fadeTo?: string;
+  /** with `fadeTo`: the night stays fully dark down to this fraction of the height, so text above it keeps its contrast */
+  solid?: number;
   /** false: one still frame (small cards) */
   animate?: boolean;
   /** hold the current frame for a moment (while a page is swiped over the light), then carry on from it */
