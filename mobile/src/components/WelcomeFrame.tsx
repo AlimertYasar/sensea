@@ -23,6 +23,7 @@ export function WelcomeFrame({
   hint,
   footer,
   compact,
+  stillLight,
   children,
 }: {
   /** which step this is, `of` how many; without it (the quiz) one bar shows `part` */
@@ -37,6 +38,8 @@ export function WelcomeFrame({
   footer?: React.ReactNode;
   /** a smaller title, for the quiz: the outfit is what matters */
   compact?: boolean;
+  /** the light holds still: the cards of the quiz have the phone to themselves */
+  stillLight?: boolean;
   children: React.ReactNode;
 }) {
   const C = useColors();
@@ -51,7 +54,7 @@ export function WelcomeFrame({
     <Screen edges={['bottom']} footer={footer}>
       <StatusBar style="light" />
       <View style={[styles.night, { height: heroH }]}>
-        <MoodLight moods={CALM_MOODS} seed={11} horizon={1} height={heroH} fadeTo={C.paper} style={StyleSheet.absoluteFill} />
+        <MoodLight moods={CALM_MOODS} seed={11} horizon={1} height={heroH} fadeTo={C.paper} animate={!stillLight} style={StyleSheet.absoluteFill} />
         {/* keeps the ribbons from running through the words */}
         <LinearGradient
           colors={[C.nightTop, withAlpha(C.nightTop, 0.88), withAlpha(C.nightTop, 0)]}
