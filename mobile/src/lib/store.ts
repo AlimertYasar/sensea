@@ -6,6 +6,7 @@ import { normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
 import type { CopyChange } from './discover';
+import { atHome } from './media';
 import type { Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -322,6 +323,7 @@ export const useStore = create<State>()(
           styles: persisted?.profile?.styles ?? [persisted?.profile?.style ?? 'casual'],
         },
       }),
+      merge: (persisted, current) => ({ ...current, ...atHome((persisted ?? {}) as Partial<State>) }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },
   ),

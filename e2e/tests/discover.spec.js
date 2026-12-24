@@ -5,7 +5,8 @@ import path from 'node:path';
 import { ADMIN_KEY, API, REPO } from '../lib/env.mjs';
 import { DOT, api, btn, entryFor, expect, open, piece, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
 
-const word = () => `Deneme ${randomUUID().slice(0, 8)}`;
+// letters only: seven digits in a row look like a phone number, which Discover refuses
+const word = () => `Deneme ${randomUUID().slice(0, 8).replace(/\d/g, (d) => 'ghijklmnop'[d])}`;
 const look = (name) => `data:image/webp;base64,${fs.readFileSync(path.join(REPO, 'mobile/assets/looks', `${name}.webp`)).toString('base64')}`;
 const LOOK = fs.readdirSync(path.join(REPO, 'mobile/assets/looks')).find((f) => f.startsWith('w-')).replace('.webp', '');
 

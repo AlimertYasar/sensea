@@ -2,7 +2,6 @@ import Feather from '@expo/vector-icons/Feather';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -291,8 +290,7 @@ export default function Result() {
   );
 
   return (
-    <Screen edges={['bottom']}>
-      <StatusBar style="light" />
+    <Screen edges={['bottom']} nightHeight={heroH}>
       {/* the night: today's feelings as light, the feeling's name under it */}
       <View style={[styles.hero, { height: heroH }]}>
         <MoodLight moods={moodsHere} seed={seedOf(entry.id)} horizon={0.42} height={heroH} fadeTo={C.paper} style={StyleSheet.absoluteFill} />

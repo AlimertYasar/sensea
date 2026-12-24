@@ -77,6 +77,16 @@ test('parça eklenir: ürün fotoğrafı seçilir, düzenlenir, silinir', async 
   await expect(text(page, /Henüz parça yok/)).toBeVisible();
 });
 
+test('ayakkabısı olmayan dolu gardırop boş görünmez, eksiği söylenir', async ({ page }) => {
+  const [top, knit, jean] = closet();
+  await start(page, { wardrobe: [top, knit, jean] });
+  await open(page, '/wardrobe');
+  await expect(text(page, '3 parça')).toBeVisible();
+  await expect(text(page, /Henüz parça yok/)).toHaveCount(0);
+  await btn(page, /Gardırobunda ayakkabı yok/).click();
+  await expect(btn(page, /Galeriden seç/)).toBeVisible();
+});
+
 test('fotoğraf servisi çalışmasa da parça elle eklenir', async ({ page }) => {
   await start(page);
   await open(page, '/wardrobe/add');

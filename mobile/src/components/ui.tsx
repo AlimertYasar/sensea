@@ -1,8 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useScrollToTop } from 'expo-router';
-import React, { useRef } from 'react';
+import { useIsFocused, useScrollToTop } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -20,10 +21,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useT } from '@/lib/i18n';
 import { goBack } from '@/lib/openTab';
+import { useKeyboardReveal } from '@/lib/useKeyboardReveal';
 import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, rimOf, useColors, type Palette } from '@/lib/theme';
 
 export function tap() {
@@ -64,6 +66,9 @@ export function Screen({
   edges = ['top'],
   footer,
   overlay,
+  sheet,
+  nightHeight,
+  fieldRoom,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
@@ -73,20 +78,44 @@ export function Screen({
   footer?: React.ReactNode;
   /** Rendered above everything (e.g. a loading state). */
   overlay?: React.ReactNode;
+  /** Opened as a card that starts below the top of the phone (iOS "modal" screens): the keyboard covers more of it. */
+  sheet?: boolean;
+  /** The page starts with a night this tall: the clock over it is light until it is scrolled away. */
+  nightHeight?: number;
+  /** How much under the field being typed in should stay in view above the keyboard. */
+  fieldRoom?: number;
 }) {
   const C = useColors();
   const styles = useStyles();
   const scroller = useRef<ScrollViewInstance>(null);
   useScrollToTop(scroller); // tapping the open tab again
+  const reveal = useKeyboardReveal(scroller, fieldRoom);
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [height, setHeight] = useState(0);
+  const [pastNight, setPastNight] = useState(false);
   return (
-    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: C.bg }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <SafeAreaView
+      edges={edges}
+      onLayout={sheet ? (e) => setHeight(e.nativeEvent.layout.height) : undefined}
+      style={{ flex: 1, backgroundColor: C.bg }}>
+      {!!nightHeight && !pastNight && <NightStatusBar />}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={sheet && height ? Math.max(0, window.height - height) : 0}>
         {scroll ? (
           <ScrollView
             ref={scroller}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.content, footer ? { paddingBottom: 24 } : null, contentStyle]}
-            showsVerticalScrollIndicator={false}>
+            showsVerticalScrollIndicator={false}
+            {...reveal}
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              reveal?.onScroll(e);
+              if (nightHeight) setPastNight(e.nativeEvent.contentOffset.y > nightHeight - insets.top);
+            }}>
             {children}
           </ScrollView>
         ) : (
@@ -97,6 +126,14 @@ export function Screen({
       {overlay}
     </SafeAreaView>
   );
+}
+
+/**
+ * A light clock and battery over a night. Only while its screen is the open one: tabs and the pages under the open one
+ * stay mounted, and would leave the light text on their neighbours' light pages.
+ */
+export function NightStatusBar() {
+  return useIsFocused() ? <StatusBar style="light" /> : null;
 }
 
 export function Button({
