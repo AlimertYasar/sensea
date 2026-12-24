@@ -26,7 +26,7 @@ export type { MoodLightProps };
  * Capped at 30 fps, stopped while the screen is out of view or the app is in the background, a single still frame
  * when Reduce Motion is on. Hidden from screen readers: it only decorates.
  */
-export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
+export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
   const C = useColors();
   const [w, setW] = useState(0);
   const h = height;
@@ -66,7 +66,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate
   const light = (
     <Group>
       <Rect x={0} y={0} width={w} height={h}>
-        <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={sky} positions={fade ? [0, 0.78, 1] : [0, 1]} />
+        <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={sky} positions={fade ? [0, solid ?? 0.78, 1] : [0, 1]} />
       </Rect>
       <Group blendMode="plus">
         {ribbons.map((r, i) => (
@@ -94,7 +94,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, animate
             <Mask
               mask={
                 <Rect x={0} y={0} width={w} height={h}>
-                  <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={[C.nightInk, C.nightInk, 'transparent']} positions={[0, 0.66, 1]} />
+                  <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={[C.nightInk, C.nightInk, 'transparent']} positions={[0, solid ?? 0.66, 1]} />
                 </Rect>
               }>
               {light}
