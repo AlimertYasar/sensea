@@ -13,8 +13,9 @@ fast model goes first; a serious fault (missing or different garment, wrong colo
 broken body) is redrawn once by the
 stronger one. A pullover drawn as an open jacket is one too: with a T-shirt under it the model liked to open it up to show
 the shirt (Dec 2026), so the front of every top is read from its photo, and a T-shirt that a closed top hides is only
-described, not shown to the model. Smaller differences are told to the user piece by piece
-instead. Image data is never logged.
+described, not shown to the model. The same goes for a jacket with four sleeves (each arm in one, an empty one beside it).
+Colours follow the wardrobe's measured colour, not the photo's light: a brown jacket came out olive. Smaller differences are
+told to the user piece by piece instead. Image data is never logged.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ MODELS = [m.strip() for m in os.getenv("SENSEA_TRYON_MODELS", "fal-ai/flux-2/fla
           if m.strip()]
 MAX_TRIES = 2  # the first drawing and one more after a serious fault
 PHOTOS = 3  # reference photos for the pieces; the fourth is the model
-SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure"}
+SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves"}
 HIDEABLE = {"tshirt", "longsleeve", "tank"}  # no collar: a closed top leaves only the neckline to see
 UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
@@ -148,6 +149,10 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
         else:
             out.append(f"The {_name(over)} is worn over the {_name(under)}, which shows only where it naturally would "
                        "(collar, open front, hem).")
+    if upper:
+        out.append("Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, "
+                   "each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing "
+                   "draped over the shoulders.")
     return " ".join(out)
 
 
@@ -158,7 +163,7 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
     for image, group in enumerate(groups, 2):
         for side, n in zip(("Left half of image", "Right half of image") if len(group) > 1 else ("Image",), group):
             d = (details[n] if details else "").strip().rstrip(".")
-            lines.append(f"{side} {image}: the {_name(pieces[n])}" + (f" ({d})" if d else "") + ".")
+            lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}" + (f" ({d})" if d else "") + ".")
     layering = _layering(pieces, fronts)
     return (
         "Dress the person in image 1 in the garments shown in the other images, all of them at once. " + " ".join(lines)
@@ -166,7 +171,8 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
         + (f" {layering}" if layering else "")
         + " The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show "
         "under or below a garment that covers them."
-        " Reproduce each garment faithfully: exactly the colour seen in its photo (the colour words here are only rough), "
+        " Reproduce each garment faithfully: the main colour given by its hex code (the light in "
+        "the photo may tint it), "
         "same cut, closure, looseness, leg width, length, fabric, pattern, and "
         "the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, "
         "zip, lining, belt, garment or accessory that is not listed. Take only the garments "
@@ -251,7 +257,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
             report = {**report, "pieces": [{**r, "verdict": None, "broken": "none", "note": ""} if n in hidden else r
                                            for n, r in enumerate(report["pieces"])]}
             faults = _faults(report)
-            score = len(faults) + (10 if report["body"] else 0)
+            score = len(faults) + (10 if report["body"] else 0) + 5 * any(p["broken"] == "sleeves" for p in report["pieces"])
             if best is None or score < best[0]:
                 best = (score, shot, report)
             if not faults:
