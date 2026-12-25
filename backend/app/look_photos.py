@@ -53,8 +53,8 @@ def hearted(row: dict) -> bool:
 
 
 class LookPhotos:
-    def __init__(self, q, shares: discover.Discover):
-        self._raw, self._shares = q, shares  # the storage and the list of files still to delete are Discover's
+    def __init__(self, db, shares: discover.Discover):
+        self._raw, self._setup, self._shares = db.q, db.setup, shares  # the storage and the list of files still to delete are Discover's
         self._ready = False
         self._swept: float | None = None
         self.locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -65,8 +65,7 @@ class LookPhotos:
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
         if not self._ready:
-            for stmt in SCHEMA:
-                await self._raw(stmt)
+            await self._setup(SCHEMA)
             self._ready = True
         return await self._raw(sql, params)
 
@@ -152,7 +151,7 @@ _photos: LookPhotos | None = None
 def store() -> LookPhotos:
     global _photos
     if _photos is None or _photos._shares is not discover_api.store():
-        _photos = LookPhotos(main.accounts().q, discover_api.store())
+        _photos = LookPhotos(main.accounts(), discover_api.store())
     return _photos
 
 

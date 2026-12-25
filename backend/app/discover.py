@@ -204,8 +204,9 @@ def _row(r: dict) -> dict:
 
 
 class Discover:
-    def __init__(self, q, store):
-        self._raw, self.store = q, store  # q: (sql, params) -> rows, the accounts' database; store: storage.R2 / Folder / None
+    def __init__(self, db, store):
+        self._raw, self._setup = db.q, db.setup  # db: the accounts, whose database this shares
+        self.store = store  # storage.R2 / Folder / None
         self._ready = False
         self._pool: list[dict] | None = None
         self._pool_at = 0.0
@@ -213,8 +214,7 @@ class Discover:
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
         if not self._ready:
-            for stmt in SCHEMA:
-                await self._raw(stmt)
+            await self._setup(SCHEMA)
             self._ready = True
         return await self._raw(sql, params)
 
