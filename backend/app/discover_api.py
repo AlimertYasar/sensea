@@ -33,7 +33,7 @@ def store() -> Discover:
     global _discover
     if _discover is None:
         u = main.usage()
-        _discover = Discover(main.accounts().q, storage.from_env(None if u.d1 else u.path, main.PUBLIC_API_URL))
+        _discover = Discover(main.accounts(), storage.from_env(None if u.d1 else u.path, main.PUBLIC_API_URL))
     return _discover
 
 

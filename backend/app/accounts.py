@@ -205,16 +205,20 @@ class Accounts:
 
     async def _ensure(self) -> None:
         if not self._ready:
-            for stmt in SCHEMA:
-                await self.db._q(stmt)
-            for col in ADDED_COLUMNS:  # columns added after launch; "duplicate column" means it's there
-                try:
-                    await self.db._q(f"ALTER TABLE users ADD COLUMN {col}")
-                except Exception:
-                    pass
-            for stmt in LATER_SCHEMA:
-                await self.db._q(stmt)
+            await self.db.setup(SCHEMA)
+            there = {r["name"] for r in await self.db._q("SELECT name FROM pragma_table_info('users')")}
+            for col in ADDED_COLUMNS:  # columns added after launch
+                if col.split()[0] not in there:
+                    try:
+                        await self.db._q(f"ALTER TABLE users ADD COLUMN {col}")
+                    except Exception:  # "duplicate column": another request added it a moment ago
+                        pass
+            await self.db.setup(LATER_SCHEMA)
             self._ready = True
+
+    async def setup(self, stmts: list[str]) -> None:
+        await self._ensure()
+        await self.db.setup(stmts)
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
         await self._ensure()

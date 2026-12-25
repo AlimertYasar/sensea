@@ -692,10 +692,12 @@ def test_d1_storage_backend(monkeypatch):
     def handler(req: httpx.Request):
         body = _json.loads(req.content)
         calls.append((str(req.url), req.headers["authorization"]))
-        cur = db.execute(body["sql"], body["params"])
-        cols = [c[0] for c in cur.description] if cur.description else []
-        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
-        return httpx.Response(200, json={"success": True, "result": [{"results": rows, "success": True}]})
+        result = []
+        for sql in body["sql"].split(";\n"):  # D1 takes several statements at once
+            cur = db.execute(sql, body["params"])
+            cols = [c[0] for c in cur.description] if cur.description else []
+            result.append({"results": [dict(zip(cols, r)) for r in cur.fetchall()], "success": True})
+        return httpx.Response(200, json={"success": True, "result": result})
 
     monkeypatch.setenv("CF_ACCOUNT_ID", "acc")
     monkeypatch.setenv("CF_D1_DATABASE_ID", "db1")

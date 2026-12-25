@@ -166,22 +166,32 @@ class Usage:
             sql = parts[0] + "".join(("NULL" if p is None else "?") + rest for p, rest in zip(params, parts[1:]))
         params = [str(p) for p in params if p is not None]
         if self.d1:
-            url, tok = self.d1
-            r = await self._http.post(url, json={"sql": sql, "params": params},
-                                      headers={"Authorization": f"Bearer {tok}"})
-            data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-            if r.status_code != 200 or not data.get("success", False):
-                raise RuntimeError(f"D1 error {r.status_code}: {str(data.get('errors'))[:200]}")
-            return data["result"][0].get("results") or []
+            return (await self._post(sql, params))[0].get("results") or []
         with self._lock:
             cur = self._db.execute(sql, tuple(params))
             cols = [c[0] for c in cur.description] if cur.description else []
             return [dict(zip(cols, row)) for row in cur.fetchall()]
 
+    async def _post(self, sql: str, params: list[str]) -> list[dict]:
+        url, tok = self.d1
+        r = await self._http.post(url, json={"sql": sql, "params": params}, headers={"Authorization": f"Bearer {tok}"})
+        data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        if r.status_code != 200 or not data.get("success", False):
+            raise RuntimeError(f"D1 error {r.status_code}: {str(data.get('errors'))[:200]}")
+        return data["result"]
+
+    async def setup(self, stmts: list[str]) -> None:
+        """Runs table and index statements in one request. The server does this each time it wakes up, while someone
+        is waiting, and every D1 request costs a round trip."""
+        if self.d1:
+            await self._post(";\n".join(stmts), [])
+        else:
+            for stmt in stmts:
+                await self._q(stmt)
+
     async def _ensure(self) -> None:
         if not self._ready:
-            for stmt in self.SCHEMA:
-                await self._q(stmt)
+            await self.setup(self.SCHEMA)
             self._ready = True
 
     @staticmethod
