@@ -2,7 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
-import { relocateAll } from './localFiles';
+import { relocateAll, strayPictures } from './localFiles';
 
 const isWeb = Platform.OS === 'web';
 
@@ -90,5 +90,26 @@ export function deleteLocal(uri: string) {
   if (isWeb || uri.startsWith('data:')) return;
   try {
     new File(uri).delete();
+  } catch {}
+}
+
+const FOLDERS = ['wardrobe', 'renders'] as const;
+
+/** Signed out or another account: no picture of this one stays on the phone. */
+export function clearPictures() {
+  if (isWeb) return; // inline in the saved data
+  for (const name of FOLDERS) {
+    try {
+      dir(name).delete();
+    } catch {}
+  }
+}
+
+/** Once at start-up: pictures of deleted outfits and pieces, and drawings that were replaced, free their space. */
+export function sweepPictures(data: { entries: unknown[]; wardrobe: unknown[] }) {
+  if (isWeb || !(data.entries.length || data.wardrobe.length)) return; // nothing read: maybe the data couldn't be, so keep them
+  try {
+    const files = FOLDERS.flatMap((name) => dir(name).list().map((f) => `${name}/${f.name}`));
+    for (const f of strayPictures(files, data)) deleteLocal(`${Paths.document.uri.replace(/\/+$/, '')}/${f}`);
   } catch {}
 }

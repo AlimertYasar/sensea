@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -58,6 +58,8 @@ function Pool({ color, x, y, size, delay, still }: (typeof POOLS)[number] & { st
 export function DyeLoader() {
   const t = useT();
   const C = useColors();
+  // the button works while the keyboard is open (keyboardShouldPersistTaps), so nothing else closes it
+  useEffect(() => Keyboard.dismiss(), []);
   const still = useReducedMotion();
   const steps = [t.loadStep1, t.loadStep2, t.loadStep3];
   const [step, setStep] = useState(0);

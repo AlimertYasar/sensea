@@ -72,7 +72,7 @@ export default function Paywall() {
       const { url } = paysOnWeb && tier !== 'free' ? await billingPortal() : await billingCheckout(selected);
       window.location.assign(url);
     } catch (e) {
-      notify(e instanceof ApiError && e.code === 'network' ? t.errNetwork : t.errGeneric);
+      notify(e instanceof ApiError && e.code === 'network' ? t.errNetwork : t.storeError);
       setBusy(null);
     }
   };
@@ -89,7 +89,7 @@ export default function Paywall() {
       }
     } catch (e) {
       reportError(e);
-      notify(t.errGeneric);
+      notify(t.storeError);
     } finally {
       setBusy(null);
     }
@@ -106,7 +106,7 @@ export default function Paywall() {
     } catch (e) {
       track('trial_purchase_fail');
       reportError(e);
-      notify(t.errGeneric);
+      notify(t.storeError);
     } finally {
       setBusy(null);
     }
@@ -117,6 +117,9 @@ export default function Paywall() {
     try {
       const tr = await restore();
       notify(tr === 'free' ? t.restoreNone : t.restored);
+    } catch (e) {
+      reportError(e);
+      notify(t.storeError);
     } finally {
       setBusy(null);
     }

@@ -3,9 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused, useScrollToTop } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -258,6 +259,9 @@ export function Sheet({
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  useEffect(() => {
+    if (visible) Keyboard.dismiss(); // a field on the page below would keep the keyboard over the sheet
+  }, [visible]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.sheetBack, { backgroundColor: C.scrim }]}>

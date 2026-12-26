@@ -15,7 +15,7 @@ import { openQuiz } from '@/lib/quizStore';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { BUTTON_H, F, R, S, makeStyles, useColors } from '@/lib/theme';
-import { getWeather } from '@/lib/weather';
+import { askLocation } from '@/lib/weather';
 
 const STEPS = 2; // after the intro pages (step 0)
 
@@ -58,10 +58,10 @@ export default function Onboarding() {
   const toggleWeather = async (on: boolean) => {
     setNote(null);
     if (!on) return setWeather(false);
-    const w = await getWeather(true);
+    const allowed = await askLocation();
     setAskedLocation(true);
-    setWeather(!!w);
-    if (!w) setNote(t.weatherDenied);
+    setWeather(allowed);
+    if (!allowed) setNote(t.weatherDenied);
   };
 
   const toggleReminder = async (on: boolean) => {

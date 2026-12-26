@@ -383,3 +383,98 @@ def test_rc_pack_purchases_reads_consumables_only(monkeypatch):
     assert asyncio.run(ent.rc_pack_purchases("u1")) == [("r1", "sensea_products_30")]
     monkeypatch.setattr(ent, "RC_SECRET", "")
     assert asyncio.run(ent.rc_pack_purchases("u1")) == []
+
+
+# ---------------------------------------------------------------- many photos in one sitting (Dec 2026)
+def test_a_day_is_enough_for_a_whole_wardrobe_and_the_month_caps_the_attempts(monkeypatch, on):
+    assert m.LIMITS["plus"]["product_day"] == 60 and m.LIMITS["plus"]["product_try_month"] == 2 * m.LIMITS["plus"]["product_month"]
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FIRST: (500, {})})
+    _use(monkeypatch, fal)
+    monkeypatch.setitem(m.LIMITS["plus"], "product_try_month", 2)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-tries"}
+    on["check"] = Check("wrong", "ok", "ok")
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["product_failed"] is True
+    r = client.post("/v1/wardrobe/product", json=BODY, headers=h).json()
+    assert r["product_image"] and r["remaining"] == 0 and r["today"] == 58
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["detail"] == "PRODUCT_LIMIT"
+    assert client.get("/v1/me", headers=h).json()["products_left"] == 0
+    assert asyncio.run(m.usage().add_credits("prod-tries", "tx-tries", "sensea_products_30", 1))  # a bought pack still works
+    assert client.post("/v1/wardrobe/product", json=BODY, headers=h).json()["product_image"]
+
+
+class Busy(Fal):
+    """fal at its concurrency limit: refuses the first `n` model calls with a 429."""
+
+    def __init__(self, answers, n):
+        super().__init__(answers)
+        self.n = n
+
+    def __call__(self, req):
+        if str(req.url).startswith("https://fal.run/") and self.n:
+            self.n -= 1
+            self.calls.append((req.method, str(req.url), None))
+            return httpx.Response(429, json={"detail": "concurrent_requests_limit"}, headers={"X-Fal-needs-retry": "1"})
+        return super().__call__(req)
+
+
+def test_a_busy_fal_is_waited_for_instead_of_giving_up(monkeypatch):
+    waits = []
+
+    async def no_sleep(s):
+        waits.append(s)
+
+    monkeypatch.setattr(images.asyncio, "sleep", no_sleep)
+    fal = Busy({CHEAP: (200, SHOT)}, 3)
+    _use(monkeypatch, fal)
+    shot, idx = _run(Check("ok"))
+    assert shot and idx == 0 and fal.models() == [CHEAP] * 4 and len(waits) == 3 and waits[2] > waits[0]
+
+
+def test_a_fal_that_stays_busy_ends_after_the_wait(monkeypatch):
+    monkeypatch.setattr(images, "FAL_BUSY_WAIT_S", 0)
+    fal = Busy({CHEAP: (200, SHOT), STRONG: (200, SHOT)}, 99)
+    _use(monkeypatch, fal)
+    assert _run(Check()) == (None, None) and fal.models() == [CHEAP, STRONG]
+
+
+def test_untidy_shot_gets_one_try_with_the_stronger_model(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    assert _run(Check("untidy", "ok"))[1] == 1 and fal.models() == [CHEAP, STRONG]
+    assert _run(Check("untidy", "untidy"))[1] == 1  # still creased: the stronger model's shot is used, not a third try
+    fal.calls.clear()
+    assert _run(Check("untidy", "wrong"))[1] == 0 and fal.models() == [CHEAP, STRONG]  # worse: the first one is kept
+    fal.answers[STRONG] = (500, {})
+    assert _run(Check("untidy"))[1] == 0
+
+
+def test_try_again_starts_with_the_stronger_model(monkeypatch, on):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT), FIRST: (500, {})})
+    _use(monkeypatch, fal)
+    h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-again"}
+    assert client.post("/v1/wardrobe/product", json={**BODY, "details": "", "again": True}, headers=h).json()["product_image"]
+    assert fal.models()[0] == STRONG and CHEAP not in fal.models()
+
+
+@pytest.mark.parametrize("answer,verdict", [
+    ({"problem": "deep creases", "broken": "untidy", "verdict": "minor"}, "untidy"),
+    ({"problem": "hanger left", "broken": "person", "verdict": "wrong"}, "wrong"),
+    ({"problem": "none", "broken": "none", "verdict": "ok"}, "ok")])
+def test_check_tells_untidy_from_wrong(monkeypatch, answer, verdict):
+    from app import llm
+    seen = {}
+
+    async def fake(**kw):
+        seen.update(kw)
+        return answer, None
+
+    monkeypatch.setattr(llm, "call_tool", fake)
+    assert asyncio.run(llm.check_product(PHOTO, PHOTO, "shirt", "white"))[0] == verdict
+    assert seen["retries"] == llm.PHOTO_RETRIES
+
+
+def test_try_again_draws_twice_at_most(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    out = asyncio.run(images.product_photo(PHOTO, "tshirt", "#1F2A44", "navy", None, "top", Check("wrong", "wrong", "ok"), again=True))
+    assert out == (None, None) and fal.models() == [STRONG, STRONG]

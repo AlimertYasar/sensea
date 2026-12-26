@@ -293,7 +293,7 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
         renders_left=(await u.left(user, "render_week", lim["render_week"]) if tier == "free"
                       else await u.left(user, "render_month", render_limit(tier))),
         tags_left=await u.left(user, "tag_month", lim["tag_month"]),
-        products_left=await u.left(user, "product_month", lim.get("product_month", 0)),
+        products_left=await _month_left(user, tier),
         product_credits=await u.credits(user),
         tryons_left=await _tryons_left(user, tier),
     )
@@ -453,6 +453,12 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     kind = "render_week" if tier == "free" else "render_month"
     limit = LIMITS[tier][kind] if tier == "free" else render_limit(tier)
+    taken: list[tuple[str, str]] = []
+
+    async def give_back() -> None:
+        for who, what in taken:
+            await usage().give_back(who, what)
+
     if tier == "free":
         if not user.startswith("u:"):  # free photos only for signed-in accounts
             raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
@@ -460,12 +466,18 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
             raise HTTPException(status_code=429, detail="RENDER_LIMIT")
         if ip and not await usage().take(f"ip:{ip}", "free_render_week", FREE_RENDERS_PER_IP_WEEK):
             raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+        if ip:
+            taken.append((f"ip:{ip}", "free_render_week"))
         if not await usage().take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET):
+            await give_back()
             raise HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
+        taken.append(("all", "free_render_day"))
     elif await usage().left(user, kind, limit) > 0 and not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
         raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
     if not await usage().take(user, kind, limit):
+        await give_back()
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+    taken.append((user, kind))
     await usage().log(user, "render", ip)
     refs = req.refs if tier == "plus" else None
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
@@ -486,7 +498,7 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()
-        await usage().give_back(user, kind)
+        await give_back()  # nobody got a picture: neither the person nor the free budget pays for it
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
     pieces = await pieces_job if pieces_job else []
@@ -516,32 +528,51 @@ PRODUCT_OUTCOMES = ("product_cheap", "product_fallback")
 async def _take_product(user: str, tier: str) -> str:
     """Reserve one product shot: 'month' (this month's Plus shots), 'credit' (a bought pack), or why not:
     'daily' (today's attempts are used up) / 'limit' (no monthly shots and no credits left). Every attempt counts
-    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling."""
+    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling. The
+    month's attempts are capped too; a bought pack still works after that."""
     lim = LIMITS[tier]
     if not await usage().take(user, "product_day", lim.get("product_day", 0)):
+        await _count("product_capped", tier)
         return "daily"
-    if await usage().take(user, "product_month", lim.get("product_month", 0)):
-        return "month"
+    if await usage().take(user, "product_try_month", lim.get("product_try_month", 0)):
+        if await usage().take(user, "product_month", lim.get("product_month", 0)):
+            return "month"
+        await usage().give_back(user, "product_try_month")
     if await usage().spend_credit(user):
         return "credit"
     await usage().give_back(user, "product_day")  # nothing was tried
     return "limit"
 
 
+async def _month_left(user: str, tier: str) -> int:
+    lim = LIMITS[tier]
+    if not lim.get("product_month"):
+        return 0
+    return min(await usage().left(user, "product_month", lim["product_month"]),
+               await usage().left(user, "product_try_month", lim["product_try_month"]))
+
+
 async def _product_left(user: str, tier: str) -> tuple[int, int]:
-    return await usage().left(user, "product_month", LIMITS[tier].get("product_month", 0)), await usage().credits(user)
+    return await _month_left(user, tier), await usage().credits(user)
+
+
+async def _count(name: str, tier: str) -> None:
+    """An anonymous counter for the admin panel; never the reason a request fails."""
+    try:
+        await usage().count_event(name, tier)
+    except Exception:
+        pass
 
 
 async def _make_product(user: str, tier: str, source: str, image_b64: str, type_: str, color_hex: str,
-                        color_name: str, details: str | None, slot: str) -> str | None:
+                        color_name: str, details: str | None, slot: str,
+                        again: bool = False) -> str | None:
     """One product shot, already reserved by _take_product. A failed shot is given back (to the month or the pack it
     came from; the daily attempt stays counted). Which model made it (cheap / fallback / failed) is counted for the
     admin panel."""
-    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product)
-    try:
-        await usage().count_event(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
-    except Exception:
-        pass
+    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product,
+                                           again)
+    await _count(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
     if shot is None:
         if source == "credit":
             await usage().refund_credit(user)
@@ -574,11 +605,15 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         except HTTPException:
             raise
         except Exception as exc:
+            # never guess here: calling every piece a T-shirt looked like a wrong answer, and the product shot then
+            # turned trousers into one. The app says so and offers another try.
             log.warning("tagging failed: %s", type(exc).__name__)
-            res = None
-    if res is None:
+            await usage().give_back(user, "tag_month")
+            await _count("tag_failed", tier)
+            raise HTTPException(status_code=503, detail="TAG_BUSY") from exc
+    else:  # no key (local development): the main colour only
         try:
-            res = images.tag_locally(req.image_b64, req.locale)
+            res = await images.off_loop(images.tag_locally, req.image_b64, req.locale)
         except Exception as exc:
             await usage().give_back(user, "tag_month")
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
@@ -629,9 +664,10 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
         except Exception as exc:
             log.warning("re-reading the piece failed: %s", type(exc).__name__)
     shot = await _make_product(user, tier, source, req.image_b64, gtype, colour, req.color_name, details,
-                               GARMENTS[gtype])
+                               GARMENTS[gtype], req.again)
     left, credits = await _product_left(user, tier)
-    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits)
+    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits,
+                           today=await usage().left(user, "product_day", LIMITS[tier]["product_day"]))
 
 
 @app.post("/v1/wardrobe/credits", response_model=CreditsResponse)
@@ -666,7 +702,7 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     limit = LIMITS[tier]["cutout_month"]
     if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
         try:
-            clear = images.see_through(images._split_uri(req.image_b64)[1])
+            clear = await images.off_loop(images.see_through, images._split_uri(req.image_b64)[1])
         except Exception as exc:
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
         if clear:
@@ -1024,34 +1060,33 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
     return await _session_reply(u)
 
 
-@app.post("/v1/auth/google")
-async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
-    _auth_guard(request, x_sensea_key)
-    info = await asyncio.to_thread(verify_google, body.id_token)
+async def _provider(provider: str, info: dict, body: ProviderIn, request: Request) -> dict:
     ip = client_ip(request)
-    if not await accounts().has_identity("google", info["sub"]) and ip and \
-            not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+    counted = bool(ip) and not await accounts().has_identity(provider, info["sub"])
+    if counted and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u, created = await accounts().social("google", info, body.name, body.consent)
+    created = False
+    try:
+        u, created = await accounts().social(provider, info, body.name, body.consent)
+    finally:
+        if counted and not created:  # consent still missing, or an account that was already there: the network keeps its turn
+            await usage().give_back(f"ip:{ip}", "signup_day")
     await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
     if created:
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
+
+
+@app.post("/v1/auth/google")
+async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    return await _provider("google", await asyncio.to_thread(verify_google, body.id_token), body, request)
 
 
 @app.post("/v1/auth/apple")
 async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
-    info = await asyncio.to_thread(verify_apple, body.id_token, body.nonce)
-    ip = client_ip(request)
-    if not await accounts().has_identity("apple", info["sub"]) and ip and \
-            not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
-        raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u, created = await accounts().social("apple", info, body.name, body.consent)
-    await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
-    if created:
-        await accounts().attach_invite(u["id"], body.invite)
-    return await _session_reply(u, created)
+    return await _provider("apple", await asyncio.to_thread(verify_apple, body.id_token, body.nonce), body, request)
 
 
 @app.post("/v1/auth/forgot", status_code=204)
@@ -1111,8 +1146,8 @@ async def account_delete(request: Request, x_sensea_key: str | None = Header(def
 @app.get("/v1/sync")
 async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key, background=True)
-    items, rev = await accounts().pull(u["id"], max(0, since))
-    return {"items": items, "rev": rev, "more": len(items) >= 300}
+    items, rev, more = await accounts().pull(u["id"], max(0, since))
+    return {"items": items, "rev": rev, "more": more}
 
 
 @app.post("/v1/sync")

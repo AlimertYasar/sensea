@@ -44,9 +44,8 @@ export function googleAvailable(): boolean {
 }
 
 export async function signInWithGoogle(): Promise<ProviderResult | null> {
-  await loadScript('https://accounts.google.com/gsi/client');
-  const google = (window as any).google;
-  // The OAuth pop-up flow ("implicit" id_token) works in Safari too, unlike One Tap.
+  // The window opens straight from the tap: after a download Safari would block it. The OAuth
+  // pop-up flow ("implicit" id_token) works in Safari too, unlike One Tap.
   return new Promise((resolve, reject) => {
     const nonce = randomNonce();
     const params = new URLSearchParams({
@@ -66,12 +65,20 @@ export async function signInWithGoogle(): Promise<ProviderResult | null> {
     );
     if (!popup) {
       // pop-up blocked: fall back to Google's own button prompt
-      google?.accounts?.id?.initialize({
-        client_id: GOOGLE_WEB_CLIENT_ID,
-        nonce,
-        callback: (r: { credential?: string }) => (r.credential ? resolve({ idToken: r.credential }) : resolve(null)),
-      });
-      google?.accounts?.id?.prompt();
+      loadScript('https://accounts.google.com/gsi/client')
+        .then(() => {
+          const id = (window as any).google.accounts.id;
+          id.initialize({
+            client_id: GOOGLE_WEB_CLIENT_ID,
+            nonce,
+            callback: (r: { credential?: string }) => resolve(r.credential ? { idToken: r.credential } : null),
+          });
+          // closed or not shown: the sign-in screen must not wait for it forever
+          id.prompt((m: any) => {
+            if (m?.isSkippedMoment?.() || (m?.isDismissedMoment?.() && m.getDismissedReason?.() !== 'credential_returned')) resolve(null);
+          });
+        })
+        .catch(reject);
       return;
     }
     const onMessage = (ev: MessageEvent) => {
@@ -91,7 +98,6 @@ export async function signInWithGoogle(): Promise<ProviderResult | null> {
       window.removeEventListener('message', onMessage);
     };
     window.addEventListener('message', onMessage);
-    void reject;
   });
 }
 

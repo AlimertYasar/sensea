@@ -9,11 +9,11 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { AppState, Platform } from 'react-native';
 
 import { resetPhotos, syncPhotos } from './accountPhotos';
-import { normalizeEntry } from './journal';
+import { fitEntries, normalizeEntry } from './journal';
 import { syncPull, syncPush, type SyncItem } from './api';
-import { savePng, saveJpeg } from './media';
+import { clearPictures, savePng, saveJpeg } from './media';
 import { getToken, useSession } from './session';
-import { useStore, type Profile } from './store';
+import { madeRoom, useStore, type Profile } from './store';
 import { keepLocal, localKeys, lostKeys } from './syncRepair';
 import type { Plan } from './planner';
 import type { Entry, WardrobeItem } from './types';
@@ -39,6 +39,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let running: Promise<void> | null = null;
 let again = false;
 let started = false;
+let epoch = 0; // goes up when the account on this device changes: a round begun before that must not go on
 
 export const useSyncStatus = (() => {
   // tiny observable for the profile screen ("Senkronize edildi · 12:04")
@@ -66,6 +67,12 @@ async function saveMeta() {
 function mark(k: string, mtime = Date.now()) {
   meta.mtimes[k] = mtime;
   if (!meta.dirty.includes(k)) meta.dirty.push(k);
+}
+
+/** Not on this device any more, but still in the account: neither sent as a deletion nor looked for again. */
+function forgetHere(k: string) {
+  meta.dirty = meta.dirty.filter((x) => x !== k);
+  if (meta.gone && !meta.gone.includes(k)) meta.gone.push(k);
 }
 
 function schedule(ms = 2500) {
@@ -152,7 +159,8 @@ function watch() {
         before.delete(e.id);
       }
       for (const id of before.keys()) {
-        mark(`e:${id}`);
+        if (madeRoom.delete(id)) forgetHere(`e:${id}`);
+        else mark(`e:${id}`);
         changed = true;
       }
     }
@@ -269,7 +277,8 @@ function applyRemote(items: SyncItem[]) {
     }
   });
 
-  entries = entries.sort((a, b) => b.createdAt - a.createdAt).slice(0, 300);
+  // one that has changes to send stays, or it would be sent as deleted
+  entries = fitEntries(entries.sort((a, b) => b.createdAt - a.createdAt), undefined, (e) => meta.dirty.includes(`e:${e.id}`)).kept;
   wardrobe = wardrobe.sort((a, b) => b.createdAt - a.createdAt);
   quietly(() => useStore.setState({ profile, entries, wardrobe, plans }));
 }
@@ -277,7 +286,12 @@ function applyRemote(items: SyncItem[]) {
 // ---------------------------------------------------------------- the sync round
 async function round() {
   const account = useSession.getState().account;
-  if (!getToken() || !account) return;
+  const token = getToken();
+  if (!token || !account) return;
+  await leaveOtherAccount(account.id);
+  const mine = epoch;
+  const live = () => mine === epoch && getToken() === token;
+  if (!live()) return;
 
   if (meta.owner !== account.id) {
     // First sync of this account on this device: what's already on the account wins; anything only this
@@ -300,8 +314,9 @@ async function round() {
   // pull; applied in one go, because a piece and its photo can arrive on different pages
   const pulled: SyncItem[] = [];
   let complete = false;
-  for (let page = 0; page < 20; page++) {
+  for (let page = 0; page < 200; page++) {
     const res = await syncPull(rev);
+    if (!live()) return; // signed out meanwhile: this belongs to nobody here
     pulled.push(...res.items);
     rev = Math.max(rev, res.rev);
     if (!res.more) {
@@ -317,6 +332,7 @@ async function round() {
     meta.gone = Object.keys(meta.mtimes).filter((k) => !have.has(k) && !meta.dirty.includes(k));
   }
   await saveMeta();
+  if (!live()) return;
 
   // push, a few at a time (photos are bigger)
   const keys = [...meta.dirty];
@@ -327,6 +343,7 @@ async function round() {
     while (keys.length && batch.length < 40 && photos < 3) {
       const k = keys.shift()!;
       const v = await payloadFor(k);
+      if (!live()) return;
       if (v === undefined) continue;
       if (k.startsWith('p:') && v) photos++;
       batch.push({ k, v, mtime: meta.mtimes[k] ?? Date.now() });
@@ -334,6 +351,7 @@ async function round() {
     }
     if (!batch.length) break;
     await syncPush(batch);
+    if (!live()) return;
     meta.gone = [...new Set([...(meta.gone ?? []), ...batch.filter((b) => b.v === null).map((b) => b.k)])];
     meta.dirty = meta.dirty.filter((k) => !sent.includes(k) || (meta.mtimes[k] ?? 0) > (batch.find((b) => b.k === k)?.mtime ?? 0));
     await saveMeta();
@@ -389,10 +407,25 @@ export async function startSync() {
 /** Outfit pictures that are still on their way to the account. */
 export const syncPhotosNow = () => syncPhotos(quietly);
 
+/** Changes the account has not received: only when the last try failed (offline, or a server that doesn't answer). */
+export const unsentChanges = () => (useSyncStatus.get().error ? meta.dirty.length : 0);
+
 /** Forget this device's sync state (on sign-out / account deletion). */
 export async function resetSync() {
+  epoch++;
   if (timer) clearTimeout(timer);
   meta = { owner: null, rev: 0, mtimes: {}, dirty: [] };
   await saveMeta();
   await resetPhotos();
+}
+
+/**
+ * Someone else signs in where a session ended by itself (password changed, signed out from afar): what the earlier
+ * account left on this device is taken away first, or it would be uploaded into the new account.
+ */
+export async function leaveOtherAccount(id: string) {
+  if (!meta.owner || meta.owner === id) return;
+  await resetSync();
+  quietly(() => useStore.getState().wipeAccountData());
+  clearPictures();
 }
