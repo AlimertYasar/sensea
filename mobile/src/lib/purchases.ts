@@ -11,6 +11,7 @@ import { Platform } from 'react-native';
 
 import { track } from './analytics';
 import { DEV_TIER } from './api';
+import { useSession } from './session';
 import { useStore } from './store';
 import { findTrialOffer, type PackageLike, type TrialOffer, trialTransition } from './trialOffer';
 import type { Tier } from './types';
@@ -45,6 +46,7 @@ function applyInfo(info: Info) {
   if (next.event) track(next.event);
 }
 
+/** Starts as the signed-in account: starting as the device first said "free" for a moment at every launch. */
 export async function initPurchases(installId: string) {
   if (DEV_TIER) {
     useStore.getState().setTier(DEV_TIER);
@@ -55,12 +57,18 @@ export async function initPurchases(installId: string) {
     // Loaded lazily: the native module doesn't exist in Expo Go / on the web, and a static import would crash there.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     rc = require('react-native-purchases').default as RC;
-    rc.configure({ apiKey: KEY!, appUserID: installId });
+    rc.configure({ apiKey: KEY!, appUserID: useSession.getState().account?.id ?? installId });
     rc.addCustomerInfoUpdateListener(applyInfo);
     applyInfo(await rc.getCustomerInfo());
   } catch (e) {
     console.warn('RevenueCat init failed', e);
   }
+}
+
+/** What is bought belongs to the account: if tying them at sign-in failed (offline), it is done now or nothing is sold. */
+async function asAccount() {
+  const id = useSession.getState().account?.id;
+  if (rc && id && (await rc.getAppUserID()) !== id) await rc.logIn(id);
 }
 
 export interface Plan {
@@ -88,6 +96,7 @@ export async function getPlans(): Promise<Plan[]> {
 export async function buy(plan: Plan): Promise<boolean> {
   if (!rc) return false;
   try {
+    await asAccount();
     const { customerInfo } = await rc.purchasePackage(plan.pkg as any);
     applyInfo(customerInfo);
     return true;
@@ -122,6 +131,7 @@ export async function getTrialOffer(): Promise<TrialOffer | null> {
 export async function buyTrial(offer: TrialOffer): Promise<'done' | 'cancel'> {
   if (!rc) return 'cancel';
   try {
+    await asAccount();
     const pkgs = (await rc.getOfferings()).current?.availablePackages ?? [];
     const pkg = pkgs.find((p) => p.identifier === offer.packageId);
     if (!pkg) throw new Error('trial package missing');
@@ -137,6 +147,7 @@ export async function buyTrial(offer: TrialOffer): Promise<'done' | 'cancel'> {
 
 export async function restore(): Promise<Tier> {
   if (!rc) return useStore.getState().tier;
+  await asAccount();
   const info = await rc.restorePurchases();
   applyInfo(info);
   return tierFrom(info);
@@ -182,6 +193,7 @@ export async function getPacks(): Promise<Pack[]> {
 export async function buyPack(pack: Pack): Promise<'done' | 'cancel'> {
   if (!rc) return 'cancel';
   try {
+    await asAccount();
     await rc.purchaseStoreProduct(pack.product as any);
     return 'done';
   } catch (e: any) {

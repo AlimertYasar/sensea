@@ -155,7 +155,12 @@ export default function AccountSettings() {
           onPress={() =>
             confirm(t.signOut, t.signOutConfirm, t.signOut, t.cancel, async () => {
               setBusy('out');
-              await signOut();
+              if (await signOut()) return;
+              setBusy(null);
+              confirm(t.signOut, t.signOutUnsent, t.signOutAnyway, t.cancel, () => {
+                setBusy('out');
+                void signOut(true);
+              });
             })
           }
         />

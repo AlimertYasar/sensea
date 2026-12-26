@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dayDominant, groupByDay, isSaved, monthGrid, normalizeEntry, savedOutfits, toggleHeart, withFeedback } from '../src/lib/journal.ts';
+import { dayDominant, fitEntries, groupByDay, isSaved, monthGrid, normalizeEntry, savedOutfits, toggleHeart, withFeedback } from '../src/lib/journal.ts';
 
 const at = (d, h) => new Date(2026, 11, d, h).getTime();
 const entry = (id, ts, dominant, score = 0.6, extra = {}) => ({
@@ -78,4 +78,14 @@ test('old favourites and likes move to the heart without losing anything', () =>
   assert.equal(normalizeEntry(plain), plain);
   const once = normalizeEntry({ favorite: 1, feedback: {} });
   assert.equal(normalizeEntry(once), once);
+});
+
+test('a full device keeps the newest and the hearted outfits, and what the account has not received yet', () => {
+  const e = (id, createdAt, over = {}) => ({ id, createdAt, favorite: null, rec: { outfits: [{ items: [] }] }, ...over });
+  const list = [e('new', 9), e('mid', 5), e('hearted', 2, { feedback: { 0: 'like' } }), e('old', 1)];
+  assert.deepEqual(fitEntries(list, 4), { kept: list, dropped: [] });
+  const three = fitEntries(list, 3);
+  assert.deepEqual([three.kept.map((x) => x.id), three.dropped.map((x) => x.id)], [['new', 'mid', 'hearted'], ['old']]);
+  assert.deepEqual(fitEntries(list, 2).kept.map((x) => x.id), ['new', 'hearted']);
+  assert.deepEqual(fitEntries(list, 3, (x) => x.id === 'old').kept.map((x) => x.id), ['new', 'hearted', 'old']);
 });

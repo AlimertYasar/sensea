@@ -33,6 +33,9 @@ const tr = {
   serviceOpenAnyway: 'Yine de uygulamayı aç',
   errRate: 'Kısa sürede çok fazla istek gönderdin. 10 dakika sonra tekrar dene.',
   errGeneric: 'Kombin oluşturulamadı. Tekrar dene.',
+  errRender: 'Görsel oluşturulamadı. Tekrar dene.',
+  renderChanged: 'Görsel hazırlanırken kombin değişti. Yeni hali için tekrar oluşturabilirsin.',
+  storeError: 'Mağazaya ulaşılamadı. Biraz sonra tekrar dene.',
   errOther: 'Bir şeyler ters gitti. Tekrar dene.',
   weatherOff: 'Hava durumu kapalı',
   weatherTurnOn: 'Aç',
@@ -451,6 +454,8 @@ const tr = {
   syncError: 'Şu an senkronize edilemedi; birazdan tekrar denenecek.',
   signOut: 'Çıkış yap',
   signOutConfirm: 'Çıkış yapılsın mı? Verilerin hesabında kalır, bu cihazdan kaldırılır.',
+  signOutUnsent: 'Son değişikliklerin hesabına gönderilemedi. Şimdi çıkarsan kaybolur. İnternet bağlantını kontrol edip tekrar deneyebilirsin.',
+  signOutAnyway: 'Yine de çık',
   deleteAccount: 'Hesabı sil',
   deleteAccountConfirm:
     'Hesabın ve hesaba kayıtlı tüm verilerin (günlük, gardırop, tercihler) kalıcı olarak silinsin mi? Bu geri alınamaz. Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.',
@@ -585,6 +590,7 @@ const tr = {
   obReady: 'Hazırsın',
   obNameHello: 'Merhaba {name}',
   weatherDenied: 'Konum izni verilmedi. Hava durumu olmadan devam ediyoruz.',
+  weatherLater: 'Hava durumu açıldı ama şu an alınamadı. Birazdan yeniden deneriz.',
 
   tabWardrobe: 'Gardırop',
   renderCta: 'Gerçekçi görsel oluştur',
@@ -973,6 +979,9 @@ const en: Dict = {
   serviceOpenAnyway: 'Open the app anyway',
   errRate: 'That was a lot of requests in a short time. Try again in 10 minutes.',
   errGeneric: 'The outfit couldn’t be created. Try again.',
+  errRender: 'The photo couldn’t be made. Try again.',
+  renderChanged: 'The outfit changed while its photo was being made. You can make a new one.',
+  storeError: 'The store couldn’t be reached. Try again in a little while.',
   errOther: 'Something went wrong. Try again.',
   weatherOff: 'Weather off',
   weatherTurnOn: 'Turn on',
@@ -1391,6 +1400,8 @@ const en: Dict = {
   syncError: "Couldn't sync right now; trying again shortly.",
   signOut: 'Sign out',
   signOutConfirm: 'Sign out? Your data stays in your account and is removed from this device.',
+  signOutUnsent: 'Your latest changes could not be sent to your account. If you sign out now they are lost. You can check your connection and try again.',
+  signOutAnyway: 'Sign out anyway',
   deleteAccount: 'Delete account',
   deleteAccountConfirm:
     'Permanently delete your account and everything saved in it (journal, wardrobe, preferences)? This cannot be undone. If you have an active subscription, cancel it separately in the App Store or Google Play.',
@@ -1436,6 +1447,7 @@ const en: Dict = {
   obReady: "You're all set",
   obNameHello: 'Hi {name}',
   weatherDenied: 'Location permission was not given. We will go on without weather.',
+  weatherLater: 'Weather is on, but it couldn’t be read just now. We will try again shortly.',
 
   tabWardrobe: 'Wardrobe',
   renderCta: 'Create realistic image',

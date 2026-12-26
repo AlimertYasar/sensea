@@ -63,6 +63,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Tek kullanımlık e-posta alan adları engelli.
   - 10 dakikalık istek sınırı (`main._burst`, bellekte): hesap başına 30 (`SENSEA_RATE_LIMIT`). Uygulamanın kendiliğinden gönderdiği `/v1/sync` ve `GET /v1/account` ayrı sayılır (`SENSEA_SYNC_RATE_LIMIT`, 300): eskiden aynı 30'dan düşüyor ve "Kombinimi oluştur"u kilitliyordu. Kendiliğinden giden yeni bir istek eklersen `_signed_in(..., background=True)` kullan. Uyarı metni `errRate`; günlük hak değildir, "bugünlük" yazma.
   - Admin hesap engelleyebiliyor.
+  - Çekilemeyen ücretsiz görselde kişinin, ağın ve günlük bütçenin sayacı birlikte geri verilir; var olan hesaba Google/Apple ile giriş ağın yeni hesap hakkını yemez.
 - **Hesapsız deneme (`POST /v1/trial`, `GET /v1/trial` uygunluk):**
   - İsteğe bağlıdır: "Şimdi değil" doğrudan hesap açmaya geçirir (sahibinin isteği, 24 Aralık 2026).
   - Karşılamadan sonra `trial` ekranı: tek cümle (≤200), tek kombin, sadece parçalar (`drawing` modu); parça değiştirme ve görsel yok (bunlar sunucuda giriş ister).
@@ -75,6 +76,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - ≥26°C dış giyim kaldırılır (sabitlenen gardırop parçası hariç). Karda bot; yağmurda ya da ≤12°C kapalı ayakkabı; yağmurda ya da ≤18°C sandalet yok; ≤12°C şort yok. Değişen parçanın rengi korunur.
   - Konum izni karşılamada değil ilk kombin isteğinde sorulur (`locationAsked`, cihaza özel). Reddedilirse kombin hava durumu olmadan üretilir.
   - Prompt aynı kuralları istekteki "Weather rules" satırıyla söyler; parça değiştirmede `weather_rules.piece_ok` uygulanır.
+  - Konum ve tahmin süre sınırlıdır (`within`, `src/lib/timeout.ts`): hava servisi yanıt vermezse kombin en çok 10 sn sonra havasız istenir.
 - **Renk doğrulama (`color_validation/`, `finalize`'da hava kurallarından sonra):**
   - Sadece rengi değiştirir, parça türünü asla değiştirmez; kombini asla atmaz; gardırop parçalarını boyamaz.
   - Öncelik: duygu paletinin vurgu rengi (redmean < 80, eval'deki eşik) > kaçınılan renkler > uyum. Yedek renk önce paletten, sonra klasik nötrlerden.
@@ -184,6 +186,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Sunucu: Plus'ın `tag`/`product`/`cutout` istekleri ayrı sayaçta (`SENSEA_WARDROBE_RATE_LIMIT`, varsayılan 10 dakikada 100); genel 30'luk sınırı doldurmaz. Testler `mobile/tests/batch.test.mjs`, `test_accounts.py`.
 - **Orijinal fotoğrafla kalan parça:** Etiket (tür, renk, kalınlık) ve gerçekçi görselin referansı her zaman orijinal `photoUri`'den gelir; ürün fotoğrafı sadece gösterim içindir (`cutoutUri`). `cutoutUri` yoksa panoda orijinal, beyaz çerçeveli fotoğraf olarak durur. "Orijinal fotoğrafı kullan" (tekli, toplu ve kayıtlı parça) temizlenmiş görseli silmez, `cleanUri`'ye ayırır; "Temizlenmiş fotoğrafa dön" beklemeden ve hak harcamadan geri getirir. İkisi de senkronlanır (`p:` kaydında `cutout` ya da `clean`). Fotoğraf uzun kenarı 1024 px saklanır ve gönderilir (`wardrobePhoto`).
 - **Cihazdaki görsellerin adresi (`src/lib/localFiles.ts`):** Kayıtta tam `file://` adresi durur; iOS güncellemede uygulama klasörünün adını değiştirebildiği için her açılışta (`store.ts` `merge`) bugünkü belgeler klasörüne çevrilir. Yeni bir yerel görsel alanı eklersen `relocateAll`'a da ekle. Testler `mobile/tests/localFiles.test.mjs`.
+  - Hiçbir kaydın göstermediği görseller açılışta silinir (`sweepPictures`), çıkışta hepsi (`clearPictures`). Süpürme kaydın tamamına bakar; görsel adresini kaydın dışında tutma.
 - **Parça kalıbı (`WardrobeItem.cut`, `components/PieceCut.tsx`):**
   - `slim` / `regular` / `relaxed` ya da boş (isteğe bağlı, kaydı engellemez). Adları pantolonda Slim, Regular, Baggy; üstte Slim, Regular, Oversize. Sahibinin kararı (24 Aralık 2026): pantolonlar, tişört, gömlek ve sweatshirt; ayakkabı, aksesuar ve dış giyimde yok. Türler `CUT_TYPES` (`catalog.py` ve `catalog.ts`, ikisi aynı olmalı); `longsleeve` ve `knit` listede, çünkü kapüşonsuz sweatshirt bazen öyle etiketleniyor.
   - `/v1/wardrobe/tag` kalıbı fotoğraftan tahmin eder (`cut`); katlı ya da kırpılmış fotoğrafta boş döner. Tekli eklemede ve düzenlemede "Kalıp" alanı, toplu eklemede kartın üstünde; seçiliye tekrar dokununca temizlenir. Tür başka yuvaya geçince (pantolon → tişört) sıfırlanır.
@@ -232,6 +235,13 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Durum `src/lib/store.ts`'de (persist sürümü 14). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`, `t:` (planlar). Render fotoğrafları (`renders`, `pieces`) kaydın içinde gitmez, ayrı yoldan saklanır (aşağıda "Görseller hesapta"). Cihazda kaybolan ama hesapta duran öğeler geri gelir (`syncRepair.ts`): `meta.gone` bilinen silmelerdir; senkronlanmış bir öğe ne cihazda ne `gone`'da ise hesap baştan okunur. Hesapta sadece küçük fotoğraf durur; cihazdaki net orijinalin üstüne yazılmaz. Testler `mobile/tests/syncRepair.test.mjs`.
+  - Okuma sayfa sayfadır (`Accounts.pull`: en çok 300 öğe ve ~3 MB; gardırop fotoğrafları büyük). Hesapta en çok 10.000 öğe durur; dolu hesap yeni öğe almaz (413 `SYNC_FULL`) ama değişiklik ve silmeyi kabul eder.
+  - Hesap değişince (`resetSync`) süren tur sonucunu yazmaz (`epoch`, `live()`). `round()`'a yeni bir `await` eklersen ardından `live()` sor. Cihaz başka bir hesabın kayıtlarını taşıyorsa giriş onları önce siler (`leaveOtherAccount`).
+  - Cihazda en çok `MAX_ENTRIES` kayıt durur; yer açmak için düşen kayıt (`fitEntries`, `madeRoom`) hesaptan silinmez. Kalpliler düşmez.
+  - Gönderilemeyen değişiklik varken `signOut()` `false` döner ve ekran ikinci kez sorar; `signOut(true)` yine de çıkar.
+- **Zamana bağlı ekranlar:** Sekmeler günlerce açık kalır; "bugün" için `new Date()` değil `useNow()` (`src/lib/useNow.ts`) kullan.
+- **Gerçekçi görsel işi (`src/lib/renderStore.ts`):** Çekim Sonuç ekranından bağımsız sürer; çıkıp dönünce aynı iş gösterilir, ikinci istek gitmez. Çekim sürerken parça değiştirme kapalıdır; kombin yine de değiştiyse görsel atılır (`lookOf`).
+- **Satın alma (`purchases.ts`):** Mağaza işlemi her zaman giriş yapan hesabın kimliğiyle yapılır (`asAccount`). Oturum okunmadan mağaza başlatılmaz.
 - **Görseller hesapta (sahibinin isteği, 24 Aralık 2026; sunucu `look_photos.py`, uygulama `src/lib/accountPhotos.ts`, saf mantık `src/lib/photoSync.ts`):**
   - Model ve parça fotoğrafları gizli R2'de (`photos/<rastgele>/…`), satırları `look_photos` tablosunda. Sadece sahibinin oturumuyla API üzerinden okunur; R2 bağlantısı verilmez. R2 ayarlı değilse özellik sessizce kapalıdır.
   - Favori (kalp) olmayan kombinin görselleri bir hafta sonra hesaptan ve cihazdan silinir; **kombin, duygu kaydı ve takvim kalır** (sahibinin seçimi). Süre yüklemeyle ya da kalp geri alınınca başlar. Satır `gone=1` olarak durur ki cihaz kendi kopyasını silsin, geri yüklemesin. Uygulamayı açmayanlar için saatte bir süpürme (`sweep`).
@@ -301,7 +311,7 @@ npm test                                                   # hepsi (~8 dk); tek 
 E2E_SHOTS=/tmp/shots npm test -- layout                    # her ekranın görüntüsü (iki boyut, iki tema, TR/EN)
 ```
 
-E2E notları: API boş bir SQLite ile 8123'te, web 8124'te açılır (`E2E_PYTHON` ile Python seçilir). Hava durumu ve çalışan fotoğraf servisi yanıtları testte taklit edilir; Claude/fal kalitesi, Google/Apple girişi, mağaza ödemesi ve telefona özel davranışlar burada denenmez. Hesap, plan, sayaç ve hazır kayıt kurma yardımcıları `e2e/lib/fixtures.mjs`'de. `service.spec.js` (bakım modu) API'yi herkese kapattığı için en son ve tek başına çalışır. Gardırop ve Sonuç ekranı açılınca saydam yapma isteği (`cutout`, `shot: true`) arka planda gider; çağrı sayan testler bunu ayırmalı. İkinci cihazı açmadan önce değişikliğin hesaba ulaştığını `/v1/sync` ile bekle. Yeni özellik ya da hata düzeltmesi kendi senaryosuyla gelir.
+E2E notları: API boş bir SQLite ile 8123'te, web 8124'te açılır (`E2E_PYTHON` ile Python seçilir). Hava durumu ve çalışan fotoğraf servisi yanıtları testte taklit edilir; Claude/fal kalitesi, Google/Apple girişi, mağaza ödemesi ve telefona özel davranışlar burada denenmez. Hesap, plan, sayaç ve hazır kayıt kurma yardımcıları `e2e/lib/fixtures.mjs`'de. `reliability.spec.js` aksaklıkları dener: kapanan oturum, donan ağ, yarıda bırakılan ekran, gece yarısı. `service.spec.js` (bakım modu) API'yi herkese kapattığı için en son ve tek başına çalışır. Gardırop ve Sonuç ekranı açılınca saydam yapma isteği (`cutout`, `shot: true`) arka planda gider; çağrı sayan testler bunu ayırmalı. İkinci cihazı açmadan önce değişikliğin hesaba ulaştığını `/v1/sync` ile bekle. Yeni özellik ya da hata düzeltmesi kendi senaryosuyla gelir.
 
 ```bash
 # EAS (mobile/ içinde)

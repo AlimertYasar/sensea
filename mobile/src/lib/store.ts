@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
-import { normalizeEntry, toggleHeart, withFeedback } from './journal';
+import { fitEntries, normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
 import type { CopyChange } from './discover';
@@ -106,7 +106,13 @@ interface State {
   wipeAccountData: () => void;
 }
 
-const MAX_ENTRIES = 300;
+/** Outfits taken off this device to make room: not deleted, the account still has them (read by sync.ts). */
+export const madeRoom = new Set<string>();
+const withRoom = (entries: Entry[]) => {
+  const { kept, dropped } = fitEntries(entries);
+  dropped.forEach((e) => madeRoom.add(e.id));
+  return kept;
+};
 
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -166,7 +172,7 @@ export const useStore = create<State>()(
         const rank = { free: 0, premium: 1, plus: 2 } as const;
         set({ storeTier: tier, tier: granted && rank[granted] > rank[tier] ? granted : tier });
       },
-      addEntry: (e) => set((s) => ({ entries: [e, ...s.entries].slice(0, MAX_ENTRIES) })),
+      addEntry: (e) => set((s) => ({ entries: withRoom([e, ...s.entries]) })),
       toggleHeart: (id, idx) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? toggleHeart(e, idx) : e)) })),
       unsave: (list) =>
         set((s) => ({
@@ -224,7 +230,7 @@ export const useStore = create<State>()(
         set((s) => {
           if (!add && !patch && !remove) return {};
           const kept = s.entries.filter((e) => e.id !== remove).map((e) => (patch && e.id === patch.id ? patch : e));
-          return { entries: (add ? [add, ...kept] : kept).slice(0, MAX_ENTRIES) };
+          return { entries: withRoom(add ? [add, ...kept] : kept) };
         }),
       markAsked: (id) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, asked: true } : e)) })),
       replaceItem: (id, oi, ii, item, text) =>

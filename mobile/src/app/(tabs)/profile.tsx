@@ -17,7 +17,8 @@ import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, readableOn, useColors, T } from '@/lib/theme';
 import type { EmotionKey, Locale } from '@/lib/types';
-import { getWeather } from '@/lib/weather';
+import { useNow } from '@/lib/useNow';
+import { askLocation } from '@/lib/weather';
 
 const DAY = 86400000;
 
@@ -33,11 +34,13 @@ export default function Profile() {
   const outfitsN = useMemo(() => allOutfits(entries).length, [entries]);
   const tier = useStore((s) => s.tier);
   const account = useSession((s) => s.account);
+  const [weatherNote, setWeatherNote] = useState(false);
   const [open, setOpen] = useState<null | 'language' | 'appearance'>(null);
 
   // Colour signature: one line per day for the last 30 days, in that day's main feeling.
+  const now = useNow();
   const signature = useMemo(() => {
-    const today = new Date();
+    const today = new Date(now);
     today.setHours(0, 0, 0, 0);
     const start = today.getTime() - 29 * DAY;
     const days: (EmotionKey | null)[] = Array(30).fill(null);
@@ -52,7 +55,7 @@ export default function Profile() {
     }
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     return { days, n, top };
-  }, [entries]);
+  }, [entries, now]);
 
   const name = profile.name || account?.name || '';
   const initial = (name || account?.email || 'S').trim().charAt(0).toLocaleUpperCase(locale);
@@ -72,9 +75,11 @@ export default function Profile() {
   const themeLabel = { dark: t.themeDark, light: t.themeLight, system: t.themeSystem }[profile.appearance];
 
   const toggleWeather = async (on: boolean) => {
+    setWeatherNote(false);
     if (!on) return setProfile({ useWeather: false });
-    const w = await getWeather(true);
-    setProfile({ useWeather: !!w, locationAsked: true });
+    const allowed = await askLocation();
+    setProfile({ useWeather: allowed, locationAsked: true });
+    if (!allowed) setWeatherNote(true);
   };
 
   const confirmClear = () => {
@@ -147,7 +152,7 @@ export default function Profile() {
         <Row
           icon="cloud"
           label={t.useWeather}
-          hint={t.weatherShort}
+          hint={weatherNote ? t.weatherDenied : t.weatherShort}
           right={<Toggle value={profile.useWeather} onChange={toggleWeather} label={t.useWeather} />}
         />
         {Platform.OS !== 'web' && (

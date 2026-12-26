@@ -26,7 +26,8 @@ import { R, S, T, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
 import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate } from '@/lib/useGenerate';
-import { getWeather } from '@/lib/weather';
+import { useNow } from '@/lib/useNow';
+import { getWeather, startWeather } from '@/lib/weather';
 
 const MAX = 600;
 
@@ -82,11 +83,12 @@ export default function Home() {
     input.current?.focus();
     router.setParams({ focus: undefined });
   }, [focus]);
-  const [now0] = useState(() => new Date());
-  const todayKey = dateKey(now0);
+  const now = useNow();
+  const todayKey = dateKey(now);
   const todayPlan = planFor(plans, todayKey);
-  const tomorrowPlan = planFor(plans, dateKey(addDays(now0, 1)));
-  const nextPlan = upcoming(plans, now0).find((p) => p.date > todayKey);
+  const planOutfit = useStore((s) => (todayPlan?.entryId ? s.entries.find((e) => e.id === todayPlan.entryId)?.id : undefined)); // may have been deleted
+  const tomorrowPlan = planFor(plans, dateKey(addDays(now, 1)));
+  const nextPlan = upcoming(plans, now).find((p) => p.date > todayKey);
   const setFeedback = useStore((s) => s.setFeedback);
   const setWorn = useStore((s) => s.setWorn);
   const markAsked = useStore((s) => s.markAsked);
@@ -98,20 +100,20 @@ export default function Home() {
     // The chip is hidden while useWeather is off, so stale data never shows; just refresh when it's on.
     if (!useWeather) return;
     let live = true;
-    getWeather(false).then((w) => live && setWeather(w));
+    getWeather(false).then((w) => live && w && setWeather(w));
     return () => {
       live = false;
     };
-  }, [useWeather]);
+  }, [useWeather, now]);
 
   // Weather is the default; people who turned it off (or refused location) can turn it back on from here.
   const turnOnWeather = async () => {
     setError(null);
-    const w = await getWeather(true);
-    setProfile({ locationAsked: true });
-    if (!w) return setError(t.weatherDenied);
+    const { allowed, weather: w } = await startWeather();
+    setProfile({ locationAsked: true, useWeather: allowed });
+    if (!allowed) return setError(t.weatherDenied);
+    if (!w) return setError(t.weatherLater);
     setWeather(w);
-    setProfile({ useWeather: true });
   };
 
   const addFeeling = (k: EmotionKey) => {
@@ -127,9 +129,7 @@ export default function Home() {
   // The plan's outfit is made only when they press the button (never on open or from a notification).
   const makePlanOutfit = async () => {
     if (!todayPlan) return;
-    if (todayPlan.entryId && useStore.getState().entries.some((e) => e.id === todayPlan.entryId)) {
-      return router.push({ pathname: '/result/[id]', params: { id: todayPlan.entryId } });
-    }
+    if (planOutfit) return router.push({ pathname: '/result/[id]', params: { id: planOutfit } });
     const text = planText(todayPlan, { activity: t.planActivity, moodWord: t.emotionWord, today: t.planText });
     const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, mode);
     if (id) {
@@ -149,12 +149,10 @@ export default function Home() {
 
   // "Cumartesi, 19 Aralık" / "Saturday, 19 December"
   const lc = locale === 'tr' ? 'tr-TR' : 'en-GB';
-  const d0 = new Date();
-  const weekday = d0.toLocaleDateString(lc, { weekday: 'long' });
-  const today = `${weekday.charAt(0).toLocaleUpperCase(locale)}${weekday.slice(1)}, ${d0.toLocaleDateString(lc, { day: 'numeric', month: 'long' })}`;
+  const weekday = now.toLocaleDateString(lc, { weekday: 'long' });
+  const today = `${weekday.charAt(0).toLocaleUpperCase(locale)}${weekday.slice(1)}, ${now.toLocaleDateString(lc, { day: 'numeric', month: 'long' })}`;
 
   // Evening question: today's outfit, after 17:00 (or when opened from the evening reminder)
-  const now = new Date();
   const isToday = !!last && new Date(last.createdAt).toDateString() === now.toDateString();
   const askEntry =
     isToday && last && !last.asked && last.worn == null && !last.feedback?.[last.favorite ?? 0] && (now.getHours() >= 17 || ask === '1')
@@ -313,10 +311,10 @@ export default function Home() {
             </Txt>
           )}
           <Button
-            label={todayPlan.entryId ? t.planSee : t.create}
+            label={planOutfit ? t.planSee : t.create}
             onPress={makePlanOutfit}
             loading={loading}
-            kind={todayPlan.entryId ? 'ghost' : 'primary'}
+            kind={planOutfit ? 'ghost' : 'primary'}
             style={{ marginTop: S.md }}
           />
         </Panel>

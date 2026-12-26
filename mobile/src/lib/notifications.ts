@@ -66,9 +66,21 @@ export interface ReminderSettings {
   planMornings?: { at: Date; title: string; body: string }[];
 }
 
-/** Re-create all scheduled reminders from the current settings (idempotent). */
-export async function syncReminders(s: ReminderSettings) {
-  if (isWeb) return;
+let asked = 0;
+let queue: Promise<void> = Promise.resolve();
+
+/**
+ * Re-create all scheduled reminders from the current settings (idempotent). One at a time, and only the newest
+ * settings: two running together would clear first and then both add, so every reminder came twice.
+ */
+export function syncReminders(s: ReminderSettings): Promise<void> {
+  if (isWeb) return Promise.resolve();
+  const mine = ++asked;
+  queue = queue.then(() => (mine === asked ? schedule(s) : undefined));
+  return queue;
+}
+
+async function schedule(s: ReminderSettings) {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
     const planned = s.planner?.on ? (s.planMornings ?? []) : [];
@@ -150,7 +162,9 @@ export function listenForTaps(open: (url: string) => void) {
   if (isWeb) return () => {};
   const handle = (r: Notifications.NotificationResponse | null) => {
     const url = r?.notification.request.content.data?.url;
-    if (typeof url === 'string') open(url);
+    if (typeof url !== 'string') return;
+    Notifications.clearLastNotificationResponse(); // or signing in again would open it once more
+    open(url);
   };
   Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
   const sub = Notifications.addNotificationResponseReceivedListener(handle);

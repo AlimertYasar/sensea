@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -14,17 +14,17 @@ import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
 import { MoodLight } from '@/components/MoodLight';
 import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt, useTextScale } from '@/components/ui';
-import { ApiError, renderOutfit, swapPiece } from '@/lib/api';
+import { ApiError, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
-import { resizeToBase64, saveJpeg } from '@/lib/media';
 import { reportError, track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
+import { renderKey, renderLook, useRenders } from '@/lib/renderStore';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
@@ -49,9 +49,10 @@ export default function Result() {
   const setFeedback = useStore((s) => s.setFeedback);
   const setWorn = useStore((s) => s.setWorn);
   const [idx, setIdx] = useState(() => (o === '1' ? 1 : 0)); // opened from Saved on the second outfit
-  // which outfit's photo is being made, and which outfit the last message is about: the other tab stays as it is
-  const [renderingIdx, setRenderingIdx] = useState<number | null>(null);
-  const [renderNote, setRenderNote] = useState<{ idx: number; text: string } | null>(null);
+  const navigation = useNavigation();
+  // per outfit, and kept while this screen is closed: the other tab stays as it is
+  const rendering = useRenders((s) => !!s.busy[renderKey(id, idx)]);
+  const renderNote = useRenders((s) => s.notes[renderKey(id, idx)]);
   const [sharing, setSharing] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [thanks, setThanks] = useState(false);
@@ -67,7 +68,6 @@ export default function Result() {
   const tier = useStore((s) => s.tier);
   const fit = useStore((s) => s.profile.fit);
   const installId = useStore((s) => s.installId);
-  const setRender = useStore((s) => s.setRender);
   const wardrobe = useStore((s) => s.wardrobe);
   useClearCuts();
   const photos = useMemo(() => Object.fromEntries(wardrobe.map((w) => [w.id, w.photoUri])), [wardrobe]);
@@ -129,8 +129,9 @@ export default function Result() {
     ]);
   };
   const renderUri = entry.renders?.[idx];
-  const rendering = renderingIdx === idx;
-  const renderMsg = renderNote?.idx === idx ? renderNote.text : null;
+  const renderMsg = !renderNote ? null : 'left' in renderNote ? fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: renderNote.left })
+    : 'changed' in renderNote ? t.renderChanged
+    : { paused: t.errFreePaused, quota: t.errQuota, network: t.errNetwork, rate: t.errRate, premium: null }[renderNote.error as string] ?? t.errRender;
   const text = splitLeak(outfit.why ?? '', outfit.tip);
   const parts =
     outfit.why_colors && outfit.why_pieces
@@ -167,53 +168,14 @@ export default function Result() {
   };
 
   const doRender = async () => {
-    setRenderingIdx(idx);
-    setRenderNote(null);
     setShowDraw(false);
-    try {
-      let refs: { wardrobe_id: string; image_b64: string }[] | undefined;
-      if (tier === 'plus' && (entry.mode === 'wardrobe' || rec.uses_wardrobe)) {
-        const owned = outfit.items.filter((i) => i.wardrobe_id && photos[i.wardrobe_id]).slice(0, 4);
-        refs = await Promise.all(
-          owned.map(async (i) => ({
-            wardrobe_id: i.wardrobe_id!,
-            image_b64: (await resizeToBase64(photos[i.wardrobe_id!], 512, 0.7)).base64,
-          })),
-        );
-        if (!refs.length) refs = undefined;
-      }
-      // after a swap the other pieces' shots are still right: only the model and the changed piece are redrawn
-      const kept = entry.pieces?.[idx];
-      const missing = kept && kept.length === outfit.items.length && kept.some(Boolean)
-        ? outfit.items.map((_, i) => i).filter((i) => !kept[i])
-        : undefined;
-      const r = await renderOutfit(
-        { outfit, fit, dominant: rec.dominant, locale, refs, pieces: true, piece_indexes: missing },
-        installId,
-      );
-      const stamp = Date.now().toString(36);
-      const shots = outfit.items.map((_, i) => {
-        const p = r.pieces?.[i];
-        return p ? saveJpeg('renders', `${entry.id}-${idx}-p${i}-${stamp}`, p) : (missing ? (kept?.[i] ?? null) : null);
-      });
-      setRender(entry.id, idx, saveJpeg('renders', `${entry.id}-${idx}-${stamp}`, r.image), shots);
-      setRenderNote({ idx, text: fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: r.remaining }) });
-      track('render');
-    } catch (e) {
-      const code = e instanceof ApiError ? e.code : 'server';
-      if (code === 'premium') router.push('/paywall');
-      else if (code === 'quota' && tier === 'free') {
-        const lastWeek = useStore.getState().profile.trialOfferWeek;
-        router.push(shouldOfferTrial({ tier, code, lastWeek }) ? '/paywall?offer=trial' : '/paywall');
-      }
-      else
-        setRenderNote({
-          idx,
-          text: code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric,
-        });
-      if (code === 'server') reportError(e);
-    } finally {
-      setRenderingIdx(null);
+    if (auto) router.setParams({ auto: undefined }); // made once: not again when the page is reloaded
+    const code = await renderLook(entry.id, idx, locale);
+    if (!navigation.isFocused()) return; // they have gone on: no paywall over another screen
+    if (code === 'premium') router.push('/paywall');
+    else if (code === 'quota' && tier === 'free') {
+      const lastWeek = useStore.getState().profile.trialOfferWeek;
+      router.push(shouldOfferTrial({ tier, code, lastWeek }) ? '/paywall?offer=trial' : '/paywall');
     }
   };
 
@@ -252,7 +214,7 @@ export default function Result() {
       track('swap');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
-      setSwapMsg(code === 'quota' ? t.swapLimit : code === 'network' ? t.errNetwork : t.swapErr);
+      setSwapMsg(code === 'quota' ? t.swapLimit : code === 'network' ? t.errNetwork : code === 'rate' ? t.errRate : t.swapErr);
       if (code === 'server') reportError(e);
     } finally {
       setSwapping(null);
@@ -450,7 +412,7 @@ export default function Result() {
         {/* outside the plate, which clips the button's shadow */}
         {plate === 'offer' && (
           <View style={styles.offer}>
-            <Button label={t.renderCta} icon="aperture" kind="ghost" disabled={renderingIdx !== null} onPress={doRender} />
+            <Button label={t.renderCta} icon="aperture" kind="ghost" disabled={rendering || swapping !== null} onPress={doRender} />
             {renderMsg && (
               <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
                 {renderMsg}
@@ -516,9 +478,9 @@ export default function Result() {
                   small
                   kind="ghost"
                   label={t.swapShort}
-                  disabled={swapping !== null}
+                  disabled={swapping !== null || rendering}
                   onPress={() => swap(ii)}
-                  style={swapping !== null ? { opacity: 0.4 } : undefined}
+                  style={swapping !== null || rendering ? { opacity: 0.4 } : undefined}
                 />
               </View>
             )}
@@ -626,7 +588,7 @@ export default function Result() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            disabled={renderingIdx !== null}
+            disabled={rendering || swapping !== null}
             onPress={doRender}
             style={({ pressed }) => [styles.renderCta, pressed && { opacity: 0.8 }]}>
             {rendering ? <ActivityIndicator color={C.ink} /> : <Feather name="aperture" size={20} color={C.ink} />}
@@ -669,7 +631,7 @@ export default function Result() {
 
       <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} />
       {sharable && <PublishSheet entry={entry} index={idx} open={publishing} onClose={() => setPublishing(false)} />}
-      <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} />
+      <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} cutouts={cutouts} />
     </Screen>
   );
 }

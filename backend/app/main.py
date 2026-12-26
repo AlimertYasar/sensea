@@ -449,6 +449,12 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     kind = "render_week" if tier == "free" else "render_month"
     limit = LIMITS[tier][kind]
+    taken: list[tuple[str, str]] = []
+
+    async def give_back() -> None:
+        for who, what in taken:
+            await usage().give_back(who, what)
+
     if tier == "free":
         if not user.startswith("u:"):  # free photos only for signed-in accounts
             raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
@@ -456,10 +462,16 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
             raise HTTPException(status_code=429, detail="RENDER_LIMIT")
         if ip and not await usage().take(f"ip:{ip}", "free_render_week", FREE_RENDERS_PER_IP_WEEK):
             raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+        if ip:
+            taken.append((f"ip:{ip}", "free_render_week"))
         if not await usage().take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET):
+            await give_back()
             raise HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
+        taken.append(("all", "free_render_day"))
     if not await usage().take(user, kind, limit):
+        await give_back()
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+    taken.append((user, kind))
     await usage().log(user, "render", ip)
     refs = req.refs if tier == "plus" else None
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
@@ -480,7 +492,7 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()
-        await usage().give_back(user, kind)
+        await give_back()  # nobody got a picture: neither the person nor the free budget pays for it
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
     pieces = await pieces_job if pieces_job else []
@@ -1018,34 +1030,33 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
     return await _session_reply(u)
 
 
-@app.post("/v1/auth/google")
-async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
-    _auth_guard(request, x_sensea_key)
-    info = await asyncio.to_thread(verify_google, body.id_token)
+async def _provider(provider: str, info: dict, body: ProviderIn, request: Request) -> dict:
     ip = client_ip(request)
-    if not await accounts().has_identity("google", info["sub"]) and ip and \
-            not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+    counted = bool(ip) and not await accounts().has_identity(provider, info["sub"])
+    if counted and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u, created = await accounts().social("google", info, body.name, body.consent)
+    created = False
+    try:
+        u, created = await accounts().social(provider, info, body.name, body.consent)
+    finally:
+        if counted and not created:  # consent still missing, or an account that was already there: the network keeps its turn
+            await usage().give_back(f"ip:{ip}", "signup_day")
     await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
     if created:
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
+
+
+@app.post("/v1/auth/google")
+async def login_google(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    _auth_guard(request, x_sensea_key)
+    return await _provider("google", await asyncio.to_thread(verify_google, body.id_token), body, request)
 
 
 @app.post("/v1/auth/apple")
 async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
-    info = await asyncio.to_thread(verify_apple, body.id_token, body.nonce)
-    ip = client_ip(request)
-    if not await accounts().has_identity("apple", info["sub"]) and ip and \
-            not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
-        raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u, created = await accounts().social("apple", info, body.name, body.consent)
-    await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
-    if created:
-        await accounts().attach_invite(u["id"], body.invite)
-    return await _session_reply(u, created)
+    return await _provider("apple", await asyncio.to_thread(verify_apple, body.id_token, body.nonce), body, request)
 
 
 @app.post("/v1/auth/forgot", status_code=204)
@@ -1105,8 +1116,8 @@ async def account_delete(request: Request, x_sensea_key: str | None = Header(def
 @app.get("/v1/sync")
 async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key, background=True)
-    items, rev = await accounts().pull(u["id"], max(0, since))
-    return {"items": items, "rev": rev, "more": len(items) >= 300}
+    items, rev, more = await accounts().pull(u["id"], max(0, since))
+    return {"items": items, "rev": rev, "more": more}
 
 
 @app.post("/v1/sync")
