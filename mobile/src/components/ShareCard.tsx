@@ -18,7 +18,7 @@ const H = 640;
 
 type CardRef = React.RefObject<React.ComponentRef<typeof View> | null>;
 
-function Card({ entry, outfit, photos, cardRef }: { entry: Entry; outfit: Outfit; photos: Record<string, string>; cardRef: CardRef }) {
+function Card({ entry, outfit, photos, cutouts, cardRef }: { entry: Entry; outfit: Outfit; photos: Record<string, string>; cutouts: Record<string, string>; cardRef: CardRef }) {
     const t = useT();
     const C = useColors();
     return (
@@ -34,7 +34,7 @@ function Card({ entry, outfit, photos, cardRef }: { entry: Entry; outfit: Outfit
           {outfit.vibe}
         </Txt>
         <View style={{ marginTop: S.md }}>
-          <OutfitBoard outfit={outfit} photos={photos} />
+          <OutfitBoard outfit={outfit} photos={photos} cutouts={cutouts} />
         </View>
         <View style={styles.footer}>
           <Txt v="h3" color={C.text} style={{ fontFamily: F.display }}>
@@ -54,12 +54,14 @@ export function ShareSheet({
   entry,
   outfit,
   photos,
+  cutouts,
 }: {
   visible: boolean;
   onClose: () => void;
   entry: Entry;
   outfit: Outfit;
   photos: Record<string, string>;
+  cutouts: Record<string, string>;
 }) {
   const t = useT();
   const ref = useRef<React.ComponentRef<typeof View>>(null);
@@ -93,7 +95,7 @@ export function ShareSheet({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: C.scheme === 'light' ? '#F7F3FAF5' : '#000000D9' }]}>
         <View style={{ transform: [{ scale: 0.82 }] }}>
-          <Card cardRef={ref} entry={entry} outfit={outfit} photos={photos} />
+          <Card cardRef={ref} entry={entry} outfit={outfit} photos={photos} cutouts={cutouts} />
         </View>
         <View style={styles.actions}>
           {canImage && <Button label={t.shareImage} icon="instagram" onPress={shareImage} loading={busy} />}

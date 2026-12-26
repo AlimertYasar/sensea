@@ -1,12 +1,14 @@
 // Signing in and out, tying together the session, subscriptions and sync.
 import { DEV_TIER, deleteAccount as deleteRemote, getAccount, logoutRemote, type AuthReply } from './api';
 import { googleSignOut } from './auth/providers';
+import { resetDiscover } from './discoverStore';
 import { track } from './monitoring';
 import { purchasesAvailable, purchasesLogIn, purchasesLogOut } from './purchases';
-import { clearSession, saveSession, updateAccount, useSession } from './session';
+import { clearSession, getToken, saveSession, updateAccount, useSession } from './session';
 import { useStore } from './store';
 import { clearTryon } from './tryonStore';
-import { resetSync, syncNow, syncPhotosNow } from './sync';
+import { clearPictures } from './media';
+import { leaveOtherAccount, resetSync, syncNow, syncPhotosNow, unsentChanges } from './sync';
 
 /** Re-read the account (name, sign-in methods, granted tier) and apply its tier. */
 export async function refreshAccount() {
@@ -23,6 +25,7 @@ function applyTier() {
 }
 
 export async function signedIn(reply: AuthReply, name?: string) {
+  await leaveOtherAccount(reply.user.id);
   // a new account starts with the welcome steps (set first, so Bugün doesn't show for a moment)
   if (reply.created) useStore.getState().setProfile({ tasteDone: false });
   await saveSession(reply.token, reply.user);
@@ -39,20 +42,26 @@ export async function signedIn(reply: AuthReply, name?: string) {
 }
 
 async function forgetHere() {
+  // everything on this device first: the next person may sign in while the store and Google are still answering
   await clearSession();
+  useStore.getState().wipeAccountData();
+  clearPictures();
+  clearTryon();
+  resetDiscover();
   await resetSync();
   await googleSignOut();
   await purchasesLogOut();
-  useStore.getState().wipeAccountData();
-  clearTryon();
   useSession.setState({ authMode: 'login', skippedWelcome: false });
 }
 
-export async function signOut() {
+/** Signs out. `false`: some changes could not be sent and would be lost; nothing was done (unless `anyway`). */
+export async function signOut(anyway = false): Promise<boolean> {
   await syncNow().catch(() => {}); // send any last changes first
+  if (!anyway && getToken() && unsentChanges()) return false;
   await Promise.race([syncPhotosNow(), new Promise((r) => setTimeout(r, 15_000))]); // and the last pictures, if they get there in time
   await logoutRemote().catch(() => {});
   await forgetHere();
+  return true;
 }
 
 export async function deleteMyAccount() {

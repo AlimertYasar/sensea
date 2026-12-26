@@ -1,7 +1,11 @@
 import * as Location from 'expo-location';
 
 import { useStore } from './store';
+import { within } from './timeout';
 import type { Condition, Weather } from './types';
+
+/** The outfit waits for the weather: indoors a phone may look for its place for minutes. */
+const WAIT_MS = 8000;
 
 let cache: { at: number; value: Weather } | null = null;
 
@@ -28,6 +32,28 @@ export async function askLocation(): Promise<boolean> {
   }
 }
 
+/** Rounded to ~10 km for privacy. */
+async function place() {
+  const pos =
+    (await within(Location.getLastKnownPositionAsync(), WAIT_MS).catch(() => null)) ??
+    (await within(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }), WAIT_MS));
+  return `latitude=${pos.coords.latitude.toFixed(1)}&longitude=${pos.coords.longitude.toFixed(1)}`;
+}
+
+const openMeteo = async (query: string) => {
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
+  return res.ok ? res.json() : null;
+};
+
+/**
+ * "Use the weather" was turned on: is location allowed, and the weather if it could be read. Allowed without weather
+ * (no signal right now) still turns it on.
+ */
+export async function startWeather(): Promise<{ allowed: boolean; weather: Weather | null }> {
+  const allowed = await askLocation();
+  return { allowed, weather: allowed ? await getWeather(false) : null };
+}
+
 /** Returns local weather or null (no permission / offline). Location never leaves the phone except to Open-Meteo. */
 export async function getWeather(askPermission: boolean): Promise<Weather | null> {
   if (cache && Date.now() - cache.at < 30 * 60 * 1000) return cache.value;
@@ -37,17 +63,8 @@ export async function getWeather(askPermission: boolean): Promise<Weather | null
       status = (await Location.requestForegroundPermissionsAsync()).status;
     }
     if (status !== 'granted') return null;
-    const pos =
-      (await Location.getLastKnownPositionAsync()) ??
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
-    // round to ~10 km for privacy
-    const lat = pos.coords.latitude.toFixed(1);
-    const lon = pos.coords.longitude.toFixed(1);
-    const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m`,
-    );
-    if (!res.ok) return null;
-    const j = await res.json();
+    const j = await within(openMeteo(`${await place()}&current=temperature_2m,weather_code,wind_speed_10m`), WAIT_MS);
+    if (!j) return null;
     const value: Weather = {
       temp_c: Math.round(j.current.temperature_2m),
       condition: toCondition(j.current.weather_code, j.current.wind_speed_10m ?? 0),
@@ -67,7 +84,7 @@ export async function outfitWeather(): Promise<Weather | null> {
     on = await askLocation();
     setProfile({ locationAsked: true, ...(on ? {} : { useWeather: false }) });
   }
-  return on ? getWeather(false) : null;
+  return on ? within(getWeather(false), 10_000).catch(() => null) : null;
 }
 
 let forecastCache: { at: number; days: Record<string, Weather> } | null = null;
@@ -81,16 +98,11 @@ export async function getForecast(): Promise<Record<string, Weather>> {
   try {
     const { status } = await Location.getForegroundPermissionsAsync();
     if (status !== 'granted') return {};
-    const pos =
-      (await Location.getLastKnownPositionAsync()) ??
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
-    const lat = pos.coords.latitude.toFixed(1);
-    const lon = pos.coords.longitude.toFixed(1);
-    const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=8&timezone=auto`,
+    const j = await within(
+      openMeteo(`${await place()}&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=8&timezone=auto`),
+      WAIT_MS,
     );
-    if (!res.ok) return {};
-    const j = await res.json();
+    if (!j) return {};
     const days: Record<string, Weather> = {};
     (j.daily?.time ?? []).forEach((d: string, i: number) => {
       days[d] = {

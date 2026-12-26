@@ -18,6 +18,7 @@ import { useStore } from '@/lib/store';
 import { monthMoods, seedOf } from '@/lib/moodLight';
 import { HEART, R, S, lit, inkOn, makeStyles, useColors } from '@/lib/theme';
 import type { Entry } from '@/lib/types';
+import { useNow } from '@/lib/useNow';
 
 const DAY = 86400000;
 
@@ -39,9 +40,10 @@ export default function Journal() {
     }, []),
   );
 
+  const now = useNow();
   const byDay = useMemo(() => groupByDay(entries), [entries]);
-  const month = useMemo(() => monthGrid(byDay, monthOff), [byDay, monthOff]);
-  const report = useMemo(() => summarizeMonth(entries, monthOff), [entries, monthOff]);
+  const month = useMemo(() => monthGrid(byDay, monthOff, now), [byDay, monthOff, now]);
+  const report = useMemo(() => summarizeMonth(entries, monthOff, now), [entries, monthOff, now]);
   const monthTitle = new Date(month.start).toLocaleDateString(lc, { month: 'long', year: 'numeric' });
   const weekdayNames = useMemo(() => {
     const base = new Date(2024, 0, 1); // a Monday

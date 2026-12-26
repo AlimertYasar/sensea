@@ -179,3 +179,19 @@ def test_swap_endpoint_returns_source():
                                       "wardrobe": body["wardrobe"]}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["item"]["source"] in ("wardrobe", "ai")
+
+
+def test_chosen_top_replaces_a_suggested_dress():
+    """"Build an outfit with this piece" keeps its promise even when the model answers with a dress."""
+    r = req([BLUE_TEE, JEANS, SNEAKERS], anchor_ids=["t1"], fit="womenswear")
+    rec = run(r, [item("dress", "one_piece"), item("sneakers", "shoes", "#F4F4F4")])
+    s = slots(rec.outfits[0])
+    assert s["top"].wardrobe_id == "t1" and "one_piece" not in s and complete(rec.outfits[0])
+
+
+def test_dress_and_shoes_are_a_whole_outfit():
+    r = RecommendRequest(text="sakinim", locale="tr", fit="womenswear")
+    rec = finalize(raw([item("dress", "one_piece"), item("sandals", "shoes")]), r, source="ai", rec_id="x")
+    assert {i.slot for i in rec.outfits[0].items} == {"one_piece", "shoes"}
+    # and the app can send it back to change a piece
+    SwapRequest(outfit=rec.outfits[0], index=0, palette=rec.palette, dominant="calm")

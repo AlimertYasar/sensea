@@ -24,13 +24,19 @@ interface DiscoverState {
   phase: 'loading' | 'ready' | 'error';
 }
 
-export const useDiscover = create<DiscoverState>()(() => ({ shares: {}, ids: [], more: false, relax: [], phase: 'loading' }));
+let round = 0; // an answer to an older question is thrown away
+const EMPTY: DiscoverState = { shares: {}, ids: [], more: false, relax: [], phase: 'loading' };
+export const useDiscover = create<DiscoverState>()(() => EMPTY);
+
+/** Signed out: the hearts and names seen belong to the account that left. */
+export const resetDiscover = () => {
+  round++;
+  useDiscover.setState(EMPTY);
+};
 
 export const putShare = (s: Share) => useDiscover.setState((d) => ({ shares: { ...d.shares, [s.id]: s } }));
 const takeOut = (gone: (s: Share) => boolean) =>
   useDiscover.setState((d) => ({ ids: d.ids.filter((id) => !d.shares[id] || !gone(d.shares[id])) }));
-
-let round = 0; // an answer to an older question is thrown away
 
 /** The first page for a filter, or (`next`) the page after what is shown. */
 export async function loadFeed(filter: FeedFilter, weather: Weather | null, next = false) {

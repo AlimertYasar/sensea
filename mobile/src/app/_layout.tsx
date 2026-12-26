@@ -21,10 +21,11 @@ import { fmt, useLocale, useT } from "@/lib/i18n";
 import { morningTime, planLine, upcoming } from "@/lib/planner";
 import { getForecast } from "@/lib/weather";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
-import { initPurchases, purchasesLogIn } from "@/lib/purchases";
+import { initPurchases } from "@/lib/purchases";
 import { LaunchScreen } from "@/components/LaunchScreen";
 import { ServiceScreen } from "@/components/ServiceScreen";
 import { WebFrame } from "@/components/WebFrame";
+import { sweepPictures } from "@/lib/media";
 import { openTab } from "@/lib/openTab";
 import { useStore } from "@/lib/store";
 import { captureInvite, loadSession, useSession } from "@/lib/session";
@@ -86,7 +87,9 @@ function RootLayout() {
     watchService(); // maintenance, or a server that doesn't answer
   }, []);
   useEffect(() => {
-    if (hydrated && sessionReady) startSync();
+    if (!hydrated || !sessionReady) return;
+    sweepPictures(useStore.getState()); // before anything new is saved
+    startSync();
   }, [hydrated, sessionReady]);
   useEffect(() => {
     if (hydrated && signedIn) refreshAccount(); // picks up a tier granted to the account
@@ -96,14 +99,11 @@ function RootLayout() {
   const installId = useStore((s) => s.installId);
 
   useEffect(() => {
-    if (!hydrated) return;
-    initPurchases(installId).then(() => {
-      // purchases belong to the account (RevenueCat app user id = account id)
-      const id = useSession.getState().account?.id;
-      if (id) purchasesLogIn(id);
-    });
-    track("app_open");
-  }, [hydrated, installId]);
+    if (hydrated && sessionReady) void initPurchases(installId); // later sign-ins: lib/account.ts
+  }, [hydrated, sessionReady, installId]);
+  useEffect(() => {
+    if (hydrated) track("app_open");
+  }, [hydrated]);
 
   // Keep scheduled reminders in line with settings and language (also re-done after app updates).
   const locale = useLocale();
