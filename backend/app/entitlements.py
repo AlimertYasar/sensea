@@ -47,8 +47,11 @@ LIMITS = {
              # every product shot attempt (failed ones and "try again" too, never given back). A day has to be enough to
              # photograph a whole wardrobe: at 20 people ran out after 14 pieces (Dec 2026). The month caps the cost.
              "product_day": int(os.getenv("SENSEA_PRODUCT_ATTEMPTS_PER_DAY", "60")),
-             "product_try_month": int(os.getenv("SENSEA_PRODUCT_ATTEMPTS_PER_MONTH", "300"))},
+             "product_try_month": int(os.getenv("SENSEA_PRODUCT_ATTEMPTS_PER_MONTH", "0"))},
 }
+
+# Unless set by hand, twice the month's product shots: room for retries, and it follows when that number changes.
+LIMITS["plus"]["product_try_month"] = LIMITS["plus"]["product_try_month"] or 2 * LIMITS["plus"]["product_month"]
 
 # Extra product shot packs (store consumables, bought on Plus once the month's shots are used up): product id -> shots.
 # Credits never expire; they are used after the monthly shots, and the daily attempt cap applies to them too.

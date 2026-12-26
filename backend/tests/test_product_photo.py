@@ -387,7 +387,7 @@ def test_rc_pack_purchases_reads_consumables_only(monkeypatch):
 
 # ---------------------------------------------------------------- many photos in one sitting (Dec 2026)
 def test_a_day_is_enough_for_a_whole_wardrobe_and_the_month_caps_the_attempts(monkeypatch, on):
-    assert m.LIMITS["plus"]["product_day"] == 60 and m.LIMITS["plus"]["product_try_month"] == 300
+    assert m.LIMITS["plus"]["product_day"] == 60 and m.LIMITS["plus"]["product_try_month"] == 2 * m.LIMITS["plus"]["product_month"]
     fal = Fal({CHEAP: (200, SHOT), STRONG: (500, {}), FIRST: (500, {})})
     _use(monkeypatch, fal)
     monkeypatch.setitem(m.LIMITS["plus"], "product_try_month", 2)

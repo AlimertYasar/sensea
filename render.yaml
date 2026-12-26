@@ -32,7 +32,7 @@ services:
         sync: false
       - key: SENSEA_PRODUCT_ATTEMPTS_PER_DAY   # optional: product shot attempts a day, failed ones too (default 60)
         sync: false
-      - key: SENSEA_PRODUCT_ATTEMPTS_PER_MONTH   # optional: the same for a month (default 300)
+      - key: SENSEA_PRODUCT_ATTEMPTS_PER_MONTH   # optional: the same for a month (default twice the monthly shots)
         sync: false
       - key: SENSEA_TRYON_MODELS   # optional: "try on a model" image models, cheap first (default flux-2 flash edit, then flux-2 edit)
         sync: false
