@@ -284,6 +284,7 @@ class ProductRequest(BaseModel):
     color_hex: str
     color_name: str = Field(default="", max_length=40)
     details: Optional[str] = Field(default=None, max_length=200)
+    again: bool = False  # "try again" on a shot the user didn't like: start with the stronger model
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
@@ -293,6 +294,7 @@ class ProductResponse(BaseModel):
     product_failed: bool = False
     remaining: int = 0
     credits: int = 0  # bought pack shots left
+    today: Optional[int] = None  # attempts left today
 
 
 class CreditsResponse(BaseModel):
