@@ -9,6 +9,7 @@ Ranking and filters: discover_feed.py. Pictures: storage.py. HTTP: discover_api.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -30,7 +31,7 @@ from .schemas import (EmotionKey, EmotionScore, Fit, Locale, Occasion, Slot, Sty
 log = logging.getLogger("sensea")
 
 POOL = 1000  # the newest shares the feed chooses from
-POOL_S = 30  # other people's shares may show up this much later; a write on this server shows at once
+POOL_S = 120  # other people's shares may show up this much later; a write on this server shows at once
 HIDE_AT = 3  # reports from this many different people hide a share until the admin looks at it
 
 SCHEMA = [
@@ -208,14 +209,17 @@ class Discover:
         self._raw, self._setup = db.q, db.setup  # db: the accounts, whose database this shares
         self.store = store  # storage.R2 / Folder / None
         self._ready = False
+        self._setting_up = asyncio.Lock()
         self._pool: list[dict] | None = None
         self._pool_at = 0.0
         self._swept: float | None = None
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
         if not self._ready:
-            await self._setup(SCHEMA)
-            self._ready = True
+            async with self._setting_up:
+                if not self._ready:
+                    await self._setup(SCHEMA)
+                    self._ready = True
         return await self._raw(sql, params)
 
     # -- reading

@@ -56,6 +56,7 @@ class LookPhotos:
     def __init__(self, db, shares: discover.Discover):
         self._raw, self._setup, self._shares = db.q, db.setup, shares  # the storage and the list of files still to delete are Discover's
         self._ready = False
+        self._setting_up = asyncio.Lock()
         self._swept: float | None = None
         self.locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
@@ -65,8 +66,10 @@ class LookPhotos:
 
     async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
         if not self._ready:
-            await self._setup(SCHEMA)
-            self._ready = True
+            async with self._setting_up:
+                if not self._ready:
+                    await self._setup(SCHEMA)
+                    self._ready = True
         return await self._raw(sql, params)
 
     async def tidy(self, rows: list[dict]) -> list[dict]:

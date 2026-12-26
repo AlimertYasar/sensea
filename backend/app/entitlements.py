@@ -12,6 +12,7 @@ app_user_id, so entitlements can be checked server-side without accounts.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import sqlite3
 import threading
@@ -19,6 +20,8 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
+
+from .d1 import D1
 
 RC_SECRET = os.getenv("REVENUECAT_SECRET_KEY", "")
 DEV_TIERS = os.getenv("SENSEA_DEV_TIERS", "") == "1"  # lets the X-Dev-Tier header choose a tier (testing only!)
@@ -152,47 +155,48 @@ class Usage:
             for stmt in self.SCHEMA:
                 self._db.execute(stmt)
         self._ready = self.d1 is None
+        self._setting_up = asyncio.Lock()
         self._takes = 0
+        self._d1 = D1(self._post)
 
     @property
     def backend(self) -> str:
         return "d1" if self.d1 else "sqlite"
 
-    async def _q(self, sql: str, params: list | tuple = ()) -> list[dict]:
+    async def _q(self, sql: str, params: list | tuple = (), alone: bool = False) -> list[dict]:
         """D1's API takes text only, so numbers reach both databases as text: next to a column that is fine, but compared
-        with a computed value (COUNT(*) >= ?) it needs CAST(? AS INTEGER). None is written into the statement as NULL."""
+        with a computed value (COUNT(*) >= ?) it needs CAST(? AS INTEGER). None is written into the statement as NULL. Queries asked at the same time (asyncio.gather)
+        share one D1 request; `alone` keeps one with a big answer out of that."""
         if None in params:
             parts = sql.split("?")
             sql = parts[0] + "".join(("NULL" if p is None else "?") + rest for p, rest in zip(params, parts[1:]))
         params = [str(p) for p in params if p is not None]
         if self.d1:
-            return (await self._post(sql, params))[0].get("results") or []
+            return await self._d1.query(sql, params, alone)
         with self._lock:
             cur = self._db.execute(sql, tuple(params))
             cols = [c[0] for c in cur.description] if cur.description else []
             return [dict(zip(cols, row)) for row in cur.fetchall()]
 
-    async def _post(self, sql: str, params: list[str]) -> list[dict]:
+    async def _post(self, body: dict) -> httpx.Response:
         url, tok = self.d1
-        r = await self._http.post(url, json={"sql": sql, "params": params}, headers={"Authorization": f"Bearer {tok}"})
-        data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-        if r.status_code != 200 or not data.get("success", False):
-            raise RuntimeError(f"D1 error {r.status_code}: {str(data.get('errors'))[:200]}")
-        return data["result"]
+        return await self._http.post(url, json=body, headers={"Authorization": f"Bearer {tok}"})
 
     async def setup(self, stmts: list[str]) -> None:
         """Runs table and index statements in one request. The server does this each time it wakes up, while someone
         is waiting, and every D1 request costs a round trip."""
         if self.d1:
-            await self._post(";\n".join(stmts), [])
+            await self._d1.query(";\n".join(stmts), [], alone=True)
         else:
             for stmt in stmts:
                 await self._q(stmt)
 
     async def _ensure(self) -> None:
         if not self._ready:
-            await self.setup(self.SCHEMA)
-            self._ready = True
+            async with self._setting_up:  # many people can be waiting for the server to wake up: once is enough
+                if not self._ready:
+                    await self.setup(self.SCHEMA)
+                    self._ready = True
 
     @staticmethod
     def period(kind: str) -> str:
