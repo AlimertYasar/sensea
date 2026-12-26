@@ -564,3 +564,67 @@ def test_a_blocked_account_is_told_so_with_google_too(fake_google, monkeypatch):
     client.post("/admin/api/block", json={"id": u["id"], "blocked": True}, headers={"X-Admin-Key": "k"})
     r = client.post("/v1/auth/google", json=body)
     assert (r.status_code, r.json()["detail"]) == (403, "ACCOUNT_BLOCKED")
+
+
+def test_sync_pages_end_at_a_size_so_a_new_phone_can_read_a_big_wardrobe(monkeypatch):
+    monkeypatch.setattr(acc, "PAGE_CHARS", 1000)
+    _, reg = _register()
+    h = _auth(reg["token"])
+    items = [{"k": f"p:{n}", "v": {"photo": "x" * 400}, "mtime": 1} for n in range(5)] + [{"k": "p:big", "v": {"photo": "x" * 3000}, "mtime": 1}]
+    assert client.post("/v1/sync", json={"items": items}, headers=h).json()["stored"] == 6
+    seen, rev, pages = [], 0, 0
+    while True:
+        r = client.get(f"/v1/sync?since={rev}", headers=h).json()
+        seen += [i["k"] for i in r["items"]]
+        rev, pages = r["rev"], pages + 1
+        if not r["more"]:
+            break
+    assert seen == [i["k"] for i in items]  # every item once, in order
+    assert pages == 4  # 2 + 2 + 1 + the big one alone
+
+
+def test_a_full_account_still_takes_changes_and_deletions(monkeypatch):
+    monkeypatch.setattr(acc, "MAX_ITEMS_PER_USER", 2)
+    _, reg = _register()
+    h = _auth(reg["token"])
+
+    def push(*items):
+        return client.post("/v1/sync", json={"items": [{"k": k, "v": v, "mtime": m} for k, v, m in items]}, headers=h)
+
+    assert push(("e:a", 1, 1), ("e:b", 1, 1)).json()["stored"] == 2
+    r = push(("e:a", 2, 2), ("e:c", 1, 1))
+    assert r.status_code == 413 and r.json()["detail"] == "SYNC_FULL"
+    got = {i["k"]: i["v"] for i in client.get("/v1/sync", headers=h).json()["items"]}
+    assert got == {"e:a": 2, "e:b": 1}  # the change went in, the new one didn't
+    assert push(("e:b", None, 3)).json()["stored"] == 1
+    assert push(("e:c", 1, 4)).json()["stored"] == 1  # the deletion made room (it isn't counted itself)
+
+
+def test_a_sign_in_that_opens_no_account_keeps_the_networks_turn(monkeypatch):
+    monkeypatch.setattr(main, "SIGNUPS_PER_IP_DAY", 1)
+    monkeypatch.setattr(main, "client_ip", lambda request: "net-provider")
+    monkeypatch.setattr(main, "verify_google", lambda token: {"sub": token, "email": f"{token}@example.com", "email_verified": True, "name": "A"})
+    sub = f"g{time.time_ns()}"
+    for _ in range(3):  # the consent box comes after the first try
+        assert client.post("/v1/auth/google", json={"id_token": sub}).json()["detail"] == "CONSENT_REQUIRED"
+    assert client.post("/v1/auth/google", json={"id_token": sub, "consent": True}).json()["created"]
+    assert client.post("/v1/auth/google", json={"id_token": sub + "b", "consent": True}).status_code == 429
+
+
+def test_a_failed_free_render_costs_nobody_anything(monkeypatch):
+    monkeypatch.setattr(main, "client_ip", lambda request: "net-render")
+
+    async def broken(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(main.images, "render", broken)
+    _, reg = _register()
+    h = _auth(reg["token"])
+    rec = client.post("/v1/recommend", json={"text": "bugün çok mutluyum", "style": "casual", "locale": "tr"}, headers=h).json()
+    import asyncio
+    before = asyncio.run(main.usage().used("all", "free_render_day"))
+    r = client.post("/v1/render", json={"outfit": rec["outfits"][0], "fit": "womenswear", "dominant": rec["dominant"], "locale": "tr"}, headers=h)
+    assert r.status_code == 502
+    assert asyncio.run(main.usage().used("all", "free_render_day")) == before
+    assert asyncio.run(main.usage().used("ip:net-render", "free_render_week")) == 0
+    assert asyncio.run(main.usage().used(f"u:{reg['user']['id']}", "render_week")) == 0

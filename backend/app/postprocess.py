@@ -290,9 +290,10 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
         for a in anchors:
             if any(i.wardrobe_id == a.id for i in o.items):
                 continue
-            slots = {i.slot for i in o.items}
-            if a.slot in ("top", "bottom") and "one_piece" in slots:
-                continue
+            if a.slot in ("top", "bottom"):  # the chosen top or bottom replaces a suggested dress; wardrobe_first adds the other half
+                if any(i.slot == "one_piece" and i.wardrobe_id in {x.id for x in anchors} for i in o.items):
+                    continue
+                o.items = [i for i in o.items if i.slot != "one_piece"]
             piece = OutfitItem(slot=a.slot, type=a.type if a.type in GARMENTS else "tshirt", name=a.name,
                                color_hex=a.color_hex, color_name=a.color_name or a.name, wardrobe_id=a.id, cut=a.cut)
             o.items = [i for i in o.items if i.slot != a.slot] + [piece]

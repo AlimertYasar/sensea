@@ -278,3 +278,18 @@ export function plateView(o: { mode?: OutfitMode; photo: boolean; rendering: boo
   if (o.showPieces) return 'pieces';
   return o.rendering ? 'waiting' : 'photo';
 }
+
+/** Outfits kept on one device; the account keeps them all. */
+export const MAX_ENTRIES = 300;
+
+/**
+ * The newest outfits that fit on the device. Over the limit the oldest without a heart make room first; `must` are
+ * kept whatever their age (changes the account has not received yet). `dropped` ones are still in the account.
+ */
+export function fitEntries(entries: Entry[], max = MAX_ENTRIES, must: (e: Entry) => boolean = () => false): { kept: Entry[]; dropped: Entry[] } {
+  if (entries.length <= max) return { kept: entries, dropped: [] };
+  const rank = (e: Entry) => (must(e) ? 2 : e.rec.outfits.some((_, i) => isSaved(e, i)) ? 1 : 0);
+  const byWorth = [...entries].sort((a, b) => rank(b) - rank(a) || b.createdAt - a.createdAt);
+  const keep = new Set([...byWorth.slice(0, max), ...byWorth.slice(max).filter(must)]);
+  return { kept: entries.filter((e) => keep.has(e)), dropped: entries.filter((e) => !keep.has(e)) };
+}
