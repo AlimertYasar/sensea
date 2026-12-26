@@ -252,3 +252,34 @@ test('kısa süreli istek sınırı kaç dakika bekleneceğini söyler', async (
   await btn(page, 'Kombinimi oluştur').click();
   await expect(text(page, 'Kısa sürede çok fazla istek gönderdin. 10 dakika sonra tekrar dene.')).toBeVisible();
 });
+
+// The light once kept drawing under every other tab, which made phones hot.
+test.describe('the light', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('moves on the open screen and rests under the others', async ({ page }) => {
+    const user = await register();
+    await page.addInitScript(() => {
+      window.__strokes = 0;
+      const stroke = CanvasRenderingContext2D.prototype.stroke;
+      CanvasRenderingContext2D.prototype.stroke = function (...a) {
+        window.__strokes++;
+        return stroke.apply(this, a);
+      };
+    });
+    await seed(page, { user, entries: [await entryFor(user)] });
+    await open(page);
+    const drawn = async () => {
+      const before = await page.evaluate(() => window.__strokes);
+      await page.waitForTimeout(1000);
+      return (await page.evaluate(() => window.__strokes)) - before;
+    };
+    await expect.poll(drawn).toBeGreaterThan(0);
+    await tab(page, 'journal').click(); // has a light of its own
+    await expect.poll(drawn).toBeGreaterThan(0);
+    await tab(page, 'profile').click();
+    await expect.poll(drawn).toBe(0);
+    await tab(page, 'index').click();
+    await expect.poll(drawn).toBeGreaterThan(0);
+  });
+});

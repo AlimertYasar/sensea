@@ -192,6 +192,7 @@ export default function Home() {
           horizon={1.02}
           height={heroH}
           fadeTo={C.paper}
+          paused={loading || sheet !== null || planShown} // something lies over it
           style={StyleSheet.absoluteFill}
         />
         <View style={{ marginTop: insets.top }}>
