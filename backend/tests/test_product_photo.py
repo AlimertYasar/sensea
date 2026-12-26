@@ -207,7 +207,7 @@ def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
     assert r.status_code == 200, r.text
     js = r.json()
     assert js["product_image"] and js["cutout"] == js["product_image"] and js["product_failed"] is False
-    assert js["product_remaining"] == 149 and js["details"] == "white logo on the chest"
+    assert js["product_remaining"] == 59 and js["details"] == "white logo on the chest"
     # tagged first, then the product shot (its prompt carries the tag), then the white backdrop made transparent
     body = next(b for _, u, b in fal.calls if u.endswith(CHEAP))
     assert "white logo on the chest" in body["prompt"] and "lacivert" in body["prompt"]
@@ -235,7 +235,7 @@ def test_failed_product_falls_back_to_background_removal_and_is_given_back(monke
     js = r.json()
     assert js["product_image"] is None and js["product_failed"] is True
     assert js["cutout"].startswith("data:image/png") and fal.models() == [CHEAP, STRONG, STRONG, FIRST]
-    assert js["product_remaining"] == 150  # a failed shot does not count
+    assert js["product_remaining"] == 60  # a failed shot does not count
     assert asyncio.run(m.usage().used("prod-2", "product_month")) == 0
     assert "falling back to background removal" in caplog.text
 
@@ -286,7 +286,7 @@ def test_product_endpoint_plus_only_limit_and_no_charge_on_failure(monkeypatch, 
 
 def test_me_reports_products_left():
     r = client.get("/v1/me", headers={"X-Dev-Tier": "plus", "X-Install-Id": "prod-me"})
-    assert r.json()["products_left"] == 150
+    assert r.json()["products_left"] == 60
 
 
 def test_without_keys_tag_behaves_as_before():
@@ -351,7 +351,7 @@ def test_credits_endpoint_credits_each_store_purchase_once(monkeypatch):
     h = {"X-Dev-Tier": "plus", "X-Install-Id": "prod-buy"}
     r = client.post("/v1/wardrobe/credits", headers=h).json()
     assert r["added"] == 30 and r["credits"] == 30
-    assert client.post("/v1/wardrobe/credits", headers=h).json() == {"added": 0, "credits": 30, "remaining": 150}
+    assert client.post("/v1/wardrobe/credits", headers=h).json() == {"added": 0, "credits": 30, "remaining": 60}
     bought.append(("tx-b", "sensea_products_100"))
     assert client.post("/v1/wardrobe/credits", headers=h).json()["credits"] == 130
     assert client.get("/v1/me", headers=h).json()["product_credits"] == 130

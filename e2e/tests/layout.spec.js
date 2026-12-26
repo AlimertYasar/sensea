@@ -1,7 +1,7 @@
 // Every screen on iPhone 13 and iPhone 17 Pro Max, light and dark, Turkish and English: no text sticks out
 // sideways, no errors in the console. Set E2E_SHOTS=<folder> to keep a picture of every screen.
 import path from 'node:path';
-import { btn, entryFor, expect, open, piece, register, seed, test } from '../lib/fixtures.mjs';
+import { btn, entryFor, expect, open, piece, register, seed, test, text } from '../lib/fixtures.mjs';
 
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 const { E2E_SHOTS } = process.env;
@@ -66,10 +66,17 @@ for (const [device, viewport] of Object.entries(SIZES))
           const screens = {
             today: '/', plan: '/?plan=1', result: `/result/${e.id}`, journal: '/journal', saved: '/saved', wardrobe: '/wardrobe', tryon: '/wardrobe?tab=try',
             add: '/wardrobe/add', piece: `/wardrobe/add?id=${wardrobe[1].id}`, profile: '/profile', capsule: '/capsule', challenges: '/challenges', report: '/report',
-            paywall: '/paywall', offer: '/paywall?offer=trial', privacy: '/privacy', account: '/settings/account', style: '/settings/style', avoid: '/settings/avoid',
+            paywall: '/paywall', privacy: '/privacy', account: '/settings/account', style: '/settings/style', avoid: '/settings/avoid',
             invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', discover: '/discover', shares: '/discover/mine', notfound: '/yok',
           };
           for (const [name, url] of Object.entries(screens)) await visit(page, name, url, locale);
+        });
+
+        // only a free account gets the offer; a paid one sees the normal plans
+        test(`deneme teklifi (${locale})`, async ({ page }) => {
+          await seed(page, { user: await register(), profile: { locale } });
+          await visit(page, 'offer', '/paywall?offer=trial', locale);
+          await expect(text(page, locale === 'tr' ? /10 gerçekçi/ : /10 realistic/).first()).toBeVisible();
         });
       }
     });

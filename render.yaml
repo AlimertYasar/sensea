@@ -13,9 +13,9 @@ services:
     buildFilter:
       paths:
         - backend/**         # changes to the app/website don't redeploy the API
-    # free: sleeps after 15 min idle and takes about a minute to wake (the website pings it on open).
-    # Quotas and stats live in Cloudflare D1, so nothing is lost when it sleeps. Switch to starter to keep it awake.
-    plan: free
+    # 0.5c-512mb (formerly "starter"): always awake, 0.5 CPU / 512 MB (paid monthly). Keep it to one instance: request limits,
+    # kept results and the D1 pacing live in memory.
+    plan: 0.5c-512mb
     healthCheckPath: /health
     envVars:
       - key: ANTHROPIC_API_KEY
@@ -28,7 +28,7 @@ services:
         sync: false
       - key: SENSEA_PRODUCT_MODELS   # optional: wardrobe product shot models, cheap first (only the first 2 are tried)
         sync: false
-      - key: SENSEA_PRODUCT_PHOTOS_PER_MONTH   # optional: Plus product shots a month (default 150)
+      - key: SENSEA_PRODUCT_PHOTOS_PER_MONTH   # optional: Plus product shots a month (default 60)
         sync: false
       - key: SENSEA_PRODUCT_ATTEMPTS_PER_DAY   # optional: product shot attempts a day, failed ones too (default 60)
         sync: false

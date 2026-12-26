@@ -131,7 +131,7 @@ export default function Result() {
   const renderUri = entry.renders?.[idx];
   const renderMsg = !renderNote ? null : 'left' in renderNote ? fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: renderNote.left })
     : 'changed' in renderNote ? t.renderChanged
-    : { paused: t.errFreePaused, quota: t.errQuota, network: t.errNetwork, rate: t.errRate, premium: null }[renderNote.error as string] ?? t.errRender;
+    : { paused: t.errFreePaused, quota: t.errQuota, render_daily: t.errRenderDaily, network: t.errNetwork, rate: t.errRate, premium: null }[renderNote.error as string] ?? t.errRender;
   const text = splitLeak(outfit.why ?? '', outfit.tip);
   const parts =
     outfit.why_colors && outfit.why_pieces
