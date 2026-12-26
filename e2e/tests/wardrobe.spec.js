@@ -163,6 +163,32 @@ test('günlük hak bitince neden askılı kaldığı söylenir; tekrar deneme el
   await expect(btn(page, 'Mavi gömlek')).toBeVisible();
 });
 
+test('"Bunu kullan"a basmadan kaydedince hazır ürün fotoğrafı kaybolmaz', async ({ page }) => {
+  await start(page, { wardrobe: closet().slice(0, 1) });
+  const calls = await photoService(page);
+  let release;
+  const held = new Promise((ok) => (release = ok));
+  await page.route('**/v1/wardrobe/product', async (r) => (await held, r.fallback()));
+  await open(page, '/wardrobe/add');
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await expect(page.getByTestId('product-cancel')).toBeVisible();
+  await expect(page.getByTestId('piece-save'), 'the shot is still being made').toBeDisabled();
+  release();
+  await expect(page.getByTestId('product-compare')).toBeVisible();
+  await page.getByTestId('piece-save').click();
+  await expect(btn(page, 'Mavi gömlek')).toBeVisible();
+  const added = async () => (await saved(page)).wardrobe.find((w) => w.name === 'Mavi gömlek');
+  await expect.poll(async () => (await added())?.cutoutUri).toBeTruthy();
+
+  // the same on a saved piece that still shows its raw photo
+  await btn(page, 'Beyaz tişört').click();
+  await page.getByTestId('product-btn').click();
+  await expect(page.getByTestId('product-compare')).toBeVisible();
+  await page.getByTestId('piece-save').click();
+  await expect.poll(async () => (await saved(page)).wardrobe.find((w) => w.id === 'w-top').cutoutUri).toBeTruthy();
+  expect(calls.product).toBe(2);
+});
+
 test('parça tanınamazsa tişört denmez, tekrar denenir', async ({ page }) => {
   await start(page);
   const calls = await photoService(page);

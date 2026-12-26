@@ -333,7 +333,10 @@ export default function AddPiece() {
     const slot = GARMENT_SLOTS[type] ?? 'top';
     const finalName = name.trim() || t.garment[type] || type;
     const fits = CUT_TYPES.has(type) ? cut : null;
+    // saved without a tap on "use this": the shot on screen is meant, it must not be dropped for the raw photo
+    const picture = candidate ?? cutout;
     if (existing) {
+      if (candidate) replaceCut(existing, candidate);
       update(existing.id, { type, slot, name: finalName, color_hex: color.hex, color_name: color.name || finalName, warmth, cut: fits });
     } else if (photo) {
       const nid = newId();
@@ -347,8 +350,8 @@ export default function AddPiece() {
         warmth,
         ...(fits ? { cut: fits } : {}),
         photoUri: saveJpeg('wardrobe', nid, photo.base64),
-        ...(cutout ? { cutoutUri: savePng('wardrobe', nid, cutout) } : {}),
-        ...(!cutout && kept ? { cleanUri: savePng('wardrobe', nid, kept.data) } : {}),
+        ...(picture ? { cutoutUri: savePng('wardrobe', nid, picture) } : {}),
+        ...(!picture && kept ? { cleanUri: savePng('wardrobe', nid, kept.data) } : {}),
         createdAt: Date.now(),
       });
       track('wardrobe_add');
@@ -651,7 +654,7 @@ export default function AddPiece() {
             onChange={setWarmth}
           />
 
-          <Button label={existing ? t.save : t.saveToWardrobe} onPress={save} style={{ marginTop: S.xl }} />
+          <Button label={existing ? t.save : t.saveToWardrobe} onPress={save} disabled={making || cutting} style={{ marginTop: S.xl }} testID="piece-save" />
           {existing && (
             <View style={styles.anchorBox}>
               <Button
