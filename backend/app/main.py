@@ -18,8 +18,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import images, tryon
-from . import admin, billing, maintenance
+from . import admin, billing, guard, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
+from .d1 import DatabaseBusy
 from .entitlements import LIMITS, PRODUCT_PACKS, Usage, rc_pack_purchases, resolve_tier
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
@@ -35,6 +36,7 @@ from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, Recom
 
 log = logging.getLogger("sensea")
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # a line for every database request buried what matters
 
 APP_KEY = os.getenv("SENSEA_APP_KEY", "")
 BURST_LIMIT = int(os.getenv("SENSEA_RATE_LIMIT", "30"))  # any request type, per client per window
@@ -69,6 +71,8 @@ async def _maintenance_gate(request: Request, call_next):
     return await call_next(request)
 
 
+app.add_middleware(guard.KeepResults)
+app.add_middleware(guard.BodyLimit)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("SENSEA_CORS", "*").split(","),
@@ -118,6 +122,12 @@ def accounts() -> Accounts:
 @app.exception_handler(AuthError)
 async def _auth_error(_: Request, e: AuthError):
     return JSONResponse(status_code=e.status, content={"detail": e.code})
+
+
+@app.exception_handler(DatabaseBusy)
+async def _database_busy(request: Request, e: DatabaseBusy):
+    log.error("database busy: %s %s", request.url.path, e)
+    return JSONResponse(status_code=503, content={"detail": "SERVER_BUSY"}, headers={"Retry-After": "10"})
 
 
 _last_sweep = 0.0
@@ -283,16 +293,13 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     lim = LIMITS[tier]
     u = usage()
-    return MeResponse(
-        tier=tier,
-        daily_left=await u.left(user, "recommend_day", lim["recommend_day"]) if tier == "free" else None,
-        renders_left=(await u.left(user, "render_week", lim["render_week"]) if tier == "free"
-                      else await u.left(user, "render_month", lim["render_month"])),
-        tags_left=await u.left(user, "tag_month", lim["tag_month"]),
-        products_left=await u.left(user, "product_month", lim.get("product_month", 0)),
-        product_credits=await u.credits(user),
-        tryons_left=await _tryons_left(user, tier),
-    )
+    daily, renders, tags, products, credits, tryons = await asyncio.gather(  # asked together: one database request
+        u.left(user, "recommend_day", lim["recommend_day"]),
+        u.left(user, "render_week" if tier == "free" else "render_month", lim["render_week" if tier == "free" else "render_month"]),
+        u.left(user, "tag_month", lim["tag_month"]), u.left(user, "product_month", lim.get("product_month", 0)),
+        u.credits(user), _tryons_left(user, tier))
+    return MeResponse(tier=tier, daily_left=daily if tier == "free" else None, renders_left=renders, tags_left=tags,
+                      products_left=products, product_credits=credits, tryons_left=tryons)
 
 
 @app.post("/v1/recommend", response_model=Recommendation)
@@ -679,8 +686,8 @@ async def _tryons_left(user: str, tier: str) -> int:
     lim = LIMITS[tier]
     if not lim.get("tryon_month"):
         return 0
-    return min(await usage().left(user, "tryon_month", lim["tryon_month"]),
-               await usage().left(user, "render_month", lim["render_month"]))
+    return min(await asyncio.gather(usage().left(user, "tryon_month", lim["tryon_month"]),
+                                    usage().left(user, "render_month", lim["render_month"])))
 
 
 @app.get("/v1/tryon/model/{fit}")
@@ -1256,7 +1263,7 @@ async def create_share(body: ShareIn, request: Request, x_sensea_key: str | None
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     ref = await accounts().invite_code(u["id"])
     data = body.model_dump()
-    data["image"] = _small_jpeg(body.image) if body.image else None
+    data["image"] = await asyncio.to_thread(_small_jpeg, body.image) if body.image else None
     sid = await accounts().create_share(u["id"], {**data, "name": body.name.split(" ")[0], "ref": ref})
     return {"id": sid, "url": f"{PUBLIC_API_URL}/s/{sid}"}
 

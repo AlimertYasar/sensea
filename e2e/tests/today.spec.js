@@ -242,6 +242,24 @@ test.describe('gerçekçi görsel', () => {
     await btn(page, /Gerçekçi görsel oluştur/).click();
     await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {})).toEqual(['0']);
   });
+
+  test('bağlantı kopunca hazır görsel kaybolmaz ve ikinci hak gitmez', async ({ page }) => {
+    const u = await register({ tier: 'premium' });
+    const e = await entryFor(u);
+    await seed(page, { user: u, entries: [e] });
+    await open(page, `/result/${e.id}`);
+    let asked = 0;
+    await page.route('**/v1/render', async (r) => {
+      asked += 1;
+      if (asked > 1) return r.continue();
+      await r.fetch(); // the server draws it, and the phone never hears about it
+      return r.abort('connectionreset');
+    });
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {})).toEqual(['0']);
+    expect(asked).toBe(2);
+    expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(29);
+  });
 });
 
 test('kısa süreli istek sınırı kaç dakika bekleneceğini söyler', async ({ page }) => {

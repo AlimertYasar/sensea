@@ -12,6 +12,7 @@ Everything lives in the same database as the usage counters (Cloudflare D1 in pr
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -20,6 +21,7 @@ import os
 import re
 import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -137,6 +139,14 @@ def check_password(pw: str, stored: str | None) -> bool:
     return hmac.compare_digest(got, base64.b64decode(h))
 
 
+# scrypt is slow on purpose. In threads, so nobody else waits for it; two at a time, because each needs 16 MB.
+_hashing = ThreadPoolExecutor(2, thread_name_prefix="scrypt")
+
+
+async def in_hashing(fn, *args):
+    return await asyncio.get_running_loop().run_in_executor(_hashing, fn, *args)
+
+
 def valid_email(email: str) -> str:
     e = (email or "").strip().lower()
     if not EMAIL_RE.match(e):
@@ -202,27 +212,33 @@ class Accounts:
     def __init__(self, db: Usage):
         self.db = db
         self._ready = False
+        self._setting_up = asyncio.Lock()
 
     async def _ensure(self) -> None:
         if not self._ready:
-            await self.db.setup(SCHEMA)
-            there = {r["name"] for r in await self.db._q("SELECT name FROM pragma_table_info('users')")}
-            for col in ADDED_COLUMNS:  # columns added after launch
-                if col.split()[0] not in there:
-                    try:
-                        await self.db._q(f"ALTER TABLE users ADD COLUMN {col}")
-                    except Exception:  # "duplicate column": another request added it a moment ago
-                        pass
-            await self.db.setup(LATER_SCHEMA)
-            self._ready = True
+            async with self._setting_up:  # everybody waiting for the server to wake up needs this, once
+                if not self._ready:
+                    await self._create_tables()
+                    self._ready = True
+
+    async def _create_tables(self) -> None:
+        await self.db.setup(SCHEMA)
+        there = {r["name"] for r in await self.db._q("SELECT name FROM pragma_table_info('users')")}
+        for col in ADDED_COLUMNS:  # columns added after launch
+            if col.split()[0] not in there:
+                try:
+                    await self.db._q(f"ALTER TABLE users ADD COLUMN {col}")
+                except Exception:  # "duplicate column": another request added it a moment ago
+                    pass
+        await self.db.setup(LATER_SCHEMA)
 
     async def setup(self, stmts: list[str]) -> None:
         await self._ensure()
         await self.db.setup(stmts)
 
-    async def q(self, sql: str, params: list | tuple = ()) -> list[dict]:
+    async def q(self, sql: str, params: list | tuple = (), alone: bool = False) -> list[dict]:
         await self._ensure()
-        return await self.db._q(sql, params)
+        return await self.db._q(sql, params, alone)
 
     # -- users
     @staticmethod
@@ -288,12 +304,12 @@ class Accounts:
         email, pw = valid_email(email), valid_password(pw)
         if email.rsplit("@", 1)[-1] in DISPOSABLE:  # throwaway inboxes are how bots farm free quotas
             raise AuthError("EMAIL_INVALID", 400)
-        return await self._create(email, hash_password(pw), (name or "").strip(), "password")
+        return await self._create(email, await in_hashing(hash_password, pw), (name or "").strip(), "password")
 
     async def login(self, email: str, pw: str) -> dict:
         email = (email or "").strip().lower()
         u = await self.user_by_email(email) if EMAIL_RE.match(email) else None
-        if not check_password(pw or "", (u or {}).get("pw")):
+        if not await in_hashing(check_password, pw or "", (u or {}).get("pw")):
             raise AuthError("LOGIN_FAILED", 401)
         if (u or {}).get("blocked"):
             raise AuthError("ACCOUNT_BLOCKED", 403)
@@ -328,7 +344,7 @@ class Accounts:
         await self.q("UPDATE users SET name=? WHERE id=?", (name.strip()[:40], user_id))
 
     async def set_password(self, user_id: str, pw: str) -> None:
-        await self.q("UPDATE users SET pw=? WHERE id=?", (hash_password(valid_password(pw)), user_id))
+        await self.q("UPDATE users SET pw=? WHERE id=?", (await in_hashing(hash_password, valid_password(pw)), user_id))
         u = await self.user(user_id)
         if u:
             await self._add_provider(u, "password")
@@ -372,7 +388,7 @@ class Accounts:
         email = valid_email(email)
         u = await self.user_by_email(email)
         if u is None:
-            u = await self._create(email, hash_password(valid_password(pw)), name, "password")
+            u = await self._create(email, await in_hashing(hash_password, valid_password(pw)), name, "password")
         else:
             await self.set_password(u["id"], pw)
             await self.end_all_sessions(u["id"])
@@ -499,14 +515,18 @@ class Accounts:
     async def session_user(self, token: str | None) -> dict | None:
         if not token or not token.startswith("s_") or len(token) > 100:
             return None
-        rows = await self.q("SELECT user_id, expires FROM sessions WHERE token=?", (_sha(token),))
-        if not rows or int(rows[0]["expires"]) < _now():
+        # one query for both: every request of the app starts here
+        rows = await self.q("SELECT u.*, s.expires AS session_expires FROM sessions s JOIN users u ON u.id = s.user_id "
+                            "WHERE s.token=?", (_sha(token),))
+        if not rows:
             return None
-        exp = int(rows[0]["expires"])
+        u = rows[0]
+        exp = int(u.pop("session_expires"))
+        if exp < _now() or u.get("blocked"):
+            return None
         if exp - _now() < (SESSION_DAYS - 7) * 86400:  # sliding expiry, refreshed at most weekly
             await self.q("UPDATE sessions SET expires=? WHERE token=?", (_now() + SESSION_DAYS * 86400, _sha(token)))
-        u = await self.user(rows[0]["user_id"])
-        return None if not u or u.get("blocked") else u
+        return u
 
     async def end_session(self, token: str) -> None:
         await self.q("DELETE FROM sessions WHERE token=?", (_sha(token),))

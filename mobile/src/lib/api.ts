@@ -18,6 +18,7 @@ import type {
   Weather,
 } from './types';
 import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
+import { keepAsking } from './keepAsking';
 import { clearSession, getToken, type Account } from './session';
 
 // Set EXPO_PUBLIC_API_URL in .env (see .env.example). For the Android emulator with
@@ -66,7 +67,7 @@ export const setTroubleListener = (cb: () => void) => {
   onTrouble = cb;
 };
 
-async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000, signal?: AbortSignal): Promise<T> {
+async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000, signal?: AbortSignal, key?: string): Promise<T> {
   const token = getToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -84,6 +85,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(APP_KEY ? { 'X-Sensea-Key': APP_KEY } : {}),
         ...(DEV_TIER ? { 'X-Dev-Tier': DEV_TIER } : {}),
+        ...(key ? { 'X-Request-Key': key } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
@@ -118,6 +120,13 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   if (res.status === 404 && detail === 'NOT_FOUND') throw new ApiError('gone');
   throw new ApiError('server');
 }
+
+/** For what is slow and counted: a dropped connection doesn't lose the answer (keepAsking.ts, guard.py on the server). */
+const callKept = <T>(path: string, installId: string, body: unknown, timeoutMs: number, signal?: AbortSignal) =>
+  keepAsking(
+    (key) => call<T>(path, installId, body, timeoutMs, signal, key),
+    (e) => e instanceof ApiError && e.code === 'network',
+  );
 
 export interface WardrobePayload {
   id: string;
@@ -170,7 +179,7 @@ export const tryOutfit = (input: TrialInput, installId: string) =>
   call<Recommendation>('/v1/trial', installId, input, 90000);
 
 export const recommend = (input: RecommendInput, installId: string) =>
-  call<Recommendation>('/v1/recommend', installId, input, 90000); // room for a sleeping server to wake up
+  callKept<Recommendation>('/v1/recommend', installId, input, 90000); // room for a sleeping server to wake up
 
 export interface RenderInput {
   outfit: Outfit;
@@ -185,7 +194,7 @@ export interface RenderInput {
 }
 
 export const renderOutfit = (input: RenderInput, installId: string) =>
-  call<{ image: string; provider: string; remaining: number; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
+  callKept<{ image: string; provider: string; remaining: number; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
 
 export interface TagResult {
   slot: Slot;
@@ -224,7 +233,7 @@ export interface ProductResult {
 
 /** Wardrobe photo -> white-background shop product shot (Plus, own monthly limit; a failed shot isn't counted). */
 export const productGarment = (input: ProductInput, installId: string, signal?: AbortSignal) =>
-  call<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
+  callKept<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
 
 export interface TryonInput {
   pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null }[]; // all the model wears, one per layer
@@ -237,7 +246,7 @@ export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit}`;
 
 /** The model wearing the user's wardrobe pieces, drawn from their own photos (Plus). */
 export const tryOnPieces = (input: TryonInput, installId: string, signal?: AbortSignal) =>
-  call<{ image: string; provider: string; pieces: TryonVerdict[]; remaining: number }>('/v1/wardrobe/tryon', installId, input, 240000, signal);
+  callKept<{ image: string; provider: string; pieces: TryonVerdict[]; remaining: number }>('/v1/wardrobe/tryon', installId, input, 240000, signal);
 
 export interface CreditsResult {
   added: number;
@@ -267,7 +276,7 @@ export const clearShot = (image_b64: string, color_hex: string, slot: Slot, inst
 /** Tag a wardrobe photo. The app asks for the product shot in a second call (so it can show and cancel it);
  * product/removeBg true make the server do everything in one call (older app versions). */
 export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true, product = false, signal?: AbortSignal) =>
-  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product }, 120000, signal);
+  callKept<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product }, 120000, signal);
 
 export interface SwapInput {
   outfit: Outfit;
