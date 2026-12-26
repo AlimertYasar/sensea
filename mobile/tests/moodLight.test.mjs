@@ -1,5 +1,6 @@
 // node --test tests/   The feeling drawn as light: ribbon counts, seeds, colours (src/lib/moodLight.ts)
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 
 import {
@@ -86,4 +87,10 @@ test('frames are capped at 30 per second', () => {
   assert.equal(frameDue(0, 10), false);
   assert.equal(frameDue(0, 34), true);
   assert.equal(frameDue(20_000, 0), true, 'the clock starts again at 0 after a pause');
+});
+
+test("the light never uses Skia's usePathValue: it re-runs itself on every screen refresh, even when stopped", () => {
+  const src = fs.readFileSync(new URL('../src/components/MoodLight.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /usePathValue\(/);
+  assert.doesNotMatch(src, /useFrameCallback\(/);
 });
