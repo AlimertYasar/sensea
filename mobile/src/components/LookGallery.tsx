@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { Garment } from '@/components/garments';
 import { Txt } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { isOwnPiece } from '@/lib/journal';
@@ -11,7 +12,9 @@ import type { Outfit } from '@/lib/types';
 
 interface Page {
   key: string;
-  uri: string;
+  /** none: the app's own fabric photo of that kind, in the piece's colour */
+  uri?: string;
+  type?: string;
   kind: 'model' | 'piece';
   name?: string;
   hex?: string;
@@ -52,7 +55,7 @@ export function LookGallery({
   const pages: Page[] = [{ key: 'model', uri: model, kind: 'model' }];
   outfit.items.forEach((it, i) => {
     const uri = pieces?.[i] ?? (it.wardrobe_id ? own[it.wardrobe_id] : undefined);
-    if (uri) pages.push({ key: `p${i}`, uri, kind: 'piece', name: it.name, hex: it.color_hex, mine: isOwnPiece(it) });
+    pages.push({ key: `p${i}`, uri, type: it.type, kind: 'piece', name: it.name, hex: it.color_hex, mine: isOwnPiece(it) });
   });
 
   const go = (to: number) => {
@@ -84,13 +87,17 @@ export function LookGallery({
               return (
                 <View key={p.key} style={[{ width: w }, styles.page, p.kind === 'piece' && styles.white]}>
                   <Animated.View style={[p.kind === 'model' ? StyleSheet.absoluteFill : styles.pieceBox, { opacity, transform: [{ scale }] }]}>
-                    <Image
-                      source={{ uri: p.uri }}
-                      style={StyleSheet.absoluteFill}
-                      contentFit={p.kind === 'model' ? 'cover' : 'contain'}
-                      transition={200}
-                      accessibilityLabel={p.name ?? outfit.title}
-                    />
+                    {p.uri ? (
+                      <Image
+                        source={{ uri: p.uri }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit={p.kind === 'model' ? 'cover' : 'contain'}
+                        transition={200}
+                        accessibilityLabel={p.name ?? outfit.title}
+                      />
+                    ) : (
+                      <Garment type={p.type!} color={p.hex!} size={Math.min(w * 0.82, (w / 0.75) * 0.72)} />
+                    )}
                   </Animated.View>
                   {p.kind === 'piece' && (
                     <View style={styles.caption}>
@@ -153,7 +160,7 @@ const useStyles = makeStyles((C) =>
     frame: { width: '100%', aspectRatio: 0.75, borderRadius: R.board, overflow: 'hidden', backgroundColor: C.board },
     page: { height: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     white: { backgroundColor: '#FFFFFF' },
-    pieceBox: { width: '82%', height: '72%' },
+    pieceBox: { width: '82%', height: '72%', alignItems: 'center', justifyContent: 'center' },
     caption: { position: 'absolute', left: S.lg, right: S.lg, bottom: S.lg, flexDirection: 'row', alignItems: 'center', gap: S.sm },
     swatch: { width: 14, height: 14, borderRadius: 7, borderWidth: StyleSheet.hairlineWidth, borderColor: '#00000033' },
     count: { position: 'absolute', top: S.md, right: S.md, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#FFFFFFE6', borderWidth: 1, borderColor: '#0000001A' },
