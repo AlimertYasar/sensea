@@ -34,3 +34,9 @@ export function relocateAll<D extends { entries?: Entry[]; wardrobe?: WardrobeIt
     }),
   };
 }
+
+/** Names of saved pictures ("renders/x.jpg") that nothing in the saved data points at any more. */
+export function strayPictures(files: string[], data: unknown): string[] {
+  const used = new Set(JSON.stringify(data).match(/(?:wardrobe|renders)\/[^/"\\]+/g) ?? []);
+  return files.filter((f) => !used.has(f));
+}

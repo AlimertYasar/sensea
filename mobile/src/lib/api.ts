@@ -75,6 +75,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
     else signal.addEventListener('abort', () => controller.abort(), { once: true });
   }
   let res: Response;
+  let raw = '';
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
@@ -88,6 +89,8 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
+    // inside the time limit too: a connection can stop halfway through a big answer
+    if (res.status !== 204) raw = await res.text();
   } catch {
     if (!signal?.aborted) onTrouble();
     throw new ApiError(signal?.aborted ? 'cancelled' : 'network');
@@ -95,23 +98,28 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
     clearTimeout(timer);
   }
   if (res.status === 204) return undefined as T;
-  if (res.ok) return (await res.json()) as T;
-  let detail = '';
+  let data: any;
   try {
-    detail = (await res.json()).detail ?? '';
+    data = JSON.parse(raw);
   } catch {}
+  if (res.ok) {
+    if (data === undefined) throw new ApiError('network'); // not our server's answer (e.g. a café's sign-in page)
+    return data as T;
+  }
+  const detail = data?.detail ?? '';
   if (typeof detail === 'string' && SHARE_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode); // the server answered: no trouble
   if (detail === 'MAINTENANCE' || res.status === 502 || res.status === 504 || (res.status === 503 && !detail)) onTrouble();
   if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode);
   if (res.status === 401 && detail === 'AUTH_REQUIRED') {
-    if (token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)
+    // (an answer to an earlier session must not end the one signed in since)
+    if (token && getToken() === token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)
     throw new ApiError('auth');
   }
   if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
   if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
   if (res.status === 429 && detail === 'PRODUCT_DAILY_LIMIT') throw new ApiError('product_daily');
   if (res.status === 429 && detail === 'TRYON_DAILY_LIMIT') throw new ApiError('tryon_daily');
-  if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : detail.endsWith('_LIMIT') ? 'quota' : 'rate');
+  if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : String(detail).endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
   if (res.status === 422) throw new ApiError(detail === 'NOT_A_GARMENT' ? 'not_garment' : 'invalid');
@@ -327,8 +335,8 @@ export interface SyncItem {
   mtime: number;
 }
 export const syncPull = (since: number) =>
-  call<{ items: SyncItem[]; rev: number; more: boolean }>(`/v1/sync?since=${since}`, '', undefined, 30000);
-export const syncPush = (items: SyncItem[]) => call<{ stored: number }>('/v1/sync', '', { items }, 30000);
+  call<{ items: SyncItem[]; rev: number; more: boolean }>(`/v1/sync?since=${since}`, '', undefined, 60000);
+export const syncPush = (items: SyncItem[]) => call<{ stored: number }>('/v1/sync', '', { items }, 60000);
 
 // ---------------------------------------------------------------- outfit pictures in the account (lib/accountPhotos.ts)
 export const listPhotos = () => call<{ on: boolean; photos: RemotePhoto[] }>('/v1/photos', '', undefined, 30000);

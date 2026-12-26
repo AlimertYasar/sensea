@@ -172,7 +172,7 @@ class OutfitItem(BaseModel):
 class Outfit(BaseModel):
     title: str
     vibe: str
-    items: list[OutfitItem] = Field(min_length=3, max_length=7)
+    items: list[OutfitItem] = Field(min_length=2, max_length=7)  # a dress and shoes can be a whole outfit
     # "Why this outfit" in two parts: the colours (colour-emotion research) and the pieces (weather, occasion,
     # cut, comfort, colour balance). `why` = both joined, for app versions that only know one paragraph.
     why: str

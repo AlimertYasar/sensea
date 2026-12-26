@@ -12,6 +12,7 @@ Everything lives in the same database as the usage counters (Cloudflare D1 in pr
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -103,7 +104,9 @@ TIER_RANK = {"free": 0, "premium": 1, "plus": 2}
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I
 
 MAX_VALUE = 400_000  # bytes per synced item (a wardrobe photo thumbnail is ~50–150 KB)
-MAX_ITEMS_PER_USER = 2000
+MAX_ITEMS_PER_USER = 10_000  # deletions are not counted
+PAGE_ITEMS = 300
+PAGE_CHARS = 3_000_000  # a page of changes must reach a phone on a slow connection
 
 
 class AuthError(Exception):
@@ -546,37 +549,63 @@ class Accounts:
         return u
 
     # -- sync
-    async def pull(self, user_id: str, since: int) -> tuple[list[dict], int]:
-        rows = await self.q("SELECT k, v, mtime, rev FROM user_data WHERE user_id=? AND rev>? ORDER BY rev LIMIT 300",
+    async def pull(self, user_id: str, since: int) -> tuple[list[dict], int, bool]:
+        """The next page of changes: (items, revision reached, more to come). Wardrobe photos make items very uneven,
+        so a page ends at a size as well as at a count; one page always moves on by at least one item."""
+        rows = await self.q(f"SELECT rev, LENGTH(v) AS size FROM user_data WHERE user_id=? AND rev>? ORDER BY rev LIMIT {PAGE_ITEMS}",
                             (user_id, since))
+        if not rows:
+            return [], since, False
+        size, n = 0, 0
+        for r in rows:
+            size += int(r["size"] or 0)
+            if n and size > PAGE_CHARS:
+                break
+            n += 1
+        upto = int(rows[n - 1]["rev"])
+        page = await self.q("SELECT k, v, mtime FROM user_data WHERE user_id=? AND rev>? AND rev<=? ORDER BY rev",
+                            (user_id, since, upto))
         items = [{"k": r["k"], "v": json.loads(r["v"]) if r["v"] is not None else None, "mtime": int(r["mtime"])}
-                 for r in rows]
-        rev = max([int(r["rev"]) for r in rows], default=since)
-        return items, rev
+                 for r in page]
+        return items, upto, n < len(rows) or len(rows) >= PAGE_ITEMS
+
+    async def _room(self, user_id: str, items: list[dict]) -> set[str]:
+        """Keys that no longer fit. A full account still takes changes and deletions of what it already has."""
+        fresh = [it["k"] for it in items if it.get("v") is not None]
+        if not fresh:
+            return set()
+        count = await self.q("SELECT COUNT(*) AS n FROM user_data WHERE user_id=? AND v IS NOT NULL", (user_id,))
+        free = MAX_ITEMS_PER_USER - int(count[0]["n"])
+        if len(fresh) <= free:
+            return set()
+        marks = ",".join("?" * len(fresh))
+        have = {r["k"] for r in await self.q(
+            f"SELECT k FROM user_data WHERE user_id=? AND v IS NOT NULL AND k IN ({marks})", (user_id, *fresh))}
+        new = [k for k in fresh if k not in have]
+        return set(new[max(0, free):])
 
     async def push(self, user_id: str, items: list[dict]) -> int:
         """Store items whose mtime is newer than what we have. Returns how many were stored."""
-        count = await self.q("SELECT COUNT(*) AS n FROM user_data WHERE user_id=?", (user_id,))
-        if int(count[0]["n"]) > MAX_ITEMS_PER_USER:
-            raise AuthError("SYNC_FULL", 413)
-        stored = 0
-        for it in items:
+        refused = await self._room(user_id, items)
+        now = time.time_ns() // 1000  # microseconds: revisions are unique and increasing on one server
+
+        async def one(n: int, it: dict) -> bool:
             v = None if it.get("v") is None else json.dumps(it["v"], ensure_ascii=False, separators=(",", ":"))
-            if v is not None and len(v.encode()) > MAX_VALUE:
-                continue
-            rev = time.time_ns() // 1000  # microseconds: unique and increasing on one server
+            if it["k"] in refused or (v is not None and len(v.encode()) > MAX_VALUE):
+                return False
+            value = "NULL" if v is None else "?"  # D1 takes every parameter as text: a deletion is written out
             rows = await self.q(
-                "INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, ?, ?, ?, ?) "
+                f"INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, ?, {value}, ?, ?) "
                 "ON CONFLICT(user_id, k) DO UPDATE SET v=excluded.v, mtime=excluded.mtime, rev=excluded.rev "
                 "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
-                (user_id, it["k"], v, int(it["mtime"]), rev),
-            ) if v is not None else await self.q(
-                "INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, ?, NULL, ?, ?) "
-                "ON CONFLICT(user_id, k) DO UPDATE SET v=NULL, mtime=excluded.mtime, rev=excluded.rev "
-                "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
-                (user_id, it["k"], int(it["mtime"]), rev),
+                (user_id, it["k"], *([] if v is None else [v]), int(it["mtime"]), now + n),
             )
-            stored += bool(rows)
+            return bool(rows)
+
+        # sent together: one round trip to the database instead of one per item
+        stored = sum(await asyncio.gather(*(one(n, it) for n, it in enumerate(items))))
+        if refused:
+            raise AuthError("SYNC_FULL", 413)
         return stored
 
 

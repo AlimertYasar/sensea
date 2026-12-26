@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { weeklyChallenges } from './challenges';
 import { track } from './monitoring';
 import { useStore } from './store';
+import { useNow } from './useNow';
 
 /** This week's challenges; finished ones are saved as badges (synced with the profile). */
 export function useChallenges() {
@@ -11,7 +12,8 @@ export function useChallenges() {
   const tier = useStore((s) => s.tier);
   const badges = useStore((s) => s.profile.badges);
   const setProfile = useStore((s) => s.setProfile);
-  const week = useMemo(() => weeklyChallenges(entries, wardrobe, tier), [entries, wardrobe, tier]);
+  const now = useNow();
+  const week = useMemo(() => weeklyChallenges(entries, wardrobe, tier, now), [entries, wardrobe, tier, now]);
 
   useEffect(() => {
     const have = new Set(badges ?? []);
