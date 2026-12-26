@@ -98,7 +98,7 @@ DISPOSABLE = {
 }
 
 # Invite rewards: (qualified invites, tier, days or None for no end)
-INVITE_REWARDS = [(3, "premium", 30), (20, "plus", None)]
+INVITE_REWARDS = [(3, "premium", 30), (20, "plus", 30)]
 TIER_RANK = {"free": 0, "premium": 1, "plus": 2}
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I
 
@@ -226,15 +226,20 @@ class Accounts:
 
     # -- users
     @staticmethod
-    def server_tier(u: dict) -> str | None:
-        """Tier from the account itself: a (still valid) granted/earned tier or a web (Stripe) subscription."""
+    def server_plan(u: dict) -> tuple[str | None, int | None]:
+        """Plan from the account itself and when it ends (None = no end): a (still valid) granted/earned tier or a web
+        (Stripe) subscription."""
         now = _now()
-        best = None
+        best, end = None, None
         for tier, until in ((u.get("granted_tier"), u.get("granted_until")), (u.get("stripe_tier"), u.get("stripe_until"))):
             if tier in TIER_RANK and (until is None or int(until) > now):
                 if best is None or TIER_RANK[tier] > TIER_RANK[best]:
-                    best = tier
-        return best
+                    best, end = tier, None if until is None else int(until)
+        return best, end
+
+    @staticmethod
+    def server_tier(u: dict) -> str | None:
+        return Accounts.server_plan(u)[0]
 
     @staticmethod
     def public(u: dict) -> dict:

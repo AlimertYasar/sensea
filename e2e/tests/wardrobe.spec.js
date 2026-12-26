@@ -262,7 +262,7 @@ test.describe('model üzerinde dene', () => {
     await page.unroute('**/v1/wardrobe/tryon');
     used(user, 'render_month', 60);
     await btn(page, 'Giydir').click();
-    await expect(text(page, /Bu ayki hakkın bitti/).first()).toBeVisible();
+    await expect(text(page, /Hakkın bitti/).first()).toBeVisible();
     expect(sql("SELECT n FROM usage WHERE user = ? AND kind = 'render_month'", `u:${user.id}`)[0].n).toBe(60);
   });
 

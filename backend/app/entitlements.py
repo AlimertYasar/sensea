@@ -16,7 +16,9 @@ import os
 import sqlite3
 import threading
 import time
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 import httpx
 
@@ -28,7 +30,7 @@ ACTIVITY_DAYS = int(os.getenv("SENSEA_ACTIVITY_DAYS", "30"))
 LIMITS = {
     # free: a few outfits a day and a few realistic photos a week, so people see the real thing
     "free": {"recommend_day": int(os.getenv("SENSEA_FREE_DAILY", "3")), "render_month": 0, "tag_month": 0,
-             "render_week": int(os.getenv("SENSEA_FREE_RENDERS_WEEK", "3")),
+             "render_week": int(os.getenv("SENSEA_FREE_RENDERS_WEEK", "1")),
              "swap_day": int(os.getenv("SENSEA_FREE_SWAPS", "15"))},
     "premium": {"recommend_day": int(os.getenv("SENSEA_PREMIUM_DAILY", "60")),
                 "render_month": int(os.getenv("SENSEA_PREMIUM_RENDERS", "30")), "tag_month": 0, "swap_day": 300},
@@ -43,10 +45,16 @@ LIMITS = {
              # "remove background" retries for wardrobe photos, counted apart from tagging
              "cutout_month": int(os.getenv("SENSEA_PLUS_CUTOUTS", "200")),
              # wardrobe photo -> shop product shot, counted apart from tagging; failed shots are given back
-             "product_month": int(os.getenv("SENSEA_PRODUCT_PHOTOS_PER_MONTH", "150")),
+             "product_month": int(os.getenv("SENSEA_PRODUCT_PHOTOS_PER_MONTH", "60")),
              # every product shot attempt (failed ones and "try again" too, never given back): caps the cost of abuse
              "product_day": int(os.getenv("SENSEA_PRODUCT_ATTEMPTS_PER_DAY", "20"))},
 }
+
+# A store trial costs nothing yet, so it gets fewer images than a paid month.
+TRIAL_RENDERS = int(os.getenv("SENSEA_TRIAL_RENDERS", "10"))
+# Realistic images a paid account may start in a day, failed ones too (never given back): the piece shots of a failed
+# image are still billed, so without this a photo that keeps failing has no ceiling.
+RENDER_ATTEMPTS_DAY = int(os.getenv("SENSEA_RENDER_ATTEMPTS_PER_DAY", "40"))
 
 # Extra product shot packs (store consumables, bought on Plus once the month's shots are used up): product id -> shots.
 # Credits never expire; they are used after the monthly shots, and the daily attempt cap applies to them too.
@@ -76,21 +84,76 @@ async def rc_pack_purchases(user_id: str) -> list[tuple[str, str]]:
                     if t.get("id") or t.get("store_transaction_id")]
     return out
 
-_cache: dict[str, tuple[float, str]] = {}
+
+CYCLE_DAYS = 30
+
+
+class StorePlan(NamedTuple):
+    """What the store says: the tier, when the running billing period started, and whether it is a free trial."""
+    tier: str = "free"
+    since: datetime | None = None
+    trial: bool = False
+
+
+class Cycle(NamedTuple):
+    """The period the monthly quotas of this request count in. No key: the calendar month."""
+    key: str | None = None
+    trial: bool = False
+
+
+# Set for every request once its plan is known, and read by Usage.period. With calendar months, someone who subscribed on
+# the last day of a month got two months of images for one payment.
+cycle: ContextVar[Cycle] = ContextVar("cycle", default=Cycle())
+
+
+def _cycle_key(start: datetime) -> str:
+    return start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
+
+
+def store_cycle(plan: StorePlan) -> Cycle:
+    """A store subscription: from one renewal to the next."""
+    if plan.since is None:
+        return Cycle(None, plan.trial)
+    start, age = plan.since, datetime.now(timezone.utc) - plan.since
+    if age > timedelta(days=32):  # longer than a monthly period: count on in steps
+        start += timedelta(days=CYCLE_DAYS) * (age // timedelta(days=CYCLE_DAYS))
+    return Cycle(_cycle_key(start), plan.trial)
+
+
+def granted_cycle(until: int | None) -> Cycle:
+    """A plan given or earned until a date: steps of 30 days counted back from its end."""
+    if until is None:
+        return Cycle()
+    end = datetime.fromtimestamp(int(until), timezone.utc)
+    ahead = max(timedelta(0), end - datetime.now(timezone.utc)) // timedelta(days=CYCLE_DAYS)
+    return Cycle(_cycle_key(end - timedelta(days=CYCLE_DAYS) * (ahead + 1)))
+
+
+def render_limit(tier: str) -> int:
+    """Realistic images in the running period."""
+    limit = LIMITS[tier]["render_month"]
+    return min(limit, TRIAL_RENDERS) if cycle.get().trial else limit
+
+
+_cache: dict[str, tuple[float, StorePlan]] = {}
 _CACHE_S = 300
 # A "free" answer is kept briefly: right after a purchase or a store trial starts, the next image must see the new plan.
 _CACHE_FREE_S = 20
 
 
-async def resolve_tier(user_id: str | None, dev_tier: str | None = None) -> str:
+def _date(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+async def resolve_plan(user_id: str | None, dev_tier: str | None = None) -> StorePlan:
     if DEV_TIERS and dev_tier in LIMITS:
-        return dev_tier
+        return StorePlan(dev_tier)
     if not user_id or not RC_SECRET:
-        return "free"
+        return StorePlan()
     hit = _cache.get(user_id)
-    if hit and time.monotonic() - hit[0] < (_CACHE_FREE_S if hit[1] == "free" else _CACHE_S):
+    if hit and time.monotonic() - hit[0] < (_CACHE_FREE_S if hit[1].tier == "free" else _CACHE_S):
         return hit[1]
-    tier = "free"
+    plan = StorePlan()
     try:
         async with httpx.AsyncClient(timeout=6) as client:
             r = await client.get(
@@ -98,7 +161,8 @@ async def resolve_tier(user_id: str | None, dev_tier: str | None = None) -> str:
                 headers={"Authorization": f"Bearer {RC_SECRET}"},
             )
         if r.status_code == 200:
-            ents = r.json().get("subscriber", {}).get("entitlements", {})
+            sub = r.json().get("subscriber", {})
+            ents = sub.get("entitlements", {})
             now = datetime.now(timezone.utc)
 
             def active(name: str) -> bool:
@@ -106,14 +170,20 @@ async def resolve_tier(user_id: str | None, dev_tier: str | None = None) -> str:
                 if not e:
                     return False
                 exp = e.get("expires_date")
-                return exp is None or datetime.fromisoformat(exp.replace("Z", "+00:00")) > now
+                return exp is None or _date(exp) > now
 
             tier = "plus" if active("plus") else "premium" if active("premium") else "free"
+            if tier != "free":
+                bought = (sub.get("subscriptions") or {}).get(ents[tier].get("product_identifier")) or {}
+                start = bought.get("purchase_date") or ents[tier].get("purchase_date")
+                # test purchases renew every few minutes; their quotas stay on calendar months
+                since = _date(start) if start and not bought.get("is_sandbox") else None
+                plan = StorePlan(tier, since, bought.get("period_type") == "trial")
     except httpx.HTTPError:
         # RevenueCat unreachable: keep the last known tier rather than locking paying users out
-        return hit[1] if hit else "free"
-    _cache[user_id] = (time.monotonic(), tier)
-    return tier
+        return hit[1] if hit else StorePlan()
+    _cache[user_id] = (time.monotonic(), plan)
+    return plan
 
 
 class Usage:
@@ -201,7 +271,7 @@ class Usage:
             return now.strftime("%Y-%m-%d")
         if kind.endswith("_week"):
             return now.strftime("%G-W%V")  # ISO week, starts Monday
-        return now.strftime("%Y-%m")
+        return cycle.get().key or now.strftime("%Y-%m")
 
     async def used(self, user: str, kind: str) -> int:
         await self._ensure()
@@ -256,7 +326,8 @@ class Usage:
         await self._q("UPDATE product_credits SET n = n + 1 WHERE user=?", (user,))
 
     async def cleanup(self) -> None:
-        """Drop counters older than ~2 months (daily periods sort as YYYY-MM-DD, monthly as YYYY-MM)."""
+        """Drop counters older than ~2 months (daily periods sort as YYYY-MM-DD, monthly as YYYY-MM or the
+        start of the billing period)."""
         cutoff = datetime.now(timezone.utc).strftime("%Y-%m")
         prev = f"{int(cutoff[:4]) - (1 if cutoff[5:] == '01' else 0)}-{(int(cutoff[5:]) - 2) % 12 + 1:02d}"
         await self._q("DELETE FROM usage WHERE period < ? AND period NOT LIKE '%-W%'", (prev,))
