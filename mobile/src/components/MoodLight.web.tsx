@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 
@@ -29,26 +30,48 @@ function grain() {
   return grainUrl;
 }
 
-function draw(ctx: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: number, t: number) {
+// The glow is soft, so it is drawn at a quarter of the size and stretched: 1/64 of the pixels on a sharp screen.
+const SOFT = 0.25;
+
+function trace(ctx: CanvasRenderingContext2D, r: Ribbon, w: number, h: number, t: number) {
+  ctx.beginPath();
+  for (let x = -20; x <= w + 20; x += 8) {
+    const y = ribbonY(r, x / w, t) * h;
+    if (x === -20) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+}
+
+function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: number, t: number) {
+  soft.clearRect(0, 0, w, h);
+  soft.globalCompositeOperation = 'lighter';
+  // only the shadows belong here: the lines themselves run beside the canvas
+  const aside = soft.canvas.width + 100;
+  soft.shadowOffsetX = aside; // in canvas pixels, whatever the scale
+  soft.save();
+  soft.translate(-aside / SOFT, 0);
+  for (const r of ribbons) {
+    trace(soft, r, w, h, t);
+    soft.strokeStyle = soft.shadowColor = r.color;
+    soft.globalAlpha = r.alpha;
+    soft.lineWidth = r.width;
+    soft.shadowBlur = 7 * SOFT; // canvas pixels too
+    soft.stroke();
+  }
+  soft.restore();
   ctx.clearRect(0, 0, w, h);
   ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 1;
+  ctx.drawImage(soft.canvas, 0, 0, w, h);
   for (const r of ribbons) {
-    ctx.beginPath();
-    for (let x = -20; x <= w + 20; x += 8) {
-      const y = ribbonY(r, x / w, t) * h;
-      if (x === -20) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
+    trace(ctx, r, w, h, t);
     ctx.strokeStyle = r.color;
     ctx.globalAlpha = 0.06 * r.alpha;
     ctx.lineWidth = r.haze;
     ctx.stroke();
     ctx.globalAlpha = r.alpha;
     ctx.lineWidth = r.width;
-    ctx.shadowColor = r.color;
-    ctx.shadowBlur = 14;
     ctx.stroke();
-    ctx.shadowBlur = 0;
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -56,21 +79,27 @@ function draw(ctx: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: nu
 
 /**
  * The feeling drawn as light: a night-blue sky with each feeling's ribbons moving very slowly over it.
- * Capped at 30 fps, paused off screen and in a background tab, one still frame under "reduce motion".
+ * Capped at 30 fps, stopped off screen, under another tab or page and in a background tab, one still frame under "reduce motion".
  */
 export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
   const C = useColors();
   const canvas = useRef<HTMLCanvasElement | null>(null);
-  const hold = useRef(false);
+  // tabs and pages under the open one stay mounted, and the browser still counts them as on screen
+  const focused = useIsFocused();
+  const rest = paused || !focused;
+  const hold = useRef(rest);
+  const wake = useRef<() => void>(() => {});
   useEffect(() => {
-    hold.current = paused;
-  }, [paused]);
+    hold.current = rest;
+    if (!rest) wake.current();
+  }, [rest]);
   const ribbons = useMemo(() => buildRibbons(moodColors(moods), seed, horizon), [moods, seed, horizon]);
 
   useEffect(() => {
     const cv = canvas.current;
     const ctx = cv?.getContext('2d');
-    if (!cv || !ctx) return;
+    const soft = document.createElement('canvas').getContext('2d');
+    if (!cv || !ctx || !soft) return;
     const still = !animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let w = 0;
     let h = 0;
@@ -86,20 +115,23 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw(ctx, ribbons, w, h, t);
+      soft.canvas.width = Math.max(1, Math.round(w * SOFT));
+      soft.canvas.height = Math.max(1, Math.round(h * SOFT));
+      soft.setTransform(SOFT, 0, 0, SOFT, 0, 0);
+      draw(ctx, soft, ribbons, w, h, t);
     };
     const loop = (now: number) => {
       raf = 0;
-      if (!seen || document.hidden) return;
-      if (!hold.current && frameDue(last, now)) {
+      if (!seen || document.hidden || hold.current) return;
+      if (frameDue(last, now)) {
         t += now - last > 200 ? 1000 / 30 : now - last;
         last = now;
-        draw(ctx, ribbons, w, h, t);
+        draw(ctx, soft, ribbons, w, h, t);
       }
       raf = requestAnimationFrame(loop);
     };
     const start = () => {
-      if (!still && seen && !document.hidden && !raf) raf = requestAnimationFrame(loop);
+      if (!still && seen && !document.hidden && !hold.current && !raf) raf = requestAnimationFrame(loop);
     };
     size();
     const ro = new ResizeObserver(size);
@@ -110,8 +142,10 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
     });
     io.observe(cv);
     document.addEventListener('visibilitychange', start);
+    wake.current = start;
     start();
     return () => {
+      wake.current = () => {};
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();

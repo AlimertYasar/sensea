@@ -1,6 +1,6 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
@@ -14,8 +14,14 @@ const MARK_W = (120 * 632) / 819.2;
 
 /** Takes over from the native splash with the logo breathing, and fades out once the app is `ready`. (Web: LaunchScreen.web.tsx) */
 export function LaunchScreen({ ready }: { ready: boolean }) {
-  const still = useReducedMotion();
   const [gone, setGone] = useState(false);
+  const close = useCallback(() => setGone(true), []); // the same one every time: a new one would restart the fade
+  return gone ? null : <Night ready={ready} onGone={close} />;
+}
+
+/** On its own, so that it unmounts: that is what ends the breathing. Hidden only, it kept the phone busy at 120 Hz. */
+function Night({ ready, onGone }: { ready: boolean; onGone: () => void }) {
+  const still = useReducedMotion();
   const logo = useSharedValue(1);
   const night = useSharedValue(1);
 
@@ -30,17 +36,16 @@ export function LaunchScreen({ ready }: { ready: boolean }) {
     const fade = setTimeout(() => {
       night.value = withTiming(0, { duration: LAUNCH_FADE_MS });
     }, wait);
-    const end = setTimeout(() => setGone(true), wait + LAUNCH_FADE_MS + 50);
+    const end = setTimeout(onGone, wait + LAUNCH_FADE_MS + 50);
     return () => {
       clearTimeout(fade);
       clearTimeout(end);
     };
-  }, [ready, night]);
+  }, [ready, night, onGone]);
 
   const logoStyle = useAnimatedStyle(() => ({ opacity: logo.value }));
   const nightStyle = useAnimatedStyle(() => ({ opacity: night.value }));
 
-  if (gone) return null;
   return (
     <Animated.View
       onLayout={() => {
