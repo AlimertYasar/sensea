@@ -51,6 +51,7 @@ export default function AddPiece() {
   const [batch, setBatch] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false); // the photo couldn't be read (busy, offline): nothing is known about the piece yet
   const [review, setReview] = useState(false);
   const [type, setType] = useState(existing?.type ?? 'tshirt');
   const [name, setName] = useState(existing?.name ?? '');
@@ -72,6 +73,7 @@ export default function AddPiece() {
   const [productsLeft, setProductsLeft] = useState<number | null>(null);
   // bought pack shots (used after the monthly ones), the store's packs, and the pack being bought
   const [credits, setCredits] = useState(0);
+  const [today, setToday] = useState<number | null>(null); // tries left today
   const [packs, setPacks] = useState<Pack[]>([]);
   const [buying, setBuying] = useState<string | null>(null);
   const job = useRef<AbortController | null>(null);
@@ -105,6 +107,7 @@ export default function AddPiece() {
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [4, 5] });
     if (res.canceled || !res.assets?.[0]) return;
     job.current?.abort();
+    setPhoto(null);
     setBusy(true);
     setCutout(null);
     setCutKind(null);
@@ -113,10 +116,22 @@ export default function AddPiece() {
     setCandidate(null);
     setNote(null);
     setLimitHit(false);
-    let tagged: { b64: string; type: string; hex: string; name: string; details: string | null } | null = null;
     try {
-      const small = await wardrobePhoto(res.assets[0].uri);
-      setPhoto(small);
+      await identify(await wardrobePhoto(res.assets[0].uri));
+    } catch {
+      setBusy(false); // a file that can't be read as a picture
+      setError(t.tagFailed);
+    }
+  };
+
+  // Reads type, colour and the rest from the photo, then makes the product shot. Also "try again" after a failed reading.
+  const identify = async (small: { uri: string; base64: string }) => {
+    let tagged: { b64: string; type: string; hex: string; name: string; details: string | null } | null = null;
+    setBusy(true);
+    setError(null);
+    setUnread(false);
+    setPhoto(small);
+    try {
       // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
       const tag = await tagGarment(small.base64, locale, installId, false, false);
       setType(tag.type);
@@ -131,7 +146,8 @@ export default function AddPiece() {
       tagged = { b64: small.base64, type: tag.type, hex: tag.color_hex, name: tag.color_name, details: tag.details ?? null };
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
-      setError(code === 'not_garment' ? t.errNotGarment : code === 'network' ? t.errNetwork : code === 'quota' ? t.errQuota : t.errGeneric);
+      setError(code === 'not_garment' ? t.errNotGarment : code === 'network' ? t.errNetwork : code === 'quota' ? t.batchTagLimit : code === 'rate' ? t.errRate : t.tagFailed);
+      setUnread(code !== 'not_garment' && code !== 'quota');
     } finally {
       setBusy(false);
     }
@@ -176,7 +192,7 @@ export default function AddPiece() {
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
       setCutFailed(true);
-      if (code !== 'quota') setError(code === 'network' ? t.errNetwork : code === 'plus' ? t.upgradePlus : t.errGeneric);
+      if (code !== 'quota') setError(code === 'network' ? t.errNetwork : code === 'plus' ? t.upgradePlus : code === 'rate' ? t.errRate : t.cutoutFailed);
     } finally {
       setCutting(false);
     }
@@ -184,14 +200,15 @@ export default function AddPiece() {
   };
 
   // Wardrobe photo -> product shot on white. A new photo falls back to background removal when it fails.
-  const makeProduct = async (src?: { b64: string; type: string; hex: string; name: string; details: string | null }) => {
+  const makeProduct = async (src?: { b64: string; type: string; hex: string; name: string; details: string | null }, again = false) => {
     if (!src && !photo && !existing) return;
     job.current?.abort();
     const ctrl = new AbortController();
     job.current = ctrl;
+    // the shot on screen stays until a better one is there: a failed "try again" must not lose it
+    const previous = src ? null : candidate;
     setError(null);
     setNote(null);
-    setCandidate(null);
     setMaking(true);
     const isNew = !!src || !!photo;
     let fallback = false;
@@ -199,12 +216,13 @@ export default function AddPiece() {
     try {
       const b64 = src?.b64 ?? photo?.base64 ?? (await wardrobePhoto(existing!.photoUri)).base64;
       const res = await productGarment(
-        { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details },
+        { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details, again },
         installId,
         ctrl.signal,
       );
       if (job.current !== ctrl) return;
       setProductsLeft(res.remaining);
+      setToday(res.today ?? null);
       if (res.credits !== undefined) setCredits(res.credits);
       if (res.product_image) setCandidate(res.product_image);
       else fallback = true;
@@ -224,6 +242,7 @@ export default function AddPiece() {
         setLimitHit(true);
       } else if (code === 'plus') setError(t.upgradePlus);
       else if (code === 'network') setError(t.errNetwork);
+      else if (code === 'rate') setError(t.errRate);
       else fallback = true;
     } finally {
       if (job.current === ctrl) {
@@ -232,6 +251,8 @@ export default function AddPiece() {
       }
     }
     if (!fallback) return;
+    if (limit === 'day') setDailyHit(true);
+    if (previous) return setNote(limit === 'day' ? t.productDailyPlain : limit ? t.productLimitPlain : t.productFailedPlain);
     // a new photo, or an older piece that still has its background: clean the background instead
     const plain = isNew ? !!src || (!cutout && !kept) : !existing?.cutoutUri && !existing?.cleanUri;
     const cleaned = plain ? await removeBackground(src?.b64) : false;
@@ -240,7 +261,6 @@ export default function AddPiece() {
         ? cleaned ? t.productDaily : t.productDailyPlain
         : limit ? (cleaned ? t.productLimit : t.productLimitPlain) : cleaned ? t.productFailed : t.productFailedPlain,
     );
-    if (limit === 'day') setDailyHit(true);
   };
 
   // Extra product shots: buy a pack in the store, then the server credits it from RevenueCat.
@@ -363,12 +383,12 @@ export default function AddPiece() {
   const ready = !!shownPhoto && !busy;
   const badge = photo ? (cutKind === 'product' ? t.productBadge : cutKind === 'bg' ? t.cutoutReady : null) : null;
   // offer a product shot: an older piece, or a new photo that didn't end with one (cancelled, failed, original kept)
-  const offerProduct = ready && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && (!!photo || !!existing);
+  const offerProduct = ready && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && !unread && (!!photo || !!existing);
   // product shots used up and the background still there: background removal stays available
   const offerCut = ready && limitHit && !cutting && (photo ? !cutout && !kept && cutFailed : !!existing && !existing.cutoutUri && !existing.cleanUri);
   const left =
     productsLeft !== null
-      ? [t.productLeft.replace('{n}', String(productsLeft)), credits > 0 ? t.productCredits.replace('{n}', String(credits)) : null]
+      ? [t.productLeft.replace('{n}', String(productsLeft)), today !== null && today <= 10 ? fmt(t.productToday, { n: today }) : null, credits > 0 ? t.productCredits.replace('{n}', String(credits)) : null]
           .filter(Boolean)
           .join(' · ')
       : null;
@@ -399,7 +419,7 @@ export default function AddPiece() {
             {fmt(t.batchPickHint, { n: BATCH_MAX })}
           </Txt>
         </View>
-      ) : candidate ? (
+      ) : candidate && !making ? (
         <Panel style={{ marginTop: S.lg, gap: S.md }}>
           <View style={styles.compare} testID="product-compare">
             {([[t.productBefore, original, false], [t.productAfter, candidate, true]] as const).map(([label, uri, after]) => (
@@ -419,7 +439,7 @@ export default function AddPiece() {
             </Txt>
           )}
           <Button label={t.productUse} icon="check" onPress={chooseCandidate} testID="product-use" />
-          <Button label={t.productRetry} icon="refresh-cw" kind="ghost" onPress={() => makeProduct()} testID="product-retry" />
+          {!limitHit && <Button label={t.productRetry} icon="refresh-cw" kind="ghost" onPress={() => makeProduct(undefined, true)} testID="product-retry" />}
           <Button label={t.productOriginal} icon="image" kind="ghost" onPress={chooseOriginal} testID="product-original" />
         </Panel>
       ) : (
@@ -452,10 +472,27 @@ export default function AddPiece() {
         </View>
       )}
 
-      {note && !making && (
+      {note && !making && (limitHit || cutKind === 'bg') && (
+        <Panel style={styles.notice}>
+          <Feather name="info" size={20} color={C.text} />
+          <Txt v="small" color={C.text} style={{ flex: 1 }} accessibilityLiveRegion="polite" testID="product-note">
+            {note}
+          </Txt>
+        </Panel>
+      )}
+      {note && !making && !limitHit && cutKind !== 'bg' && (
         <Txt v="small" color={C.muted} style={{ marginTop: S.md }} accessibilityLiveRegion="polite" testID="product-note">
           {note}
         </Txt>
+      )}
+
+      {unread && ready && (
+        <View style={styles.cutRow}>
+          <Txt v="small" color={C.text} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {[error, t.tagRetryHint].filter(Boolean).join(' ')}
+          </Txt>
+          <Button small kind="ghost" icon="refresh-cw" label={t.productRetry} onPress={() => photo && void identify(photo)} testID="tag-retry" />
+        </View>
       )}
 
       {offerProduct && (
@@ -529,7 +566,7 @@ export default function AddPiece() {
         </View>
       )}
 
-      {error && (
+      {error && !unread && (
         <Txt v="small" color={C.danger} style={{ marginTop: S.lg }} accessibilityLiveRegion="polite">
           {error}
         </Txt>
@@ -665,6 +702,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   compareTile: { aspectRatio: 0.8, borderRadius: R.board - 6, overflow: 'hidden', backgroundColor: C.board },
   compareAfter: { backgroundColor: '#FFFFFF' },
   packRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
+  notice: { marginTop: S.md, flexDirection: 'row', alignItems: 'flex-start', gap: S.md },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
   toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },

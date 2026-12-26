@@ -8,12 +8,16 @@ Without FAL_KEY a clearly-labelled demo image is returned so the app flow can be
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
 import logging
 import os
+import random
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from PIL import Image, ImageDraw, ImageFilter
@@ -64,6 +68,32 @@ def render_enabled() -> bool:
 
 def provider() -> str:
     return "gemini" if GEMINI_KEY else "fal" if FAL_KEY else "demo"
+
+
+# Picture work takes seconds of a small server's CPU: it runs beside the event loop, so other people's requests go on,
+# and two at a time, so memory stays low.
+_PICTURES = ThreadPoolExecutor(max_workers=2, thread_name_prefix="pictures")
+
+
+async def off_loop(fn, *args):
+    return await asyncio.get_running_loop().run_in_executor(_PICTURES, fn, *args)
+
+
+FAL_BUSY_WAIT_S = 30.0   # how long one call waits for a free place before it gives up
+
+
+async def fal_post(client: httpx.AsyncClient, model: str, body: dict) -> httpx.Response:
+    """One fal.run call. fal refuses calls over the account's concurrency limit (2 on a new account) with a 429 at once,
+    so a few photos at a time, or two users, would be enough to fail: wait and ask again, like fal's own client does."""
+    deadline, delay = time.monotonic() + FAL_BUSY_WAIT_S, 0.5
+    while True:
+        r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
+        pause = delay * random.uniform(0.75, 1.25)
+        if r.status_code != 429 or time.monotonic() + pause > deadline:
+            return r
+        log.info("fal busy, waiting: model=%s", model)
+        await asyncio.sleep(pause)
+        delay = min(delay * 1.6, 5.0)
 
 
 async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspect: str,
@@ -190,14 +220,14 @@ async def _fal_piece(client: httpx.AsyncClient, prompt: str, seed: int, strong: 
     models = [FAL_PIECE_STRONG, FAL_PIECE_MODEL] if strong else [FAL_PIECE_MODEL, FAL_PIECE_FALLBACK]
     for model in dict.fromkeys(models):
         try:
-            r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
+            r = await fal_post(client, model, body)
             r.raise_for_status()
             url = r.json()["images"][0]["url"]
             if url.startswith("data:"):
-                return _shrink(base64.b64decode(url.split(",", 1)[1]))
+                return await off_loop(_shrink, base64.b64decode(url.split(",", 1)[1]))
             img = await client.get(url)
             img.raise_for_status()
-            return _shrink(img.content)
+            return await off_loop(_shrink, img.content)
         except Exception as exc:
             last = exc
             log.warning("piece shot failed on %s: %s", model, type(exc).__name__)
@@ -214,7 +244,7 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
     for attempt in range(tries):
         try:
             if GEMINI_KEY:
-                shot = _shrink(await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
+                shot = await off_loop(_shrink, await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
             else:
                 last = check is not None and attempt == tries - 1
                 shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919, strong=last)
@@ -235,8 +265,6 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
 async def render_pieces(outfit: Outfit, fit: str, skip: set[str], check=None,
                         descs: list[str] | None = None, only: set[int] | None = None) -> list[str | None]:
     """A product shot for every piece except the ones shown from the user's own wardrobe photos."""
-    import asyncio
-
     async with httpx.AsyncClient(timeout=90) as client:
         descs = descs or [None] * len(outfit.items)
         jobs = [render_piece(client, i, fit, check, desc=d)
@@ -264,7 +292,7 @@ async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] 
                 for x in refs or []]
         async with httpx.AsyncClient(timeout=120) as client:
             data = await gemini_image(client, GEMINI_MODEL, prompt, "3:4", uris)
-        return _jpeg(data, 1024), "gemini"
+        return await off_loop(_jpeg, data, 1024), "gemini"
     if not FAL_KEY:
         return demo_image(outfit, dominant), "demo"
     body: dict = {
@@ -279,7 +307,7 @@ async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] 
         model = FAL_EDIT_MODEL
         body["image_urls"] = [r.image_b64 if r.image_b64.startswith("data:") else f"data:image/jpeg;base64,{r.image_b64}" for r in refs]
     async with httpx.AsyncClient(timeout=120) as client:
-        r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
+        r = await fal_post(client, model, body)
         r.raise_for_status()
         url = r.json()["images"][0]["url"]
         if url.startswith("data:"):
@@ -456,8 +484,7 @@ def clean_cutout(png: bytes, light: bool = False) -> bytes | None:
 
 
 async def _one_cutout(client: httpx.AsyncClient, model: str, url: str) -> bytes:
-    r = await client.post(f"https://fal.run/{model}", json=_bg_body(model, url),
-                          headers={"Authorization": f"Key {FAL_KEY}"})
+    r = await fal_post(client, model, _bg_body(model, url))
     if r.status_code >= 300:
         raise _FalError("request", r.status_code, r.text)
     try:
@@ -501,7 +528,7 @@ async def remove_background(image_b64: str, light: bool = False) -> str | None:
             for model in FAL_BG_MODELS:
                 try:
                     png = await _one_cutout(client, model, url)
-                    clean = clean_cutout(png, light)
+                    clean = await off_loop(clean_cutout, png, light)
                 except _FalError as exc:
                     log.warning("cutout failed: model=%s %s status=%s body=%s",
                                 model, exc.what, exc.status, _snippet(exc.text))
@@ -529,6 +556,7 @@ FAL_PRODUCT_MODELS = [m.strip() for m in os.getenv(
     "SENSEA_PRODUCT_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit").split(",") if m.strip()]
 PRODUCT_MAX_MODELS = 2
 PRODUCT_MAX_TRIES = 3   # after a rejected shot the last model gets one more try, told what was wrong
+PRODUCT_NEW_TRY_S = 60  # no new try after this long: the app stops waiting after 2.5 minutes
 PRODUCT_SIZE = 1024   # square shot asked from the model
 PRODUCT_KEEP = 768    # size kept on the phone
 
@@ -605,8 +633,7 @@ def _product_body(model: str, url: str, prompt: str) -> dict:
 
 
 async def _one_product(client: httpx.AsyncClient, model: str, url: str, prompt: str) -> bytes:
-    r = await client.post(f"https://fal.run/{model}", json=_product_body(model, url, prompt),
-                          headers={"Authorization": f"Key {FAL_KEY}"})
+    r = await fal_post(client, model, _product_body(model, url, prompt))
     if r.status_code >= 300:
         raise _FalError("request", r.status_code, r.text)
     try:
@@ -631,13 +658,16 @@ def _split_uri(image_b64: str) -> tuple[str, bytes]:
 
 
 async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: str = "",
-                        details: str | None = None, slot: str = "", check=None) -> tuple[str | None, int | None]:
+                        details: str | None = None, slot: str = "", check=None,
+                        again: bool = False) -> tuple[str | None, int | None]:
     """Turn a wardrobe photo into a white-background shop shot of the same piece.
 
     Returns (JPEG data URI, index of the model that made it: 0 = first/cheap, 1 = fallback) or (None, None).
     `check(original_uri, result_uri, garment, colour, details)` is the fidelity check (Claude vision): it returns
-    "ok", "minor" or "wrong" and the reason. A "wrong" shot (or a failed request) moves on to the next model, which is
-    told the reason; if the last model's shot is also "wrong" it gets one more try. Image data is never logged.
+    "ok", "minor", "untidy" or "wrong" and the reason. A "wrong" shot (or a failed request) moves on to the next model,
+    which is told the reason; if the last model's shot is also "wrong" it gets one more try. An "untidy" shot (still
+    creased, or the backdrop isn't clean) also goes to the next model, but is kept in case that one does worse.
+    `again`: the user wasn't happy with the last shot, so the stronger model starts. Image data is never logged.
     """
     if not FAL_KEY or not FAL_PRODUCT_MODELS:
         return None, None
@@ -658,14 +688,21 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                 log.warning("product upload failed: %s status=%s body=%s", exc.what, exc.status, _snippet(exc.text))
                 return None, None
             models = list(enumerate(FAL_PRODUCT_MODELS[:PRODUCT_MAX_MODELS]))
-            problem, tries = "", 0
-            while models and tries < PRODUCT_MAX_TRIES:
+            max_tries = PRODUCT_MAX_TRIES
+            if again and len(models) > 1:  # the cheap model's try is left out, not replaced by a dearer one
+                models, max_tries = models[1:], max_tries - 1
+            problem, tries, started = "", 0, time.monotonic()
+            backup: tuple[str | None, int | None] = (None, None)
+            while models and tries < max_tries:
+                if tries and time.monotonic() - started > PRODUCT_NEW_TRY_S:
+                    log.warning("product photo: out of time after %s tries", tries)
+                    break
                 idx, model = models.pop(0)
                 tries += 1
                 fix = f" An earlier attempt was rejected: {problem.rstrip('.')}. Avoid exactly this." if problem else ""
                 try:
-                    shot = _shrink(await _one_product(client, model, url, prompt + fix), PRODUCT_KEEP, color_hex,
-                                   whiten=not is_light(color_hex))
+                    drawn = await _one_product(client, model, url, prompt + fix)
+                    shot = await off_loop(_shrink, drawn, PRODUCT_KEEP, color_hex, not is_light(color_hex))
                 except _FalError as exc:
                     log.warning("product photo failed: model=%s %s status=%s body=%s",
                                 model, exc.what, exc.status, _snippet(exc.text))
@@ -680,14 +717,17 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                                                    details)
                 except Exception as exc:  # no check, no photo: it may still show the person
                     log.warning("product check failed: model=%s error=%s", model, type(exc).__name__)
-                    return None, None
-                if verdict != "wrong":
+                    return backup
+                if verdict == "untidy" and models:
+                    backup = shot, idx
+                elif verdict != "wrong":
                     return shot, idx
                 if slot == "bottom":
                     problem = _bottom_notes(problem)
-                log.info("product photo rejected by check: model=%s try=%s", model, tries)
-                if not models:
+                log.info("product photo rejected by check: model=%s try=%s verdict=%s", model, tries, verdict)
+                if not models and backup[0] is None:
                     models.append((idx, model))
+            return backup
     except Exception as exc:
         log.warning("product photo failed: %s", type(exc).__name__)
     return None, None
@@ -703,4 +743,4 @@ async def product_cutout(product_uri: str, light: bool = False) -> str:
         cut = None
     if cut or not light:
         return cut or product_uri
-    return _shrink(_split_uri(product_uri)[1], PRODUCT_KEEP)  # stays on white: now the backdrop must be pure white
+    return await off_loop(_shrink, _split_uri(product_uri)[1], PRODUCT_KEEP)  # stays on white: now the backdrop must be pure white
