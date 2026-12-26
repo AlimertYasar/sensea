@@ -95,3 +95,14 @@ test('retry is offered only when it can help', () => {
   assert.equal(r({ stage: 'done', note: 'day' }), false);
   assert.equal(r({ stage: 'product' }), false);
 });
+
+test('"try again" asks for the stronger model, and a failed one keeps the shot that was there', async () => {
+  const asked = [];
+  const s = setup({ product: async (b64, tag, signal, again) => (asked.push(again), asked.length === 1 ? 'shot' : null) });
+  await s.run();
+  s.box.row = { ...s.box.row, again: true };
+  await s.run();
+  assert.deepEqual(asked, [false, true]);
+  assert.deepEqual([s.box.row.made, s.box.row.madeKind, s.box.row.note], ['shot', 'product', 'failed']);
+  assert.ok(!s.calls.includes('cutout'));
+});

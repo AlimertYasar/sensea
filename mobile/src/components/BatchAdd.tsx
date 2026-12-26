@@ -35,6 +35,7 @@ export function BatchAdd({ uris }: { uris: string[] }) {
   const [added, setAdded] = useState(0);
   const [skipped, setSkipped] = useState(false); // the previous card was skipped: offer "undo"
   const [left, setLeft] = useState<number | null>(null);
+  const [today, setToday] = useState<number | null>(null); // tries left today
   const [exit, setExit] = useState<Exit | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [limits] = useState<BatchLimits>(() => ({ product: null }));
@@ -47,14 +48,15 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     const deps: BatchDeps = {
       resize: wardrobePhoto,
       tag: (b64, signal) => tagGarment(b64, locale, installId, false, false, signal),
-      product: async (b64, tag, signal) => {
+      product: async (b64, tag, signal, again) => {
         const res = await productGarment(
-          { image_b64: b64, type: tag.type, color_hex: tag.color_hex, color_name: tag.color_name, details: tag.details ?? null },
+          { image_b64: b64, type: tag.type, color_hex: tag.color_hex, color_name: tag.color_name, details: tag.details ?? null, again },
           installId,
           signal,
         );
         // answers can arrive out of order: the lowest count is the newest
         setLeft((n) => (n === null ? res.remaining : Math.min(n, res.remaining)));
+        if (typeof res.today === 'number') setToday((n) => (n === null ? res.today! : Math.min(n, res.today!)));
         return res.product_image;
       },
       cutout: async (b64, signal) => (await cutoutGarment(b64, installId, signal)).cutout,
@@ -75,8 +77,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     return () => running.forEach((c) => c.abort());
   }, []);
 
-  const restart = (row: BatchRow) => {
-    const fresh: BatchRow = { ...row, stage: 'wait', error: null, note: null };
+  const restart = (row: BatchRow, again = false) => {
+    const fresh: BatchRow = { ...row, again, stage: 'wait', error: null, note: null };
     setRows((all) => all.map((r) => (r.key === row.key ? fresh : r)));
     start(fresh);
   };
@@ -147,8 +149,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
         : row.error === 'network' ? t.batchNetwork
           : row.error === 'quota' ? t.batchTagLimit : t.batchFailed;
   const note = !row || busy ? null
-    : row.note === 'day' ? t.batchDay
-      : row.note === 'month' ? t.batchMonth
+    : row.note === 'day' ? (row.madeKind === 'bg' ? t.batchDay : t.productDailyPlain)
+      : row.note === 'month' ? (row.madeKind === 'bg' ? t.batchMonth : t.productLimitPlain)
         : row.note === 'failed' ? (row.madeKind === 'bg' ? t.productFailed : t.productFailedPlain) : null;
   // the product shot failed: another try is the best next step, the plain cut-out only a second choice
   const retryFirst = !!row && row.note === 'failed' && row.madeKind !== 'product' && canRetry(row);
@@ -247,9 +249,12 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                 />
               )}
               {note && (
-                <Txt v="small" color={C.muted} accessibilityLiveRegion="polite" testID="batch-note">
-                  {note}
-                </Txt>
+                <View style={styles.note}>
+                  <Feather name="info" size={20} color={C.text} />
+                  <Txt v="small" color={C.text} style={{ flex: 1 }} accessibilityLiveRegion="polite" testID="batch-note">
+                    {note}
+                  </Txt>
+                </View>
               )}
               {error && (
                 <Txt v="small" color={C.danger} accessibilityLiveRegion="polite" testID="batch-error">
@@ -258,13 +263,13 @@ export function BatchAdd({ uris }: { uris: string[] }) {
               )}
               {left !== null && row.madeKind === 'product' && !busy && (
                 <Txt v="tiny" color={C.muted}>
-                  {fmt(t.productLeft, { n: left })}
+                  {[fmt(t.productLeft, { n: left }), today !== null && today <= 10 ? fmt(t.productToday, { n: today }) : null].filter(Boolean).join(' · ')}
                 </Txt>
               )}
 
               {row.made && !busy && !retryFirst && useMade}
               {canRetry(row) && (
-                <Button label={t.productRetry} icon="refresh-cw" kind={retryFirst ? 'primary' : 'ghost'} onPress={() => restart(row)} testID="product-retry" />
+                <Button label={t.productRetry} icon="refresh-cw" kind={retryFirst ? 'primary' : 'ghost'} onPress={() => restart(row, row.madeKind === 'product' && !row.note)} testID="product-retry" />
               )}
               {row.made && !busy && retryFirst && useMade}
               {row.tag && row.photo && !error && (
@@ -382,6 +387,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   after: { backgroundColor: '#FFFFFF' },
   busy: { ...StyleSheet.absoluteFill, backgroundColor: C.nightTop + 'C7', alignItems: 'center', justifyContent: 'center', gap: 10, padding: S.md },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: S.sm },
   dot: { width: 10, height: 10, borderRadius: 5 },
   badge: {
     position: 'absolute', top: S.lg, left: S.lg, flexDirection: 'row', alignItems: 'center', gap: 6,

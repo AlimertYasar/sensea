@@ -497,21 +497,20 @@ def test_long_wardrobe_names_are_shortened_not_rejected():
     assert r.status_code == 200, r.text
 
 
-def test_cutout_survives_a_failing_ai_tagger(monkeypatch):
+def test_failing_ai_tagger_says_so_instead_of_guessing(monkeypatch):
+    import asyncio
+
     import app.main as m
 
     async def boom(*a, **k):
         raise RuntimeError("api down")
 
-    async def cut(*a, **k):
-        return "data:image/png;base64,AAAA"
-
     monkeypatch.setattr(m, "llm_enabled", lambda: True)
     monkeypatch.setattr(m, "tag_with_llm", boom)
-    monkeypatch.setattr(m.images, "remove_background", cut)
     r = client.post("/v1/wardrobe/tag", json={"image_b64": _png_b64((200, 30, 30)), "locale": "tr"},
                     headers={"X-Dev-Tier": "plus", "X-Install-Id": "cut1"})
-    assert r.status_code == 200 and r.json()["cutout"] == "data:image/png;base64,AAAA"
+    assert r.status_code == 503 and r.json()["detail"] == "TAG_BUSY"  # not "a red T-shirt"
+    assert asyncio.run(m.usage().used("cut1", "tag_month")) == 0
 
 
 def test_bad_colour_from_ai_tagger_falls_back_to_photo(monkeypatch):

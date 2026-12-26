@@ -213,6 +213,7 @@ export interface ProductInput {
   color_hex: string;
   color_name?: string;
   details?: string | null;
+  again?: boolean; // the user didn't like the last shot: start with the stronger model
 }
 
 export interface ProductResult {
@@ -220,11 +221,12 @@ export interface ProductResult {
   product_failed: boolean;
   remaining: number;
   credits?: number;
+  today?: number | null; // tries left today
 }
 
 /** Wardrobe photo -> white-background shop product shot (Plus, own monthly limit; a failed shot isn't counted). */
 export const productGarment = (input: ProductInput, installId: string, signal?: AbortSignal) =>
-  call<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
+  call<ProductResult>('/v1/wardrobe/product', installId, input, 180000, signal);
 
 export interface TryonInput {
   pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null }[]; // all the model wears, one per layer

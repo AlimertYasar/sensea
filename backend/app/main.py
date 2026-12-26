@@ -289,7 +289,7 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
         renders_left=(await u.left(user, "render_week", lim["render_week"]) if tier == "free"
                       else await u.left(user, "render_month", lim["render_month"])),
         tags_left=await u.left(user, "tag_month", lim["tag_month"]),
-        products_left=await u.left(user, "product_month", lim.get("product_month", 0)),
+        products_left=await _month_left(user, tier),
         product_credits=await u.credits(user),
         tryons_left=await _tryons_left(user, tier),
     )
@@ -510,32 +510,51 @@ PRODUCT_OUTCOMES = ("product_cheap", "product_fallback")
 async def _take_product(user: str, tier: str) -> str:
     """Reserve one product shot: 'month' (this month's Plus shots), 'credit' (a bought pack), or why not:
     'daily' (today's attempts are used up) / 'limit' (no monthly shots and no credits left). Every attempt counts
-    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling."""
+    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling. The
+    month's attempts are capped too; a bought pack still works after that."""
     lim = LIMITS[tier]
     if not await usage().take(user, "product_day", lim.get("product_day", 0)):
+        await _count("product_capped", tier)
         return "daily"
-    if await usage().take(user, "product_month", lim.get("product_month", 0)):
-        return "month"
+    if await usage().take(user, "product_try_month", lim.get("product_try_month", 0)):
+        if await usage().take(user, "product_month", lim.get("product_month", 0)):
+            return "month"
+        await usage().give_back(user, "product_try_month")
     if await usage().spend_credit(user):
         return "credit"
     await usage().give_back(user, "product_day")  # nothing was tried
     return "limit"
 
 
+async def _month_left(user: str, tier: str) -> int:
+    lim = LIMITS[tier]
+    if not lim.get("product_month"):
+        return 0
+    return min(await usage().left(user, "product_month", lim["product_month"]),
+               await usage().left(user, "product_try_month", lim["product_try_month"]))
+
+
 async def _product_left(user: str, tier: str) -> tuple[int, int]:
-    return await usage().left(user, "product_month", LIMITS[tier].get("product_month", 0)), await usage().credits(user)
+    return await _month_left(user, tier), await usage().credits(user)
+
+
+async def _count(name: str, tier: str) -> None:
+    """An anonymous counter for the admin panel; never the reason a request fails."""
+    try:
+        await usage().count_event(name, tier)
+    except Exception:
+        pass
 
 
 async def _make_product(user: str, tier: str, source: str, image_b64: str, type_: str, color_hex: str,
-                        color_name: str, details: str | None, slot: str) -> str | None:
+                        color_name: str, details: str | None, slot: str,
+                        again: bool = False) -> str | None:
     """One product shot, already reserved by _take_product. A failed shot is given back (to the month or the pack it
     came from; the daily attempt stays counted). Which model made it (cheap / fallback / failed) is counted for the
     admin panel."""
-    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product)
-    try:
-        await usage().count_event(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
-    except Exception:
-        pass
+    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product,
+                                           again)
+    await _count(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
     if shot is None:
         if source == "credit":
             await usage().refund_credit(user)
@@ -568,11 +587,15 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         except HTTPException:
             raise
         except Exception as exc:
+            # never guess here: calling every piece a T-shirt looked like a wrong answer, and the product shot then
+            # turned trousers into one. The app says so and offers another try.
             log.warning("tagging failed: %s", type(exc).__name__)
-            res = None
-    if res is None:
+            await usage().give_back(user, "tag_month")
+            await _count("tag_failed", tier)
+            raise HTTPException(status_code=503, detail="TAG_BUSY") from exc
+    else:  # no key (local development): the main colour only
         try:
-            res = images.tag_locally(req.image_b64, req.locale)
+            res = await images.off_loop(images.tag_locally, req.image_b64, req.locale)
         except Exception as exc:
             await usage().give_back(user, "tag_month")
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
@@ -623,9 +646,10 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
         except Exception as exc:
             log.warning("re-reading the piece failed: %s", type(exc).__name__)
     shot = await _make_product(user, tier, source, req.image_b64, gtype, colour, req.color_name, details,
-                               GARMENTS[gtype])
+                               GARMENTS[gtype], req.again)
     left, credits = await _product_left(user, tier)
-    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits)
+    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits,
+                           today=await usage().left(user, "product_day", LIMITS[tier]["product_day"]))
 
 
 @app.post("/v1/wardrobe/credits", response_model=CreditsResponse)
@@ -660,7 +684,7 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     limit = LIMITS[tier]["cutout_month"]
     if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
         try:
-            clear = images.see_through(images._split_uri(req.image_b64)[1])
+            clear = await images.off_loop(images.see_through, images._split_uri(req.image_b64)[1])
         except Exception as exc:
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
         if clear:
