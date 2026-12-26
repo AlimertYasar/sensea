@@ -209,7 +209,7 @@ export default function Result() {
       else
         setRenderNote({
           idx,
-          text: code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'network' ? t.errNetwork : t.errGeneric,
+          text: code === 'paused' ? t.errFreePaused : code === 'quota' ? t.errQuota : code === 'render_daily' ? t.errRenderDaily : code === 'network' ? t.errNetwork : t.errGeneric,
         });
       if (code === 'server') reportError(e);
     } finally {

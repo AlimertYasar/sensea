@@ -33,7 +33,7 @@ export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
-  | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily'
+  | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily' | 'render_daily'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
@@ -110,6 +110,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
   if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
   if (res.status === 429 && detail === 'PRODUCT_DAILY_LIMIT') throw new ApiError('product_daily');
+  if (res.status === 429 && detail === 'RENDER_DAILY_LIMIT') throw new ApiError('render_daily');
   if (res.status === 429 && detail === 'TRYON_DAILY_LIMIT') throw new ApiError('tryon_daily');
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : detail.endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');

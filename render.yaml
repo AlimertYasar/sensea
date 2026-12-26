@@ -28,7 +28,7 @@ services:
         sync: false
       - key: SENSEA_PRODUCT_MODELS   # optional: wardrobe product shot models, cheap first (only the first 2 are tried)
         sync: false
-      - key: SENSEA_PRODUCT_PHOTOS_PER_MONTH   # optional: Plus product shots a month (default 150)
+      - key: SENSEA_PRODUCT_PHOTOS_PER_MONTH   # optional: Plus product shots a month (default 60)
         sync: false
       - key: SENSEA_PRODUCT_ATTEMPTS_PER_DAY   # optional: product shot attempts a day, failed ones too (default 20)
         sync: false

@@ -107,11 +107,11 @@ test.describe('kombin ve sınırlar', () => {
     expect((await api('/v1/trial', { ip: ip(), body: { ...body, text: 'a'.repeat(201) } })).status).toBe(422);
   });
 
-  test('görsel hakkı: ücretsiz haftada 3, Premium ayda 30, Plus ayda 60', async () => {
+  test('görsel hakkı: ücretsiz haftada 1, Premium ayda 30, Plus ayda 60', async () => {
     const u = await register();
     const rec = await outfitFor(u);
     const draw = () => api('/v1/render', { token: u.token, body: { outfit: rec.outfits[0], fit: 'unisex', dominant: rec.dominant, locale: 'tr' } });
-    for (const left of [2, 1, 0]) expect((await draw()).json.remaining).toBe(left);
+    expect((await draw()).json.remaining).toBe(0);
     expect(await draw()).toMatchObject({ status: 429, detail: 'RENDER_LIMIT' });
     grant(u, 'premium');
     expect((await draw()).json.remaining).toBe(29);

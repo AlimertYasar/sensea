@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field
 from . import images, tryon
 from . import admin, billing, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
-from .entitlements import LIMITS, PRODUCT_PACKS, Usage, rc_pack_purchases, resolve_tier
+from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
+                           render_limit, resolve_plan, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
@@ -93,7 +94,7 @@ SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "3"))
 # free realistic photos: per network per week (stops one person farming many accounts) and a hard daily budget
 # for all free users together, so a bot wave can never run up the image bill
 FREE_RENDERS_PER_IP_WEEK = int(os.getenv("SENSEA_FREE_RENDERS_PER_IP_WEEK", "6"))
-FREE_RENDERS_DAILY_BUDGET = int(os.getenv("SENSEA_FREE_RENDERS_DAILY_BUDGET", "150"))
+FREE_RENDERS_DAILY_BUDGET = int(os.getenv("SENSEA_FREE_RENDERS_DAILY_BUDGET", "50"))
 # Guest trial: one drawing-mode outfit before sign-up, per install AND per network a day, plus a daily budget
 # for all guests together so a bot wave can't run up the Claude bill.
 TRIALS_PER_INSTALL_DAY = 1
@@ -244,7 +245,9 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         batch = request.url.path in WARDROBE_BATCH_PATHS
         if not batch:
             _burst(user)
-        tier = best_tier(await resolve_tier(acct["id"], x_dev_tier), Accounts.server_tier(acct))
+        store, (given, until) = await resolve_plan(acct["id"], x_dev_tier), Accounts.server_plan(acct)
+        tier = best_tier(store.tier, given)
+        cycle.set(granted_cycle(until) if tier == given else store_cycle(store))
         if batch:
             _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
         return user, tier, ip
@@ -255,8 +258,9 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
     if user != f"ip:{ip}":
         _burst(user)
-    tier = await resolve_tier(x_install_id, x_dev_tier)
-    return user, tier, ip
+    store = await resolve_plan(x_install_id, x_dev_tier)
+    cycle.set(store_cycle(store))
+    return user, store.tier, ip
 
 
 @app.get("/health")
@@ -287,7 +291,7 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
         tier=tier,
         daily_left=await u.left(user, "recommend_day", lim["recommend_day"]) if tier == "free" else None,
         renders_left=(await u.left(user, "render_week", lim["render_week"]) if tier == "free"
-                      else await u.left(user, "render_month", lim["render_month"])),
+                      else await u.left(user, "render_month", render_limit(tier))),
         tags_left=await u.left(user, "tag_month", lim["tag_month"]),
         products_left=await u.left(user, "product_month", lim.get("product_month", 0)),
         product_credits=await u.credits(user),
@@ -448,7 +452,7 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     kind = "render_week" if tier == "free" else "render_month"
-    limit = LIMITS[tier][kind]
+    limit = LIMITS[tier][kind] if tier == "free" else render_limit(tier)
     if tier == "free":
         if not user.startswith("u:"):  # free photos only for signed-in accounts
             raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
@@ -458,6 +462,8 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
             raise HTTPException(status_code=429, detail="RENDER_LIMIT")
         if not await usage().take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET):
             raise HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
+    elif await usage().left(user, kind, limit) > 0 and not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
+        raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
     if not await usage().take(user, kind, limit):
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
     await usage().log(user, "render", ip)
@@ -680,7 +686,7 @@ async def _tryons_left(user: str, tier: str) -> int:
     if not lim.get("tryon_month"):
         return 0
     return min(await usage().left(user, "tryon_month", lim["tryon_month"]),
-               await usage().left(user, "render_month", lim["render_month"]))
+               await usage().left(user, "render_month", render_limit(tier)))
 
 
 @app.get("/v1/tryon/model/{fit}")
@@ -708,7 +714,7 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
             await u.give_back(user, k)
 
     for kind, code in (("tryon_day", "TRYON_DAILY_LIMIT"), ("tryon_month", "TRYON_LIMIT"), ("render_month", "RENDER_LIMIT")):
-        if not await u.take(user, kind, lim[kind]):
+        if not await u.take(user, kind, render_limit(tier) if kind == "render_month" else lim[kind]):
             await back(taken)  # nothing was tried
             raise HTTPException(status_code=429, detail=code)
         taken.append(kind)

@@ -69,18 +69,18 @@ def test_trial_entitlement_counts_as_premium_and_free_cache_is_short(monkeypatch
     ents = {"v": {}}
     calls = _fake_rc(monkeypatch, ents)
     uid = f"acct-{time.time_ns()}"
-    assert asyncio.run(ent.resolve_tier(uid)) == "free"
+    assert asyncio.run(ent.resolve_plan(uid)).tier == "free"
     # the user starts the store trial; RevenueCat reports an active premium entitlement until the trial ends
     ents["v"] = {"premium": {"expires_date": "2099-01-01T00:00:00Z", "period_type": "trial"}}
     # a "free" answer from 30 seconds ago is not trusted any more
-    ent._cache[uid] = (time.monotonic() - 30, "free")
-    assert asyncio.run(ent.resolve_tier(uid)) == "premium"
+    ent._cache[uid] = (time.monotonic() - 30, ent.StorePlan())
+    assert asyncio.run(ent.resolve_plan(uid)).tier == "premium"
     n = len(calls)
     # paid answers are cached for longer
-    assert asyncio.run(ent.resolve_tier(uid)) == "premium" and len(calls) == n
+    assert asyncio.run(ent.resolve_plan(uid)).tier == "premium" and len(calls) == n
 
 
 def test_expired_trial_is_free(monkeypatch):
     ents = {"v": {"premium": {"expires_date": "2020-01-01T00:00:00Z", "period_type": "trial"}}}
     _fake_rc(monkeypatch, ents)
-    assert asyncio.run(ent.resolve_tier(f"acct-{time.time_ns()}")) == "free"
+    assert asyncio.run(ent.resolve_plan(f"acct-{time.time_ns()}")).tier == "free"
