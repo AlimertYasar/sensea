@@ -150,3 +150,15 @@ test('sunucu yerine başka bir sayfa yanıt verirse bağlantı sorunu denir', as
   await btn(page, 'Kombinimi oluştur').click();
   await expect(text(page, /Sunucuya ulaşılamadı/)).toBeVisible();
 });
+
+test('kombin hazırlanırken klavye kapanır', async ({ page }) => {
+  await seed(page, { user: await register() });
+  await open(page);
+  let asked = false;
+  await page.route(/\/v1\/recommend$/, () => void (asked = true)); // still being made
+  await field(page).fill('Bugün mutluyum');
+  // on a phone a button leaves the text field focused, and the keyboard open; a browser's own click would move the focus
+  await btn(page, 'Kombinimi oluştur').first().evaluate((el) => el.click());
+  await expect.poll(() => asked).toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('TEXTAREA');
+});
