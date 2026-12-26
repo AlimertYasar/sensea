@@ -14,6 +14,7 @@ import uuid
 from .catalog import EMOTIONS
 from .color_science import color_distance, in_tune_palette, lift_palette
 from . import taste
+from .style_pieces import MORE_PIECES, STYLE_WORDS_MORE
 from .postprocess import filter_palette, finalize, swap_candidates
 from .wardrobe_first import recency_penalty
 from .schemas import Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -203,6 +204,8 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
     },
 }
 
+WARDROBE.update(MORE_PIECES)
+
 TEXT = {
     "tr": {
         "summary": {
@@ -273,6 +276,9 @@ STYLE_WORDS = {
     "en": {"casual": "casual", "sporty": "sporty", "old_money": "old money", "classic": "classic", "minimal": "minimal", "streetwear": "streetwear"},
 }
 
+
+for _lang, _words in STYLE_WORDS_MORE.items():
+    STYLE_WORDS[_lang].update(_words)
 
 MIN_LEAD_SHARE = 0.25  # with a style mix from the quiz, a style leads the second outfit only from this share up
 

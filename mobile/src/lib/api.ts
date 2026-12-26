@@ -1,3 +1,4 @@
+import { ALL_TYPES } from './garmentTypes.ts';
 import type { RemotePhoto } from './photoSync';
 import { Platform } from 'react-native';
 
@@ -156,6 +157,7 @@ export interface RecommendInput {
   styles?: Style[];
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
+  all_types?: boolean;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;
@@ -278,7 +280,7 @@ export const clearShot = (image_b64: string, color_hex: string, slot: Slot, inst
 /** Tag a wardrobe photo. The app asks for the product shot in a second call (so it can show and cancel it);
  * product/removeBg true make the server do everything in one call (older app versions). */
 export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true, product = false, signal?: AbortSignal) =>
-  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product }, 120000, signal);
+  call<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product, all_types: ALL_TYPES }, 120000, signal);
 
 export interface SwapInput {
   outfit: Outfit;
@@ -289,6 +291,7 @@ export interface SwapInput {
   styles?: Style[];
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
+  all_types?: boolean;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;

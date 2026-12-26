@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { STYLES } from '@/lib/catalog';
+import { stylesFor } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { makeStyles, R, useColors } from '@/lib/theme';
@@ -37,7 +37,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
 
   return (
     <View style={styles.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {size > 0 && STYLES.map((s) => {
+      {size > 0 && stylesFor(fit, value).map((s) => {
         const order = value.indexOf(s);
         const on = order >= 0;
         return (

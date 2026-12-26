@@ -1,5 +1,9 @@
 export type EmotionKey = 'happy' | 'excited' | 'calm' | 'confident' | 'tired' | 'sad' | 'anxious' | 'angry';
-export type Style = 'casual' | 'sporty' | 'old_money' | 'classic' | 'minimal' | 'streetwear';
+export type Style =
+  | 'casual' | 'sporty' | 'old_money' | 'classic' | 'minimal' | 'streetwear'
+  | 'clean' | 'stockholm' | 'downtown'
+  | 'vintage' | 'starboy' | 'techwear' | 'y2k' | 'elegant'
+  | 'coastal' | 'tomboy_chic' | 'boho_chic' | 'chic' | 'mob_wife' | 'frugal_chic' | 'romantic' | 'dark_academia';
 export type Fit = 'menswear' | 'womenswear' | 'unisex';
 /** Preferred cut; null = no preference. */
 export type Cut = 'slim' | 'regular' | 'relaxed';

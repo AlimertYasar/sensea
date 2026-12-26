@@ -1,5 +1,6 @@
 // "Try on a model": dressing a model in wardrobe pieces, layer by layer, and how a finished look is kept in "My outfits".
 // Pure (no React Native imports) so it can be tested with `node --test`.
+import { basic } from './garmentTypes.ts';
 import type { Entry, OutfitItem, TryonVerdict, WardrobeItem } from './types';
 
 export type Layer = 'base' | 'mid' | 'outer' | 'bottom' | 'one_piece' | 'shoes' | 'accessory';
@@ -9,7 +10,7 @@ type Piece = Pick<WardrobeItem, 'id' | 'slot' | 'type'>;
 
 /** Where a piece sits, so a sweater goes over a T-shirt instead of replacing it. Twin of `tryon_layer` on the server. */
 export function layerOf({ slot, type }: Pick<WardrobeItem, 'slot' | 'type'>): Layer {
-  if (type === 'knit' || type === 'hoodie' || type === 'cardigan') return 'mid';
+  if (type === 'waistcoat' || ['knit', 'hoodie', 'cardigan'].includes(basic(type))) return 'mid';
   return slot === 'top' ? 'base' : slot;
 }
 

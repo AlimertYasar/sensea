@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
 import { Screen, tap, TopBar, Txt } from '@/components/ui';
-import { GARMENT_SLOTS } from '@/lib/catalog';
+import { BASIC_SLOTS } from '@/lib/catalog';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { FAMILIES, FAMILY_SWATCH } from '@/lib/prefs';
@@ -33,7 +33,7 @@ export default function AvoidSettings() {
 
   const bySlot = SLOT_ORDER.map((slot) => ({
     slot,
-    types: Object.keys(GARMENT_SLOTS).filter((g) => GARMENT_SLOTS[g] === slot),
+    types: Object.keys(BASIC_SLOTS).filter((g) => BASIC_SLOTS[g] === slot),
   })).filter((g) => g.types.length);
   const n = profile.avoidColors.length + profile.avoidTypes.length;
 

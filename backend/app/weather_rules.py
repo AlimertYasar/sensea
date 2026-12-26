@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .catalog import GARMENTS
+from .catalog import GARMENTS, MORE, family
 from .color_science import avoid_safe, name_for
 from .schemas import OutfitItem, WardrobeItem
 
@@ -30,12 +30,14 @@ HOT_C = 26
 CLOSED_SHOES_C = 12
 OPEN_TOE_C = 18
 
-HEAVY_OUTER = {"coat", "puffer"}
-JACKET_OUTER = {"jacket", "coat", "puffer"}  # a trench is drawn as a coat
-CLOSED_SHOES = {"sneakers", "boots", "loafers"}  # Oxford shoes are drawn as loafers
-OPEN_SHOES = {"sandals"}
-LIGHT_TOPS = {"tank", "tshirt", "polo"}
-TAILORED_STYLES = {"classic", "old_money", "minimal"}
+HEAVY_OUTER = family({"coat", "puffer"}) - {"trench"}  # a trench is too thin for frost
+JACKET_OUTER = family({"jacket", "coat", "puffer"})
+CLOSED_SHOES = family({"sneakers", "boots", "loafers"})
+BOOTS = family({"boots"})
+OPEN_SHOES = family({"sandals"})
+SHORTS = family({"shorts"})
+LIGHT_TOPS = family({"tank", "tshirt", "polo"}) | {"camp_shirt", "camisole", "lace_cami"}
+TAILORED_STYLES = {"classic", "old_money", "minimal", "elegant", "chic", "tomboy_chic", "dark_academia", "frugal_chic"}
 WARMTH_RANK = {"warm": 2, "medium": 1, "light": 0}
 
 NAMES = {
@@ -44,6 +46,7 @@ NAMES = {
     "loafers": ("Loafer", "Loafers"), "trousers": ("Düz pantolon", "Straight trousers"), "jeans": ("Jean", "Jeans"),
     "joggers": ("Jogger", "Joggers"), "knit": ("Kalın triko", "Chunky knit"),
     "longsleeve": ("Uzun kollu tişört", "Long-sleeve tee"),
+    **{t: (tr, en) for t, (_, _, tr, en) in MORE.items()},
 }
 
 
@@ -67,7 +70,7 @@ def shoe_rule(weather) -> set[str] | None:
     if not weather:
         return None
     if weather.condition == "snow":
-        return {"boots"}
+        return BOOTS
     if weather.condition in ("rain", "storm") or weather.temp_c <= CLOSED_SHOES_C:
         return CLOSED_SHOES
     return None
@@ -87,7 +90,7 @@ def piece_ok(gtype: str, weather, prefs) -> bool:
         if allowed is not None and gtype not in allowed:
             return False
         return not (gtype in OPEN_SHOES and open_toe_banned(weather))
-    if slot == "bottom" and gtype == "shorts":
+    if gtype in SHORTS:
         return weather.temp_c > JACKET_C and weather.condition != "snow"
     if slot == "outer":
         need = needed_outer(weather, prefs)
@@ -116,7 +119,7 @@ def issues(items: list[OutfitItem], weather, prefs, anchors: set[str] = frozense
         if i.slot == "shoes" and ((allowed is not None and i.type not in allowed)
                                   or (i.type in OPEN_SHOES and open_toe_banned(weather))):
             out.append(f"{i.type} in this weather")
-        if i.type == "shorts" and not piece_ok("shorts", weather, prefs):
+        if i.type in SHORTS and not piece_ok(i.type, weather, prefs):
             out.append("shorts in the cold")
     return sorted(set(out))
 
@@ -196,8 +199,8 @@ def apply(items: list[OutfitItem], *, weather, prefs, locale: str, style_mix: li
     for n, it in enumerate(items):
         if anchored(it):
             continue
-        if it.type == "shorts" and not piece_ok("shorts", weather, prefs):
-            own = from_wardrobe("bottom", lambda x: x.type != "shorts")
+        if it.type in SHORTS and not piece_ok(it.type, weather, prefs):
+            own = from_wardrobe("bottom", lambda x: x.type not in SHORTS)
             gtype = first_allowed(("trousers", "jeans", "joggers"))
             items[n] = own or (suggested("bottom", gtype, it.color_hex) if gtype else it)
         elif it.slot == "shoes":

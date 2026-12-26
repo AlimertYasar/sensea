@@ -1,3 +1,4 @@
+import { ALL_TYPES } from './garmentTypes.ts';
 import type { Profile } from './store';
 import type { Entry, Style } from './types';
 
@@ -55,6 +56,7 @@ export function styleRequest(profile: Profile, today?: Style | null) {
     styles: today ? [today] : profile.styles,
     ...(!today && profile.styleWeights ? { style_weights: profile.styleWeights } : {}),
     ...(top || bottom ? { fit_pref: { top, bottom } } : {}),
+    ...(ALL_TYPES ? { all_types: true } : {}),
   };
 }
 

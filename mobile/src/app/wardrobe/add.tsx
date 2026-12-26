@@ -8,10 +8,11 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, 
 import { BatchAdd } from '@/components/BatchAdd';
 import { Garment } from '@/components/garments';
 import { PieceCut } from '@/components/PieceCut';
-import { Button, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
+import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
 import { BATCH_MAX } from '@/lib/batch';
 import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
+import { ALL_TYPES } from '@/lib/garmentTypes';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
@@ -19,8 +20,9 @@ import { goBack } from '@/lib/openTab';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
 import { newId, useStore } from '@/lib/store';
 import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
-import type { Cut, Warmth, WardrobeItem } from '@/lib/types';
+import type { Cut, Slot, Warmth, WardrobeItem } from '@/lib/types';
 
+const PLACES: Slot[] = ['top', 'outer', 'bottom', 'one_piece', 'shoes', 'accessory'];
 const PRESETS: [string, string][] = [
   ['black', '#1C1C1E'], ['white', '#F5F5F2'], ['grey', '#9A9AA0'], ['navy', '#1F2A44'], ['beige', '#D8C7A8'],
   ['brown', '#6B4A34'], ['olive', '#5E6243'], ['denim', '#4A6A96'], ['blue', '#3A6FD8'], ['green', '#3E8E5E'],
@@ -62,7 +64,9 @@ export default function AddPiece() {
   const [warmth, setWarmth] = useState<Warmth>(existing?.warmth ?? 'medium');
   const [cut, setCut] = useState<Cut | null>(existing?.cut ?? null);
   const [cutGuessed, setCutGuessed] = useState(false);
-  const types = useMemo(() => Object.keys(GARMENT_SLOTS), []);
+  const [pickedPlace, setPlace] = useState<Slot | null>(null);
+  const place = pickedPlace ?? GARMENT_SLOTS[type];
+  const types = useMemo(() => Object.keys(GARMENT_SLOTS).filter((g) => !ALL_TYPES || GARMENT_SLOTS[g] === place), [place]);
   // product shot: the candidate waiting for "use this / try again / original", progress, notes and the monthly count
   const [details, setDetails] = useState<string | null>(null);
   const [candidate, setCandidate] = useState<string | null>(null);
@@ -135,6 +139,7 @@ export default function AddPiece() {
       // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
       const tag = await tagGarment(small.base64, locale, installId, false, false);
       setType(tag.type);
+      setPlace(null);
       setName(tag.name);
       setColor({ hex: tag.color_hex, name: tag.color_name });
       setDetected({ hex: tag.color_hex, name: tag.color_name });
@@ -585,6 +590,14 @@ export default function AddPiece() {
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceType}
           </Txt>
+          {ALL_TYPES && (
+            // too many types for one row: the place in the outfit first
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.places}>
+              {PLACES.map((s) => (
+                <Chip key={s} label={t.slot[s]} selected={s === place} onPress={() => setPlace(s)} />
+              ))}
+            </ScrollView>
+          )}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {types.map((g) => (
               <Pressable
@@ -710,6 +723,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },
+  places: { gap: 8, paddingBottom: S.md },
   typeChip: { width: 76, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 2, borderColor: C.surface },
   typeOn: { borderColor: C.brandSoft },
   input: { height: 52, paddingHorizontal: 16, borderRadius: R.input, backgroundColor: C.surface, color: C.text, fontFamily: F.body, fontSize: 16 },

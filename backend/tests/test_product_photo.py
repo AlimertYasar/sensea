@@ -185,7 +185,7 @@ def on(monkeypatch):
     monkeypatch.setattr(m, "_product_on", lambda: True)
     monkeypatch.setattr(m, "llm_enabled", lambda: True)
 
-    async def fake_tag(image_b64, locale):
+    async def fake_tag(image_b64, locale, all_types=False):
         return TagResponse(slot="top", type="sweatshirt", name="Lacivert sweatshirt", color_hex="#1F2A44",
                            color_name="lacivert", details="white logo on the chest")
 
@@ -215,7 +215,7 @@ def test_tag_returns_product_image_and_cutout_equals_it(monkeypatch, on):
 
 
 def test_white_piece_gets_a_transparent_backdrop_too(monkeypatch, on):
-    async def white(image_b64, locale):
+    async def white(image_b64, locale, all_types=False):
         return TagResponse(slot="bottom", type="jeans", name="Beyaz pantolon", color_hex="#F4F1EA", color_name="beyaz")
 
     monkeypatch.setattr(m, "tag_with_llm", white)

@@ -11,7 +11,7 @@ from functools import lru_cache
 
 from anthropic import AsyncAnthropic
 
-from .catalog import CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS
+from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
@@ -90,7 +90,7 @@ _ITEM_SCHEMA = {
     "properties": {
         "wardrobe_id": {"type": ["string", "null"], "description": "id of the user's own piece, or null for a suggested piece"},
         "slot": {"type": "string", "enum": SLOTS},
-        "type": {"type": "string", "enum": list(GARMENTS.keys())},
+        "type": {"type": "string", "enum": list(BASIC)},
         "name": {"type": "string", "description": "Specific piece, e.g. 'Oversized linen shirt'. Max 40 chars."},
         "color_hex": {"type": "string", "description": "#RRGGBB"},
         "color_name": {"type": "string", "description": "Evocative colour name, max 20 chars."},
@@ -155,7 +155,7 @@ def _palette_table() -> str:
     return json.dumps(rows)
 
 
-def _system_prompt() -> str:
+def _system_prompt(types: dict[str, str]) -> str:
     return f"""You are Sensea, a stylist who dresses people according to how they feel.
 
 STEP 1 - Read the emotion.
@@ -177,8 +177,8 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
 STEP 3 - Build TWO complete outfits in the user's style.
 Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
-- Use only these garment types (slot in brackets): {json.dumps(GARMENTS)}.
-- menswear -> no dress/skirt/heels/blouse/necklace unless they own it; womenswear -> anything; unisex -> gender-neutral.
+- Use only these garment types (slot in brackets): {json.dumps(types)}.
+- menswear -> no dress/skirt/heels/blouse/necklace of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Respect weather when given: follow the "Weather rules" line; snow -> boots, rain -> closed shoes, hot (>=26C) -> no outer layer.
 - Respect the occasion: {", ".join(OCCASIONS)}.
 
@@ -199,7 +199,7 @@ the same pieces for both outfits. Never diagnose, never give medical advice.
 Always answer by calling the submit_recommendation tool."""
 
 
-def _system_prompt_v2() -> str:
+def _system_prompt_v2(types: dict[str, str]) -> str:
     """v1 plus what the first eval round targets: Turkish idioms, negation, mixed feelings,
     prompt-injection safety, warmer/less generic writing and more distinct outfits."""
     return f"""You are Sensea, a warm, sharp stylist who dresses people according to how they feel.
@@ -243,8 +243,8 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
 STEP 3 - Build TWO complete, wearable outfits in the user's style.
 Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
-- Use only these garment types (slot in brackets): {json.dumps(GARMENTS)}.
-- menswear -> no dress/skirt/heels/blouse/necklace unless they own it; womenswear -> anything; unisex -> gender-neutral.
+- Use only these garment types (slot in brackets): {json.dumps(types)}.
+- menswear -> no dress/skirt/heels/blouse/necklace of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Weather when given: follow the "Weather rules" line of the request exactly. Always: snow -> boots;
   rain or <= 12C -> closed shoes (sneakers, boots, loafers); no sandals or open-toe shoes in rain or at <= 18C;
   >= 26C -> light fabrics, no outer layer, no boots, no knitwear.
@@ -363,15 +363,23 @@ CUT_RULE = ("\"cut\" is how a wardrobe piece fits (relaxed = baggy trousers or a
             "the style is streetwear or sporty. Name the cut in why_pieces when it matters.")
 
 
-def system_prompt(version: str | None = None) -> str:
+def with_types(tool: dict, types: dict[str, str]) -> dict:
+    """The tool with these garment types to choose from (the tools list the basic ones)."""
+    old, new = json.dumps(list(BASIC)), json.dumps(list(types))
+    return json.loads(json.dumps(tool).replace(old, new))
+
+
+def system_prompt(version: str | None = None, all_types: bool = False) -> str:
+    types = garments_for(all_types)
     v = version or PROMPT_VERSION
-    return _system_prompt_v2() if v == "v2" else _system_prompt()
+    return _system_prompt_v2(types) if v == "v2" else _system_prompt(types)
 
 
 async def recommend_raw(req: RecommendRequest, *, model: str | None = None, prompt: str | None = None,
                         effort: str | None = None) -> tuple[dict, dict]:
     """The model's own answer before any repair (used by the eval to measure prompt adherence)."""
-    return await call_tool(model=model or MODEL, system=system_prompt(prompt), tool=TOOL,
+    return await call_tool(model=model or MODEL, system=system_prompt(prompt, req.all_types),
+                           tool=with_types(TOOL, garments_for(req.all_types)),
                            content=_user_prompt(req), max_tokens=2000, effort=effort)
 
 
@@ -388,7 +396,7 @@ TAG_TOOL = {
         "type": "object",
         "properties": {
             "is_garment": {"type": "boolean", "description": "False if the photo does not show a clothing item/accessory."},
-            "type": {"type": "string", "enum": list(GARMENTS.keys())},
+            "type": {"type": "string", "enum": list(BASIC)},
             "name": {"type": "string", "description": "Short specific name, e.g. 'Cropped denim jacket'. Max 40 chars."},
             "color_hex": {"type": "string", "description": "Main fabric colour as #RRGGBB: the shade this fabric would have in "
                                                            "daylight. Look closely (petrol, steel blue and navy are "
@@ -426,11 +434,11 @@ def cut_for(gtype: str, cut) -> str | None:
     return cut if gtype in CUT_TYPES and cut in ("slim", "regular", "relaxed") else None
 
 
-async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
+async def tag_with_llm(image_b64: str, locale: str, all_types: bool = False) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
     r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=TAG_TOOL, max_tokens=700, retries=PHOTO_RETRIES,
+        model=VISION_MODEL, system=None, tool=with_types(TAG_TOOL, garments_for(all_types)), max_tokens=700, retries=PHOTO_RETRIES,
         content=[
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
             {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
@@ -488,7 +496,7 @@ async def swap_with_llm(req) -> dict:
     lang = "Turkish" if req.locale == "tr" else "English"
     others = [f"{i.name} ({i.slot}, {i.color_hex}" + (f", {i.cut} cut)" if i.cut else ")")
               for j, i in enumerate(req.outfit.items) if j != req.index]
-    allowed = {k: v for k, v in GARMENTS.items() if v == target.slot}
+    allowed = {k: v for k, v in garments_for(req.all_types).items() if v == target.slot}
     lines = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}\nFit: {req.fit}\nOccasion: {req.occasion}\nMood: {req.dominant}",
         f"Outfit: {req.outfit.title}. Keep these pieces: {'; '.join(others)}.",
@@ -514,7 +522,7 @@ async def swap_with_llm(req) -> dict:
         if any(w.cut for w in owned):
             lines.append(CUT_RULE)
     lines.append(f"Variation seed: {req.seed}")
-    raw, _ = await call_tool(model=MODEL, system=None, tool=SWAP_TOOL, max_tokens=600, content="\n".join(lines))
+    raw, _ = await call_tool(model=MODEL, system=None, tool=with_types(SWAP_TOOL, garments_for(req.all_types)), max_tokens=600, content="\n".join(lines))
     return raw
 
 

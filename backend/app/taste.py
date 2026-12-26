@@ -10,10 +10,8 @@ from __future__ import annotations
 import re
 
 from . import weather_rules
-from .catalog import GARMENTS
+from .catalog import GARMENTS, MENSWEAR_BLOCK, basic
 from .schemas import OutfitItem
-
-MENSWEAR_BLOCK = {"dress", "skirt", "heels", "blouse", "necklace"}
 
 # Cut words in the (English) names of the style catalogue. A piece without one suits every preference.
 _CUTS = {

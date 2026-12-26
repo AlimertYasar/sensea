@@ -2,7 +2,7 @@
 import { router } from 'expo-router';
 import { create } from 'zustand';
 
-import { STYLES, STYLE_PREVIEW } from './catalog';
+import { STYLE_PREVIEW, stylesFor } from './catalog';
 import { cardsFor, nextCard, type Answer, type Answered, type QuizCard, type Weights } from './styleQuiz';
 import type { Fit, Style } from './types';
 
@@ -25,7 +25,7 @@ const NONE: Answered[] = [];
 /** The answers given for this section so far. */
 export const useAnswers = (fit: Fit) => useQuiz((s) => (s.fit === fit ? s.answers : NONE));
 
-export const upcomingCard = (fit: Fit, answers: Answered[]) => nextCard(answers, cardsFor(fit, STYLES, STYLE_PREVIEW), STYLES);
+export const upcomingCard = (fit: Fit, answers: Answered[]) => nextCard(answers, cardsFor(fit, stylesFor(fit), STYLE_PREVIEW), stylesFor(fit));
 
 /** Saves an answer on top of `before`; returns the next card, or null when the quiz is finished. */
 export function saveAnswer(fit: Fit, before: Answered[], card: QuizCard, answer: Answer): QuizCard | null {

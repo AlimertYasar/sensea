@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { GARMENT_PHOTOS } from '@/lib/garmentPhotos';
+import { basic } from '@/lib/garmentTypes';
 import { luminance, tint } from '@/lib/theme';
 import { Cloth } from './Cloth';
 
@@ -31,7 +32,7 @@ type GarmentProps = {
 };
 
 function GarmentImpl({ type, color, size = 64, tight }: GarmentProps) {
-  const [cloth, light] = GARMENT_PHOTOS[type] ?? GARMENT_PHOTOS.tshirt;
+  const [cloth, light] = GARMENT_PHOTOS[type] ?? GARMENT_PHOTOS[basic(type)] ?? GARMENT_PHOTOS.tshirt;
   const inner = tight ? size : size * 0.92;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
