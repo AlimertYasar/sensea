@@ -42,6 +42,20 @@ test('etkinlik ve bugünkü stil isteğe geçer', async ({ page }) => {
   await expect.poll(async () => (await saved(page)).entries.length).toBe(2);
 });
 
+for (const [fit, count] of [['womenswear', 17], ['menswear', 14]]) {
+  test(`stil seçiminde her stil bir model fotoğrafıyla görünür (${fit})`, async ({ page }) => {
+    const u = await register();
+    await seed(page, { user: u, profile: { fit, styles: ['casual', 'minimal'] } });
+    await open(page);
+    await btn(page, /^Stil/).click();
+    const cards = page.getByRole('dialog').getByRole('radio');
+    await expect(cards).toHaveCount(count + 1);
+    // "Benim stilim" has a photo for each of its styles, every other card has one
+    await expect(cards.first().locator('img')).toHaveCount(2);
+    for (let i = 1; i <= count; i++) await expect(cards.nth(i).locator('img')).toHaveCount(1);
+  });
+}
+
 test('yeniden oluştur gardırop modunu korur', async ({ page }) => {
   const u = await register({ tier: 'plus' });
   const e = await entryFor(u, { mode: 'wardrobe' });

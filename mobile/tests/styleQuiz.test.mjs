@@ -127,5 +127,6 @@ test('every card has its model photo in every section, and nothing more is shipp
 test('every style has a look of its own in the chosen section', () => {
   for (const fit of [...FITS, 'unisex']) assert.equal(new Set(stylesFor(fit).map((s) => styleLook(s, fit, STYLES))).size, stylesFor(fit).length);
   assert.ok(stylesFor('menswear').every((s) => styleLook(s, 'menswear', STYLES).startsWith('m-')));
+  assert.equal(styleLook('chic', 'menswear', STYLES), 'w-chic-tweed', 'kept from the other section: still a model, not loose pieces');
   assert.equal(styleLook('preppy', 'menswear', STYLES), null, 'not photographed yet');
 });
