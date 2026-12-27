@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class Issue:
     """One colour problem. `items` are indexes into the outfit's item list."""
-    code: str  # emotion_missing | too_many_vivid | vivid_clash | dark_clash | avoided_color | name_mismatch
+    code: str  # emotion_missing | too_many_vivid | too_many_colours | vivid_clash | dark_clash | avoided_color | name_mismatch
     items: tuple[int, ...] = ()
     detail: str = ""
 

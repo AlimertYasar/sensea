@@ -7,7 +7,7 @@ and minimally corrects what was generated. See docs/research/color-validation-sp
 from .correction import NEUTRALS, correct, recolor, with_items
 from .harmony import delta_e, hue_distance, info, oklch
 from .models import CorrectionResult, Issue, ValidationResult
-from .validator import ACCENT_CLOSE, accents, neutral_dominant, validate
+from .validator import ACCENT_CLOSE, MAX_TONES, UNCOUNTED, accents, neutral_dominant, tones, validate
 
-__all__ = ["ACCENT_CLOSE", "NEUTRALS", "CorrectionResult", "Issue", "ValidationResult", "accents", "correct",
-           "delta_e", "hue_distance", "info", "neutral_dominant", "oklch", "recolor", "validate", "with_items"]
+__all__ = ["ACCENT_CLOSE", "MAX_TONES", "NEUTRALS", "UNCOUNTED", "CorrectionResult", "Issue", "ValidationResult", "accents", "correct",
+           "delta_e", "hue_distance", "info", "neutral_dominant", "oklch", "recolor", "tones", "validate", "with_items"]

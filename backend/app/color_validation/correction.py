@@ -109,7 +109,7 @@ def correct(outfit: Outfit, palette: list[str], avoid: set[str] = frozenset(), l
         changed.add(n)
 
     used_fallback = False
-    if not current.ok:
+    if any(i.code != "too_many_colours" for i in current.issues):  # own clothes may bring a fourth colour: no reason to start over
         items, extra = _safe_fallback(items, palette, avoid, locale)
         changed |= extra
         current = validate(items, palette, avoid)

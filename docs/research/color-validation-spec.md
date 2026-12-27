@@ -45,6 +45,7 @@ Classic pairs (black + white, white + brown, navy + white, camel + black) are al
 | `emotion_missing` | At least one piece within redmean 80 of one of the palette's three accents. Exception: a **neutral-led** palette (lead accent neutral and ≥ 2 of 3 accents neutral, e.g. sad / anxious / tired "in tune") accepts an all-neutral outfit. This is decided from the actual palette, not the emotion name. |
 | `too_many_vivid` | More than two vivid hue families. Shades of one hue (≤ 25° apart) count once. |
 | `vivid_clash` | Two vivid families that are not: same family (≤ 25°), analogous (≤ 45°), or complementary (≥ 150°) with one side soft (C < 0.15). |
+| `too_many_colours` | More than three colours in the outfit, neutrals included, counted the way a person would (`harmony.tone`): light (white to oat), black, grey, brown, blue (navy and denim), or a hue of its own. Jewellery, watches and eyewear don't count. A fourth colour that only comes from the user's own clothes is accepted (no safe fallback). |
 | `dark_clash` | Two major garments (top, bottom, outer) both dark (L < 0.38) and 0.02 < ΔE < 0.16 apart: near-identical but different (black + charcoal, navy + black). The exact same tone is fine. Shoes and accessories are excluded. |
 | `avoided_color` | A suggested piece in a colour family the user avoids. |
 | `name_mismatch` | The colour name contradicts the hex (`color_science.name_fits`). |

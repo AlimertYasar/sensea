@@ -27,6 +27,10 @@ COMPLEMENT = (150.0, 210.0)
 DARK_L = 0.38                # "dark tone" (OKLab L) for the similar-dark conflict: black, charcoal, navy
 DARK_SAME = 0.02             # closer than this: the same colour on purpose (tonal), not a clash
 DARK_NEAR = 0.16             # closer than this (but not the same): an awkward near-match
+LIGHT_L = 0.83               # white, ivory, cream, oat: one light colour to the eye
+CREAM_HUE = (50.0, 110.0)    # hues of cream and ivory; a pale pink is a pink
+GREY_CHROMA = 0.02           # below this a colour is black or grey, not a brown or a blue
+BLACK_L = 0.42               # greys darker than this read with black
 
 
 def _lin(c: float) -> float:
@@ -78,6 +82,19 @@ def info(hx: str) -> ColorInfo:
                or (C < DENIM_CHROMA and DENIM_HUE[0] <= h <= DENIM_HUE[1] and DENIM_L[0] <= L <= DENIM_L[1])  # denim
                or (L < NAVY_L and DENIM_HUE[0] - 15 <= h <= DENIM_HUE[1]))  # navy
     return ColorInfo(hx.upper(), L, C, h, neutral, not neutral and C >= VIVID_CHROMA)
+
+
+def tone(c: ColorInfo) -> str:
+    """The colour a person would count: light, black, grey, brown, blue (navy, denim), or a hue of its own."""
+    if c.L >= LIGHT_L and (c.C < GREY_CHROMA or c.C < NEUTRAL_CHROMA and CREAM_HUE[0] <= c.h <= CREAM_HUE[1]):
+        return "light"
+    if c.C < GREY_CHROMA:
+        return "black" if c.L < BLACK_L else "grey"
+    if DENIM_HUE[0] - 15 <= c.h <= DENIM_HUE[1] + 5:
+        return "blue"
+    if c.L < LIGHT_L and EARTH_HUE[0] - 15 <= c.h <= EARTH_HUE[1] and (c.neutral or c.L < 0.5) and c.C < EARTH_CHROMA:
+        return "brown"
+    return f"hue{round(c.h / 30) % 12}"
 
 
 def relation(a: ColorInfo, b: ColorInfo) -> str | None:
