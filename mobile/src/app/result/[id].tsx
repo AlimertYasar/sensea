@@ -28,7 +28,7 @@ import { renderKey, renderLook, useRenders } from '@/lib/renderStore';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
-import { wornOrder } from '@/lib/tray';
+import { outfitColours, wornOrder } from '@/lib/tray';
 import { moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs, styleRequest } from '@/lib/prefs';
@@ -427,9 +427,9 @@ export default function Result() {
           </View>
         )}
 
-        {/* the outfit's colours as raised round caps */}
+        {/* the colours of the outfit's pieces as raised round caps */}
         <View style={styles.caps} accessibilityLabel={t.outfitColors}>
-          {palette.slice(0, 5).map((p) => (
+          {outfitColours(outfit.items).map((p) => (
             <View key={p.hex} style={styles.capItem} accessible accessibilityLabel={p.name}>
               <View style={[styles.cap, { backgroundColor: p.hex }, rimOf(C, p.hex)]}>
                 <LinearGradient colors={[C.capHi, 'transparent', C.capLo]} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} pointerEvents="none" />

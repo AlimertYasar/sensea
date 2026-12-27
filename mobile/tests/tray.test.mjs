@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { traySeats, wornOrder } from '../src/lib/tray.ts';
+import { outfitColours, traySeats, wornOrder } from '../src/lib/tray.ts';
 
 const it = (...slots) => slots.map((slot, i) => ({ slot, i }));
 const slots = (rows) => rows.map((r) => r.map((s) => [s.main.slot, ...s.extras.map((x) => x.slot)].join('+')));
@@ -39,4 +39,10 @@ test('the list follows the same order and leaves the outfit untouched', () => {
   const items = it('accessory', 'shoes', 'top', 'bottom', 'outer');
   assert.deepEqual(wornOrder(items).map((i) => i.slot), ['outer', 'top', 'bottom', 'shoes', 'accessory']);
   assert.equal(items[0].slot, 'accessory');
+});
+
+test('the colour strip shows the colours of the pieces, each once, in the order of the list', () => {
+  const p = (slot, color_hex, color_name) => ({ slot, color_hex, color_name });
+  const items = [p('top', '#46454F', 'Arduvaz'), p('bottom', '#8A7A66', 'Deve tüyü'), p('outer', '#8a7a66', 'Deve tüyü'), p('shoes', '#F4F2EE', 'Kırık beyaz'), p('accessory', '#5A3A30', 'Koyu kahve')];
+  assert.deepEqual(outfitColours(items).map((c) => c.name), ['Deve tüyü', 'Arduvaz', 'Kırık beyaz', 'Koyu kahve']);
 });

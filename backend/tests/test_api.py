@@ -239,17 +239,18 @@ def test_render_with_piece_shots_costs_one_render():
 
 
 def test_render_prompt_mentions_pieces_and_refs():
+    from app.garment_looks import look
     from app.images import build_prompt
     from app.schemas import Outfit
 
     o = Outfit(**_outfit())
     p = build_prompt(o, "menswear", "sad", with_refs=True)
-    assert o.items[0].type.replace("_", " ") in p and "reference photos" in p and "a young adult man" in p and "studio" in p
+    assert look(o.items[0].type, worn=True) in p and "reference photos" in p and "a young adult man" in p and "studio" in p
     from app.images import piece_prompt
     pp = piece_prompt("leather_belt", "#4A4540", "menswear", "accessory")
     assert "white #FFFFFF background" in pp and "one men's leather belt" in pp and "No shoes" in pp
     sp = piece_prompt("loafers", "#E8E2D6", "menswear", "shoes")
-    assert "single men's loafers (just ONE shoe" in sp and "No second shoe" in sp
+    assert "single men's matte leather penny loafer, leather upper, thin dark brown sole (just ONE shoe" in sp and "No second shoe" in sp
     from app.images import _whiten
     from PIL import Image
     im = Image.new("RGB", (8, 8), (240, 238, 236)); im.putpixel((0, 0), (80, 60, 40))

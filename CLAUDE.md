@@ -34,6 +34,8 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `color_validation/` | Deterministik renk doğrulama ve düzeltme (OKLCH): duygu rengi korunur, en fazla 2 canlı renk, uyumsuz canlı çiftler, birbirine çok yakın koyu tonlar, kaçınılan renkler, renk adı–hex uyumu |
 | `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
 | `outfit_pairs.py`, `seen_outfits.py` | Hangi parça hangi parçayla giyilir: Pinterest'te not edilen 936 kombin (tür + renk) ve ondan öğrenen kurallar |
+| `outfit_text.py` | Kombin yazılarını son hâldeki parçalara uydurma: olmayan renk ya da parça anılmaz |
+| `garment_looks.py` | Uygulamadaki parça fotoğraflarının tarifi: gerçekçi görsel aynı parçayı çizsin |
 | `coverage.py`, `recents.py` | Kombinin ne kadar açık olacağı (kadın bölümü); son 10 kombini tekrar önermeme |
 | `taste.py` | Tanışma tercihleri: stil ağırlıkları ve kalıbın prompt satırları, kalıba yakın parça (`prefer_cut`), kaçınılan türün yerine başka tür (`replace_avoided`) |
 | `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
@@ -168,6 +170,14 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Claude her kombin için iki kısa bölüm yazar: Renkler (renk–duygu çağrışımı, doygunluk–uyarılma, açıklık–hoşluk; "uyumlu" duyguyu yansıtır, "moral yükselt" daha açık/orta doygun tonlara yönelir) ve Parçalar (hava, etkinlik, kesim/doku, rahatlık, renk dengesi).
   - Dil dürüst: ortalama eğilim, sağlık/terapi iddiası yok, çalışma adı yazılmaz. Kaynaklar uygulamada "Kaynaklar" açılırında (Jonauskaite 2020, Wilms & Oberfeld 2018, Valdez & Mehrabian 1994).
   - `why` ikisinin birleşimi olarak hâlâ dönüyor (eski uygulama sürümleri ve eski kayıtlar için; eski kayıtta tek paragraf gösterilir). Parça değiştirmede (`/v1/swap`) iki bölüm de yeniden yazılır. Yedek motor (`fallback.py`) da iki bölüm üretir.
+- **Yazılar kombinle aynı olsun (`outfit_text.py`, sahibinin bildirimi, 28 Aralık 2026):**
+  - Claude yazıyı kendi renkleriyle yazar, renkler ve parçalar sonra kodla oturur. Yazı kombinde olmayan bir renk ya da parça söylüyorsa Renkler bölümü kodla yeniden yazılır (`fallback.explain`), Parçalar ve ipucunda sadece o cümle düşer, başlık hazır başlığa döner. Parça değiştirmede de çalışır (`after_swap`). Yeni renk adı eklersen `_WORDS`'e de ekle.
+  - Sonuç ekranındaki renk şeridi parçaların renkleridir (`tray.outfitColours`), duygunun paleti değil. Testler `backend/tests/test_outfit_text.py`.
+- **Parça iki görünümde de aynı (`garment_looks.py`, sahibinin bildirimi, 28 Aralık 2026: "Örme polo" fotoğrafta kısa, parçalarda uzun kolluydu):**
+  - `LOOKS` her türün uygulamadaki fotoğrafının tarifidir; gerçekçi model ve parça fotoğrafı önerilen parçayı adına göre değil bu tarife göre çizer (`images.piece_words`, modelde dış giyim açık durur). Kendi gardırop parçası adından tarif edilir. Claude kontrolü kol, boy ve yakaya da bakar.
+  - Parçanın adı fotoğrafında olmayanı söylerse (`_PROMISES`: kısa kollu, balıkçı yaka, uzun…) `shown` türün kendi adını yazar. Yeni tür eklerken `LOOKS`'a satır ekle. Testler `backend/tests/test_garment_looks.py`.
+- **Kadın bölümü kadın kombini gibi dursun (sahibinin bildirimi, 28 Aralık 2026):** Bölüm doğru kayıtlıyken bile kombinlerin yarısı sadece ortak parçalardan (kaban, tişört, kot, bağcıklı bot) oluşuyordu. `outfit_pairs.womens`: her kombinde aksesuar dışında en az bir kadın kesimi parça (`catalog.WOMENS_CUT`; kendi parçası da sayılır); sporda ve ilk stili `tomboy_chic` olanda uygulanmaz. Testler `backend/tests/test_womens_cut.py`.
+- **Erkekte çanta (28 Aralık 2026):** `bag`, `crossbody` ve `shoulder_bag` uygulamada kadın çantası olarak çizilir (`catalog.WOMENS_BAGS`); erkekte postacı çantası, sporda spor çantası, seyahatte sırt çantası olur (`for_men`, `postprocess.mens_bag`). Yeni parça eklerken fotoğrafı kadın parçası gibi duruyorsa `MENSWEAR_BLOCK`'a ekle.
 - **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
 - **Oylama sayfası (`/s/<id>`, `admin.share_page`) ve "Arkadaşlarına sor":**
@@ -269,7 +279,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `TagResponse.cutout_failed`: istendi ama temiz kesim çıkmadı (FAL_KEY yoksa false). Uygulamada (`wardrobe/add.tsx`) "Arka plan kaldırılamadı · Tekrar dene"; eski parçada cutout yoksa "Arka planı kaldır". İkisi de `POST /v1/wardrobe/cutout` (Plus, ayda 200, etiketleme kotasını düşürmez). Testler `backend/tests/test_cutout.py`.
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → 1 ay Plus (`INVITE_REWARDS`; daha önce süresiz kazanan korur).
 - **Gerçekçi görsel akışı:**
-  1. Parçalar Claude ile İngilizce açıklamaya çevrilir.
+  1. Önerilen parçalar `LOOKS` tarifiyle, gardırop parçaları Claude'un İngilizce açıklamasıyla anlatılır.
   2. Model fotoğrafı stüdyo fonunda çekilir.
   3. Her parça beyaz fonda ayrı çekilir.
   4. Claude her parça fotoğrafını kontrol eder (`check_piece`: ok/minor/wrong). Hatalı fotoğraf 3 kereye kadar yeniden çizilir.

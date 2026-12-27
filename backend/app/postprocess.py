@@ -15,7 +15,9 @@ import json
 import logging
 
 from . import color_validation, coverage, outfit_pairs, patterns, recents, style_colors, taste, wardrobe_first, weather_rules
-from .catalog import EMOTIONS, GARMENTS, drawn
+from .catalog import EMOTIONS, GARMENTS, WOMENS_BAGS, drawn, for_men
+from .garment_looks import promises_kept, true_name
+from .garment_types import MORE
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
@@ -117,7 +119,18 @@ def _pattern(raw: dict) -> str | None:
 
 def shown(items: list[OutfitItem], req) -> list[OutfitItem]:
     """The pieces with a type the app has a photo of: an older version gets the basic type, the name stays."""
-    return [i if drawn(i.type, req) == i.type else i.model_copy(update={"type": drawn(i.type, req)}) for i in items]
+    items = [i if i.wardrobe_id or promises_kept(i.type, i.name) else i.model_copy(update={"name": true_name(i.type, i.name, req.locale)}) for i in items]
+    out = [i if drawn(i.type, req) == i.type else i.model_copy(update={"type": drawn(i.type, req)}) for i in items]
+    # the only bag an old app can draw is a women's one: men go without rather than get it
+    return [i for i in out if i.wardrobe_id or not (req.fit == "menswear" and i.type in WOMENS_BAGS)]
+
+
+def mens_bag(gtype: str, name: str, req) -> tuple[str, str]:
+    """A women's bag suggested to a man becomes a bag men carry, under its own name."""
+    if req.fit != "menswear" or gtype not in WOMENS_BAGS:
+        return gtype, name
+    new = for_men(gtype, req.occasion)
+    return new, MORE[new][2 if req.locale == "tr" else 3]
 
 
 def _allowed_slots(raw: dict, wardrobe: dict[str, WardrobeItem], avoid_t: set[str]) -> set[str]:
@@ -161,7 +174,7 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             slot = GARMENTS[gtype]
             if gtype in avoid_t and slot in allowed_slots:
                 continue  # another piece already fills this place; otherwise taste.replace_avoided finds a stand-in
-            name = _clip(it.get("name") or gtype, 48)
+            gtype, name = mens_bag(gtype, _clip(it.get("name") or gtype, 48), req)
             hx = _hex(it.get("color_hex")) or fallback_colour.hex
             cname = _clip(it.get("color_name") or "", 24) or fallback_colour.name
             if not name_fits(cname, hx):  # the name says one colour, the swatch shows another
@@ -346,6 +359,7 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
         used = {i.type for k, x in enumerate(outfits) if k != n for i in x.items}
         o.items = outfit_pairs.settle(o.items, req, used, dominant)
         o.items = outfit_pairs.renew(outfit_pairs.open_up(o.items, req, dominant, used), req, dominant, used)
+        o.items = outfit_pairs.womens(o.items, req, dominant, used)
 
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
@@ -409,7 +423,8 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
         w = owned[wid]
         return shown([OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
                           color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)], req)[0]
-    gtype = _garment_type(raw)
+    said = _garment_type(raw)
+    gtype = mens_bag(said, "", req)[0]
     if gtype not in GARMENTS or GARMENTS[gtype] != target.slot or gtype in avoid_t:
         return None
     if gtype in coverage.barred([i.type for j, i in enumerate(req.outfit.items) if j != req.index], req, req.dominant):
@@ -421,7 +436,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     hx = _hex(raw.get("color_hex"))
     if not hx:
         return None
-    name = _clip(raw.get("name"), 48)
+    name = mens_bag(said, _clip(raw.get("name"), 48), req)[1]
     safe = avoid_safe(hx, avoid_c, [p.hex for p in req.palette])
     cname = _clip(raw.get("color_name"), 24) if safe == hx else name_for(safe, req.locale)
     if cname and not name_fits(cname, safe):
@@ -438,7 +453,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     if any(i.pattern or i.type in patterns.BUILT_IN for i in others):  # one patterned piece is enough
         new = new.model_copy(update={"pattern": None})
         new = patterns.plain(new, req)
-    return shown(patterns.settle([new], req), req)[0]
+    return next(iter(shown(patterns.settle([new], req), req)), None)
 
 
 def swap_candidates(req) -> list[WardrobeItem]:

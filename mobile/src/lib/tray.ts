@@ -14,6 +14,16 @@ export function wornOrder<T extends Slotted>(items: T[]): T[] {
   return [...items].sort((a, b) => rank(a) - rank(b));
 }
 
+/** The colours an outfit is made of, from the top down, each one once. (The feeling's palette holds colours no piece wears.) */
+export function outfitColours<T extends Slotted & { color_hex: string; color_name: string }>(items: T[], max = 5) {
+  const out: { hex: string; name: string }[] = [];
+  for (const i of wornOrder(items)) {
+    const same = (c: { hex: string; name: string }) => c.hex.toUpperCase() === i.color_hex.toUpperCase() || c.name === i.color_name;
+    if (!out.some(same)) out.push({ hex: i.color_hex, name: i.color_name });
+  }
+  return out.slice(0, max);
+}
+
 /**
  * Two rows of seats. Accessories first fill a seat the outfit leaves empty (no outerwear, a dress without a
  * bottom, no shoes); the rest sit above the shoes. `max` caps the number of pieces (cards show four).

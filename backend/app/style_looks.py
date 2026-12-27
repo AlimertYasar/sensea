@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 
 from . import taste
-from .catalog import GARMENTS, MENSWEAR_BLOCK, drawn
+from .catalog import GARMENTS, MENSWEAR_BLOCK, drawn, for_men
 
 SHOWN = 4  # looks in one request
 
@@ -340,12 +340,12 @@ _LOOKS: dict[str, dict[str, str]] = {
 }
 
 
-def _read(text: str) -> list[tuple[str, tuple[str, ...]]]:
+def _read(text: str, section: str = "") -> list[tuple[str, tuple[str, ...]]]:
     looks = (part.split(":") for line in text.splitlines() for part in line.split(";") if ":" in part)
-    return [(season.strip(), tuple(types.split())) for season, types in looks]
+    return [(season.strip(), tuple(for_men(t) if section == "menswear" else t for t in types.split())) for season, types in looks]
 
 
-LOOKS = {style: {fit: _read(text) for fit, text in by_fit.items()} for style, by_fit in _LOOKS.items()}
+LOOKS = {style: {fit: _read(text, fit) for fit, text in by_fit.items()} for style, by_fit in _LOOKS.items()}
 
 
 def season(weather, picked: str | None = None) -> str:

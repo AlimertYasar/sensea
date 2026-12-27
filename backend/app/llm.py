@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import time
@@ -11,11 +12,11 @@ from functools import lru_cache
 
 from anthropic import AsyncAnthropic
 
-from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for, photo_level
+from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, MENSWEAR_BLOCK, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for, photo_level
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import coverage, garment_color, images, outfit_pairs, patterns, recents, style_colors, style_looks, taste, weather_rules
+from . import coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -91,7 +92,8 @@ _ITEM_SCHEMA = {
         "wardrobe_id": {"type": ["string", "null"], "description": "id of the user's own piece, or null for a suggested piece"},
         "slot": {"type": "string", "enum": SLOTS},
         "type": {"type": "string", "enum": list(BASIC)},
-        "name": {"type": "string", "description": "Specific piece, e.g. 'Oversized linen shirt'. Max 40 chars."},
+        "name": {"type": "string", "description": "Specific piece, e.g. 'Oversized linen shirt'. Never a sleeve, length or neckline "
+                                                   "the type doesn't have (knit_polo is long-sleeved, knit is crew-neck). Max 40 chars."},
         "color_hex": {"type": "string", "description": "#RRGGBB"},
         "color_name": {"type": "string", "description": "Evocative colour name, max 20 chars."},
         "pattern": {"type": ["string", "null"], "enum": ["pinstripe", "tartan", "dots", "leopard", None],
@@ -182,7 +184,7 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Choose pieces people wear together: same level of polish, same season, one silhouette idea. When the request shows a worn
   outfit ("worn like this") or example outfits, start from one of them instead of picking pieces one by one.
 - Use only these garment types (slot in brackets): {json.dumps(types)}.
-- menswear -> no dress/skirt/heels/blouse/necklace of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
+- menswear -> no dress/skirt/heels/blouse/necklace of any kind and no handbag (only tote, messenger_bag, backpack or duffel) unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Respect weather when given: follow the "Weather rules" line; snow -> boots, rain -> closed shoes, hot (>=26C) -> no outer layer.
 - Respect the occasion: {", ".join(OCCASIONS)}.
 
@@ -254,7 +256,7 @@ STEP 3 - Build TWO complete, wearable outfits in the user's style.
 Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
 - Use only these garment types (slot in brackets): {json.dumps(types)}.
-- menswear -> no dress/skirt/heels/blouse/necklace of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
+- menswear -> no dress/skirt/heels/blouse/necklace of any kind and no handbag (only tote, messenger_bag, backpack or duffel) unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Weather when given: follow the "Weather rules" line of the request exactly. Always: snow -> boots;
   rain or <= 12C -> closed shoes (sneakers, boots, loafers); no sandals or open-toe shoes in rain or at <= 18C;
   >= 26C -> light fabrics, no outer layer, no boots, no knitwear.
@@ -359,6 +361,9 @@ def _user_prompt(req: RecommendRequest) -> str:
         parts.append(ideas)
     if shows := coverage.prompt_line(req):
         parts.append(shows)
+    if req.fit == "womenswear" and req.occasion != "sport" and req.style_mix[0] != "tomboy_chic":
+        parts.append("Women's section: each outfit must read as a woman's at a glance. Besides accessories it has at least one piece of women's "
+                     "cut (blouse, skirt, dress, heels, ballet flats, heeled or knee boots, trench, flared jeans...), never only pieces men wear too.")
     if lately := recents.prompt_line(req):
         parts.append(lately)
     rules = weather_prompt(req)
@@ -414,12 +419,21 @@ async def recommend_raw(req: RecommendRequest, *, model: str | None = None, prom
     """The model's own answer before any repair (used by the eval to measure prompt adherence)."""
     return await call_tool(model=model or MODEL, system=system_prompt(prompt, photo_level(req)),
                            tool=with_types(TOOL, garments_for(photo_level(req))),
-                           content=_user_prompt(req), max_tokens=2000, effort=effort)
+                           content=_user_prompt(req), max_tokens=3000, effort=effort)
 
 
 async def recommend_with_llm(req: RecommendRequest, tier: str = "free") -> Recommendation:
+    try:
+        return await _recommend(req, tier)
+    except (ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:  # an unusable answer (not the network): ask once more
+        log.warning("unusable outfit answer, asking again: %s %s", type(exc).__name__, str(exc)[:120] if isinstance(exc, RuntimeError) else "")
+        return await _recommend(req, tier)
+
+
+async def _recommend(req: RecommendRequest, tier: str) -> Recommendation:
     raw, _ = await recommend_raw(req)
-    return finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=req.wardrobe)
+    said = copy.deepcopy(raw)
+    return outfit_text.settle(finalize(raw, req, source="ai", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=req.wardrobe), said, req)
 
 
 # ---------------------------------------------------------------- wardrobe tagging (vision)
@@ -531,7 +545,8 @@ async def swap_with_llm(req) -> dict:
     others = [f"{i.name} ({i.slot}, {i.color_hex}" + (f", {i.cut} cut)" if i.cut else ")")
               for j, i in enumerate(req.outfit.items) if j != req.index]
     barred = coverage.barred([i.type for j, i in enumerate(req.outfit.items) if j != req.index], req, req.dominant)
-    allowed = {k: v for k, v in garments_for(photo_level(req)).items() if v == target.slot and k not in barred}
+    allowed = {k: v for k, v in garments_for(photo_level(req)).items() if v == target.slot and k not in barred
+               and not (req.fit == "menswear" and k in MENSWEAR_BLOCK)}
     lines = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}\nFit: {req.fit}\nOccasion: {req.occasion}\nMood: {req.dominant}",
         f"Outfit: {req.outfit.title}. Keep these pieces: {'; '.join(others)}.",
@@ -614,7 +629,7 @@ async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
         "Hard rules (any broken = wrong): 1) it is clearly that kind of garment; 2) no OTHER clothing, shoes or "
         "accessories anywhere in the image; 3) no person, mannequin or body parts; 4) nothing deformed, duplicated, "
         "merged or overlapping (a shoe photo shows one well-formed shoe); 5) no large printed text, watermark or "
-        "big logo across the image.\n"
+        "big logo across the image; 6) sleeve length, trouser, skirt or coat length, neckline and collar are as described.\n"
         "These are fine and NOT a problem: a small sewn-in neck or waist label, buttons, stitching, a hanger loop, "
         "a soft shadow, a slightly different shade, fabric look or small detail ('minor' at most). "
         "Only answer 'wrong' when a hard rule is clearly broken."
