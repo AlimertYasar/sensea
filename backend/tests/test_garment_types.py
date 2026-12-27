@@ -62,12 +62,12 @@ def test_older_apps_only_get_types_they_have_a_photo_of():
 
 
 def test_the_model_is_only_offered_types_the_app_knows():
-    for all_types in (False, True):
-        types = list(garments_for(all_types))
+    for level in (0, 1, 2):
+        types = list(garments_for(level))
         for tool in (llm.TOOL, llm.TAG_TOOL, llm.SWAP_TOOL):
-            assert json.dumps(types) in json.dumps(llm.with_types(tool, garments_for(all_types))), tool["name"]
+            assert json.dumps(types) in json.dumps(llm.with_types(tool, garments_for(level))), tool["name"]
         for version in ("v1", "v2"):
-            assert ("knee_boots" in llm.system_prompt(version, all_types)) is all_types
+            assert ("knee_boots" in llm.system_prompt(version, level)) is (level > 0)
 
 
 def test_weather_rules_cover_the_family():
@@ -112,3 +112,26 @@ def test_every_type_and_quiz_card_has_its_photo_described():
     for card, fits in re.findall(r"\{ id: '([\w-]+)', fits: (WM|W|M),", quiz):
         keys |= {f"{f.lower()}-{card}" for f in fits}
     assert keys == set(LOOKS)
+
+
+def test_an_app_never_gets_a_type_it_has_no_photo_of():
+    """The app on phones when the later pieces came knows the detailed types, but not those: it would draw a T-shirt."""
+    from app.catalog import LATER
+
+    assert LATER <= set(MORE) and not LATER & set(garments_for(1)) and garments_for(2) == GARMENTS
+    seen = set()
+    for style in ("sporty", "casual", "streetwear", "minimal"):
+        for n in range(25):
+            kw = dict(text=f"mutluyum {n}", style=style, styles=[style], fit="womenswear", all_types=True)
+            for version in (1, 2):
+                types = {i.type for o in recommend_fallback(_req(types_version=version, **kw)).outfits for i in o.items}
+                assert types <= set(garments_for(version))
+                seen |= types if version == 2 else set()
+    assert len(seen & LATER) >= 6
+    assert "court_sneakers" not in llm.system_prompt("v1", 1) and "court_sneakers" in llm.system_prompt("v1", 2)
+
+
+def test_the_app_says_which_types_it_has():
+    lib = Path(__file__).resolve().parents[2] / "mobile/src/lib"
+    assert "TYPES_VERSION = 2" in (lib / "garmentTypes.ts").read_text()
+    assert "types_version: TYPES_VERSION" in (lib / "prefs.ts").read_text() and "types_version: TYPES_VERSION" in (lib / "api.ts").read_text()

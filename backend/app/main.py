@@ -27,7 +27,7 @@ from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
 from .llm import check_piece, check_product, check_tryon, describe_pieces, describe_tryon, swap_with_llm
-from .catalog import GARMENTS
+from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
 from .wardrobe_first import owned_item
@@ -605,7 +605,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
     res: TagResponse | None = None
     if llm_enabled():
         try:
-            res = await tag_with_llm(req.image_b64, req.locale, req.all_types)
+            res = await tag_with_llm(req.image_b64, req.locale, photo_level(req))
             if res is None:
                 await usage().give_back(user, "tag_month")
                 raise HTTPException(status_code=422, detail="NOT_A_GARMENT")

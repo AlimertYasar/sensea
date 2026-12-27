@@ -4,7 +4,7 @@ Every key here has a twin in the app (src/lib/catalog.ts). If you add a garment
 type, also add its drawing in the app (src/components/garments.tsx).
 """
 
-from .garment_types import MORE, WOMENSWEAR_EXTRA, basic, family
+from .garment_types import LATER, MORE, WOMENSWEAR_EXTRA, basic, family
 
 EMOTIONS = ["happy", "excited", "calm", "confident", "tired", "sad", "anxious", "angry"]
 
@@ -33,7 +33,7 @@ SLOTS = ["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 CUT_TYPES = {
     "jeans", "trousers", "joggers", "tshirt", "longsleeve", "shirt", "hoodie", "knit",
     "pleated_trousers", "chinos", "linen_pants", "cargo", "turtleneck", "vneck_knit", "cable_knit", "sweatshirt",
-    "half_zip", "zip_hoodie", "denim_shirt", "linen_shirt", "henley",
+    "half_zip", "zip_hoodie", "denim_shirt", "linen_shirt", "henley", "knit_polo", "rugby_shirt", "flannel_shirt",
 }
 
 BASIC: dict[str, str] = {
@@ -76,9 +76,21 @@ GARMENTS: dict[str, str] = {**BASIC, **{t: spec[1] for t, spec in MORE.items()}}
 MENSWEAR_BLOCK = family({"dress", "skirt", "heels", "blouse", "necklace"}) | WOMENSWEAR_EXTRA
 
 
-def garments_for(all_types: bool) -> dict[str, str]:
-    """The types an app can show: older versions only have photos of the basic ones."""
-    return GARMENTS if all_types else BASIC
+def garments_for(level: int) -> dict[str, str]:
+    """The types an app has photos of: 0 the basic ones, 1 the detailed ones of its time, 2 all of them (`photo_level`)."""
+    if not level:
+        return BASIC
+    return GARMENTS if level >= 2 else {t: slot for t, slot in GARMENTS.items() if t not in LATER}
+
+
+def photo_level(req) -> int:
+    return max(1, getattr(req, "types_version", 1)) if getattr(req, "all_types", False) else 0
+
+
+def drawn(gtype: str, req) -> str:
+    """The type the app shows for this one: itself, or its basic type when the app has no photo of it."""
+    return gtype if gtype in garments_for(photo_level(req)) else basic(gtype)
+
 
 STYLE_BRIEFS = {
     "casual": "relaxed everyday pieces: tees, knits, straight jeans, clean sneakers",

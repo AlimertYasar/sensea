@@ -15,9 +15,11 @@ import type {
   Tier,
   TryonVerdict,
   Warmth,
+  Season,
   Weather,
 } from './types';
 import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
+import { TYPES_VERSION } from './garmentTypes';
 import { keepAsking } from './keepAsking';
 import { clearSession, getToken, type Account } from './session';
 
@@ -166,11 +168,13 @@ export interface RecommendInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   all_types?: boolean;
+  types_version?: number;
   patterns?: boolean;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;
   weather?: Weather;
+  season?: Season;
   wardrobe?: WardrobePayload[];
   anchor_ids?: string[];
   prefs?: Prefs;
@@ -289,7 +293,7 @@ export const clearShot = (image_b64: string, color_hex: string, slot: Slot, inst
 /** Tag a wardrobe photo. The app asks for the product shot in a second call (so it can show and cancel it);
  * product/removeBg true make the server do everything in one call (older app versions). */
 export const tagGarment = (image_b64: string, locale: Locale, installId: string, removeBg = true, product = false, signal?: AbortSignal) =>
-  callKept<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product, all_types: true }, 120000, signal);
+  callKept<TagResult>('/v1/wardrobe/tag', installId, { image_b64, locale, remove_bg: removeBg, product, all_types: true, types_version: TYPES_VERSION }, 120000, signal);
 
 export interface SwapInput {
   outfit: Outfit;
@@ -301,11 +305,13 @@ export interface SwapInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   all_types?: boolean;
+  types_version?: number;
   patterns?: boolean;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;
   weather?: Weather;
+  season?: Season;
   prefs?: Prefs;
   wardrobe?: WardrobePayload[];
   seed: number;

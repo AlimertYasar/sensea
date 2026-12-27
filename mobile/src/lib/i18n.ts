@@ -1,12 +1,18 @@
 import { getLocales } from 'expo-localization';
 
 import { useStore } from './store';
-import type { Condition, Cut, EmotionKey, Fit, Locale, Occasion, Slot, Style } from './types';
+import type { Condition, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
 
 const tr = {
   appName: 'Sensea',
   lookLabel: 'Görünüm',
   weatherLabel: 'Hava',
+  seasonLabel: 'Mevsim',
+  seasonAutoLabel: 'Mevsim (otomatik)',
+  chooseSeason: 'Kombin hangi mevsim için?',
+  seasonHint: 'Biz bugüne uygun olanı seçtik. Başka bir mevsim seçersen kombin o mevsime göre hazırlanır.',
+  seasonToday: 'Bugüne uygun',
+  season: { winter: 'Kış', spring: 'İlkbahar', summer: 'Yaz', autumn: 'Sonbahar' } as Record<Season, string>,
   offShort: 'Kapalı',
   todayFeelingOn: 'Bugünkü duygu, {date}',
   feelingOn: 'Duygu, {date}',
@@ -856,6 +862,12 @@ const tr = {
     clutch: 'El çantası', bucket_hat: 'Balıkçı şapkası', headband: 'Saç bandı', beret: 'Fransız beresi', silk_scarf: 'Fular',
     gloves: 'Eldiven', tie: 'Kravat', wide_belt: 'Kalın kemer', tights: 'Külotlu çorap', bracelet: 'Bileklik', ring: 'Yüzük',
     earrings: 'Küpe', eyeglasses: 'Gözlük',
+    knit_polo: 'Triko polo', high_neck_tank: 'Kolsuz dik yaka üst', zip_training_top: 'Fermuarlı spor üst',
+    suede_jacket: 'Süet ceket', windbreaker: 'Rüzgârlık', overshirt: 'Gömlek ceket', athletic_shorts: 'Atletik şort',
+    jersey_shorts: 'Eşofman şort', ruffle_mini: 'Fırfırlı mini etek', wrap_skort: 'Şort etek', denim_mini: 'Kot mini etek',
+    court_sneakers: 'Retro sneaker', clogs: 'Süet sabo', heeled_boots: 'Topuklu bot', duffel: 'Spor çantası',
+    straw_bag: 'Hasır çanta', layered_tee: 'Çift katlı tişört', rugby_shirt: 'Rugby tişörtü', flannel_shirt: 'Oduncu gömleği',
+    striped_polo: 'Çizgili örgü polo', kimono: 'Kimono', lined_boots: 'Kürklü kısa bot', skate_shoes: 'Kaykay ayakkabısı',
   } as Record<string, string>,
 
   emotion: {
@@ -998,6 +1010,12 @@ const en: Dict = {
   } as Record<string, string>,
   lookLabel: 'Look',
   weatherLabel: 'Weather',
+  seasonLabel: 'Season',
+  seasonAutoLabel: 'Season (auto)',
+  chooseSeason: 'Which season is the outfit for?',
+  seasonHint: 'We picked the one that suits today. Pick another and the outfit is made for that season.',
+  seasonToday: 'Suits today',
+  season: { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' } as Record<Season, string>,
   offShort: 'Off',
   todayFeelingOn: 'Today’s feeling, {date}',
   feelingOn: 'Feeling, {date}',
@@ -1758,6 +1776,13 @@ const en: Dict = {
     clutch: 'Clutch', bucket_hat: 'Bucket hat', headband: 'Headband', beret: 'Beret', silk_scarf: 'Silk scarf', gloves: 'Gloves',
     tie: 'Tie', wide_belt: 'Wide belt', tights: 'Tights', bracelet: 'Bracelet', ring: 'Ring', earrings: 'Earrings',
     eyeglasses: 'Eyeglasses',
+    knit_polo: 'Knit polo', high_neck_tank: 'Sleeveless high-neck top', zip_training_top: 'Zip training top',
+    suede_jacket: 'Suede jacket', windbreaker: 'Windbreaker', overshirt: 'Overshirt', athletic_shorts: 'Athletic shorts',
+    jersey_shorts: 'Sweat shorts', ruffle_mini: 'Ruffled mini skirt', wrap_skort: 'Wrap skort',
+    denim_mini: 'Denim mini skirt', court_sneakers: 'Retro court sneakers', clogs: 'Suede clogs',
+    heeled_boots: 'Heeled ankle boots', duffel: 'Gym duffel', straw_bag: 'Straw bag',
+    layered_tee: 'Layered tee', rugby_shirt: 'Rugby shirt', flannel_shirt: 'Flannel shirt', striped_polo: 'Striped knit polo',
+    kimono: 'Kimono', lined_boots: 'Fur-lined short boots', skate_shoes: 'Skate shoes',
   },
 
   emotion: {

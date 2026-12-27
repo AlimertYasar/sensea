@@ -201,7 +201,7 @@ export default function Result() {
           fit,
           occasion: entry.occasion,
           locale,
-          ...(entry.weather ? { weather: entry.weather } : {}),
+          ...(entry.season ? { season: entry.season } : entry.weather ? { weather: entry.weather } : {}),
           prefs: buildPrefs(entries, profile),
           ...(useMine
             ? { wardrobe: wardrobePayload(w, entries, outfit.items.flatMap((i) => (i.wardrobe_id ? [i.wardrobe_id] : []))) }
@@ -224,7 +224,7 @@ export default function Result() {
   const again = async () => {
     // the same request: that day's style, the piece it was built around and the way it is shown
     const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
-    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode);
+    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 

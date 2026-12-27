@@ -79,6 +79,8 @@ export interface TryonVerdict {
   note?: string | null; // what differs from the user's photo, in their language
 }
 
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
+
 export interface Entry {
   id: string;
   createdAt: number;
@@ -86,6 +88,8 @@ export interface Entry {
   occasion: Occasion;
   style: Style;
   weather?: Weather;
+  /** the season it was made for instead of the day's weather: picked, or the calendar's without a weather */
+  season?: Season;
   rec: Recommendation;
   favorite: number | null; // index of favourited outfit
   renders?: Record<number, string>; // outfit index -> local image uri (Premium)

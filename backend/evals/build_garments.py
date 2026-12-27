@@ -22,7 +22,7 @@ FILL = 0.94  # how much of the square the piece takes
 OUT = Path(__file__).resolve().parents[2] / "mobile/assets/garments"
 
 
-EVEN = {"jeans", "slim_jeans", "baggy_jeans", "flared_jeans", "denim_shorts", "long_denim_shorts", "denim_skirt"}  # denim comes back with faded thighs: level its broad light and dark areas
+EVEN = {"jeans", "slim_jeans", "baggy_jeans", "flared_jeans", "denim_shorts", "long_denim_shorts", "denim_skirt", "denim_mini"}  # denim comes back with faded thighs: level its broad light and dark areas
 
 CLEAR = {"eyeglasses"}  # the glass is see-through: only a faint sheen stays
 
