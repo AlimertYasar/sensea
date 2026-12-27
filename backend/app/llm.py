@@ -15,7 +15,7 @@ from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STY
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, images, patterns, style_colors, taste, weather_rules
+from . import garment_color, images, patterns, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -336,6 +336,8 @@ def _user_prompt(req: RecommendRequest) -> str:
     parts.append("\n".join(style_colors.prompt_lines(style_colors.ways_for(req, [[], []]))))
     if patterns.prompt_line(req):
         parts.append(patterns.prompt_line(req))
+    if ideas := style_looks.prompt_line(req):
+        parts.append(ideas)
     rules = weather_prompt(req)
     if rules:
         parts.append(f"Weather rules: {rules}")
