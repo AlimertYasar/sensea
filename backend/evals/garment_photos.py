@@ -67,7 +67,7 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "necklace": ("fine gold chain necklace with one small round green stone pendant", "laid in a neat U shape, seen from above", GREEN),
     # ---- the detailed types of December 2026 (app/garment_types.py)
     "oversize_tee": ("oversized heavyweight cotton crew-neck t-shirt, dropped shoulders, very wide boxy body, elbow-length sleeves", TOP, GREY),
-    "crop_tee": ("women's fitted cropped cotton t-shirt ending above the waist, short sleeves", TOP, GREY),
+    "crop_tee": ("women's very short cropped cotton t-shirt, clearly wider than it is long, straight hem ending right under the chest, short sleeves", TOP, GREY),
     "turtleneck": ("fine merino wool turtleneck sweater, folded high collar, long sleeves", TOP, GREY),
     "vneck_knit": ("fine wool V-neck sweater, ribbed V neckline, cuffs and hem", TOP, GREY),
     "sweater_vest": ("sleeveless knitted V-neck sweater vest, ribbed armholes and hem", FLAT, GREY),
@@ -97,12 +97,12 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "gilet": ("sleeveless quilted down gilet, stand collar, closed zip, two pockets", FLAT, GREY),
     "suede_fringe": ("western suede jacket with long fringes across the chest and along both sleeves, closed front", TOP, GREY),
     "varsity": ("wool varsity jacket, green body, cream-white leather sleeves, striped ribbed collar and hem, snap buttons, no letters and no patches", TOP, GREEN),
-    "track_jacket": ("retro zip-up track jacket, stand collar, closed zip, two plain white stripes along each sleeve, green fabric", TOP, GREEN),
+    "track_jacket": ("retro zip-up track jacket, stand collar, closed zip, exactly one single wide white band down each sleeve from collar to cuff, green fabric", TOP, GREEN),
     "work_jacket": ("cotton canvas chore jacket, three large patch pockets, flat collar, tone-on-tone buttons", TOP, GREY),
     "db_blazer": ("double-breasted wool blazer, wide peak lapels, six tone-on-tone buttons, buttoned", TOP, GREY),
     "tweed_jacket": ("women's short collarless boucle tweed jacket, four patch pockets, frayed trim, chunky woven texture", TOP, GREY),
     "parka": ("thigh-length hooded parka with a drawstring waist, storm flap and four large pockets, closed", TOP, GREY),
-    "long_puffer": ("calf-length quilted down puffer coat, stand collar, closed zip", TOP, GREY),
+    "long_puffer": ("ankle-length quilted down puffer coat, very long and narrow like a sleeping bag coat, twice as long as its sleeves, stand collar, closed zip", TOP, GREY),
     "wide_trousers": ("high-waist wide-leg fluid wool trousers, very wide straight legs", LEGS, GREY),
     "pleated_trousers": ("wool trousers with double front pleats at the waistband, tapered straight leg, pressed crease", LEGS, GREY),
     "chinos": ("cotton twill chinos, slanted side pockets, straight leg, no crease", LEGS, GREY),
@@ -155,12 +155,12 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "bucket_hat": ("cotton bucket hat with a stitched downward brim", "front view", GREY),
     "headband": ("wide padded velvet headband for hair", "front view, standing upright in an arch", GREY),
     "beret": ("soft wool felt beret with a tiny stem on top, slightly tilted", "three-quarter front view", GREY),
-    "silk_scarf": ("small square silk neck scarf, softly knotted once in the middle, two pointed ends", FLAT, GREY),
+    "silk_scarf": ("small silk neckerchief rolled into a narrow band and tied in one loose knot, forming a round neck loop at the top with two short pointed ends fanning out below the knot", "front view, laid flat, symmetrical", GREY),
     "gloves": ("pair of soft leather gloves, green leather, laid side by side with the fingers up", FLAT, GREEN),
     "tie": ("silk necktie with a neat knot, hanging straight down, full length visible", "front view", GREY),
     "wide_belt": ("wide leather waist belt with a large round gold metal buckle, green leather", "closed in a loop, buckle in front, front view", GREEN),
-    "tights": ("folded pair of opaque tights, both legs side by side and folded once, e-shop packshot", FLAT, GREY),
-    "bracelet": ("chain bracelet of flat gold links with one small round green stone", "laid in a neat circle, seen from above", GREEN),
+    "tights": ("pair of sheer-matt hosiery tights with feet, full length, two long slim legs ending in closed toes, narrow waistband", FLAT + ", both legs straight, side by side and full length", GREY),
+    "bracelet": ("shiny yellow-gold metal chain bracelet with one large round green cabochon stone set in gold in the middle; every chain link is yellow gold", "laid in a neat circle, seen from above, the stone at the bottom", GREEN),
     "ring": ("gold signet ring with an oval green stone", "standing upright, three-quarter front view, large in frame", GREEN),
     "earrings": ("pair of medium gold hoop earrings, each with one small round green stone drop", "side by side, front view", GREEN),
     "eyeglasses": ("round eyeglasses with a thin green acetate frame and fully clear lenses", "front view, arms folded open behind", GREEN),
@@ -169,8 +169,11 @@ SHOTS: dict[str, tuple[str, str, str]] = {
 
 def prompt_for(kind: str) -> str:
     what, pose, colour = SHOTS[kind]
+    # one sentence for all made the gold chain of a bracelet green too
+    paint = (f"Colour of the material: {colour}, one single even colour." if colour == GREY
+             else f"The parts described as green are {colour}, one single even colour; every other part keeps its own described colour.")
     return (
-        f"E-commerce product photo of one {what}. Colour of the material: {colour}, one single even colour. {pose}. "
+        f"E-commerce product photo of one {what}. {paint} {pose}. "
         "The whole item is in frame and fills about 85% of it; it is the only object in the image. "
         "Seamless pure white #FFFFFF background, flat shadowless studio light, no cast shadow, "
         "realistic material texture with natural folds, freshly pressed, premium fashion e-shop packshot, sharp focus. "
