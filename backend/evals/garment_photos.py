@@ -4,7 +4,7 @@
 
 Every piece is shot once in one plain colour: grey cloth, or green where some parts must keep their own colour
 (white soles, metal, lenses), so evals/build_garments.py can tell those parts from the cloth.
-Needs FAL_KEY. Costs real money (~$0.03 a shot): ledger.json in --out counts every shot and stops at MAX_SHOTS.
+Needs FAL_KEY. Costs real money: --ledger (shared with evals/look_photos.py) adds up every shot and stops at the budget.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import argparse
 import asyncio
 import base64
 import io
-import json
 import os
 import sys
 from pathlib import Path
@@ -21,9 +20,7 @@ from pathlib import Path
 import httpx
 
 from evals.product_compare import load_env
-
-MAX_SHOTS = 130  # the 98 types of December 2026 plus about a third again for retakes
-MODEL = "fal-ai/flux-2-pro"
+from evals.shot_models import CUT_USD, MODELS, Ledger, draw
 
 GREY = "plain solid mid-light grey (#A8A8A8)"
 GREEN = "plain solid bright green (#3FAE5A)"
@@ -181,22 +178,21 @@ def prompt_for(kind: str) -> str:
     )
 
 
-async def shoot(client: httpx.AsyncClient, kind: str, take: int, out: Path) -> None:
+def png_uri(im) -> str:
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+async def shoot(client: httpx.AsyncClient, kind: str, take: int, out: Path, model: str) -> None:
     from PIL import Image
 
     from app import images
 
-    body = {"prompt": prompt_for(kind), "image_size": "square_hd", "seed": 4100 + take, "output_format": "png",
-            "sync_mode": True}
-    r = await client.post(f"https://fal.run/{MODEL}", json=body, headers={"Authorization": f"Key {images.FAL_KEY}"})
-    if r.status_code >= 300:
-        print(f"{kind}: failed {r.status_code} {images._snippet(r.text)}")
-        return
-    url = r.json()["images"][0]["url"]
-    data = base64.b64decode(url.split(",", 1)[1]) if url.startswith("data:") else (await client.get(url)).content
+    data = await draw(client, model, prompt_for(kind), False, 4100 + take)
     raw = Image.open(io.BytesIO(data)).convert("RGB")
     raw.save(out / f"{kind}-{take}.webp", quality=95)
-    cut = await images.remove_background("data:image/png;base64," + base64.b64encode(data).decode())
+    cut = await images.remove_background(png_uri(raw))
     if not cut:
         print(f"{kind}: shot ok, background not removed")
         return
@@ -210,6 +206,8 @@ async def main() -> None:
     ap.add_argument("--only", required=True, help="comma separated garment types")
     ap.add_argument("--out", required=True)
     ap.add_argument("--take", type=int, default=1, help="another number gives another photo")
+    ap.add_argument("--model", choices=sorted(MODELS), default="flux2pro")
+    ap.add_argument("--ledger", type=Path, help="the shared money ledger (default: ledger.json in --out)")
     ap.add_argument("--env", default=".env")
     args = ap.parse_args()
     load_env(args.env)
@@ -220,23 +218,23 @@ async def main() -> None:
         sys.exit(f"unknown types: {unknown}")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    ledger = out / "ledger.json"
-    done = json.loads(ledger.read_text()) if ledger.exists() else []
-    if len(done) + len(kinds) > MAX_SHOTS:
-        sys.exit(f"budget: {len(done)} of {MAX_SHOTS} shots used")
-    ledger.write_text(json.dumps(done + [f"{k}-{args.take}" for k in kinds]))  # before paying, so a crash still counts
+    ledger = Ledger(args.ledger or out / "ledger.json")
     limit = asyncio.Semaphore(3)
 
-    async with httpx.AsyncClient(timeout=180) as client:
+    async with httpx.AsyncClient(timeout=300) as client:
         async def one(k: str) -> None:
             async with limit:
+                if (out / f"{k}-{args.take}.webp").exists():
+                    return print(f"{k}: already shot")
+                if not ledger.book(f"{k}-{args.take}", args.model, MODELS[args.model][1] + CUT_USD):
+                    return print(f"{k}: not shot, the budget is used up")
                 try:
-                    await shoot(client, k, args.take, out)
+                    await shoot(client, k, args.take, out, args.model)
                 except Exception as exc:
-                    print(f"{k}: failed {type(exc).__name__}")
+                    print(f"{k}: failed {type(exc).__name__} {str(exc)[:220]}")
 
         await asyncio.gather(*(one(k) for k in kinds))
-    print(f"shots used so far: {len(done) + len(kinds)} of {MAX_SHOTS}")
+    print(f"spent so far: ${ledger.spent():.2f} of ${ledger.budget:.2f}")
 
 
 if __name__ == "__main__":

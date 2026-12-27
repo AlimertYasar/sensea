@@ -4,8 +4,9 @@
     python -m evals.look_photos --env .env --out ../../stil-fotolari --only w-old-knit  # one or more keys
     python -m evals.look_photos --build ../../stil-fotolari                             # webp files for the app, free
 
-Needs FAL_KEY. Costs real money: $0.03 a photo (FLUX.2 pro, under one megapixel); ask the owner first. A photo that exists
-is never shot again: delete it (or rename it) to retake it. `--max` caps the shots of one run. Keys are
+Needs FAL_KEY. Costs real money (prices in evals/shot_models.py): ask the owner first; --ledger adds up every shot of both
+shoots and stops at the budget. A photo that exists is never shot again: delete it (or rename it) to retake it. `--max` caps
+the shots of one run. Keys are
 "<w|m>-<card id>", the cards of mobile/src/lib/styleQuiz.ts; a new card needs a look here and a line in lookPhotos.ts.
 The raw shots stay out of git.
 """
@@ -14,13 +15,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
-import os
+import io
 from pathlib import Path
 
+from evals.shot_models import MODELS, Ledger, draw
+
 APP_DIR = Path(__file__).resolve().parents[2] / "mobile" / "assets" / "looks"
-MODEL = "fal-ai/flux-2-pro"
-SIZE = {"width": 768, "height": 1024}
 
 WHO = {
     "w": "woman in her late twenties with shoulder-length dark brown hair",
@@ -134,34 +134,28 @@ def prompt(key: str) -> str:
     )
 
 
-async def shoot(keys: list[str], out: Path, limit: int) -> None:
+async def shoot(keys: list[str], out: Path, limit: int, model: str, ledger: Ledger) -> None:
     import httpx
+    from PIL import Image
 
     out.mkdir(parents=True, exist_ok=True)
     todo = [k for k in keys if not (out / f"{k}.jpg").exists()][:limit]
     gate = asyncio.Semaphore(4)
-    made = 0
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=300) as client:
 
         async def one(key: str) -> None:
-            nonlocal made
             async with gate:
+                if not ledger.book(key, model, MODELS[model][2]):
+                    return print(key, "not shot, the budget is used up")
                 try:
-                    r = await client.post(
-                        f"https://fal.run/{MODEL}",
-                        headers={"Authorization": f"Key {os.environ['FAL_KEY']}"},
-                        json={"prompt": prompt(key), "image_size": SIZE, "output_format": "jpeg", "sync_mode": True, "safety_tolerance": "2"},
-                    )
-                except httpx.HTTPError as exc:
-                    return print(key, "FAILED", type(exc).__name__)
-            if r.status_code >= 300:
-                return print(key, "FAILED", r.status_code, r.text[:200])
-            (out / f"{key}.jpg").write_bytes(base64.b64decode(r.json()["images"][0]["url"].split(",", 1)[1]))
-            made += 1
+                    data = await draw(client, model, prompt(key), True, 7100)
+                    Image.open(io.BytesIO(data)).convert("RGB").save(out / f"{key}.jpg", quality=95)
+                except Exception as exc:
+                    return print(key, "FAILED", type(exc).__name__, str(exc)[:220])
             print(key, "made")
 
         await asyncio.gather(*(one(k) for k in todo))
-    print(f"{made} made, about ${made * 0.03:.2f}")
+    print(f"spent so far: ${ledger.spent():.2f} of ${ledger.budget:.2f}")
 
 
 def retouch(im, spots: list[tuple[int, ...]]):
@@ -202,6 +196,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--only", nargs="*", choices=sorted(LOOKS))
     ap.add_argument("--max", type=int, default=len(LOOKS))
+    ap.add_argument("--model", choices=sorted(MODELS), default="flux2pro")
+    ap.add_argument("--ledger", type=Path, help="the shared money ledger (default: ledger.json in --out)")
     ap.add_argument("--build", type=Path)
     a = ap.parse_args()
     if a.build:
@@ -212,7 +208,7 @@ def main() -> None:
         from evals.product_compare import load_env
 
         load_env(a.env)
-    asyncio.run(shoot(a.only or list(LOOKS), a.out, a.max))
+    asyncio.run(shoot(a.only or list(LOOKS), a.out, a.max, a.model, Ledger(a.ledger or a.out / "ledger.json")))
 
 
 if __name__ == "__main__":
