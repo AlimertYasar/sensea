@@ -30,7 +30,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: half_zip wide_joggers sneakers; mild: crop_tee wide_joggers track_jacket runners; mild: longsleeve leggings gilet runners
             cold: longsleeve leggings puffer runners; cold: hoodie wide_joggers long_puffer chunky_sneakers beanie; cold: half_zip leggings gilet runners headband
             mild: zip_training_top leggings runners cap
-            mild: zip_training_top wide_joggers court_sneakers duffel; mild: crop_tee wide_joggers windbreaker court_sneakers""",
+            mild: zip_training_top wide_joggers court_sneakers duffel; mild: crop_tee wide_joggers windbreaker court_sneakers
+            cold: sweatshirt leggings puffer platform_shearling beanie; mild: hoodie wide_joggers shearling_slippers""",
     },
     "old_money": {
         "menswear": """
@@ -93,7 +94,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: hoodie cargo puffer work_boots beanie; cold: sweatshirt baggy_jeans parka chunky_sneakers beanie; cold: hoodie baggy_jeans varsity high_tops backpack
             hot: oversize_tee jersey_shorts court_sneakers cap
             mild: hoodie jersey_shorts clogs cap; mild: tshirt cargo windbreaker sneakers cap
-            mild: layered_tee baggy_jeans skate_shoes beanie; mild: flannel_shirt baggy_jeans skate_shoes cap; hot: oversize_tee long_denim_shorts skate_shoes cap""",
+            mild: layered_tee baggy_jeans skate_shoes beanie; mild: flannel_shirt baggy_jeans skate_shoes cap; hot: oversize_tee long_denim_shorts skate_shoes cap
+            cold: hoodie baggy_jeans puffer shearling_boots beanie; mild: hoodie baggy_jeans shearling_slippers cap""",
         "womenswear": """
             hot: crop_tee baggy_jeans sneakers cap; hot: jersey baggy_jeans sneakers shoulder_bag; hot: lace_cami cargo mules shoulder_bag; hot: tank long_denim_shorts high_tops cap
             mild: tank baggy_jeans leather_jacket sneakers; mild: crop_tee cargo leather_jacket chunky_sneakers sunglasses; mild: shirt baggy_jeans sneakers tie tote
@@ -101,7 +103,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: tank cargo bomber sneakers cap
             cold: hoodie baggy_jeans puffer work_boots beanie; cold: turtleneck cargo leather_jacket boots shoulder_bag; cold: sweatshirt wide_joggers parka chunky_sneakers beanie
             hot: crop_tee denim_mini sneakers shoulder_bag
-            mild: tshirt denim_mini track_jacket court_sneakers; mild: tank baggy_jeans windbreaker court_sneakers cap""",
+            mild: tshirt denim_mini track_jacket court_sneakers; mild: tank baggy_jeans windbreaker court_sneakers cap
+            cold: hoodie wide_joggers puffer platform_shearling shoulder_bag; mild: hoodie baggy_jeans shearling_slippers cap""",
     },
     "casual": {
         "menswear": """
@@ -112,7 +115,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             hot: tshirt jersey_shorts court_sneakers cap
             mild: tshirt jeans suede_jacket court_sneakers; mild: tshirt chinos overshirt boots; mild: knit_polo jeans clogs
             mild: layered_tee jeans sneakers cap; mild: rugby_shirt chinos sneakers
-            cold: flannel_shirt jeans parka boots beanie; hot: striped_polo shorts sneakers sunglasses""",
+            cold: flannel_shirt jeans parka boots beanie; hot: striped_polo shorts sneakers sunglasses
+            cold: hoodie jeans parka shearling_boots beanie; mild: sweatshirt jeans shearling_slippers""",
         "womenswear": """
             hot: camisole tailored_shorts sneakers belt; hot: tshirt denim_skirt sneakers bag; hot: camisole ruffle_skirt sneakers; hot: tank denim_shorts sandals tote
             hot: maxi_dress sandals tote
@@ -121,7 +125,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: cable_knit jeans coat boots scarf; cold: turtleneck baggy_jeans parka boots beanie; cold: sweatshirt jeans long_puffer sneakers beanie
             hot: camisole ruffle_mini court_sneakers; hot: tshirt wrap_skort sneakers bag; hot: tank denim_mini sandals straw_bag
             mild: half_zip baggy_jeans court_sneakers belt; mild: tshirt jeans suede_jacket ballet_flats shoulder_bag; mild: polo denim_mini court_sneakers
-            cold: sweatshirt leggings long_puffer lined_boots beanie; cold: knit jeans coat lined_boots scarf""",
+            cold: sweatshirt leggings long_puffer lined_boots beanie; cold: knit jeans coat lined_boots scarf
+            cold: cable_knit leggings coat shearling_boots scarf; cold: hoodie leggings long_puffer platform_shearling; mild: sweatshirt jeans shearling_slippers tote""",
     },
     "clean": {
         "menswear": """
@@ -139,7 +144,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: camisole jeans cardigan runners shoulder_bag; mild: camisole wide_joggers cardigan court_sneakers; mild: off_shoulder jeans court_sneakers earrings
             mild: off_shoulder wide_trousers loafers tote; mild: tshirt wide_trousers sneakers earrings; mild: cable_knit jeans court_sneakers
             cold: cable_knit baggy_jeans coat court_sneakers shoulder_bag; cold: knit jeans trench boots scarf; cold: half_zip baggy_jeans puffer boots scarf
-            cold: half_zip leggings puffer lined_boots; cold: knit wide_joggers puffer lined_boots shoulder_bag""",
+            cold: half_zip leggings puffer lined_boots; cold: knit wide_joggers puffer lined_boots shoulder_bag
+            cold: knit leggings coat platform_shearling scarf; cold: half_zip wide_joggers puffer shearling_boots; mild: longsleeve wide_joggers shearling_slippers shoulder_bag""",
     },
     "stockholm": {
         "menswear": """
@@ -151,7 +157,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: knit chinos sneakers watch; mild: tshirt jeans gilet clogs
             cold: knit baggy_jeans coat loafers scarf; cold: hoodie slim_jeans gilet sneakers bag; cold: knit jeans work_jacket sneakers scarf cap
             cold: half_zip jeans coat chelsea scarf
-            hot: striped_polo linen_pants loafers; mild: rugby_shirt jeans sneakers cap; mild: layered_tee jeans court_sneakers""",
+            hot: striped_polo linen_pants loafers; mild: rugby_shirt jeans sneakers cap; mild: layered_tee jeans court_sneakers
+            cold: cable_knit jeans puffer shearling_boots beanie; mild: half_zip jeans shearling_slippers""",
         "womenswear": """
             hot: tshirt denim_shorts clogs shoulder_bag; hot: tshirt ruffle_mini sneakers; hot: ruffle_blouse denim_mini ballet_flats tote
             hot: linen_shirt jeans sandals shoulder_bag
@@ -160,7 +167,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: tshirt baggy_jeans cardigan clogs shoulder_bag
             cold: hoodie flared_jeans puffer boots scarf; cold: knit denim_mini coat slouch_boots shoulder_bag; cold: off_shoulder baggy_jeans coat boots shoulder_bag
             cold: turtleneck jeans coat heeled_boots bag; cold: half_zip baggy_jeans puffer boots shoulder_bag scarf
-            cold: knit jeans coat lined_boots scarf; cold: hoodie jeans puffer lined_boots shoulder_bag""",
+            cold: knit jeans coat lined_boots scarf; cold: hoodie jeans puffer lined_boots shoulder_bag
+            cold: knit jeans coat shearling_boots scarf; cold: turtleneck jeans puffer platform_shearling; mild: knit jeans shearling_slippers tote""",
     },
     "downtown": {
         "menswear": """
@@ -228,7 +236,8 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: henley jeans leather_jacket boots sunglasses; cold: zip_hoodie baggy_jeans puffer chunky_sneakers beanie
             cold: longsleeve baggy_jeans puffer court_sneakers cap; cold: sweatshirt wide_joggers puffer runners beanie
             hot: jersey long_denim_shorts skate_shoes cap; hot: oversize_tee long_denim_shorts skate_shoes; mild: layered_tee baggy_jeans skate_shoes beanie
-            mild: zip_hoodie baggy_jeans skate_shoes cap; cold: layered_tee baggy_jeans puffer skate_shoes beanie""",
+            mild: zip_hoodie baggy_jeans skate_shoes cap; cold: layered_tee baggy_jeans puffer skate_shoes beanie
+            cold: zip_hoodie baggy_jeans puffer shearling_boots beanie""",
     },
     "elegant": {
         "menswear": """

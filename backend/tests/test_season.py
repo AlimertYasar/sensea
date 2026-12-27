@@ -12,7 +12,7 @@ from app.weather_rules import HEAVY_OUTER, JACKET_OUTER, OPEN_SHOES, SHORTS
 
 
 def req(**kw):
-    return RecommendRequest(**{"text": "iyiyim", "style": "casual", "fit": "womenswear", "all_types": True, "types_version": 2, **kw})
+    return RecommendRequest(**{"text": "iyiyim", "style": "casual", "fit": "womenswear", "all_types": True, "types_version": 3, **kw})
 
 
 def outfits(**kw):

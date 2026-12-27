@@ -23,6 +23,7 @@ OUT = Path(__file__).resolve().parents[2] / "mobile/assets/garments"
 
 
 EVEN = {"jeans", "slim_jeans", "baggy_jeans", "flared_jeans", "denim_shorts", "long_denim_shorts", "denim_skirt", "denim_mini"}  # denim comes back with faded thighs: level its broad light and dark areas
+SUEDE = {"shearling_boots", "platform_shearling", "shearling_slippers"}  # cloudy suede looks dirty in white: level smaller areas too
 
 CLEAR = {"eyeglasses"}  # the glass is see-through: only a faint sheen stays
 
@@ -32,7 +33,7 @@ def blur(x: np.ndarray, radius: float) -> np.ndarray:
     return np.asarray(im).astype(np.float32) / 255
 
 
-def layers(cut: Image.Image, keyed: bool, even: bool = False, clear: bool = False) -> tuple[Image.Image, Image.Image]:
+def layers(cut: Image.Image, keyed: bool, even: float = 0, clear: bool = False) -> tuple[Image.Image, Image.Image]:
     a = cut.convert("RGBA")
     box = a.getchannel("A").point(lambda v: 255 if v >= 40 else 0).getbbox()
     a = a.crop(box)
@@ -59,7 +60,8 @@ def layers(cut: Image.Image, keyed: bool, even: bool = False, clear: bool = Fals
     if clear:
         alpha = alpha * (1 - 0.9 * (1 - cloth) * np.clip((lo - 0.75) / 0.15, 0, 1))
     if even:
-        broad = blur(tone * alpha, 14) / np.maximum(blur(alpha, 14), 0.05)
+        own = alpha * cloth  # without the parts that keep their colour
+        broad = np.where(own > 0.02, blur(tone * own, even) / np.maximum(blur(own, even), 0.05), 1)
         tone = tone / np.maximum(broad, 0.05) ** 0.85
     mid = np.median(tone[(alpha > 0.95) & (cloth > 0.95)])
     rel = tone / mid
@@ -99,7 +101,7 @@ def main() -> None:
     rows = []
     for pair in args.pick.split(","):
         kind, take = pair.split("=")
-        cloth, light = layers(Image.open(Path(args.shots) / f"{kind}-{take}-cut.webp"), SHOTS[kind][2] == GREEN, kind in EVEN, kind in CLEAR)
+        cloth, light = layers(Image.open(Path(args.shots) / f"{kind}-{take}-cut.webp"), SHOTS[kind][2] == GREEN, 14 if kind in EVEN else 4 if kind in SUEDE else 0, kind in CLEAR)
         cloth.save(out / f"{kind}-cloth.webp", quality=88, alpha_quality=90, method=6)
         light.save(out / f"{kind}-light.webp", quality=80, alpha_quality=80, method=6, exact=True)
         print(kind, *(f"{p.stat().st_size // 1024} KB" for p in (out / f"{kind}-cloth.webp", out / f"{kind}-light.webp")))
