@@ -32,7 +32,9 @@ OPEN_TOE_C = 18
 
 HEAVY_OUTER = family({"coat", "puffer"}) - {"trench"}  # a trench is too thin for frost
 JACKET_OUTER = family({"jacket", "coat", "puffer"})
-CLOSED_SHOES = family({"sneakers", "boots", "loafers"})
+LINED_C = 22
+CLOSED_SHOES = family({"sneakers", "boots", "loafers"}) - {"shearling_slippers"}  # a backless slipper is not for rain or cold
+LINED_SHOES = {"lined_boots", "shearling_boots", "platform_shearling", "shearling_slippers"}  # too warm from LINED_C on
 BOOTS = family({"boots"})
 OPEN_SHOES = family({"sandals"})
 SHORTS = family({"shorts"})
@@ -78,7 +80,9 @@ def shoe_rule(weather) -> set[str] | None:
     if weather.condition == "snow":
         return BOOTS
     if weather.condition in ("rain", "storm") or weather.temp_c <= CLOSED_SHOES_C:
-        return CLOSED_SHOES
+        return CLOSED_SHOES - LINED_SHOES if weather.temp_c >= LINED_C else CLOSED_SHOES
+    if weather.temp_c >= LINED_C:
+        return {t for t, slot in GARMENTS.items() if slot == "shoes"} - LINED_SHOES
     return None
 
 

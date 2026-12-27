@@ -116,9 +116,11 @@ def test_every_type_and_quiz_card_has_its_photo_described():
 
 def test_an_app_never_gets_a_type_it_has_no_photo_of():
     """The app on phones when the later pieces came knows the detailed types, but not those: it would draw a T-shirt."""
-    from app.catalog import LATER
+    from app.garment_types import BATCHES, SINCE
 
-    assert LATER <= set(MORE) and not LATER & set(garments_for(1)) and garments_for(2) == GARMENTS
+    assert set(SINCE) <= set(MORE) and sum(map(len, BATCHES.values())) == len(SINCE) and garments_for(max(BATCHES)) == GARMENTS
+    for level in range(1, max(BATCHES) + 1):
+        assert {t for t in SINCE if t in garments_for(level)} == {t for t, since in SINCE.items() if since <= level}
     seen = set()
     for style in ("sporty", "casual", "streetwear", "minimal"):
         for n in range(25):
@@ -127,11 +129,11 @@ def test_an_app_never_gets_a_type_it_has_no_photo_of():
                 types = {i.type for o in recommend_fallback(_req(types_version=version, **kw)).outfits for i in o.items}
                 assert types <= set(garments_for(version))
                 seen |= types if version == 2 else set()
-    assert len(seen & LATER) >= 6
+    assert len(seen & set(SINCE)) >= 6
     assert "court_sneakers" not in llm.system_prompt("v1", 1) and "court_sneakers" in llm.system_prompt("v1", 2)
 
 
 def test_the_app_says_which_types_it_has():
     lib = Path(__file__).resolve().parents[2] / "mobile/src/lib"
-    assert "TYPES_VERSION = 2" in (lib / "garmentTypes.ts").read_text()
+    assert "TYPES_VERSION = 3" in (lib / "garmentTypes.ts").read_text()
     assert "types_version: TYPES_VERSION" in (lib / "prefs.ts").read_text() and "types_version: TYPES_VERSION" in (lib / "api.ts").read_text()

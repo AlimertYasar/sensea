@@ -193,6 +193,10 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "flannel_shirt": ("thick brushed-cotton lumberjack flannel shirt, shirt collar, full button front with tone-on-tone buttons, two button-flap chest pockets, large buffalo check of light grey and dark charcoal grey squares", TOP,
                       "light grey and dark charcoal grey check"),
     "striped_polo": ("short-sleeve fine-knit polo sweater, open knit collar without buttons, thin horizontal stripes alternating green and cream-white across the body and sleeves, plain green collar, ribbed green hem and cuffs", TOP, GREEN),
+    # ---- sheepskin shoes (27 December 2026)
+    "shearling_boots": ("classic pull-on sheepskin boot reaching mid-calf, straight wide shaft standing upright, green suede outside, no folded cuff, only a narrow edge of cream-white shearling visible around the top opening, rounded toe, visible seams, thin flat light beige rubber sole", SHOE, GREEN),
+    "platform_shearling": ("women's very low ankle-height sheepskin boot on a thick chunky flat platform sole about 5 cm high, green suede upper, no folded cuff, a narrow edge of cream-white shearling at the ankle opening, rounded toe, light beige foam platform", SHOE, GREEN),
+    "shearling_slippers": ("backless slip-on slipper with a closed rounded toe and an open heel, green suede upper, thick fluffy cream-white shearling lining showing around the opening and on the footbed, flat light beige rubber sole", SHOE, GREEN),
 }
 PATTERNED = {"rugby_shirt", "flannel_shirt", "striped_polo"}  # stripes and checks that belong to the piece itself
 

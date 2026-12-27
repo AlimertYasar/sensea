@@ -537,29 +537,34 @@ _COMMON: dict[str, tuple[str, str, str]] = {
     "flannel_shirt": ("Brushed flannel shirt", "Yumuşak oduncu gömleği", ""),
     "striped_polo": ("Open-collar knit polo", "Açık yaka örgü polo", ""),
     "kimono": ("Flowing open kimono", "Dökümlü açık kimono", "f"),
-    "lined_boots": ("Fur-lined suede boots", "Kürk astarlı süet bot", "f cold"),
+    "lined_boots": ("Fur-cuff suede boots", "Kürk bilekli süet bot", "f cold"),
+    "shearling_boots": ("Shearling-lined suede boots", "Kürk astarlı süet bot", "cold"),
+    "platform_shearling": ("Platform shearling boots", "Platform tabanlı kürklü bot", "f cold"),
+    "shearling_slippers": ("Shearling-lined slippers", "Kürk astarlı süet terlik", ""),
     "skate_shoes": ("Padded skate shoes", "Dolgulu kaykay ayakkabısı", ""),
 }
 _WORN = {
+    "sporty": """
+        shoes: platform_shearling shearling_slippers""",
     "casual": """
         top: layered_tee rugby_shirt flannel_shirt striped_polo
-        shoes: lined_boots skate_shoes""",
+        shoes: lined_boots skate_shoes shearling_boots platform_shearling shearling_slippers""",
     "streetwear": """
         top: layered_tee flannel_shirt
-        shoes: skate_shoes""",
+        shoes: skate_shoes shearling_boots platform_shearling shearling_slippers""",
     "old_money": """
         top: striped_polo rugby_shirt""",
     "clean": """
         top: polo linen_shirt oversize_tee henley knit_polo vneck_knit camisole crop_tee longsleeve off_shoulder cable_knit
         bottom: pleated_trousers chinos linen_pants wide_trousers baggy_jeans wide_joggers denim_mini ruffle_mini denim_shorts
         outer: jacket leather_jacket cardigan puffer
-        shoes: runners court_sneakers sandals boots lined_boots
+        shoes: runners court_sneakers sandals boots lined_boots shearling_boots platform_shearling shearling_slippers
         accessory: belt sunglasses eyeglasses crossbody cap bracelet necklace scarf""",
     "stockholm": """
         top: linen_shirt polo cable_knit half_zip knit_polo hoodie ruffle_blouse longsleeve sweatshirt vneck_knit off_shoulder rugby_shirt striped_polo layered_tee
         bottom: linen_pants shorts pleated_trousers slim_jeans chinos baggy_jeans denim_shorts ruffle_mini denim_mini flared_jeans
         outer: jacket overshirt gilet work_jacket peacoat cardigan puffer
-        shoes: sandals runners boots slouch_boots heeled_boots lined_boots
+        shoes: sandals runners boots slouch_boots heeled_boots lined_boots shearling_boots shearling_slippers platform_shearling
         accessory: belt cap watch bag tote necklace""",
     "downtown": """
         top: camp_shirt oversize_tee sweatshirt shirt hoodie knit henley ruffle_blouse blouse camisole longsleeve off_shoulder zip_hoodie cable_knit layered_tee flannel_shirt
@@ -588,7 +593,7 @@ _WORN = {
         top: camp_shirt tank tshirt longsleeve polo sweatshirt waistcoat shirt henley layered_tee
         bottom: athletic_shorts jeans
         outer: leather_jacket
-        shoes: high_tops court_sneakers slides loafers sneakers boots skate_shoes
+        shoes: high_tops court_sneakers slides loafers sneakers boots skate_shoes shearling_boots
         accessory: watch belt ring beanie tie""",
     "elegant": """
         top: tshirt knit_polo vneck_knit knit half_zip linen_shirt striped_polo

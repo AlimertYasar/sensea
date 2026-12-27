@@ -4,7 +4,7 @@ Every key here has a twin in the app (src/lib/catalog.ts). If you add a garment
 type, also add its drawing in the app (src/components/garments.tsx).
 """
 
-from .garment_types import LATER, MORE, WOMENSWEAR_EXTRA, basic, family
+from .garment_types import MORE, SINCE, WOMENSWEAR_EXTRA, basic, family
 
 EMOTIONS = ["happy", "excited", "calm", "confident", "tired", "sad", "anxious", "angry"]
 
@@ -77,10 +77,10 @@ MENSWEAR_BLOCK = family({"dress", "skirt", "heels", "blouse", "necklace"}) | WOM
 
 
 def garments_for(level: int) -> dict[str, str]:
-    """The types an app has photos of: 0 the basic ones, 1 the detailed ones of its time, 2 all of them (`photo_level`)."""
+    """The types an app has photos of: 0 the basic ones, 1 the detailed ones of its time, 2 and up the later batches too (`photo_level`)."""
     if not level:
         return BASIC
-    return GARMENTS if level >= 2 else {t: slot for t, slot in GARMENTS.items() if t not in LATER}
+    return {t: slot for t, slot in GARMENTS.items() if SINCE.get(t, 1) <= level}
 
 
 def photo_level(req) -> int:
