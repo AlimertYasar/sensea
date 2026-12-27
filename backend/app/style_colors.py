@@ -26,7 +26,8 @@ LIGHT_DENIM, DENIM, GREY_DENIM, DIRTY_DENIM = "#A9BFD3", "#5B7594", "#7B838C", "
 SKY, ICE = "#A8C0E0", "#DCE6F0"
 CHOCOLATE, BROWN, TAUPE, CAMEL, COGNAC, SAND = "#5A4036", "#6F4C35", "#8C7B6B", "#BE945F", "#9A5A33", "#CDB791"
 BURGUNDY, OXBLOOD = "#6E2839", "#4B2226"
-OLIVE, SAGE = "#5B5A3E", "#A3AE95"
+OLIVE, SAGE, FOREST = "#5B5A3E", "#A3AE95", "#2F4034"
+RUST = "#9C4F2E"
 ROSE, BLUSH, MAUVE = "#D9A5A4", "#F0DAD8", "#A98088"
 GOLD = "#C9A565"
 
@@ -73,37 +74,53 @@ WAYS: dict[str, list[Way]] = {
                      (OLIVE, BLACK, BLACK, CAMEL, BROWN), (BLACK, GREY_DENIM, OLIVE, BLACK, BLACK)),
     "clean": _w((WHITE, NAVY, NAVY, WHITE, SILVER), (NAVY, WHITE, CREAM, WHITE, SILVER), (CREAM, BLACK, OAT, WHITE, BLACK),
                 (HEATHER, NAVY, CREAM, WHITE, NAVY), (WHITE, HEATHER, OAT, WHITE, GOLD), (NAVY, NAVY, HEATHER, CAMEL, GOLD),
-                (ICE, IVORY, NAVY, WHITE, SILVER)),
+                (ICE, IVORY, NAVY, WHITE, SILVER),
+                (WHITE, LIGHT_DENIM, BROWN, WHITE, BROWN), (CREAM, DENIM, OAT, COGNAC, COGNAC), (BLACK, HEATHER, BLACK, BLACK, BLACK)),
     "stockholm": _w((NAVY, LIGHT_DENIM, STONE, WHITE, NAVY), (WHITE, LIGHT_DENIM, TAUPE, WHITE, TAUPE), (WHITE, CHARCOAL, NAVY, WHITE, CHARCOAL),
-                    (BURGUNDY, OAT, CHARCOAL, BLACK, BLACK), (CHARCOAL, LIGHT_DENIM, CHARCOAL, CAMEL, CAMEL), (CREAM, DENIM, TAUPE, WHITE, TAUPE)),
+                    (BURGUNDY, OAT, CHARCOAL, BLACK, BLACK), (CHARCOAL, LIGHT_DENIM, CHARCOAL, CAMEL, CAMEL), (CREAM, DENIM, TAUPE, WHITE, TAUPE),
+                    (HEATHER, CREAM, NAVY, WHITE, NAVY), (NAVY, WHITE, NAVY, WHITE, NAVY), (CHOCOLATE, DENIM, CHOCOLATE, COGNAC, COGNAC)),
     "downtown": _w((BLACK, BLACK, CHOCOLATE, BLACK, BLACK), (TAUPE, INDIGO, CHOCOLATE, CHOCOLATE, BROWN), (BURGUNDY, DENIM, BROWN, BROWN, BROWN),
-                   (CREAM, INDIGO, BROWN, BROWN, BROWN), (NAVY, DENIM, CAMEL, CAMEL, BROWN), (CHOCOLATE, GREY_DENIM, CAMEL, BROWN, SAND)),
+                   (CREAM, INDIGO, BROWN, BROWN, BROWN), (NAVY, DENIM, CAMEL, CAMEL, BROWN), (CHOCOLATE, GREY_DENIM, CAMEL, BROWN, SAND),
+                   (BLACK, LIGHT_DENIM, BLACK, BLACK, BLACK), (CREAM, CHOCOLATE, BROWN, BROWN, BROWN), (BURGUNDY, INDIGO, CHOCOLATE, CHOCOLATE, CHOCOLATE)),
     "vintage": _w((WHITE, GREY_DENIM, BROWN, BROWN, BROWN), (BLACK, DENIM, BURGUNDY, BLACK, BLACK), (CREAM, DIRTY_DENIM, BROWN, CHOCOLATE, COGNAC),
-                  (SAGE, CREAM, BROWN, CHOCOLATE, COGNAC), (CREAM, GREY, BROWN, CHOCOLATE, BROWN)),
+                  (SAGE, CREAM, BROWN, CHOCOLATE, COGNAC), (CREAM, GREY, BROWN, CHOCOLATE, BROWN),
+                  (OLIVE, CHOCOLATE, BROWN, BLACK, BLACK), (OAT, BROWN, CHOCOLATE, BROWN, BROWN), (CREAM, BROWN, BROWN, CHOCOLATE, CHOCOLATE)),
     "starboy": _w((WHITE, CHARCOAL, BLACK, BLACK, SILVER), (BLACK, GREY_DENIM, BLACK, BLACK, SILVER), (CREAM, CHARCOAL, BLACK, BLACK, SILVER),
-                  (BLACK, BLACK, BLACK, BLACK, SILVER), (WHITE, LIGHT_DENIM, BLACK, WHITE, BLACK)),
+                  (BLACK, BLACK, BLACK, BLACK, SILVER), (WHITE, LIGHT_DENIM, BLACK, WHITE, BLACK),
+                  (WHITE, CHARCOAL, BLACK, WHITE, BLACK), (NAVY, WHITE, NAVY, WHITE, NAVY)),
     "techwear": _w((BLACK, BLACK, BLACK, BLACK, SILVER), (BLACK, "#5C5F62", BLACK, BLACK, BLACK), (GREY, BLACK, BLACK, BLACK, SILVER),
-                   (BLACK, BLACK, GREY, BLACK, BLACK), (BLACK, "#66695C", BLACK, BLACK, BLACK)),
+                   (BLACK, BLACK, GREY, BLACK, BLACK), (BLACK, "#66695C", BLACK, BLACK, BLACK),
+                   (WHITE, BLACK, BLACK, BLACK, BLACK)),
     "y2k": _w((NAVY, DIRTY_DENIM, HEATHER, WHITE, SILVER), (BLACK, LIGHT_DENIM, BLACK, BLACK, SILVER), (HEATHER, DENIM, BLACK, BLACK, BLACK),
-              (NAVY, CHARCOAL, WHITE, WHITE, NAVY), (WHITE, LIGHT_DENIM, NAVY, WHITE, NAVY)),
+              (NAVY, CHARCOAL, WHITE, WHITE, NAVY), (WHITE, LIGHT_DENIM, NAVY, WHITE, NAVY),
+              (BURGUNDY, DENIM, BURGUNDY, BURGUNDY, BURGUNDY), (BLACK, BLACK, BLACK, WHITE, SILVER)),
     "elegant": _w((WHITE, BLACK, BLACK, BLACK, BLACK), (WHITE, NAVY, NAVY, BLACK, NAVY), (WHITE, CHARCOAL, CHARCOAL, BLACK, SILVER),
-                  (IVORY, BLACK, CAMEL, BLACK, BLACK), (BLACK, BLACK, BLACK, BLACK, SILVER)),
+                  (IVORY, BLACK, CAMEL, BLACK, BLACK), (BLACK, BLACK, BLACK, BLACK, SILVER),
+                  (BURGUNDY, CREAM, CREAM, BROWN, BROWN), (WHITE, CHOCOLATE, CREAM, CHOCOLATE, CHOCOLATE)),
     "coastal": _w((OAT, SKY, IVORY, SAND, SAND), (IVORY, LIGHT_DENIM, NAVY, WHITE, COGNAC), (WHITE, HEATHER, NAVY, SAND, NAVY),
-                  (SKY, WHITE, IVORY, SAND, SAND), (WHITE, WHITE, SKY, COGNAC, SAND), (NAVY, WHITE, IVORY, SAND, COGNAC)),
+                  (SKY, WHITE, IVORY, SAND, SAND), (WHITE, WHITE, SKY, COGNAC, SAND), (NAVY, WHITE, IVORY, SAND, COGNAC),
+                  (SKY, CREAM, CREAM, COGNAC, COGNAC), (WHITE, NAVY, CREAM, COGNAC, COGNAC)),
     "tomboy_chic": _w((WHITE, LIGHT_DENIM, BLACK, BLACK, BLACK), (BROWN, DENIM, BLACK, BLACK, COGNAC), (WHITE, NAVY, CHARCOAL, BLACK, BLACK),
-                      (GREY, BLACK, GREY, BLACK, BLACK), (HEATHER, SAND, BLACK, BLACK, BROWN), (BLACK, IVORY, OLIVE, BLACK, BLACK)),
+                      (GREY, BLACK, GREY, BLACK, BLACK), (HEATHER, SAND, BLACK, BLACK, BROWN), (BLACK, IVORY, OLIVE, BLACK, BLACK),
+                      (BURGUNDY, BLACK, BLACK, BLACK, BLACK), (WHITE, CHARCOAL, BLACK, WHITE, BLACK)),
     "boho_chic": _w((IVORY, IVORY, CAMEL, TAUPE, SAND), (WHITE, WHITE, SAND, TAUPE, TAUPE), (BLUSH, IVORY, CAMEL, SAND, COGNAC),
-                    (CREAM, LIGHT_DENIM, CAMEL, BROWN, BROWN), (SAND, IVORY, BROWN, TAUPE, GOLD)),
+                    (CREAM, LIGHT_DENIM, CAMEL, BROWN, BROWN), (SAND, IVORY, BROWN, TAUPE, GOLD),
+                    (CREAM, RUST, CREAM, COGNAC, COGNAC), (CREAM, BROWN, BROWN, BROWN, BROWN)),
     "chic": _w((CREAM, DENIM, NAVY, BROWN, BROWN), (WHITE, DENIM, IVORY, BLACK, BLACK), (BLACK, BLACK, IVORY, BLACK, BLACK),
-               (BLACK, GREY_DENIM, SAND, BLACK, BLACK), (IVORY, BLACK, BLACK, BLACK, GOLD), (NAVY, IVORY, SAND, BROWN, BROWN)),
+               (BLACK, GREY_DENIM, SAND, BLACK, BLACK), (IVORY, BLACK, BLACK, BLACK, GOLD), (NAVY, IVORY, SAND, BROWN, BROWN),
+               (BLACK, CREAM, SAND, COGNAC, COGNAC), (CREAM, BLACK, SAND, BLACK, BLACK)),
     "mob_wife": _w((BLACK, BLACK, CHOCOLATE, BLACK, CHOCOLATE), (WHITE, BLACK, BROWN, BLACK, BLACK), (BLACK, BLACK, SAND, BLACK, GOLD),
-                   (BLACK, BLACK, CAMEL, BURGUNDY, BLACK), (CHOCOLATE, BLACK, BROWN, CHOCOLATE, GOLD)),
+                   (BLACK, BLACK, CAMEL, BURGUNDY, BLACK), (CHOCOLATE, BLACK, BROWN, CHOCOLATE, GOLD),
+                   (BLACK, BLACK, BLACK, BURGUNDY, BURGUNDY)),
     "frugal_chic": _w((BLACK, LIGHT_DENIM, STONE, BLACK, BLACK), (TAUPE, NAVY, TAUPE, BLACK, CHOCOLATE), (BLACK, DENIM, GREY, BLACK, BLACK),
-                      (WHITE, IVORY, GREY, BLACK, BLACK), (IVORY, CHARCOAL, SAND, BLACK, GOLD)),
+                      (WHITE, IVORY, GREY, BLACK, BLACK), (IVORY, CHARCOAL, SAND, BLACK, GOLD),
+                      (WHITE, OAT, OAT, WHITE, OAT), (CHOCOLATE, OAT, CHOCOLATE, CHOCOLATE, CHOCOLATE), (BLACK, GREY, BLACK, BLACK, BLACK), (OLIVE, CHOCOLATE, BROWN, BROWN, BROWN)),
     "romantic": _w((ROSE, IVORY, IVORY, BLUSH, GOLD), (IVORY, IVORY, ROSE, BLUSH, GOLD), (BLUSH, STONE, IVORY, ROSE, GOLD),
-                   (BLUSH, BLUSH, IVORY, GOLD, IVORY), (IVORY, SAGE, BLUSH, IVORY, GOLD), (IVORY, LIGHT_DENIM, BLUSH, BLUSH, IVORY)),
+                   (BLUSH, BLUSH, IVORY, GOLD, IVORY), (IVORY, SAGE, BLUSH, IVORY, GOLD), (IVORY, LIGHT_DENIM, BLUSH, BLUSH, IVORY),
+                   (CREAM, BLUSH, CREAM, CREAM, GOLD), (BURGUNDY, CREAM, CREAM, COGNAC, COGNAC)),
     "dark_academia": _w((IVORY, BLACK, CHOCOLATE, CHOCOLATE, COGNAC), (BLACK, CHOCOLATE, BROWN, BLACK, BROWN), (NAVY, NAVY, TAUPE, BLACK, CAMEL),
-                        (BLACK, BLACK, BROWN, OXBLOOD, CHOCOLATE), (IVORY, BROWN, BURGUNDY, CHOCOLATE, COGNAC), (CREAM, CHARCOAL, BROWN, CHOCOLATE, BROWN)),
+                        (BLACK, BLACK, BROWN, OXBLOOD, CHOCOLATE), (IVORY, BROWN, BURGUNDY, CHOCOLATE, COGNAC), (CREAM, CHARCOAL, BROWN, CHOCOLATE, BROWN),
+                        (FOREST, TAUPE, CHOCOLATE, BROWN, BROWN), (CREAM, CHOCOLATE, BROWN, CHOCOLATE, CHOCOLATE), (BURGUNDY, BROWN, CHOCOLATE, BROWN, BROWN)),
 }
 
 # Jewellery stays gold or silver whatever the feeling's colour is
@@ -134,6 +151,7 @@ SHADES: dict[str, tuple[str, str]] = {
 }
 SHADE_HUE = 32.0  # a shade of another hue is another colour, not a calmer one
 CALM_CHROMA = 0.055  # a colour the model chose at or below this is already calm enough
+LEATHER_TYPES = family({"bag", "belt"})  # worn in the leather of the shoes
 # Which piece gives up its colour first when an outfit has too many
 QUIET_ORDER = {"accessory": 0, "shoes": 1, "outer": 2, "bottom": 3, "top": 4, "one_piece": 5}
 KEPT = 0.04  # a piece this close (OKLab) to its colour way is left as the model chose it
@@ -291,29 +309,32 @@ def quiet(items: list[OutfitItem], locale: str, star: int | None = None, avoid: 
         if best is None or best[0][0] >= count:
             break
         items = best[2]
-    # a brown bag or belt is the brown of the shoes
-    shoes = next((i for i in items if i.slot == "shoes" and tone(info(i.color_hex)) == "brown"), None)
-    if shoes:
-        items = [_dyed(i, shoes.color_hex, locale) if i.slot == "accessory" and n not in fixed and tone(info(i.color_hex)) == "brown" else i
+    # bag, belt and shoes share one leather; white shoes and sneakers in a cloth colour go with any
+    shoes = next((i.color_hex for i in items if i.slot == "shoes" and tone(info(i.color_hex)) in ("brown", "black")), None)
+    if shoes and family_of(shoes) not in avoid:
+        items = [_dyed(i, shoes, locale) if i.type in LEATHER_TYPES and n not in fixed and tone(info(i.color_hex)) in ("brown", "black") else i
                  for n, i in enumerate(items)]
     return items
 
 
-def _carrier(items: list[OutfitItem], way: Way, palette: list[str], second: bool) -> int | None:
+def _carrier(items: list[OutfitItem], way: Way, palette: list[str], second: bool, fit: str = "") -> int | None:
     """The suggested piece that wears the feeling's colour: the model's own choice first, else the best place for it."""
     order = {s: n for n, s in enumerate(ACCENT_ORDER[second])}
     free = [n for n, i in enumerate(items) if not i.wardrobe_id and i.type not in METAL_TYPES | DENIM_TYPES | NATURAL_TYPES and i.pattern != "leopard"]
+    if fit == "menswear":  # men wear the colour on top, never as trousers, unless nothing else is left
+        free = [n for n in free if items[n].slot != "bottom"] or free
     free.sort(key=lambda n: order.get(items[n].slot, 9))
     chosen = [n for n in free if carries_emotion(items[n].color_hex, palette)
               and delta_e(items[n].color_hex, way.of(items[n].slot)) > KEPT]
     return (chosen or free or [None])[0]
 
 
-def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str], locale: str, second: bool = False) -> list[OutfitItem]:
+def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str], locale: str, second: bool = False,
+          fit: str = "") -> list[OutfitItem]:
     """The outfit in its style's colour way, with exactly one suggested piece in the feeling's colour."""
     lead = next((a for a in accents(palette) if family_of(a) not in avoid), None)
     owned_carries = any(i.wardrobe_id and carries_emotion(i.color_hex, palette) for i in items)
-    star = None if owned_carries or not lead else _carrier(items, way, palette, second)
+    star = None if owned_carries or not lead else _carrier(items, way, palette, second, fit)
     worn = [i.color_hex for i in items if i.wardrobe_id] + ([wearable(lead, palette)] if star is not None else [])
     out = []
     for n, it in enumerate(items):
@@ -330,7 +351,8 @@ def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str]
             if is_hue(want) and any(is_hue(c) and tone(info(c)) != tone(info(want)) for c in worn):
                 # beside the feeling's colour (or the user's own coloured piece) the rest of the outfit stays neutral
                 want = min([c for c in way.colours if not is_hue(c)] or [CREAM], key=lambda c: delta_e(c, want))
-            if delta_e(want, it.color_hex) <= KEPT and family_of(it.color_hex) not in avoid:
+            near = delta_e(want, it.color_hex) <= KEPT and info(it.color_hex).C <= info(want).C + 0.01  # a stronger tone would be a second accent
+            if near and family_of(it.color_hex) not in avoid:
                 want = it.color_hex  # close enough: the model's own shade and colour name stay
         if family_of(want) in avoid:
             want = avoid_safe(want, avoid, list(way.colours))

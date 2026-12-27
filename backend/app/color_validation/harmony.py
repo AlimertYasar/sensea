@@ -92,7 +92,7 @@ def tone(c: ColorInfo) -> str:
         return "black" if c.L < BLACK_L else "grey"
     if DENIM_HUE[0] - 15 <= c.h <= DENIM_HUE[1] + 5:
         return "blue"
-    if EARTH_HUE[0] - 15 <= c.h <= EARTH_HUE[1] and (c.neutral or c.L < 0.5) and c.C < EARTH_CHROMA:
+    if c.L < LIGHT_L and EARTH_HUE[0] - 15 <= c.h <= EARTH_HUE[1] and (c.neutral or c.L < 0.5) and c.C < EARTH_CHROMA:
         return "brown"
     return f"hue{round(c.h / 30) % 12}"
 

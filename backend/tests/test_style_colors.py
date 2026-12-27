@@ -155,6 +155,18 @@ def test_own_clothes_keep_their_colours_when_they_are_many():
     assert out[:4] == own and len(tones(out)) == len(tones(own))
 
 
+def test_men_wear_the_colour_above_the_trousers():
+    pal, way = palette("happy"), sc.WAYS["casual"][0]
+    items = [piece("top", "tshirt", sc.WHITE), piece("bottom", "trousers", pal[0]), piece("shoes", "sneakers", sc.WHITE)]
+    out = sc.dress(items, way, pal, set(), "tr", fit="menswear")
+    assert carries_emotion(out[0].color_hex, pal) and not carries_emotion(out[1].color_hex, pal)
+
+
+def test_black_shoes_take_a_black_bag():
+    out = sc.quiet([piece("top", "shirt", sc.WHITE), piece("shoes", "loafers", sc.BLACK), piece("accessory", "bag", sc.COGNAC)], "tr")
+    assert out[2].color_hex == sc.BLACK
+
+
 def test_brown_bag_matches_brown_shoes():
     out = sc.quiet([piece("top", "shirt", sc.WHITE), piece("shoes", "loafers", sc.CHOCOLATE), piece("accessory", "bag", sc.COGNAC)], "tr")
     assert out[2].color_hex == sc.CHOCOLATE
@@ -169,3 +181,10 @@ def test_a_swapped_piece_brings_no_fourth_colour():
                         styles=["chic"], all_types=True)
         new = validate_swap({"type": it.type, "name": "Başka parça", "color_hex": "#2FA84F", "color_name": "Yeşil"}, s)
         assert new and len(tones([new if k == n else i for k, i in enumerate(o.items)])) <= MAX_TONES
+
+
+def test_pale_pink_is_a_colour_beside_another_one():
+    pal = [s.hex for s in lift_palette([("angry", 1.0)], "tr")]
+    items = [piece("outer", "cardigan", "#82CAB2"), piece("top", "tshirt", sc.CREAM), piece("bottom", "skirt", sc.WHITE), piece("shoes", "boots", sc.BLUSH)]
+    for way in sc.WAYS["romantic"]:
+        assert sum(sc.is_hue(i.color_hex) for i in sc.dress(items, way, pal, set(), "tr")) <= 1

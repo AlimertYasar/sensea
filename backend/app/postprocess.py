@@ -351,7 +351,7 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     for n, o in enumerate(outfits):
         pal = [p.hex for p in (tune if n == 0 else lift)]
         o = o.model_copy(update={"items": patterns.settle(o.items, req)})
-        o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0))
+        o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0, fit=req.fit))
         fixed, result = color_validation.correct(o, pal, avoid_c, req.locale, base=ways[n].colours)
         if wardrobe_mode and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
             # all their own clothes and none carries the feeling's colour: an accessory in the lead accent does
