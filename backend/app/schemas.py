@@ -14,6 +14,7 @@ Style = Literal["casual", "sporty", "old_money", "classic", "minimal", "streetwe
 Fit = Literal["menswear", "womenswear", "unisex"]
 Occasion = Literal["everyday", "work", "date", "sport", "night_out", "travel"]
 Locale = Literal["tr", "en"]
+Season = Literal["winter", "spring", "summer", "autumn"]
 Condition = Literal["clear", "cloudy", "rain", "snow", "fog", "storm", "wind"]
 Slot = Literal["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 Tier = Literal["free", "premium", "plus"]
@@ -35,6 +36,11 @@ def _norm_hex(v: str) -> str:
 class Weather(BaseModel):
     temp_c: float = Field(ge=-60, le=60)
     condition: Condition = "clear"
+
+
+# A season instead of today's weather: the usual day the weather rules, the looks and the wardrobe then work with.
+# Autumn is as cool as the jacket rule, spring stays above it, winter is coat weather, summer has no outer layer.
+SEASON_DAY = {"winter": (3, "cloudy"), "spring": (17, "clear"), "summer": (29, "clear"), "autumn": (12, "cloudy")}
 
 
 def _clip_to(n: int):
@@ -131,12 +137,29 @@ class StyleMix(BaseModel):
         return sorted(picked, key=lambda s: -weights.get(s, 0.0))  # stable: without weights the order stays
 
 
-class RecommendRequest(StyleMix):
+class Day(BaseModel):
+    """What the outfit is dressed for: the weather right now, or a season (which then replaces the weather)."""
+    weather: Optional[Weather] = None
+    season: Optional[Season] = None  # picked by the user, or the calendar's when there is no weather
+
+    @field_validator("season", mode="before")
+    @classmethod
+    def _known_season(cls, v):
+        return v if v in SEASON_DAY else None
+
+    @model_validator(mode="after")
+    def _season_day(self):
+        if self.season:
+            temp, sky = SEASON_DAY[self.season]
+            self.weather = Weather(temp_c=temp, condition=sky)
+        return self
+
+
+class RecommendRequest(Day, StyleMix):
     text: str = Field(min_length=1, max_length=600)
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
     locale: Locale = "tr"
-    weather: Optional[Weather] = None
     wardrobe: Optional[list[WardrobeItem]] = Field(default=None, max_length=250)
     prefs: Optional[Prefs] = None
     anchor_ids: Optional[list[str]] = Field(default=None, max_length=2)  # wardrobe pieces that must be worn
@@ -369,7 +392,7 @@ class MeResponse(BaseModel):
 
 
 # ---- swap a single piece ------------------------------------------------------------
-class SwapRequest(StyleMix):
+class SwapRequest(Day, StyleMix):
     outfit: Outfit
     index: int = Field(ge=0, le=6)
     dominant: EmotionKey = "calm"
@@ -377,7 +400,6 @@ class SwapRequest(StyleMix):
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
     locale: Locale = "tr"
-    weather: Optional[Weather] = None
     prefs: Optional[Prefs] = None
     wardrobe: Optional[list[WardrobeItem]] = Field(default=None, max_length=250)
     seed: int = 0  # changes on every tap so repeated swaps give different pieces

@@ -323,13 +323,28 @@ def weather_prompt(req) -> str:
     return ""
 
 
+SEASON_CLOTHES = {
+    "winter": "warm knitwear, heavier fabrics, a coat",
+    "spring": "light layers and lighter fabrics, at most a light jacket or trench; nothing wintry and nothing beachy",
+    "summer": "light, airy fabrics and short sleeves",
+    "autumn": "layers, a jacket or trench rather than a puffer or heavy coat, medium fabrics",
+}
+
+
+def day_prompt(req) -> str:
+    """The weather right now, or the season the outfit is for."""
+    if req.season:
+        return (f"Season: {req.season}. Both outfits are for {req.season}: {SEASON_CLOTHES[req.season]}. "
+                "It may be another season outside: never mention a temperature or today's weather, say the season instead.")
+    return f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}" if req.weather else "Weather: unknown"
+
+
 def _user_prompt(req: RecommendRequest) -> str:
     lang = "Turkish" if req.locale == "tr" else "English"
-    weather = f"{req.weather.temp_c:.0f}C, {req.weather.condition}" if req.weather else "unknown"
     parts = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}"
         + (" (blend these styles naturally; the first one leads)" if len(req.style_mix) > 1 else "")
-        + f"\nFit: {req.fit}\nOccasion: {req.occasion}\nWeather: {weather}",
+        + f"\nFit: {req.fit}\nOccasion: {req.occasion}\n{day_prompt(req)}",
     ]
     if taste.prompt_lines(req):
         parts.append("\n".join(taste.prompt_lines(req)))
@@ -522,7 +537,7 @@ async def swap_with_llm(req) -> dict:
     if can and not any(i.pattern for j, i in enumerate(req.outfit.items) if j != req.index):
         lines.append(f"The new piece may have a pattern when it suits: {', '.join(can)}; otherwise pattern null.")
     if req.weather:
-        lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")
+        lines.append(day_prompt(req))
         if weather_prompt(req):
             lines.append(f"Weather rules: {weather_prompt(req)}")
     if req.prefs and (req.prefs.avoid_colors or req.prefs.avoid_types):

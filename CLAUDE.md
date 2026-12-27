@@ -89,6 +89,11 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Konum izni karşılamada değil ilk kombin isteğinde sorulur (`locationAsked`, cihaza özel). Reddedilirse kombin hava durumu olmadan üretilir.
   - Prompt aynı kuralları istekteki "Weather rules" satırıyla söyler; parça değiştirmede `weather_rules.piece_ok` uygulanır.
   - Konum ve tahmin süre sınırlıdır (`within`, `src/lib/timeout.ts`): hava servisi yanıt vermezse kombin en çok 10 sn sonra havasız istenir.
+- **Kombin mevsimi (sahibinin isteği, 27 Aralık 2026; `mobile/src/lib/season.ts`, `schemas.Day`):**
+  - Bugün'de Hava'nın yanında "Mevsim" satırı. Kendiliğinden seçili gelir: önce sıcaklığa, hava yoksa takvime göre (`autoSeason`). Başka mevsim seçilebilir (kışın bahar kombini).
+  - İstekte ya gerçek hava ya `season` gider, ikisi birden değil (`dayFor`). `season` gelince sunucu gerçek havayı bırakır, o mevsimin olağan gününü koyar (`SEASON_DAY`); bütün hava kuralları, örnek kombinler ve gardırop seçimi oradan çalışır. Açıklamada derece yazılmaz, mevsim söylenir.
+  - Kayıtta `entry.season` durur (o kayıtta `weather` yoktur); "Yeniden oluştur" ve parça değiştirme aynı mevsimi kullanır. Konum izni olmayan da artık takvimin mevsimine göre kombin alır.
+  - Testler `backend/tests/test_season.py`, `mobile/tests/season.test.mjs`, `e2e/tests/today.spec.js`.
 - **Renk doğrulama (`color_validation/`, `finalize`'da hava kurallarından sonra):**
   - Sadece rengi değiştirir, parça türünü asla değiştirmez; kombini asla atmaz; gardırop parçalarını boyamaz.
   - Öncelik: duygu paletinin vurgu rengi (redmean < 80, eval'deki eşik) > kaçınılan renkler > uyum. Yedek renk önce paletten, sonra klasik nötrlerden.

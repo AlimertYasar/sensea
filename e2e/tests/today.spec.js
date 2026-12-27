@@ -161,9 +161,42 @@ test.describe('hava', () => {
     await open(page);
     const asked = page.waitForRequest('**/v1/recommend');
     await makeOutfit(page);
-    expect((await asked).postDataJSON().weather ?? null).toBeNull();
+    const sent = (await asked).postDataJSON();
+    expect(sent.weather ?? null).toBeNull();
+    expect(sent.season, 'the calendar says the season instead').toMatch(/^(winter|spring|summer|autumn)$/);
     expect((await saved(page)).profile).toMatchObject({ useWeather: false, locationAsked: true });
   });
+});
+
+test('mevsim havaya göre seçili gelir, başka mevsim seçilebilir', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41, longitude: 29 });
+  await mockWeather(context, { temp: 3 });
+  const u = await register();
+  await seed(page, { user: u, profile: { useWeather: true, outerwear: true } });
+  await open(page);
+  await btn(page, 'Mevsim (otomatik): Kış').click();
+  await expect(page.getByRole('radio', { name: 'Kış, Bugüne uygun' })).toBeChecked();
+  await page.getByRole('radio', { name: 'İlkbahar' }).click();
+  await btn(page, 'Mevsim: İlkbahar').waitFor();
+  const asked = page.waitForRequest('**/v1/recommend');
+  await makeOutfit(page);
+  const sent = (await asked).postDataJSON();
+  expect(sent.season).toBe('spring');
+  expect(sent.weather ?? null, 'the cold outside is left out').toBeNull();
+  const { entries } = await saved(page);
+  expect(entries[0].season).toBe('spring');
+  expect(entries[0].weather ?? null).toBeNull();
+  // "make again" and a swap keep the season
+  const again = page.waitForRequest('**/v1/recommend');
+  await btn(page, /Yeniden oluştur/).click();
+  expect((await again).postDataJSON().season).toBe('spring');
+  await page.waitForURL((url) => url.pathname.startsWith('/result/') && !url.pathname.endsWith(entries[0].id));
+  // back to what suits today
+  await btn(page, 'Geri').click();
+  await btn(page, 'Mevsim: İlkbahar').click();
+  await page.getByRole('radio', { name: 'Kış, Bugüne uygun' }).click();
+  await btn(page, 'Mevsim (otomatik): Kış').waitFor();
 });
 
 test('akşam sorusu cevaplanır', async ({ page }) => {

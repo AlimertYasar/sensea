@@ -233,6 +233,8 @@ TEXT = {
         "why_quiet": "{rest} yan yana sakin ve uyumlu duruyor.",
         "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; canlı renk en fazla iki parçada, gerisi nötr.",
         "weather": " {temp}°C olduğu için katmanlar ve ayakkabı havaya göre seçildi.",
+        "season": {"winter": " Katmanlar ve ayakkabı kışa göre seçildi.", "spring": " Katmanlar ve ayakkabı ilkbahara göre seçildi.",
+                   "summer": " Parçalar yaza göre hafif seçildi.", "autumn": " Katmanlar ve ayakkabı sonbahara göre seçildi."},
         "tips": [
             "Tek bir renkli parçayı yüzüne yakın taşı; ilk o fark edilir.",
             "Kolları bir kez kıvır; kombine rahat bir hava katar.",
@@ -264,6 +266,8 @@ TEXT = {
         "why_quiet": "{rest} sits quietly together.",
         "why_pieces": "The pieces follow a {style} line and suit your day, with at most two vivid colours and the rest neutral.",
         "weather": " At {temp}°C the layers and shoes follow the weather.",
+        "season": {"winter": " The layers and shoes are chosen for winter.", "spring": " The layers and shoes are chosen for spring.",
+                   "summer": " The pieces are light, for summer.", "autumn": " The layers and shoes are chosen for autumn."},
         "tips": [
             "Keep the one coloured piece close to your face; it's what people notice first.",
             "Roll the sleeves once for an easier, lived-in feel.",
@@ -404,7 +408,7 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         "vibe": t["vibes"][idx],
         "items": items,
         "why_pieces": t["why_pieces"].format(style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix))
-        + (t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else ""),
+        + (t["season"][req.season] if req.season else t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else ""),
         "tip": rng.choice(t["tips"]),
     }
 

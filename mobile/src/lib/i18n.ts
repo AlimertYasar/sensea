@@ -1,12 +1,18 @@
 import { getLocales } from 'expo-localization';
 
 import { useStore } from './store';
-import type { Condition, Cut, EmotionKey, Fit, Locale, Occasion, Slot, Style } from './types';
+import type { Condition, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
 
 const tr = {
   appName: 'Sensea',
   lookLabel: 'Görünüm',
   weatherLabel: 'Hava',
+  seasonLabel: 'Mevsim',
+  seasonAutoLabel: 'Mevsim (otomatik)',
+  chooseSeason: 'Kombin hangi mevsim için?',
+  seasonHint: 'Biz bugüne uygun olanı seçtik. Başka bir mevsim seçersen kombin o mevsime göre hazırlanır.',
+  seasonToday: 'Bugüne uygun',
+  season: { winter: 'Kış', spring: 'İlkbahar', summer: 'Yaz', autumn: 'Sonbahar' } as Record<Season, string>,
   offShort: 'Kapalı',
   todayFeelingOn: 'Bugünkü duygu, {date}',
   feelingOn: 'Duygu, {date}',
@@ -1003,6 +1009,12 @@ const en: Dict = {
   } as Record<string, string>,
   lookLabel: 'Look',
   weatherLabel: 'Weather',
+  seasonLabel: 'Season',
+  seasonAutoLabel: 'Season (auto)',
+  chooseSeason: 'Which season is the outfit for?',
+  seasonHint: 'We picked the one that suits today. Pick another and the outfit is made for that season.',
+  seasonToday: 'Suits today',
+  season: { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' } as Record<Season, string>,
   offShort: 'Off',
   todayFeelingOn: 'Today’s feeling, {date}',
   feelingOn: 'Feeling, {date}',

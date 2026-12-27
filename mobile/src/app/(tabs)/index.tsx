@@ -12,7 +12,7 @@ import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodLight } from '@/components/MoodLight';
 import { PlannerSheet } from '@/components/PlannerSheet';
-import { ModePicker, OccasionPicker, OptionRow, styleName, TodayStylePicker } from '@/components/OutfitOptions';
+import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodayStylePicker } from '@/components/OutfitOptions';
 import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
@@ -23,10 +23,11 @@ import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
 import { R, S, T, makeStyles, useColors } from '@/lib/theme';
-import type { EmotionKey, Occasion, OutfitMode, Style, Weather } from '@/lib/types';
+import type { EmotionKey, Occasion, OutfitMode, Season, Style, Weather } from '@/lib/types';
 import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate } from '@/lib/useGenerate';
 import { useNow } from '@/lib/useNow';
+import { autoSeason } from '@/lib/season';
 import { getWeather, startWeather } from '@/lib/weather';
 
 const MAX = 600;
@@ -42,13 +43,14 @@ export default function Home() {
   const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
-  const [sheet, setSheet] = useState<'occasion' | 'style' | null>(null);
+  const [sheet, setSheet] = useState<'occasion' | 'style' | 'season' | null>(null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [occasion, setOccasion] = useState<Occasion>('everyday');
   const [todayStyle, setTodayStyle] = useState<Style | null>(null); // null = my saved style blend
   const myStyles = useStore((s) => s.profile.styles);
   const [weather, setWeather] = useState<Weather | null>(null);
+  const [pickedSeason, setPickedSeason] = useState<Season | null>(null); // null = the one that suits today
   const { generate, loading, error, errorCode, setError } = useGenerate();
   // no bottom menu behind the "reading your mood" screen
   const navigation = useNavigation();
@@ -139,7 +141,7 @@ export default function Home() {
   };
 
   const submit = async () => {
-    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode);
+    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode, pickedSeason);
     if (id) {
       setText('');
       if (anchorItem) clearAnchor();
@@ -171,6 +173,7 @@ export default function Home() {
     }
   };
 
+  const season = autoSeason(useWeather ? weather : null, now);
   const moods = useMemo(() => (last ? moodsOf(last.rec.emotions) : CALM_MOODS), [last]);
   const narrow = width < 420;
   const heroH = insets.top + (narrow ? 340 : 380);
@@ -331,27 +334,48 @@ export default function Home() {
         <View style={{ marginTop: S.lg }}>
           <OptionRow label={t.occasionLabel} value={t.occasion[occasion]} onPress={() => setSheet('occasion')} />
           <OptionRow label={t.styleLabel} value={styleName(todayStyle, t)} onPress={() => setSheet('style')} />
-          {!useWeather ? (
-            <OptionRow label={t.weatherLabel} value={t.offShort} action={t.weatherTurnOn} onPress={turnOnWeather} />
-          ) : weather ? (
-            <View style={styles.weatherRow} accessible accessibilityLabel={`${t.weatherLabel}: ${weather.temp_c}°, ${t.condition[weather.condition]}`}>
-              <Txt v="label" color={C.muted}>
-                {t.weatherLabel}
-              </Txt>
-              <View style={styles.weatherValue}>
-                <Feather
-                  name={weather.condition === 'rain' ? 'cloud-rain' : weather.condition === 'clear' ? 'sun' : weather.condition === 'snow' ? 'cloud-snow' : 'cloud'}
-                  size={18}
-                  color={C.muted}
-                />
-                <Txt v="title">
-                  {weather.temp_c}°C · {t.condition[weather.condition]}
-                </Txt>
+          <View style={styles.day}>
+            {!useWeather ? (
+              <View style={styles.dayHalf}>
+                <OptionRow label={t.weatherLabel} value={t.offShort} action={t.weatherTurnOn} onPress={turnOnWeather} />
               </View>
+            ) : weather ? (
+              <View style={[styles.dayHalf, styles.weatherRow]} accessible accessibilityLabel={`${t.weatherLabel}: ${weather.temp_c}°, ${t.condition[weather.condition]}`}>
+                <Txt v="label" color={C.muted}>
+                  {t.weatherLabel}
+                </Txt>
+                <View style={styles.weatherValue}>
+                  <Feather
+                    name={weather.condition === 'rain' ? 'cloud-rain' : weather.condition === 'clear' ? 'sun' : weather.condition === 'snow' ? 'cloud-snow' : 'cloud'}
+                    size={18}
+                    color={C.muted}
+                  />
+                  <Txt v="title" style={{ flexShrink: 1 }}>
+                    {weather.temp_c}°C · {t.condition[weather.condition]}
+                  </Txt>
+                </View>
+              </View>
+            ) : null}
+            <View style={styles.dayHalf}>
+              <OptionRow
+                label={pickedSeason ? t.seasonLabel : t.seasonAutoLabel}
+                value={t.season[pickedSeason ?? season]}
+                onPress={() => setSheet('season')}
+              />
             </View>
-          ) : null}
+          </View>
         </View>
       </Panel>
+      <Sheet visible={sheet === 'season'} onClose={() => setSheet(null)} title={t.chooseSeason}>
+        <SeasonPicker
+          value={pickedSeason ?? season}
+          auto={season}
+          onPick={(s) => {
+            setPickedSeason(s === season ? null : s);
+            setSheet(null);
+          }}
+        />
+      </Sheet>
       <Sheet visible={sheet === 'occasion'} onClose={() => setSheet(null)} title={t.chooseOccasion}>
         <OccasionPicker
           value={occasion}
@@ -529,7 +553,9 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   askRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: S.md },
   note: { marginTop: S.md },
   settings: { marginTop: S.lg },
-  weatherRow: { minHeight: 60, paddingVertical: S.sm, borderTopWidth: 1, borderTopColor: C.rule, gap: 2 },
+  day: { flexDirection: 'row', gap: S.lg },
+  dayHalf: { flex: 1, minWidth: 0 },
+  weatherRow: { minHeight: 60, justifyContent: 'center', paddingVertical: S.sm, borderTopWidth: 1, borderTopColor: C.rule, gap: 2 },
   weatherValue: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
   upgrade: { marginTop: S.md },

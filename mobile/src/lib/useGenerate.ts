@@ -5,9 +5,10 @@ import { Platform } from 'react-native';
 import { ApiError, type ApiErrorCode, recommend } from './api';
 import { useLocale, useT } from './i18n';
 import { useStore } from './store';
-import type { Entry, Occasion, OutfitMode, Style } from './types';
+import type { Entry, Occasion, OutfitMode, Season, Style } from './types';
 import { reportError, track } from './monitoring';
 import { buildPrefs, styleRequest } from './prefs';
+import { dayFor } from './season';
 import { outfitWeather } from './weather';
 import { wardrobePayload } from './wear';
 
@@ -25,6 +26,8 @@ export function useGenerate() {
     styleOverride?: Style | null,
     anchorIds?: string[],
     mode: OutfitMode = 'drawing',
+    /** a season picked by the user; empty = today's weather */
+    season?: Season | null,
   ): Promise<string | null> {
     const { profile, installId, addEntry, tier, wardrobe, entries } = useStore.getState();
     const clean = text.trim();
@@ -37,7 +40,7 @@ export function useGenerate() {
     setErrorCode(null);
     try {
       // location is asked on the first outfit; a refusal never blocks it
-      const weather = await outfitWeather();
+      const day = dayFor(season, season ? null : await outfitWeather(), new Date());
       const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
       // wardrobe mode: always send the wardrobe (even an empty one); the server uses what fits and suggests the rest
       const sendWardrobe = tier === 'plus' && (anchors.length > 0 || mode === 'wardrobe');
@@ -48,7 +51,7 @@ export function useGenerate() {
           fit: profile.fit,
           occasion,
           locale,
-          ...(weather ? { weather } : {}),
+          ...day,
           prefs: buildPrefs(entries, profile),
           ...(sendWardrobe ? { wardrobe: wardrobePayload(wardrobe, entries, anchors) } : {}),
           ...(anchors.length ? { anchor_ids: anchors } : {}),
@@ -61,7 +64,7 @@ export function useGenerate() {
         text: clean,
         occasion,
         style: styleOverride ?? profile.style,
-        weather: weather ?? undefined,
+        ...day,
         rec,
         favorite: null,
         mode,

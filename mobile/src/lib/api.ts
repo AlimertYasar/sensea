@@ -15,6 +15,7 @@ import type {
   Tier,
   TryonVerdict,
   Warmth,
+  Season,
   Weather,
 } from './types';
 import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
@@ -173,6 +174,7 @@ export interface RecommendInput {
   occasion: Occasion;
   locale: Locale;
   weather?: Weather;
+  season?: Season;
   wardrobe?: WardrobePayload[];
   anchor_ids?: string[];
   prefs?: Prefs;
@@ -309,6 +311,7 @@ export interface SwapInput {
   occasion: Occasion;
   locale: Locale;
   weather?: Weather;
+  season?: Season;
   prefs?: Prefs;
   wardrobe?: WardrobePayload[];
   seed: number;

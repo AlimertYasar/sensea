@@ -129,8 +129,11 @@ def _read(text: str) -> list[tuple[str, tuple[str, ...]]]:
 LOOKS = {style: {fit: _read(text) for fit, text in by_fit.items()} for style, by_fit in _LOOKS.items()}
 
 
-def season(weather) -> str:
-    """Without a forecast nothing is known: the in-between looks suit most days."""
+def season(weather, picked: str | None = None) -> str:
+    """Without a forecast nothing is known: the in-between looks suit most days. So do they in a picked autumn: the
+    weather rules add the jacket."""
+    if picked == "autumn":
+        return "mild"
     if weather is None:
         return "mild"
     return "hot" if weather.temp_c >= 24 else "cold" if weather.temp_c <= 12 else "mild"
@@ -159,7 +162,7 @@ def prompt_line(req, rng: random.Random | None = None) -> str:
     if req.wardrobe:
         return ""
     rng = rng or random.Random()
-    ok, now = _usable(req), season(req.weather)
+    ok, now = _usable(req), season(req.weather, req.season)
     section = "womenswear" if req.fit == "womenswear" else "menswear"  # without a section: what everyone wears
     show = lambda t: drawn(t, req)  # noqa: E731
     looks, loose = [], []
