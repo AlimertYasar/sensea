@@ -1,8 +1,8 @@
 """Whole outfits people wear in a style, as garment types: what the stylist is shown before it builds its own.
 
-Collected in December 2026 from about 540 outfits seen while researching the six oldest styles; no picture, person or
-brand is kept, only which pieces go together. A few are drawn at random for every request, so the same words on another
-day start from other outfits. A style without looks here offers a random handful of its own pieces (fallback.WARDROBE).
+Collected in December 2026 from about 1,200 outfits seen while researching the styles; no picture, person or brand is
+kept, only which pieces go together. A few are drawn at random for every request, so the same words on another
+day start from other outfits. When none of them suits the day, a style offers a random handful of its own pieces (fallback.WARDROBE).
 """
 
 from __future__ import annotations
@@ -117,6 +117,200 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: cable_knit jeans coat boots scarf; cold: turtleneck baggy_jeans parka boots beanie; cold: sweatshirt jeans long_puffer sneakers beanie
             hot: camisole ruffle_mini court_sneakers; hot: tshirt wrap_skort sneakers bag; hot: tank denim_mini sandals straw_bag
             mild: half_zip baggy_jeans court_sneakers belt; mild: tshirt jeans suede_jacket ballet_flats shoulder_bag; mild: polo denim_mini court_sneakers""",
+    },
+    "clean": {
+        "menswear": """
+            hot: tshirt pleated_trousers loafers belt; hot: polo pleated_trousers sneakers watch; hot: polo chinos loafers
+            hot: linen_shirt linen_pants sneakers; hot: oversize_tee tailored_shorts sneakers sunglasses
+            mild: henley wide_trousers sneakers eyeglasses; mild: knit_polo pleated_trousers sneakers; mild: tshirt wide_trousers jacket runners crossbody
+            mild: tshirt jeans jacket sneakers watch; mild: half_zip baggy_jeans sneakers cap; mild: knit chinos sneakers watch
+            mild: vneck_knit pleated_trousers loafers belt; mild: half_zip pleated_trousers sneakers
+            cold: knit baggy_jeans leather_jacket sneakers watch; cold: knit pleated_trousers coat loafers belt; cold: half_zip wide_trousers coat sneakers""",
+        "womenswear": """
+            hot: tshirt baggy_jeans court_sneakers shoulder_bag earrings; hot: camisole wide_joggers court_sneakers earrings; hot: tank jeans sandals tote
+            hot: camisole denim_mini court_sneakers bracelet; hot: tshirt ruffle_mini court_sneakers necklace; hot: tank linen_pants sneakers tote
+            hot: tank denim_shorts court_sneakers tote sunglasses; hot: crop_tee baggy_jeans sneakers shoulder_bag
+            mild: tshirt baggy_jeans leather_jacket runners shoulder_bag; mild: longsleeve wide_joggers sneakers shoulder_bag
+            mild: camisole jeans cardigan runners shoulder_bag; mild: camisole wide_joggers cardigan court_sneakers; mild: off_shoulder jeans court_sneakers earrings
+            mild: off_shoulder wide_trousers loafers tote; mild: tshirt wide_trousers sneakers earrings; mild: cable_knit jeans court_sneakers
+            cold: cable_knit baggy_jeans coat court_sneakers shoulder_bag; cold: knit jeans trench boots scarf; cold: half_zip baggy_jeans puffer boots scarf""",
+    },
+    "stockholm": {
+        "menswear": """
+            hot: tshirt jeans sneakers sunglasses; hot: linen_shirt tailored_shorts court_sneakers; hot: shirt linen_pants loafers sunglasses
+            hot: polo shorts clogs sunglasses; hot: tshirt shorts court_sneakers belt; hot: tshirt jeans clogs; hot: linen_shirt shorts sandals cap watch
+            hot: polo linen_pants sneakers sunglasses
+            mild: cable_knit jeans sneakers cap; mild: shirt jeans jacket sneakers; mild: tshirt jeans overshirt sneakers; mild: half_zip jeans runners watch
+            mild: knit jeans court_sneakers watch; mild: knit_polo pleated_trousers sneakers; mild: hoodie slim_jeans sneakers belt
+            mild: knit chinos sneakers watch; mild: tshirt jeans gilet clogs
+            cold: knit baggy_jeans coat loafers scarf; cold: hoodie slim_jeans gilet sneakers bag; cold: knit jeans work_jacket sneakers scarf cap
+            cold: half_zip jeans coat chelsea scarf""",
+        "womenswear": """
+            hot: tshirt denim_shorts clogs shoulder_bag; hot: tshirt ruffle_mini sneakers; hot: ruffle_blouse denim_mini ballet_flats tote
+            hot: linen_shirt jeans sandals shoulder_bag
+            mild: longsleeve jeans court_sneakers scarf; mild: sweatshirt jeans sneakers shoulder_bag; mild: vneck_knit flared_jeans court_sneakers tote
+            mild: knit flared_jeans sneakers necklace; mild: knit jeans trench court_sneakers scarf; mild: tshirt jeans peacoat court_sneakers tote
+            mild: tshirt baggy_jeans cardigan clogs shoulder_bag
+            cold: hoodie flared_jeans puffer boots scarf; cold: knit denim_mini coat slouch_boots shoulder_bag; cold: off_shoulder baggy_jeans coat boots shoulder_bag
+            cold: turtleneck jeans coat heeled_boots bag; cold: half_zip baggy_jeans puffer boots shoulder_bag scarf""",
+    },
+    "downtown": {
+        "menswear": """
+            hot: tshirt long_denim_shorts high_tops backpack; hot: camp_shirt long_denim_shorts court_sneakers ring
+            hot: camp_shirt baggy_jeans high_tops messenger_bag; hot: oversize_tee wide_trousers high_tops backpack
+            mild: tshirt baggy_jeans high_tops messenger_bag; mild: oversize_tee baggy_jeans court_sneakers ring; mild: sweatshirt jeans high_tops
+            mild: shirt baggy_jeans leather_jacket boots tie; mild: hoodie baggy_jeans leather_jacket sneakers cap; mild: tshirt baggy_jeans leather_jacket boots
+            mild: tshirt baggy_jeans suede_jacket court_sneakers
+            cold: knit baggy_jeans leather_jacket runners; cold: henley jeans leather_jacket boots sunglasses; cold: shirt baggy_jeans leather_jacket boots tie
+            cold: hoodie wide_trousers leather_jacket boots beanie; cold: hoodie baggy_jeans puffer high_tops beanie; cold: turtleneck baggy_jeans coat boots scarf
+            cold: knit wide_trousers coat boots; cold: henley baggy_jeans coat work_boots""",
+        "womenswear": """
+            hot: tshirt denim_shorts high_tops shoulder_bag; hot: henley denim_shorts sneakers belt; hot: lace_cami baggy_jeans high_tops necklace
+            hot: ruffle_blouse denim_shorts high_tops tote; hot: blouse denim_mini high_tops tote necklace; hot: camisole denim_mini court_sneakers shoulder_bag
+            hot: tshirt denim_mini court_sneakers shoulder_bag; hot: blouse denim_mini slouch_boots shoulder_bag wide_belt
+            mild: henley flared_jeans boots shoulder_bag; mild: henley baggy_jeans high_tops necklace; mild: longsleeve baggy_jeans sneakers belt
+            mild: tshirt jeans leather_jacket boots backpack; mild: tank baggy_jeans leather_jacket boots shoulder_bag
+            mild: blouse flared_jeans leather_jacket ballet_flats shoulder_bag; mild: tank baggy_jeans suede_jacket boots shoulder_bag
+            cold: knit denim_mini coat knee_boots tights shoulder_bag; cold: off_shoulder jeans leather_jacket boots necklace
+            cold: zip_hoodie baggy_jeans leather_jacket boots shoulder_bag; cold: cable_knit flared_jeans coat boots shoulder_bag; cold: turtleneck baggy_jeans coat boots belt""",
+    },
+    "vintage": {
+        "menswear": """
+            hot: camp_shirt pleated_trousers loafers watch; hot: polo pleated_trousers loafers belt; hot: camp_shirt jeans high_tops; hot: tshirt jeans boots belt
+            hot: camp_shirt shorts court_sneakers
+            hot: knit_polo pleated_trousers sneakers belt; hot: linen_shirt linen_pants loafers bag; hot: camp_shirt long_denim_shorts court_sneakers crossbody
+            hot: henley cargo loafers cap belt; hot: polo tailored_shorts loafers cap
+            mild: shirt pleated_trousers loafers belt; mild: sweater_vest pleated_trousers loafers tie; mild: sweater_vest pleated_trousers oxfords tie belt
+            mild: tshirt jeans work_jacket sneakers; mild: tshirt trousers denim_jacket boots; mild: shirt baggy_jeans high_tops tie; mild: shirt jeans work_boots cap
+            mild: knit_polo pleated_trousers loafers belt; mild: tshirt jeans suede_jacket court_sneakers
+            cold: shirt flared_jeans blazer loafers tie; cold: shirt baggy_jeans leather_jacket boots belt; cold: knit pleated_trousers peacoat boots scarf
+            cold: turtleneck pleated_trousers peacoat boots cap; cold: sweater_vest pleated_trousers coat oxfords tie; cold: shirt jeans coat work_boots scarf""",
+    },
+    "starboy": {
+        "menswear": """
+            hot: tshirt jeans sneakers sunglasses; hot: tshirt baggy_jeans loafers belt eyeglasses; hot: tshirt wide_trousers loafers belt
+            hot: polo linen_pants sneakers cap; hot: polo athletic_shorts sneakers watch; hot: oversize_tee athletic_shorts sneakers sunglasses
+            mild: knit baggy_jeans sneakers bracelet; mild: half_zip jeans loafers watch; mild: tshirt jeans leather_jacket sneakers belt
+            mild: hoodie baggy_jeans leather_jacket court_sneakers cap; mild: shirt baggy_jeans leather_jacket sneakers tie
+            cold: turtleneck trousers leather_jacket loafers belt; cold: hoodie baggy_jeans leather_jacket court_sneakers cap
+            cold: knit jeans coat loafers belt; cold: hoodie cargo puffer work_boots beanie
+            cold: turtleneck baggy_jeans coat loafers ring; cold: zip_hoodie baggy_jeans puffer high_tops""",
+    },
+    "techwear": {
+        "menswear": """
+            hot: tshirt cargo sneakers watch; hot: oversize_tee cargo runners cap; hot: tshirt shorts runners crossbody
+            hot: oversize_tee shorts court_sneakers; hot: tshirt shorts work_boots cap; hot: camp_shirt shorts runners crossbody; hot: tshirt shorts high_tops
+            mild: oversize_tee cargo work_boots; mild: hoodie cargo runners cap; mild: hoodie cargo chunky_sneakers gloves; mild: tshirt cargo jacket high_tops
+            mild: tshirt joggers windbreaker sneakers; mild: hoodie cargo windbreaker runners cap; mild: zip_hoodie cargo gilet work_boots
+            cold: hoodie joggers windbreaker runners backpack; cold: turtleneck cargo raincoat work_boots; cold: tshirt cargo parka chunky_sneakers
+            cold: hoodie cargo parka work_boots beanie""",
+    },
+    "y2k": {
+        "menswear": """
+            hot: oversize_tee baggy_jeans chunky_sneakers bracelet; hot: camp_shirt baggy_jeans high_tops bracelet; hot: jersey long_denim_shorts chunky_sneakers cap
+            hot: oversize_tee long_denim_shorts court_sneakers watch; hot: jersey long_denim_shorts runners sunglasses belt
+            hot: tank athletic_shorts slides cap; hot: tshirt long_denim_shorts high_tops bracelet; hot: camp_shirt long_denim_shorts loafers
+            mild: oversize_tee baggy_jeans chunky_sneakers ring; mild: oversize_tee baggy_jeans high_tops cap; mild: longsleeve baggy_jeans court_sneakers belt
+            mild: tshirt baggy_jeans sneakers beanie; mild: polo baggy_jeans sneakers ring; mild: sweatshirt baggy_jeans runners cap
+            mild: waistcoat baggy_jeans high_tops tie; mild: zip_hoodie baggy_jeans chunky_sneakers belt; mild: tshirt baggy_jeans track_jacket chunky_sneakers
+            cold: tshirt baggy_jeans leather_jacket chunky_sneakers cap; cold: shirt baggy_jeans leather_jacket sneakers tie
+            cold: henley jeans leather_jacket boots sunglasses; cold: zip_hoodie baggy_jeans puffer chunky_sneakers beanie
+            cold: longsleeve baggy_jeans puffer court_sneakers cap; cold: sweatshirt wide_joggers puffer runners beanie""",
+    },
+    "elegant": {
+        "menswear": """
+            hot: shirt pleated_trousers loafers belt watch; hot: polo linen_pants loafers watch; hot: tshirt pleated_trousers loafers belt
+            mild: shirt pleated_trousers leather_jacket oxfords belt; mild: knit_polo pleated_trousers loafers belt; mild: vneck_knit pleated_trousers loafers tie belt
+            mild: knit pleated_trousers loafers watch; mild: half_zip pleated_trousers loafers tie; mild: waistcoat trousers oxfords watch
+            mild: shirt pleated_trousers db_blazer loafers tie; mild: knit_polo wide_trousers sneakers belt
+            hot: polo pleated_trousers sneakers watch
+            cold: turtleneck pleated_trousers coat loafers belt
+            hot: knit_polo pleated_trousers loafers watch; hot: linen_shirt pleated_trousers sneakers watch; hot: shirt linen_pants sneakers sunglasses
+            cold: turtleneck pleated_trousers coat chelsea belt; cold: turtleneck trousers coat oxfords bag; cold: shirt trousers coat oxfords tie
+            cold: shirt pleated_trousers leather_jacket loafers tie; cold: half_zip trousers suede_jacket loafers belt; cold: turtleneck trousers coat chelsea belt""",
+    },
+    "coastal": {
+        "womenswear": """
+            hot: linen_shirt linen_pants sandals straw_bag; hot: tank linen_pants sandals straw_bag; hot: shirt_dress sandals straw_bag
+            hot: tshirt wide_trousers sandals belt; hot: linen_shirt linen_pants sandals clutch; hot: waistcoat linen_pants sandals; hot: maxi_dress mules straw_bag
+            hot: linen_shirt tailored_shorts espadrilles straw_bag
+            hot: tank maxi_skirt sandals bag
+            mild: knit jeans loafers straw_bag; mild: longsleeve linen_pants loafers belt straw_bag; mild: vneck_knit jeans loafers
+            mild: shirt wide_trousers loafers tote; mild: tshirt wide_trousers jacket sneakers shoulder_bag; mild: cable_knit wide_trousers loafers belt shoulder_bag
+            mild: cable_knit jeans clogs tote; mild: tshirt wide_trousers blazer loafers tote
+            cold: turtleneck wide_trousers peacoat sneakers; cold: turtleneck trousers coat boots scarf belt; cold: knit wide_trousers coat loafers beanie bag
+            cold: half_zip chinos jacket sneakers cap tote; cold: cable_knit wide_trousers coat sneakers tote""",
+    },
+    "tomboy_chic": {
+        "womenswear": """
+            hot: tshirt pleated_trousers loafers belt; hot: tank cargo sneakers cap; hot: tank baggy_jeans loafers belt; hot: shirt tailored_shorts loafers tie
+            mild: shirt pleated_trousers loafers belt; mild: vneck_knit wide_trousers loafers tie; mild: knit baggy_jeans sneakers bag
+            mild: shirt baggy_jeans chunky_sneakers tie; mild: tshirt baggy_jeans blazer sneakers belt; mild: tshirt jeans denim_jacket sneakers
+            mild: sweatshirt wide_trousers sneakers tote; mild: tshirt baggy_jeans track_jacket sneakers; mild: half_zip wide_trousers sneakers shoulder_bag
+            mild: sweater_vest wide_trousers sneakers belt tote; mild: tank cargo leather_jacket chunky_sneakers cap
+            cold: turtleneck pleated_trousers leather_jacket boots belt; cold: turtleneck baggy_jeans leather_jacket loafers
+            cold: turtleneck wide_trousers coat loafers bag; cold: sweater_vest wide_trousers coat work_boots shoulder_bag""",
+    },
+    "boho_chic": {
+        "womenswear": """
+            hot: linen_shirt linen_pants sandals necklace; hot: blouse maxi_skirt sandals straw_bag; hot: camisole linen_pants sandals straw_bag
+            hot: off_shoulder ruffle_skirt sandals straw_bag; hot: off_shoulder linen_pants sandals wide_belt; hot: tank jeans sandals belt
+            hot: ruffle_blouse maxi_skirt sandals straw_bag
+            mild: ruffle_blouse flared_jeans boots wide_belt; mild: blouse flared_jeans clogs wide_belt; mild: ruffle_blouse ruffle_skirt knee_boots wide_belt bag
+            mild: knit ruffle_skirt slouch_boots wide_belt; mild: maxi_dress leather_jacket slouch_boots; mild: longsleeve maxi_skirt suede_fringe boots necklace
+            mild: tank flared_jeans suede_jacket boots necklace
+            cold: turtleneck ruffle_skirt coat boots wide_belt; cold: knit maxi_skirt coat slouch_boots scarf; cold: turtleneck ruffle_skirt leather_jacket work_boots
+            cold: knit maxi_skirt suede_jacket slouch_boots scarf; cold: knit flared_jeans coat boots crossbody""",
+    },
+    "chic": {
+        "womenswear": """
+            hot: shirt tailored_shorts sandals belt; hot: tank wide_trousers sandals shoulder_bag; hot: camisole maxi_skirt sandals; hot: tank maxi_skirt sandals belt
+            hot: tshirt wide_trousers sandals tote; hot: polo wide_trousers sneakers bag; hot: high_neck_tank maxi_skirt kitten_heels bag
+            mild: longsleeve wide_trousers trench ballet_flats bag; mild: longsleeve jeans ballet_flats tote; mild: turtleneck jeans trench heels bag
+            mild: tank pleated_skirt cardigan ballet_flats bag; mild: knit maxi_skirt kitten_heels beret bag; mild: shirt baggy_jeans loafers shoulder_bag
+            mild: tshirt jeans blazer loafers belt; mild: longsleeve wide_trousers kitten_heels silk_scarf bag; mild: blouse maxi_skirt heels beret
+            cold: turtleneck wide_trousers coat loafers bag; cold: knit pencil_skirt coat knee_boots tights; cold: turtleneck mini_skirt coat knee_boots tights
+            cold: longsleeve jeans coat heeled_boots scarf""",
+    },
+    "mob_wife": {
+        "womenswear": """
+            hot: tank wide_trousers heels wide_belt; hot: lace_cami maxi_skirt heels clutch; hot: camisole pencil_skirt heels sunglasses
+            hot: high_neck_tank maxi_skirt mules bag; hot: mini_dress heels silk_scarf bag; hot: slip_dress heels earrings
+            mild: mini_dress blazer heels belt; mild: turtleneck wide_trousers blazer heels belt; mild: blouse mini_skirt heels tights earrings
+            mild: bodysuit wide_trousers leather_jacket heels sunglasses; mild: blouse slim_jeans leather_jacket heels bag; mild: tank pencil_skirt leather_jacket heels
+            cold: mini_dress fur_coat knee_boots tights sunglasses; cold: turtleneck slim_jeans fur_coat heeled_boots bag
+            cold: turtleneck pencil_skirt fur_coat knee_boots gloves; cold: turtleneck wide_trousers fur_coat heeled_boots belt
+            cold: turtleneck mini_skirt leather_jacket knee_boots tights; cold: slip_dress fur_coat knee_boots gloves bag""",
+    },
+    "frugal_chic": {
+        "womenswear": """
+            hot: linen_shirt maxi_skirt sandals belt straw_bag; hot: tshirt pleated_trousers sneakers; hot: high_neck_tank wide_trousers sneakers belt
+            hot: shirt linen_pants sandals tote; hot: tshirt linen_pants sandals belt
+            mild: knit chinos loafers belt; mild: tshirt jeans blazer loafers belt bag; mild: camisole wide_trousers blazer sneakers belt
+            mild: tshirt wide_trousers cardigan sneakers bag; mild: tshirt jeans cardigan ballet_flats tote; mild: longsleeve pleated_trousers loafers bag
+            mild: shirt wide_trousers court_sneakers bag; mild: sweater_vest trousers boots silk_scarf shoulder_bag; mild: vneck_knit wide_trousers loafers belt
+            cold: turtleneck wide_trousers coat loafers bag; cold: knit jeans suede_jacket court_sneakers scarf; cold: knit wide_trousers coat boots bag
+            cold: turtleneck jeans coat boots scarf""",
+    },
+    "romantic": {
+        "womenswear": """
+            hot: blouse maxi_skirt kitten_heels bag; hot: camisole ruffle_skirt sandals straw_bag; hot: ruffle_dress sandals straw_bag
+            hot: off_shoulder jeans sandals clutch; hot: lace_cami maxi_skirt sandals necklace; hot: camisole ruffle_mini ballet_flats
+            mild: camisole pleated_skirt cardigan ballet_flats bag; mild: ruffle_blouse maxi_skirt boots belt; mild: blouse mini_skirt ballet_flats bag
+            mild: ruffle_blouse jeans kitten_heels necklace; mild: knit maxi_skirt kitten_heels bag; mild: lace_cami jeans cardigan ballet_flats
+            mild: ruffle_blouse wide_trousers kitten_heels bag; mild: lace_cami ruffle_skirt cardigan knee_boots necklace
+            cold: turtleneck maxi_skirt coat boots scarf; cold: cable_knit ruffle_skirt coat knee_boots; cold: knit pleated_skirt coat boots scarf bag
+            cold: turtleneck wide_trousers coat boots bag; cold: turtleneck mini_skirt coat knee_boots tights scarf; cold: knit jeans coat boots bag""",
+    },
+    "dark_academia": {
+        "womenswear": """
+            hot: polo tailored_shorts loafers belt; hot: shirt tailored_shorts loafers bag; hot: tank wide_trousers loafers belt; hot: tshirt wide_trousers oxfords messenger_bag
+            hot: waistcoat tailored_shorts loafers silk_scarf; hot: blouse maxi_skirt oxfords
+            mild: turtleneck pleated_trousers boots belt; mild: turtleneck maxi_skirt cardigan boots shoulder_bag; mild: shirt wide_trousers blazer boots belt
+            mild: sweater_vest baggy_jeans loafers messenger_bag; mild: vneck_knit wide_trousers loafers tie belt; mild: ruffle_blouse maxi_skirt boots bag
+            mild: waistcoat pleated_skirt loafers tie tights; mild: knit pleated_trousers loafers belt; mild: sweater_vest pleated_trousers oxfords eyeglasses
+            cold: turtleneck wide_trousers coat boots scarf; cold: turtleneck maxi_skirt coat boots bag; cold: vneck_knit pleated_trousers coat loafers scarf
+            cold: waistcoat wide_trousers coat oxfords tie; cold: cable_knit pleated_skirt coat knee_boots beret; cold: turtleneck mini_skirt blazer knee_boots tights""",
     },
 }
 

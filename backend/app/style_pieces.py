@@ -426,6 +426,215 @@ LATER_PIECES: dict[str, dict[str, list[P]]] = {
     },
 }
 
+# What the outfits of the sixteen newer styles wear beyond their first lists (see style_looks.py): one shared name per type.
+_COMMON: dict[str, tuple[str, str, str]] = {
+    "slides": ("Rubber slides", "Kauçuk terlik", "hot"),
+    "shorts": ("Loose shorts", "Rahat şort", "hot"),
+    "bracelet": ("Slim bracelet", "İnce bileklik", ""),
+    "crop_tee": ("Cropped tee", "Kısa tişört", "f"),
+    "athletic_shorts": ("Woven sport shorts", "Dokuma spor şort", "hot"),
+    "backpack": ("Roomy backpack", "Geniş sırt çantası", ""),
+    "bag": ("Structured leather bag", "Formlu deri çanta", ""),
+    "baggy_jeans": ("Loose washed jeans", "Yıkanmış bol jean", ""),
+    "ballet_flats": ("Soft ballet flats", "Yumuşak babet", "f"),
+    "beanie": ("Ribbed beanie", "Fitilli bere", "cold"),
+    "belt": ("Slim leather belt", "İnce deri kemer", ""),
+    "beret": ("Wool beret", "Yün Fransız beresi", "f"),
+    "blazer": ("Relaxed blazer", "Rahat kesim blazer", ""),
+    "blouse": ("Fluid blouse", "Dökümlü bluz", "f"),
+    "boots": ("Leather ankle boots", "Deri bot", "cold"),
+    "cable_knit": ("Cable-knit jumper", "Saç örgülü kazak", "cold"),
+    "camisole": ("Fine-strap camisole", "İnce askılı üst", "f"),
+    "camp_shirt": ("Camp-collar shirt", "Apaş yaka gömlek", ""),
+    "cap": ("Washed cotton cap", "Yıkanmış pamuklu şapka", ""),
+    "cardigan": ("Short fine cardigan", "Kısa ince hırka", ""),
+    "cargo": ("Loose cargo trousers", "Bol kargo pantolon", ""),
+    "chinos": ("Straight chinos", "Düz kesim chino", ""),
+    "chunky_sneakers": ("Thick-sole sneakers", "Kalın tabanlı spor ayakkabı", ""),
+    "clogs": ("Suede clogs", "Süet sabo", ""),
+    "clutch": ("Leather clutch", "Deri el çantası", "f"),
+    "coat": ("Long wool coat", "Uzun yün kaban", "cold"),
+    "court_sneakers": ("Slim retro sneakers", "İnce retro sneaker", ""),
+    "crossbody": ("Small crossbody", "Küçük çapraz çanta", ""),
+    "denim_jacket": ("Washed denim jacket", "Yıkanmış kot ceket", ""),
+    "denim_mini": ("Denim mini skirt", "Kot mini etek", "f"),
+    "denim_shorts": ("Denim shorts", "Kot şort", "f hot"),
+    "eyeglasses": ("Thin metal glasses", "İnce metal gözlük", ""),
+    "flared_jeans": ("Low flared jeans", "Düşük bel İspanyol paça jean", ""),
+    "gilet": ("Padded vest", "Şişme yelek", "cold"),
+    "gloves": ("Leather gloves", "Deri eldiven", "cold"),
+    "half_zip": ("Ribbed half-zip knit", "Fitilli yarım fermuarlı triko", ""),
+    "heeled_boots": ("Pointed ankle boots", "Sivri burunlu topuklu bot", "f cold"),
+    "heels": ("Pointed heels", "Sivri burunlu topuklu", "f"),
+    "henley": ("Ribbed henley", "Fitilli düğmeli yaka üst", ""),
+    "high_neck_tank": ("Fine high-neck shell", "İnce dik yakalı kolsuz üst", "f"),
+    "high_tops": ("Canvas high-tops", "Kanvas bilekli sneaker", ""),
+    "hoodie": ("Heavy cotton hoodie", "Kalın pamuklu kapüşonlu", ""),
+    "jacket": ("Short clean jacket", "Kısa sade ceket", ""),
+    "jeans": ("Straight washed jeans", "Yıkanmış düz jean", ""),
+    "knee_boots": ("Leather knee boots", "Diz boyu deri çizme", "f cold"),
+    "knit": ("Soft crewneck knit", "Yumuşak bisiklet yaka triko", "cold"),
+    "knit_polo": ("Long-sleeve knit polo", "Uzun kollu triko polo", ""),
+    "leather_jacket": ("Short leather jacket", "Kısa deri ceket", ""),
+    "linen_pants": ("Straight linen trousers", "Düz kesim keten pantolon", "hot"),
+    "linen_shirt": ("Washed linen shirt", "Yıkanmış keten gömlek", "hot"),
+    "loafers": ("Leather loafers", "Deri loafer", ""),
+    "long_denim_shorts": ("Long denim shorts", "Uzun kot şort", "hot"),
+    "longsleeve": ("Fitted long-sleeve tee", "Vücuda oturan uzun kollu", ""),
+    "maxi_skirt": ("Flowing maxi skirt", "Dökümlü uzun etek", "f"),
+    "messenger_bag": ("Worn messenger bag", "Yıpranmış postacı çantası", ""),
+    "mini_skirt": ("Wool mini skirt", "Yün mini etek", "f"),
+    "mules": ("Pointed mules", "Sivri burunlu mule", "f"),
+    "necklace": ("Layered necklace", "Katmanlı kolye", "f"),
+    "off_shoulder": ("Off-shoulder knit", "Omuzları açık triko", "f"),
+    "overshirt": ("Cotton overshirt", "Pamuklu gömlek ceket", ""),
+    "oversize_tee": ("Oversized heavy tee", "Kalın kumaş bol tişört", ""),
+    "oxfords": ("Polished oxfords", "Cilalı oxford ayakkabı", ""),
+    "peacoat": ("Wool peacoat", "Yün denizci kabanı", "cold"),
+    "pleated_skirt": ("Pleated midi skirt", "Pileli midi etek", "f"),
+    "pleated_trousers": ("High-waist pleated trousers", "Yüksek bel pileli pantolon", ""),
+    "polo": ("Fine knit polo", "İnce triko polo", ""),
+    "puffer": ("Short puffer", "Kısa şişme mont", "cold"),
+    "ring": ("Silver ring", "Gümüş yüzük", ""),
+    "ruffle_blouse": ("Soft ruffled blouse", "Yumuşak fırfırlı bluz", "f"),
+    "ruffle_mini": ("Ruffled mini skirt", "Fırfırlı mini etek", "f"),
+    "runners": ("Retro runners", "Retro koşu ayakkabısı", ""),
+    "sandals": ("Leather sandals", "Deri sandalet", "hot"),
+    "scarf": ("Soft wool scarf", "Yumuşak yün atkı", "cold"),
+    "shirt": ("Crisp cotton shirt", "Pamuklu gömlek", ""),
+    "shoulder_bag": ("Soft shoulder bag", "Yumuşak omuz çantası", "f"),
+    "silk_scarf": ("Silk scarf", "İpek fular", "f"),
+    "slim_jeans": ("Slim jeans", "Dar kesim jean", ""),
+    "slip_dress": ("Satin slip dress", "Saten askılı elbise", "f"),
+    "slouch_boots": ("Suede slouch boots", "Süet körüklü çizme", "f cold"),
+    "sneakers": ("Low leather sneakers", "Alçak deri sneaker", ""),
+    "straw_bag": ("Straw basket bag", "Hasır sepet çanta", "f hot"),
+    "suede_jacket": ("Short suede jacket", "Kısa süet ceket", ""),
+    "sunglasses": ("Slim sunglasses", "İnce güneş gözlüğü", ""),
+    "sweater_vest": ("Fine sweater vest", "İnce süveter", ""),
+    "sweatshirt": ("Washed sweatshirt", "Yıkanmış sweatshirt", ""),
+    "tailored_shorts": ("Pleated tailored shorts", "Pileli kumaş şort", "hot"),
+    "tank": ("Ribbed tank", "Fitilli atlet", "hot"),
+    "tie": ("Slim tie", "İnce kravat", ""),
+    "tights": ("Fine tights", "İnce külotlu çorap", "f cold"),
+    "tote": ("Soft leather tote", "Yumuşak deri büyük çanta", ""),
+    "track_jacket": ("Track jacket", "Eşofman üstü ceket", ""),
+    "trousers": ("Straight trousers", "Düz kesim kumaş pantolon", ""),
+    "tshirt": ("Plain cotton tee", "Düz pamuklu tişört", ""),
+    "turtleneck": ("Fine ribbed turtleneck", "İnce fitilli balıkçı yaka", "cold"),
+    "vneck_knit": ("Fine V-neck knit", "İnce V yaka triko", ""),
+    "waistcoat": ("Tailored waistcoat", "Kesimli yelek", ""),
+    "watch": ("Slim watch", "İnce saat", ""),
+    "wide_belt": ("Wide leather belt", "Kalın deri kemer", "f"),
+    "wide_joggers": ("Wide sweat trousers", "Bol eşofman altı", ""),
+    "wide_trousers": ("Fluid wide trousers", "Dökümlü bol pantolon", ""),
+    "windbreaker": ("Hooded windbreaker", "Kapüşonlu rüzgârlık", ""),
+    "work_boots": ("Lace-up work boots", "Bağcıklı iş botu", ""),
+    "work_jacket": ("Canvas work jacket", "Kanvas iş ceketi", ""),
+    "zip_hoodie": ("Zip hoodie", "Fermuarlı kapüşonlu", ""),
+}
+_WORN = {
+    "clean": """
+        top: polo linen_shirt oversize_tee henley knit_polo vneck_knit camisole crop_tee longsleeve off_shoulder cable_knit
+        bottom: pleated_trousers chinos linen_pants wide_trousers baggy_jeans wide_joggers denim_mini ruffle_mini denim_shorts
+        outer: jacket leather_jacket cardigan puffer
+        shoes: runners court_sneakers sandals boots
+        accessory: belt sunglasses eyeglasses crossbody cap bracelet necklace scarf""",
+    "stockholm": """
+        top: linen_shirt polo cable_knit half_zip knit_polo hoodie ruffle_blouse longsleeve sweatshirt vneck_knit off_shoulder
+        bottom: linen_pants shorts pleated_trousers slim_jeans chinos baggy_jeans denim_shorts ruffle_mini denim_mini flared_jeans
+        outer: jacket overshirt gilet work_jacket peacoat cardigan puffer
+        shoes: sandals runners boots slouch_boots heeled_boots
+        accessory: belt cap watch bag tote necklace""",
+    "downtown": """
+        top: camp_shirt oversize_tee sweatshirt shirt hoodie knit henley ruffle_blouse blouse camisole longsleeve off_shoulder zip_hoodie cable_knit
+        bottom: long_denim_shorts denim_shorts denim_mini flared_jeans
+        outer: suede_jacket puffer
+        shoes: high_tops court_sneakers boots runners work_boots slouch_boots ballet_flats
+        accessory: backpack messenger_bag tie cap beanie scarf necklace tote wide_belt tights""",
+    "vintage": """
+        top: tshirt linen_shirt shirt knit turtleneck
+        bottom: linen_pants long_denim_shorts cargo tailored_shorts trousers baggy_jeans
+        outer: blazer coat
+        shoes: high_tops boots sneakers oxfords
+        accessory: bag crossbody cap tie scarf""",
+    "starboy": """
+        top: polo knit half_zip hoodie shirt turtleneck
+        bottom: jeans wide_trousers linen_pants athletic_shorts trousers
+        outer: coat
+        shoes: sneakers loafers court_sneakers
+        accessory: belt eyeglasses cap watch tie""",
+    "techwear": """
+        top: oversize_tee camp_shirt hoodie
+        outer: jacket windbreaker
+        shoes: sneakers court_sneakers chunky_sneakers
+        accessory: watch crossbody beanie""",
+    "y2k": """
+        top: camp_shirt tank tshirt longsleeve polo sweatshirt waistcoat shirt henley
+        bottom: athletic_shorts jeans
+        outer: leather_jacket
+        shoes: high_tops court_sneakers slides loafers sneakers boots
+        accessory: watch belt ring beanie tie""",
+    "elegant": """
+        top: tshirt knit_polo vneck_knit knit half_zip linen_shirt
+        bottom: wide_trousers
+        outer: leather_jacket suede_jacket
+        shoes: sneakers
+        accessory: sunglasses bag""",
+    "coastal": """
+        top: tank waistcoat knit longsleeve vneck_knit shirt turtleneck half_zip
+        bottom: wide_trousers trousers chinos
+        outer: jacket blazer peacoat
+        shoes: mules clogs boots
+        accessory: belt clutch bag shoulder_bag scarf beanie cap""",
+    "tomboy_chic": """
+        top: tshirt tank knit sweatshirt half_zip sweater_vest turtleneck
+        bottom: pleated_trousers cargo jeans
+        outer: blazer denim_jacket track_jacket leather_jacket
+        shoes: chunky_sneakers boots work_boots
+        accessory: bag shoulder_bag""",
+    "boho_chic": """
+        top: blouse camisole tank longsleeve turtleneck
+        bottom: jeans
+        outer: leather_jacket suede_jacket
+        shoes: clogs knee_boots work_boots
+        accessory: straw_bag belt bag scarf""",
+    "chic": """
+        top: tank camisole polo longsleeve turtleneck
+        bottom: tailored_shorts wide_trousers maxi_skirt pleated_skirt baggy_jeans
+        outer: cardigan
+        shoes: sandals sneakers heels
+        accessory: belt tote bag beret tights scarf""",
+    "mob_wife": """
+        top: tank camisole high_neck_tank
+        bottom: wide_trousers maxi_skirt
+        one_piece: slip_dress
+        shoes: mules heeled_boots
+        accessory: wide_belt clutch bag silk_scarf belt gloves""",
+    "frugal_chic": """
+        top: linen_shirt high_neck_tank knit camisole sweater_vest turtleneck
+        bottom: maxi_skirt pleated_trousers wide_trousers linen_pants
+        outer: suede_jacket
+        shoes: sandals court_sneakers
+        accessory: straw_bag bag shoulder_bag scarf""",
+    "romantic": """
+        top: blouse camisole off_shoulder turtleneck cable_knit
+        bottom: maxi_skirt mini_skirt wide_trousers
+        shoes: sandals knee_boots
+        accessory: bag straw_bag belt scarf tights""",
+    "dark_academia": """
+        top: polo tank tshirt waistcoat blouse vneck_knit ruffle_blouse knit
+        bottom: tailored_shorts wide_trousers maxi_skirt baggy_jeans mini_skirt
+        outer: cardigan
+        shoes: boots knee_boots
+        accessory: belt bag silk_scarf shoulder_bag tie scarf""",
+}
+WORN_PIECES: dict[str, dict[str, list[P]]] = {
+    style: {slot.strip(): [(t, *_COMMON[t]) for t in types.split()]
+            for slot, types in (line.split(":") for line in text.strip().splitlines())}
+    for style, text in _WORN.items()
+}
+
 STYLE_WORDS_MORE = {
     "tr": {"clean": "temiz ve bakımlı", "stockholm": "İskandinav", "downtown": "şehirli", "vintage": "vintage", "starboy": "starboy",
            "techwear": "teknik", "y2k": "2000'ler", "elegant": "şık", "coastal": "sahil", "tomboy_chic": "maskülen şık",

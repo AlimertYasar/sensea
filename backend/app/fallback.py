@@ -15,7 +15,7 @@ from .catalog import EMOTIONS, MENSWEAR_BLOCK
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
 from . import patterns, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
-from .style_pieces import LATER_PIECES, MORE_PIECES, STYLE_WORDS_MORE, WIDER_PIECES
+from .style_pieces import LATER_PIECES, MORE_PIECES, STYLE_WORDS_MORE, WIDER_PIECES, WORN_PIECES
 from .postprocess import filter_palette, finalize, swap_candidates
 from .wardrobe_first import recency_penalty, type_ok
 from .schemas import Outfit, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -206,7 +206,7 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
 }
 
 WARDROBE.update(MORE_PIECES)
-for _style, _slots in [*WIDER_PIECES.items(), *LATER_PIECES.items()]:
+for _style, _slots in [*WIDER_PIECES.items(), *LATER_PIECES.items(), *WORN_PIECES.items()]:
     for _slot, _pieces in _slots.items():
         WARDROBE[_style][_slot] += _pieces
 

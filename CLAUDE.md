@@ -215,9 +215,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Bölüme özel stiller: erkek 14, kadın 17 stil görür (`stylesFor`).
   - "Etek önerme" bütün etek türlerini kapsar; Ayarlar'daki liste temel türleri gösterir.
   - Testler `backend/tests/test_garment_types.py`, `mobile/tests/garmentTypes.test.mjs`.
-- **Stil başına örnek kombinler (`style_looks.py`; parça listeleri `style_pieces.py` `WIDER_PIECES`):**
-  - Altı eski stilin (spor, old money, klasik, minimal, sokak, günlük) listesi inceydi: 18°C'de spor 4 kombin çıkarıyordu. Pinterest'te yaklaşık 540 kombin incelendi (27 Aralık 2026, sahibinin isteği); sadece hangi parçaların birlikte giyildiği yazıldı, görsel, kişi ya da marka alınmadı.
-  - Her istekte havaya, bölüme, etkinliğe ve elenen türlere uyan en çok 4 örnek rastgele seçilip prompt'a girer; örneği olmayan stil kendi listesinden rastgele parçalar gösterir. Gardırop modunda girmez.
+- **Stil başına örnek kombinler (`style_looks.py`; parça listeleri `style_pieces.py`):**
+  - 22 stilin hepsinde örnek kombin var (568; 27 Aralık 2026, sahibinin isteği). Pinterest'te yaklaşık 1.200 kombin incelendi; sadece hangi parçaların birlikte giyildiği yazıldı, görsel, kişi ya da marka alınmadı. Bölüme özel stillerde yalnız o bölümün örnekleri bulunur.
+  - Hedef genç ve orta yaş (sahibinin kararı, 27 Aralık 2026): örnek ararken yaş belirten kelime (grandmother, elder, young) yazma, yaşlı birinin üstündeki kombini alma.
+  - Parça listeleri: `WIDER_PIECES` (altı eski stil), `WORN_PIECES` (16 yeni stil; türün adı ortak `_COMMON` listesinden, stil başına sadece tür yazılır).
+  - Her mevsimde, 5°C altında bile (yalnız kaban ya da şişme montlu örnekler kalır), en az 2 örnek uymalı; test bunu denetler.
+  - Her istekte havaya, bölüme, etkinliğe ve elenen türlere uyan en çok 4 örnek rastgele seçilip prompt'a girer; hiçbiri uymuyorsa stilin kendi listesinden rastgele parçalar gösterilir. Gardırop modunda girmez.
   - Pinterest'te sık görülüp uygulamada olmayan 16 parça ayrıca çekildi (27 Aralık 2026, sahibinin onayıyla, `flux31`): `LATER_PIECES`. Çekimde o iş için onaylanan tutarı `--budget` ile ver.
   - Bir örnekte geçen her tür o stilin parça listesinde de olmalı. Testler `backend/tests/test_style_looks.py`.
 - **Stilin renk düzeni (`style_colors.py`, sahibinin isteği, 27 Aralık 2026: "kombinler zipteki gibi uyumlu renklerden oluşsun"):**

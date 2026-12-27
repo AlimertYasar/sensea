@@ -1,4 +1,4 @@
-"""Example looks per style for the stylist, and the widened piece lists of the six oldest styles."""
+"""Example looks per style for the stylist, and the widened piece lists."""
 
 import random
 
@@ -10,7 +10,7 @@ from app.llm import _user_prompt
 from app.schemas import RecommendRequest
 from app.wardrobe_first import type_ok
 
-OLD = list(style_looks.LOOKS)
+STYLES = list(style_looks.LOOKS)
 
 
 def req(style="sporty", fit="menswear", temp=18, **kw):
@@ -23,7 +23,7 @@ def shown(line: str) -> list[list[str]]:
     return [x.split(": ")[1].split(" + ") for x in looks.split("; ")]
 
 
-@pytest.mark.parametrize("style", OLD)
+@pytest.mark.parametrize("style", STYLES)
 def test_every_look_uses_the_styles_own_pieces(style):
     pools = {p[0]: p[3] for slot in fallback.WARDROBE[style].values() for p in slot}
     for fit, looks in style_looks.LOOKS[style].items():
@@ -36,7 +36,7 @@ def test_every_look_uses_the_styles_own_pieces(style):
                 assert not set(types) & MENSWEAR_BLOCK and not any("f" in pools[t].split() for t in types), types
 
 
-@pytest.mark.parametrize("style", OLD)
+@pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize("fit", ["menswear", "womenswear"])
 @pytest.mark.parametrize("temp", [2, 10, 18, 28])
 def test_looks_fit_the_day(style, fit, temp):
@@ -47,9 +47,23 @@ def test_looks_fit_the_day(style, fit, temp):
         assert all(type_ok(t, r) for look in shown(line) for t in look)
 
 
-def test_old_styles_are_no_longer_thin():
-    for style in OLD:
-        for fit in ("menswear", "womenswear"):
+def test_every_style_has_looks():
+    assert set(STYLES) == set(fallback.WARDROBE)
+
+
+@pytest.mark.parametrize("style", STYLES)
+@pytest.mark.parametrize("temp", [2, 10, 18, 28])
+def test_each_season_has_a_choice_of_looks(style, temp):
+    """Below 6 degrees only the looks with a real coat stay."""
+    for fit, looks in style_looks.LOOKS[style].items():
+        r = req(style, fit, temp)
+        ok, now = style_looks._usable(r), style_looks.season(r.weather)
+        assert sum(when == now and all(map(ok, types)) for when, types in looks) >= 2, (style, fit, temp)
+
+
+def test_no_style_is_thin():
+    for style in STYLES:
+        for fit in style_looks.LOOKS[style]:
             r = req(style, fit)
             n = {s: len({p[0] for p in pool if fallback._allowed(p, r) and type_ok(p[0], r)}) for s, pool in fallback.WARDROBE[style].items()}
             assert n["top"] * n["bottom"] * n["shoes"] >= 40, (style, fit, n)
