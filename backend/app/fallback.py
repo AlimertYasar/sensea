@@ -13,7 +13,7 @@ import uuid
 
 from .catalog import EMOTIONS
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
-from . import style_colors, taste
+from . import patterns, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
 from .style_pieces import MORE_PIECES, STYLE_WORDS_MORE
 from .postprocess import filter_palette, finalize, swap_candidates
@@ -378,6 +378,11 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         add("outer", pal[1], optional=not cold and "outer" not in anchors)
     add("shoes", pal[3] if idx == 0 else pal[4])
     add("accessory", pal[2], optional="accessory" not in anchors)
+
+    can = [(i, p) for i in items if not i.get("wardrobe_id") for p in patterns.TYPES if patterns.allowed(p, i["type"], req)]
+    if can and rng.random() < 0.3:  # now and then a patterned piece
+        piece, pattern = rng.choice(can)
+        piece["pattern"] = pattern
 
     t = TEXT[lang]
     return {

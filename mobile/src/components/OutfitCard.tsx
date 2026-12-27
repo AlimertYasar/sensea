@@ -24,7 +24,7 @@ export const MiniBoard = memo(function MiniBoard({ outfit, size, height }: { out
         max={4}
         width={size * 0.94}
         height={height - size * 0.04}
-        piece={(it, s) => <Garment type={it.type} color={it.color_hex} size={s} tight />}
+        piece={(it, s) => <Garment type={it.type} color={it.color_hex} pattern={it.pattern} size={s} tight />}
       />
     </View>
   );

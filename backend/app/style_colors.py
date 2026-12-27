@@ -193,7 +193,7 @@ def base_colour(way: Way, slot: str, gtype: str) -> str:
 def _carrier(items: list[OutfitItem], way: Way, palette: list[str], second: bool) -> int | None:
     """The suggested piece that wears the feeling's colour: the model's own choice first, else the best place for it."""
     order = {s: n for n, s in enumerate(ACCENT_ORDER[second])}
-    free = [n for n, i in enumerate(items) if not i.wardrobe_id and i.type not in METAL_TYPES | DENIM_TYPES | NATURAL_TYPES]
+    free = [n for n, i in enumerate(items) if not i.wardrobe_id and i.type not in METAL_TYPES | DENIM_TYPES | NATURAL_TYPES and i.pattern != "leopard"]
     free.sort(key=lambda n: order.get(items[n].slot, 9))
     chosen = [n for n in free if carries_emotion(items[n].color_hex, palette)
               and delta_e(items[n].color_hex, way.of(items[n].slot)) > KEPT]
@@ -207,7 +207,7 @@ def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str]
     star = None if owned_carries or not lead else _carrier(items, way, palette, second)
     out = []
     for n, it in enumerate(items):
-        if it.wardrobe_id:
+        if it.wardrobe_id or it.pattern == "leopard":  # leopard keeps its own colours
             out.append(it)
             continue
         if n == star:

@@ -56,6 +56,7 @@ export function styleRequest(profile: Profile, today?: Style | null) {
     styles: today ? [today] : profile.styles,
     ...(!today && profile.styleWeights ? { style_weights: profile.styleWeights } : {}),
     ...(top || bottom ? { fit_pref: { top, bottom } } : {}),
+    patterns: true, // this app can draw them (lib/garmentPatterns.ts)
     ...(ALL_TYPES ? { all_types: true } : {}),
   };
 }

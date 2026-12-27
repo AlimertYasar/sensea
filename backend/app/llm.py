@@ -15,7 +15,7 @@ from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STY
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, images, style_colors, taste, weather_rules
+from . import garment_color, images, patterns, style_colors, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -94,6 +94,8 @@ _ITEM_SCHEMA = {
         "name": {"type": "string", "description": "Specific piece, e.g. 'Oversized linen shirt'. Max 40 chars."},
         "color_hex": {"type": "string", "description": "#RRGGBB"},
         "color_name": {"type": "string", "description": "Evocative colour name, max 20 chars."},
+        "pattern": {"type": ["string", "null"], "enum": ["pinstripe", "tartan", "dots", "leopard", None],
+                    "description": "null (plain) unless the request's Patterns line allows one"},
     },
     "required": ["slot", "type", "name", "color_hex", "color_name"],
 }
@@ -332,6 +334,8 @@ def _user_prompt(req: RecommendRequest) -> str:
     if taste.prompt_lines(req):
         parts.append("\n".join(taste.prompt_lines(req)))
     parts.append("\n".join(style_colors.prompt_lines(style_colors.ways_for(req, [[], []]))))
+    if patterns.prompt_line(req):
+        parts.append(patterns.prompt_line(req))
     rules = weather_prompt(req)
     if rules:
         parts.append(f"Weather rules: {rules}")
@@ -512,6 +516,9 @@ async def swap_with_llm(req) -> dict:
         f"Then rewrite the outfit's 'why_colors', 'why_pieces' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]
     lines += taste.prompt_lines(req)
+    can = [p for p in patterns.TYPES if any(patterns.allowed(p, t, req) for t in allowed)]
+    if can and not any(i.pattern for j, i in enumerate(req.outfit.items) if j != req.index):
+        lines.append(f"The new piece may have a pattern when it suits: {', '.join(can)}; otherwise pattern null.")
     if req.weather:
         lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")
         if weather_prompt(req):

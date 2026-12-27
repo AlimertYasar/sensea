@@ -21,12 +21,16 @@ export interface Weather {
   condition: Condition;
 }
 
+/** Prints the app can lay over a garment photo (twin of the server's patterns.py). */
+export type Pattern = 'pinstripe' | 'tartan' | 'dots' | 'leopard';
+
 export interface OutfitItem {
   slot: Slot;
   type: string;
   name: string;
   color_hex: string;
   color_name: string;
+  pattern?: Pattern | null; // suggested pieces only; empty = plain
   wardrobe_id?: string | null;
   source?: 'wardrobe' | 'ai' | null; // where the piece comes from (older outfits: derive from wardrobe_id)
   cut?: Cut | null; // how an owned piece fits

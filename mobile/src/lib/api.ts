@@ -158,6 +158,7 @@ export interface RecommendInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   all_types?: boolean;
+  patterns?: boolean;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;
@@ -292,6 +293,7 @@ export interface SwapInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   all_types?: boolean;
+  patterns?: boolean;
   fit: Fit;
   occasion: Occasion;
   locale: Locale;

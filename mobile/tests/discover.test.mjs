@@ -133,3 +133,10 @@ test('a saved copy moves to today when worn, and is still saved when that is tak
   assert.equal(groupByDay(l).size, 0);
   assert.equal(savedCopy(l, 's1')?.id, 'new');
 });
+
+test('a pattern travels with the shared piece and comes back with the copy; an own piece never names one', () => {
+  const items = [it('top', 'shirt', 'Ekose gömlek', { pattern: 'tartan' }), it('bottom', 'skirt', 'Etek', { source: 'wardrobe', wardrobe_id: 'w2', pattern: 'dots' })];
+  const d = shareDraft(entry({}, items), 0, OPT);
+  assert.deepEqual(d.items.map((i) => i.pattern), ['tartan', undefined]);
+  assert.equal(copyOf(share({ items: d.items }), 'saved', G, 'c', 1).rec.outfits[0].items[0].pattern, 'tartan');
+});

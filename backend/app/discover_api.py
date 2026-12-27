@@ -66,7 +66,7 @@ def _public(s: dict, user_id: str, v: dict) -> dict:
         "weather": {"temp_c": s["temp"], "condition": s["condition"]} if s["temp"] is not None else None, "season": s["season"],
         "image": url("model") if s["model"] else None, "thumb": url("thumb") if s["model"] else None,
         "items": [{"slot": i["slot"], "type": i["type"], "name": i["name"], "color_hex": i["color_hex"], "color_name": i["color_name"],
-                   "own": i["own"], "image": url(f"p{n}") if i["image"] else None} for n, i in enumerate(s["items"])],
+                   "pattern": i.get("pattern"), "own": i["own"], "image": url(f"p{n}") if i["image"] else None} for n, i in enumerate(s["items"])],
         "likes": s["likes"], "saves": s["saves"], "wears": s["wears"],
         "liked": s["id"] in v["like"], "saved": s["id"] in v["save"], "wearing": s["id"] in v["wear"],
     }

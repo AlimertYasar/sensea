@@ -1,0 +1,22 @@
+// Pattern layers over the garment photos: '<type>-<pattern>'. Written by backend/evals/build_patterns.py.
+export const GARMENT_PATTERNS: Record<string, number> = {
+  'blazer-pinstripe': require('../../assets/garments/blazer-pinstripe.webp'),
+  'blouse-pinstripe': require('../../assets/garments/blouse-pinstripe.webp'),
+  'shirt-pinstripe': require('../../assets/garments/shirt-pinstripe.webp'),
+  'trousers-pinstripe': require('../../assets/garments/trousers-pinstripe.webp'),
+  'blazer-tartan': require('../../assets/garments/blazer-tartan.webp'),
+  'coat-tartan': require('../../assets/garments/coat-tartan.webp'),
+  'scarf-tartan': require('../../assets/garments/scarf-tartan.webp'),
+  'shirt-tartan': require('../../assets/garments/shirt-tartan.webp'),
+  'skirt-tartan': require('../../assets/garments/skirt-tartan.webp'),
+  'trousers-tartan': require('../../assets/garments/trousers-tartan.webp'),
+  'blouse-dots': require('../../assets/garments/blouse-dots.webp'),
+  'dress-dots': require('../../assets/garments/dress-dots.webp'),
+  'scarf-dots': require('../../assets/garments/scarf-dots.webp'),
+  'skirt-dots': require('../../assets/garments/skirt-dots.webp'),
+  'blouse-leopard': require('../../assets/garments/blouse-leopard.webp'),
+  'coat-leopard': require('../../assets/garments/coat-leopard.webp'),
+  'dress-leopard': require('../../assets/garments/dress-leopard.webp'),
+  'scarf-leopard': require('../../assets/garments/scarf-leopard.webp'),
+  'skirt-leopard': require('../../assets/garments/skirt-leopard.webp'),
+};

@@ -107,6 +107,7 @@ class StyleMix(BaseModel):
     style_weights: Optional[dict[str, float]] = None  # 0-1 per style, from the style quiz
     fit_pref: Optional[FitPref] = None
     all_types: bool = False  # the app has a photo of every garment type, not only of the basic ones (catalog.BASIC)
+    patterns: bool = False  # the app can draw patterned pieces (patterns.py)
 
     @field_validator("style_weights", mode="before")
     @classmethod
@@ -160,6 +161,9 @@ class Swatch(BaseModel):
     _hex = field_validator("hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
+Pattern = Literal["pinstripe", "tartan", "dots", "leopard"]
+
+
 class OutfitItem(BaseModel):
     slot: Slot
     type: str
@@ -170,6 +174,7 @@ class OutfitItem(BaseModel):
     # where the piece comes from: the user's wardrobe or a suggestion (None in answers from older servers)
     source: Optional[Literal["wardrobe", "ai"]] = None
     cut: Optional[Cut] = None  # how an owned piece fits, so the model photo is drawn that way
+    pattern: Optional[Pattern] = None  # a suggested piece's pattern (patterns.py); None = plain
 
     _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))

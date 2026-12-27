@@ -1,7 +1,7 @@
 // Keşfet (Discover): pure logic (no React Native imports), so it can be tested with `node --test`.
 // What may be shared, what is sent, the feed's pages and filters, and the copies kept in the user's own outfits.
 import { isOwnPiece, isSaved, withFeedback } from './journal.ts'; // with its ending: `node --test` needs it
-import type { EmotionKey, Entry, Fit, Locale, Occasion, Outfit, OutfitItem, Slot, Style, Weather } from './types';
+import type { EmotionKey, Entry, Fit, Locale, Occasion, Outfit, OutfitItem, Pattern, Slot, Style, Weather } from './types';
 
 export interface SharedItem {
   slot: Slot;
@@ -10,6 +10,7 @@ export interface SharedItem {
   color_hex: string;
   color_name: string;
   own: boolean;
+  pattern?: Pattern | null;
   image?: string | null;
 }
 
@@ -98,6 +99,7 @@ export function shareDraft(
         color_hex: i.color_hex,
         color_name: (i.color_name ?? '').slice(0, 30),
         own: mine,
+        ...(i.pattern && !mine ? { pattern: i.pattern } : {}),
         ...(image ? { image } : {}),
       };
     }),
@@ -202,6 +204,7 @@ export const outfitOf = (s: Pick<Share, 'title' | 'items'>, garment: Record<stri
     name: i.name || garment[i.type] || i.type,
     color_hex: i.color_hex,
     color_name: i.color_name,
+    ...(i.pattern ? { pattern: i.pattern } : {}),
     source: 'ai',
   })),
 });
@@ -288,7 +291,7 @@ export function shareFromCopy(e: Entry): Share {
     image: e.renders?.[0] ?? null,
     thumb: e.renders?.[0] ?? null,
     items: o.items.map((i, n) => ({
-      slot: i.slot, type: i.type, name: i.name, color_hex: i.color_hex, color_name: i.color_name, own: false, image: e.pieces?.[0]?.[n] ?? null,
+      slot: i.slot, type: i.type, name: i.name, color_hex: i.color_hex, color_name: i.color_name, pattern: i.pattern, own: false, image: e.pieces?.[0]?.[n] ?? null,
     })),
     likes: 0,
     saves: 0,

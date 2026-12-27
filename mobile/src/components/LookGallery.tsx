@@ -8,7 +8,7 @@ import { Txt } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { isOwnPiece } from '@/lib/journal';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
-import type { Outfit } from '@/lib/types';
+import type { Outfit, Pattern } from '@/lib/types';
 
 interface Page {
   key: string;
@@ -18,6 +18,7 @@ interface Page {
   kind: 'model' | 'piece';
   name?: string;
   hex?: string;
+  pattern?: Pattern | null;
   mine?: boolean;
 }
 
@@ -55,7 +56,7 @@ export function LookGallery({
   const pages: Page[] = [{ key: 'model', uri: model, kind: 'model' }];
   outfit.items.forEach((it, i) => {
     const uri = pieces?.[i] ?? (it.wardrobe_id ? own[it.wardrobe_id] : undefined);
-    pages.push({ key: `p${i}`, uri, type: it.type, kind: 'piece', name: it.name, hex: it.color_hex, mine: isOwnPiece(it) });
+    pages.push({ key: `p${i}`, uri, type: it.type, kind: 'piece', name: it.name, hex: it.color_hex, pattern: it.pattern, mine: isOwnPiece(it) });
   });
 
   const go = (to: number) => {
@@ -96,7 +97,7 @@ export function LookGallery({
                         accessibilityLabel={p.name ?? outfit.title}
                       />
                     ) : (
-                      <Garment type={p.type!} color={p.hex!} size={Math.min(w * 0.82, (w / 0.75) * 0.72)} />
+                      <Garment type={p.type!} color={p.hex!} pattern={p.pattern} size={Math.min(w * 0.82, (w / 0.75) * 0.72)} />
                     )}
                   </Animated.View>
                   {p.kind === 'piece' && (

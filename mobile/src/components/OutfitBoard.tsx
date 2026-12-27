@@ -54,7 +54,7 @@ function Piece({ item, size, photos, cutouts }: { item: OutfitItem; size: number
       </View>
     );
   }
-  return <Garment type={item.type} color={item.color_hex} size={size} tight />;
+  return <Garment type={item.type} color={item.color_hex} pattern={item.pattern} size={size} tight />;
 }
 
 const useStyles = makeStyles((C) => StyleSheet.create({
