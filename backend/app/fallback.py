@@ -11,13 +11,13 @@ import random
 import re
 import uuid
 
-from .catalog import EMOTIONS
+from .catalog import EMOTIONS, MENSWEAR_BLOCK
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
 from . import patterns, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
 from .style_pieces import MORE_PIECES, STYLE_WORDS_MORE
 from .postprocess import filter_palette, finalize, swap_candidates
-from .wardrobe_first import recency_penalty
+from .wardrobe_first import recency_penalty, type_ok
 from .schemas import Outfit, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
 # --------------------------------------------------------------------------- lexicon
@@ -296,10 +296,23 @@ def _allowed(piece: P, req: RecommendRequest) -> bool:
     return True
 
 
+def _wearable(piece: P, req, banned: set[str]) -> bool:
+    """Can this piece be suggested today: section, weather, occasion, and not a type the user never wants."""
+    return _allowed(piece, req) and _suits(piece, req, banned)
+
+
+def _suits(piece: P, req, banned: set[str]) -> bool:
+    return piece[0] not in banned and type_ok(piece[0], req) and not (req.fit == "menswear" and piece[0] in MENSWEAR_BLOCK)
+
+
 def _pick(rng: random.Random, slot: str, pieces: list[P], req: RecommendRequest, avoid: set[str]) -> P | None:
     prefs = req.prefs
     banned = set(prefs.avoid_types) if prefs else set()
-    ok = taste.prefer_cut([p for p in pieces if _allowed(p, req) and p[0] not in banned], slot, req)
+    # what suits the day comes first: from these styles, then from any style (no loafers for sport, no heels on a trip)
+    everywhere = [p for st in WARDROBE for p in WARDROBE[st].get(slot, [])]
+    ok = next((pool for pool in ([p for p in pieces if _wearable(p, req, banned)], [p for p in everywhere if _wearable(p, req, banned)],
+                                 [p for p in pieces if _allowed(p, req) and p[0] not in banned]) if pool), [])
+    ok = taste.prefer_cut(ok, slot, req)
     fresh = [p for p in ok if p[0] not in avoid] or ok
     if prefs:  # soft taste from feedback: skip disliked pieces, favour liked ones
         fresh = [p for p in fresh if p[0] not in prefs.disliked_types] or fresh
@@ -366,9 +379,7 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         use_dress = owns_dress and (not owns_separates or rng.random() < 0.35)
     else:
         use_dress = req.fit == "womenswear" and bool(wardrobe["one_piece"]) and rng.random() < 0.35
-    if use_dress:
-        add("one_piece", pal[0])
-    else:
+    if not (use_dress and add("one_piece", pal[0])):  # (every kind of dress may be ruled out)
         add("top", pal[0])
         add("bottom", pal[4] if idx == 0 else pal[3])
     no_outer = (req.prefs is not None and req.prefs.outerwear is False) or (temp is not None and temp >= 26)
@@ -465,9 +476,9 @@ def swap_fallback(req) -> dict:
 
     banned = set(req.prefs.avoid_types) if req.prefs else set()
     pool = [p for st in req.style_mix for p in WARDROBE[st].get(slot, [])]
-    pool = [p for p in pool if _allowed(p, req) and p[0] not in banned and p[name_i] != target.name] or \
-           [p for st in WARDROBE for p in WARDROBE[st].get(slot, []) if p[0] not in banned and p[name_i] != target.name]
-    if not pool:  # every type for this place is avoided
+    pool = [p for p in pool if _wearable(p, req, banned) and p[name_i] != target.name] or \
+           [p for st in WARDROBE for p in WARDROBE[st].get(slot, []) if _suits(p, req, banned) and p[name_i] != target.name]
+    if not pool:  # nothing else for this place today
         return target.model_dump()
     pool = taste.prefer_cut(pool, slot, req)
     different_type = [p for p in pool if p[0] != target.type]

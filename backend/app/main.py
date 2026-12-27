@@ -29,7 +29,8 @@ from .fallback import swap_fallback
 from .llm import check_piece, check_product, check_tryon, describe_pieces, describe_tryon, swap_with_llm
 from .catalog import GARMENTS
 from .color_validation.harmony import delta_e
-from .postprocess import split_leak, swap_candidates, validate_swap
+from .postprocess import shown, split_leak, swap_candidates, validate_swap
+from .wardrobe_first import owned_item
 from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
                       CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse,
@@ -440,8 +441,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     owned = swap_candidates(req)
     if owned and not (item and item.wardrobe_id in {w.id for w in owned}):
         w = owned[req.seed % min(2, len(owned))]
-        item = OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
-                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)
+        item = shown([owned_item(w)], req)[0]
         why = why_colors = why_pieces = tip = None  # the model's text was about another piece: keep the old one
     for attempt in range(4):  # fallback, retrying with new seeds until it yields a valid, different piece
         if item:

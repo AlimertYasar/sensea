@@ -1,13 +1,15 @@
 """Taste preferences: style weights, cut and garment types never to suggest."""
+from typing import get_args
+
 import pytest
 
-from app import fallback, taste
-from app.catalog import GARMENTS
+from app import fallback, taste, wardrobe_first, weather_rules
+from app.catalog import GARMENTS, MENSWEAR_BLOCK
 from app.color_science import family_of
-from app.fallback import recommend_fallback
+from app.fallback import recommend_fallback, swap_fallback
 from app.llm import _user_prompt
-from app.postprocess import finalize
-from app.schemas import RecommendRequest, SwapRequest
+from app.postprocess import finalize, validate_swap
+from app.schemas import ColorFamily, Prefs, RecommendRequest, SwapRequest
 
 
 def raw(*items, n=2):
@@ -144,3 +146,65 @@ def test_swaps_know_the_same_preferences():
     assert fallback.swap_fallback(req)["type"] == "loafers"
     # everything avoided: no crash, the caller answers "no alternative"
     fallback.swap_fallback(SwapRequest(**base, prefs={"avoid_types": shoes}))
+
+
+# ---- people who rule out a lot still get whole outfits
+def everyday(**kw):
+    rec = recommend_fallback(request(all_types=True, patterns=True, **kw))
+    assert len(rec.outfits) == 2
+    for o in rec.outfits:
+        slots = {i.slot for i in o.items}
+        assert "shoes" in slots and ("one_piece" in slots or {"top", "bottom"} <= slots)
+    return rec
+
+
+def test_many_avoided_colours_still_give_a_palette():
+    families = list(get_args(ColorFamily))
+    for avoid in (["black", "white", "grey", "beige", "orange", "blue", "pink"], ["black", "grey", "beige", "brown", "navy", "orange", "yellow"], families):
+        rec = everyday(prefs={"avoid_colors": avoid})
+        assert len(rec.palette) >= 3 and len({p.hex for p in rec.palette}) == len(rec.palette)
+        if len(avoid) < len(families):
+            assert not {family_of(p.hex) for p in rec.palette} & set(avoid)
+
+
+def test_a_style_whose_pieces_are_all_avoided_borrows_from_the_others():
+    for text in "abcdefgh":
+        everyday(text=text, fit="womenswear", styles=["romantic"], prefs={"avoid_types": ["blouse", "skirt", "dress"]})
+        everyday(text=text, fit="menswear", styles=["clean"], prefs={"avoid_types": ["jeans", "trousers", "joggers", "shorts"]})
+
+
+def test_a_man_never_gets_a_skirt_or_a_dress():
+    prefs = {"avoid_types": ["jeans", "trousers"]}
+    piece = wardrobe_first.suggest("bottom", request(fit="menswear", occasion="work", prefs=prefs), [], avoid_c=set(),
+                                   avoid_t=set(Prefs(**prefs).avoid_types))
+    assert piece is None or piece.type not in MENSWEAR_BLOCK
+    assert wardrobe_first.suggest("one_piece", request(fit="menswear"), [], avoid_c=set(), avoid_t=set()) is None
+
+
+def test_the_local_engine_dresses_for_the_occasion():
+    for style in ("starboy", "elegant", "classic"):
+        for text in "abcdef":
+            for o in everyday(text=text, fit="menswear", styles=[style], occasion="sport").outfits:
+                assert not {i.type for i in o.items} & wardrobe_first.OCCASION_BLOCK["sport"], style
+
+
+def test_no_sandals_in_snow_when_boots_are_avoided():
+    req = request(weather={"temp_c": -2, "condition": "snow"}, prefs={"avoid_types": ["boots"]})
+    looks, _ = build(req, ("knit", "#F4F2EE"), ("jeans", "#1C1C22"), ("sandals", "#F4F2EE"))
+    for types in looks:
+        assert set(types) & weather_rules.CLOSED_SHOES and "sandals" not in types
+
+
+def test_the_local_swap_only_offers_what_can_be_worn():
+    outfit = {"title": "T", "vibe": "v", "why": "w", "tip": "t", "items": [
+        {"slot": s, "type": t, "name": t, "color_hex": "#1C1C22", "color_name": "Black"}
+        for s, t in (("outer", "puffer"), ("top", "shirt"), ("bottom", "trousers"), ("shoes", "boots"))]}
+    for seed in range(40):
+        for index in range(4):
+            req = SwapRequest(outfit=outfit, index=index, palette=[{"hex": "#FFC93C", "name": "Yellow"}], fit="menswear", styles=["classic"],
+                              weather={"temp_c": 3, "condition": "rain"}, all_types=True, seed=seed)
+            assert validate_swap(swap_fallback(req), req), (index, seed)
+
+
+def test_every_type_has_a_readable_name():
+    assert set(GARMENTS) <= set(weather_rules.NAMES)

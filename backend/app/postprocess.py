@@ -191,14 +191,16 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
         # One half is missing: complete it with a specific suggested piece instead of dropping the outfit
         # (never a generic "plain basic": a piece from the style catalogue in a palette colour).
         missing = "bottom" if "top" in has else "top"
-        piece = wardrobe_first.suggest(missing, req, options, avoid_c=avoid_c, avoid_t=avoid_t, salt=raw.get("title") or "")
+        piece = taste.stand_in(missing, req, options, None, str(raw.get("title") or ""), avoid_t)
+        if piece is None:  # every type of this place is avoided: an outfit still needs one
+            piece = taste.stand_in(missing, req, options, None, str(raw.get("title") or ""), set())
         if piece is not None:
             items.append(piece)
             has.add(missing)
     if "one_piece" not in has and not ("top" in has and "bottom" in has):
         return None
     if "shoes" not in has:
-        piece = wardrobe_first.suggest("shoes", req, options, avoid_c=avoid_c, avoid_t=avoid_t, salt=raw.get("title") or "")
+        piece = taste.stand_in("shoes", req, options, None, str(raw.get("title") or ""), avoid_t)
         if piece is None:
             shoe = next((t for t in ("sneakers", "loafers", "boots") if t not in avoid_t), "sneakers")
             hx = avoid_safe(options[3] if len(options) > 3 else "#F5F5F4", avoid_c, options)
@@ -251,6 +253,11 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
     )
 
 
+# one tone of every colour family, the easiest to wear first
+SPARE_TONES = ["#1C1C22", "#F4F2EE", "#9A9AA0", "#D8C7A8", "#1F2A44", "#6B4A34", "#6FA2C8", "#7A9A78", "#D9A5A4", "#8E6FA8", "#8E2F3A",
+               "#D07A3E", "#D9B44A"]
+
+
 def filter_palette(palette: list[Swatch], req: RecommendRequest) -> list[Swatch]:
     """Swap swatches in colour families the user avoids for the closest allowed tone."""
     avoid = set(req.prefs.avoid_colors) if req.prefs else set()
@@ -263,7 +270,10 @@ def filter_palette(palette: list[Swatch], req: RecommendRequest) -> list[Swatch]
         if any(o.hex == hx for o in out):
             continue
         out.append(p if hx == p.hex else Swatch(hex=hx, name=name_for(hx, req.locale)))
-    return out if len(out) >= 3 else out + [Swatch(hex=h, name=name_for(h, req.locale)) for h in ("#1C1C22", "#F4F2EE", "#9A9AA0") if all(o.hex != h for o in out) and family_of(h) not in avoid][: 3 - len(out)]
+    # someone who avoids many colours still gets three (the answer needs them): tones they do wear first
+    spare = sorted(SPARE_TONES, key=lambda h: family_of(h) in avoid)
+    out += [Swatch(hex=h, name=name_for(h, req.locale)) for h in spare if all(o.hex != h for o in out)][: max(0, 3 - len(out))]
+    return out
 
 
 def _as_list(v: object) -> list:

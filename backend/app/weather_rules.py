@@ -46,6 +46,12 @@ NAMES = {
     "loafers": ("Loafer", "Loafers"), "trousers": ("Düz pantolon", "Straight trousers"), "jeans": ("Jean", "Jeans"),
     "joggers": ("Jogger", "Joggers"), "knit": ("Kalın triko", "Chunky knit"),
     "longsleeve": ("Uzun kollu tişört", "Long-sleeve tee"),
+    "tshirt": ("Tişört", "T-shirt"), "shirt": ("Gömlek", "Shirt"), "polo": ("Polo", "Polo"), "blouse": ("Bluz", "Blouse"),
+    "tank": ("Atlet", "Tank top"), "hoodie": ("Kapüşonlu", "Hoodie"), "cardigan": ("Hırka", "Cardigan"), "blazer": ("Blazer", "Blazer"),
+    "shorts": ("Şort", "Shorts"), "skirt": ("Etek", "Skirt"), "dress": ("Elbise", "Dress"), "heels": ("Topuklu", "Heels"),
+    "sandals": ("Sandalet", "Sandals"), "bag": ("Çanta", "Bag"), "cap": ("Şapka", "Cap"), "beanie": ("Bere", "Beanie"),
+    "scarf": ("Atkı", "Scarf"), "watch": ("Saat", "Watch"), "sunglasses": ("Güneş gözlüğü", "Sunglasses"), "belt": ("Kemer", "Belt"),
+    "necklace": ("Kolye", "Necklace"),
     **{t: (tr, en) for t, (_, _, tr, en) in MORE.items()},
 }
 
@@ -212,7 +218,11 @@ def apply(items: list[OutfitItem], *, weather, prefs, locale: str, style_mix: li
             if own:
                 items[n] = own
                 continue
-            order = ("boots",) if cond == "snow" else (
+            if cond == "snow" and "boots" in avoid_t:  # no boots at all: at least closed shoes
+                if it.type in CLOSED_SHOES:
+                    continue
+                ok_types = CLOSED_SHOES
+            order = ("boots", "sneakers", "loafers") if cond == "snow" else (
                 ("boots", "loafers", "sneakers") if temp <= HEAVY_C else
                 ("loafers", "boots", "sneakers") if tailored else ("sneakers", "boots", "loafers"))
             gtype = first_allowed(tuple(t for t in order if t in ok_types))
