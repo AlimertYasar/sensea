@@ -182,20 +182,34 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "duffel": ("horizontal barrel-shaped gym duffel bag, about twice as wide as it is tall, green nylon, round end panels, long dark metal zip along the top, two short carry handles",
                "side view, lying lengthwise on its long side, handles up", GREEN),
     "straw_bag": ("woven straw basket tote bag, clearly visible raffia weave, two short rounded handles", "front view, standing upright", GREY),
+    # ---- picked from the look at the sixteen newer styles (27 December 2026)
+    "lined_boots": ("women's short pull-on suede ankle boot, green suede upper, thick cream-white shearling lining folded out as a fluffy cuff at the top, flat thick beige rubber sole", SHOE, GREEN),
+    "kimono": ("women's long open-front kimono robe jacket reaching the knee, fluid matte viscose crepe, wide straight sleeves, hanging open without buttons or belt, narrow band along the front edges",
+               TOP, GREY),
+    "layered_tee": ("green short-sleeve crew-neck t-shirt worn over a plain cream-white long-sleeve t-shirt, laid out together as one layered top: the long cream-white sleeves come out of the short green sleeves, a thin cream-white edge shows at the neck and hem",
+                    TOP, GREEN),
+    "skate_shoes": ("low-top skate shoe with a wide puffy padded tongue and collar, rounded toe cap, green suede upper, thick flat cream-white laces, flat thick cream-white rubber cupsole, plain sides without any stripes", SHOE, GREEN),
+    "rugby_shirt": ("long-sleeve heavy cotton rugby shirt, broad horizontal stripes alternating green and cream-white across the body and sleeves, plain cream-white woven collar and short placket, ribbed cream-white cuffs", TOP, GREEN),
+    "flannel_shirt": ("thick brushed-cotton lumberjack flannel shirt, shirt collar, full button front with tone-on-tone buttons, two button-flap chest pockets, large buffalo check of light grey and dark charcoal grey squares", TOP,
+                      "light grey and dark charcoal grey check"),
+    "striped_polo": ("short-sleeve fine-knit polo sweater, open knit collar without buttons, thin horizontal stripes alternating green and cream-white across the body and sleeves, plain green collar, ribbed green hem and cuffs", TOP, GREEN),
 }
+PATTERNED = {"rugby_shirt", "flannel_shirt", "striped_polo"}  # stripes and checks that belong to the piece itself
 
 
 def prompt_for(kind: str) -> str:
     what, pose, colour = SHOTS[kind]
     # one sentence for all made the gold chain of a bracelet green too
     paint = (f"Colour of the material: {colour}, one single even colour." if colour == GREY
+             else f"Colours of the material: {colour}." if colour != GREEN
              else f"The parts described as green are {colour}, one single even colour; every other part keeps its own described colour.")
     return (
         f"E-commerce product photo of one {what}. {paint} {pose}. "
         "The whole item is in frame and fills about 85% of it; it is the only object in the image. "
         "Seamless pure white #FFFFFF background, flat shadowless studio light, no cast shadow, "
         "realistic material texture with natural folds, freshly pressed, premium fashion e-shop packshot, sharp focus. "
-        "No person, no mannequin, no hanger, no brand label, no text, no logo, no print, no pattern, no watermark."
+        "No person, no mannequin, no hanger, no brand label, no text, no logo, no print, no watermark"
+        + (", no other colours or patterns than described." if kind in PATTERNED else ", no pattern.")
     )
 
 
