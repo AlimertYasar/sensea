@@ -898,7 +898,7 @@ def test_outfit_keeps_two_why_parts_and_cleans_leaks():
              {"slot": "bottom", "type": "jeans", "name": "Düz jean", "color_hex": "#2B3A55", "color_name": "Lacivert"},
              {"slot": "shoes", "type": "sneakers", "name": "Sneaker", "color_hex": "#F4F2EE", "color_name": "Kırık beyaz"}]
     o1 = {"title": "A", "vibe": "v", "items": items, "tip": "Kolları kıvır.",
-          "why_colors": 'Gri ve lacivert yorgunlukla eşleşir.</why_colors> <parameter name="why_pieces">Kazak rahat.',
+          "why_colors": 'Yumuşak tonlar yorgunlukla eşleşir.</why_colors> <parameter name="why_pieces">Kazak rahat.',
           "why_pieces": ""}
     o2 = {"title": "B", "vibe": "v", "items": items, "tip": "", "why_colors": "Açık tonlar daha hoş bulunur.",
           "why_pieces": 'Jean rahat.</why_pieces><parameter name="tip">Kazağı öne sok.'}
@@ -906,8 +906,8 @@ def test_outfit_keeps_two_why_parts_and_cleans_leaks():
            "wellbeing_concern": False}
     rec = finalize(raw, req, source="ai", rec_id="x")
     a, b = rec.outfits
-    assert a.why_colors == "Gri ve lacivert yorgunlukla eşleşir." and a.why_pieces == "Kazak rahat."
-    assert a.why == "Gri ve lacivert yorgunlukla eşleşir. Kazak rahat."
+    assert a.why_colors == "Yumuşak tonlar yorgunlukla eşleşir." and a.why_pieces == "Kazak rahat."
+    assert a.why == "Yumuşak tonlar yorgunlukla eşleşir. Kazak rahat."
     assert b.why_pieces == "Jean rahat." and b.tip == "Kazağı öne sok."
 
 

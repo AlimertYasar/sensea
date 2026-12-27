@@ -15,7 +15,7 @@ from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STY
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, images, taste, weather_rules
+from . import garment_color, images, style_colors, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -235,7 +235,11 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
   from the second emotion's in_tune palette if it is strong (>= 0.2).
 - Outfit 2 "lift": colours from the dominant emotion's lift palette.
 - Use the swatch hex values (or very close tones) for coloured pieces. Denim blue, white, black and
-  neutrals may be added for wearability, but at least two pieces per outfit must carry palette colours.
+  neutrals may be added for wearability.
+- The request lists "Style colours" for each outfit: a set of colours that belong together in that style. Every suggested
+  piece takes its place's colour from that list (or a very close tone), and EXACTLY ONE piece (a top, dress, outer layer,
+  scarf, bag or other accessory; never denim, jewellery or a belt) carries the feeling's accent from the palette above, in a
+  strength that sits well on the style colours. The outfit should look like one considered colour story, not a colour block.
 - At most TWO vivid colours per outfit; the rest neutral or muted. Two vivid colours must be the same hue family,
   neighbours on the colour wheel, or opposites where one is soft. Avoid near-identical dark tones on top and
   bottom (black with charcoal, navy with black): repeat the exact tone or separate them with a light piece.
@@ -327,6 +331,7 @@ def _user_prompt(req: RecommendRequest) -> str:
     ]
     if taste.prompt_lines(req):
         parts.append("\n".join(taste.prompt_lines(req)))
+    parts.append("\n".join(style_colors.prompt_lines(style_colors.ways_for(req, [[], []]))))
     rules = weather_prompt(req)
     if rules:
         parts.append(f"Weather rules: {rules}")
@@ -502,7 +507,7 @@ async def swap_with_llm(req) -> dict:
         f"Outfit: {req.outfit.title}. Keep these pieces: {'; '.join(others)}.",
         f"The user wants to REPLACE: {target.name} ({target.type}, {target.color_hex}).",
         f"Suggest ONE different piece for the same slot ({target.slot}); types allowed: {', '.join(allowed)}.",
-        f"Use a colour from this palette or a wearable neutral: {', '.join(p.hex for p in req.palette)}.",
+        f"Its colour: {', '.join(style_colors.swap_colours(req))} or a very close tone.",
         "It must clearly differ from the replaced piece (type or colour) and work with the rest of the outfit.",
         f"Then rewrite the outfit's 'why_colors', 'why_pieces' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]

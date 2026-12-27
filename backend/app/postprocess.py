@@ -14,7 +14,7 @@ import json
 
 import logging
 
-from . import color_validation, taste, wardrobe_first, weather_rules
+from . import color_validation, style_colors, taste, wardrobe_first, weather_rules
 from .catalog import EMOTIONS, GARMENTS, basic
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -331,9 +331,12 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
+    # Before it, every suggested piece takes its style's colours and one of them wears the feeling's colour.
+    ways = style_colors.ways_for(req, [[p.hex for p in s] for s in (tune, lift)][: len(outfits)], [o.items for o in outfits])
     for n, o in enumerate(outfits):
         pal = [p.hex for p in (tune if n == 0 else lift)]
-        fixed, result = color_validation.correct(o, pal, avoid_c, req.locale)
+        o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0))
+        fixed, result = color_validation.correct(o, pal, avoid_c, req.locale, base=ways[n].colours)
         if wardrobe_mode and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
             # all their own clothes and none carries the feeling's colour: an accessory in the lead accent does
             acc = [a for a in color_validation.accents(pal)]

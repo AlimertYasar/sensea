@@ -23,9 +23,9 @@ MAX_STEPS = 4
 SLOT_COST = {"accessory": 0, "shoes": 1, "outer": 2, "bottom": 2, "top": 3, "one_piece": 3}
 
 
-def _candidates(palette: list[str], avoid: set[str]) -> list[tuple[str, int]]:
+def _candidates(palette: list[str], avoid: set[str], base: tuple[str, ...] = ()) -> list[tuple[str, int]]:
     out: list[tuple[str, int]] = []
-    for tier, colours in ((0, palette), (1, NEUTRALS)):
+    for tier, colours in ((0, palette), (0, base), (1, NEUTRALS)):
         for h in colours:
             h = h.upper()
             if family_of(h) in avoid or any(h == c for c, _ in out):
@@ -59,7 +59,17 @@ def _fix_text(text: str, old: OutfitItem, new: OutfitItem) -> str:
     return text
 
 
-def correct(outfit: Outfit, palette: list[str], avoid: set[str] = frozenset(), locale: str = "tr") -> tuple[Outfit, CorrectionResult]:
+def with_items(outfit: Outfit, items: list[OutfitItem]) -> Outfit:
+    """The outfit with recoloured pieces (same pieces, same order); its texts name the new colours."""
+    texts = {k: getattr(outfit, k) for k in ("why", "why_colors", "why_pieces", "tip")}
+    for old, new in zip(outfit.items, items):
+        texts = {k: (_fix_text(v, old, new) if v else v) for k, v in texts.items()}
+    return outfit.model_copy(update={"items": items, **texts})
+
+
+def correct(outfit: Outfit, palette: list[str], avoid: set[str] = frozenset(), locale: str = "tr",
+            base: tuple[str, ...] = ()) -> tuple[Outfit, CorrectionResult]:
+    """`base`: the colours of the outfit's style (style_colors), as good a replacement as the palette."""
     items = list(outfit.items)
     before = validate(items, palette, avoid)
     if before.ok:
@@ -70,7 +80,7 @@ def correct(outfit: Outfit, palette: list[str], avoid: set[str] = frozenset(), l
         if not it.wardrobe_id and not name_fits(it.color_name, it.color_hex):
             items[n] = it.model_copy(update={"color_name": name_for(it.color_hex, locale)})
 
-    cands = _candidates(palette, avoid)
+    cands = _candidates(palette, avoid, base)
     changed: set[int] = set()
     current = validate(items, palette, avoid)
     for _ in range(MAX_STEPS):
@@ -105,11 +115,7 @@ def correct(outfit: Outfit, palette: list[str], avoid: set[str] = frozenset(), l
         current = validate(items, palette, avoid)
         used_fallback = True
 
-    new_items = items
-    texts = {k: getattr(outfit, k) for k in ("why", "why_colors", "why_pieces", "tip")}
-    for n in changed:
-        texts = {k: (_fix_text(v, outfit.items[n], new_items[n]) if v else v) for k, v in texts.items()}
-    fixed = outfit.model_copy(update={"items": new_items, **texts})
+    fixed = with_items(outfit, items)
     return fixed, CorrectionResult(before=before, after=current, changed=sorted(changed), used_fallback=used_fallback)
 
 
