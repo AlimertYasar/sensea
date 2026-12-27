@@ -9,7 +9,7 @@ import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { FAMILY_SWATCH, type Family } from '@/lib/prefs';
 import { useStore } from '@/lib/store';
-import { WOMENSWEAR_ONLY } from '@/lib/styleQuiz';
+import { womensOnly } from '@/lib/styleQuiz';
 import { S } from '@/lib/theme';
 
 // The pieces and colours people most often rule out; the full lists are under Settings (settings/avoid).
@@ -31,7 +31,7 @@ export default function WelcomeAvoid() {
     track('taste_avoid_done');
     router.push('/welcome/ready');
   };
-  const offered = TYPES.filter((g) => fit !== 'menswear' || !WOMENSWEAR_ONLY.includes(g));
+  const offered = TYPES.filter((g) => fit !== 'menswear' || !womensOnly(g));
   return (
     <WelcomeFrame
       step={short ? 2 : 3}

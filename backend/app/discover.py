@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from . import discover_feed
 from .catalog import GARMENTS
-from .schemas import (EmotionKey, EmotionScore, Fit, Locale, Occasion, Slot, Style, StyleMix, WardrobeItem, Prefs, Weather,
+from .schemas import (EmotionKey, EmotionScore, Fit, Locale, Occasion, Pattern, Slot, Style, StyleMix, WardrobeItem, Prefs, Weather,
                       _norm_hex)
 
 log = logging.getLogger("sensea")
@@ -77,6 +77,7 @@ class SharedItem(_Strict):
     name: str = Field(default="", max_length=60)
     color_hex: str
     color_name: str = Field(default="", max_length=30)
+    pattern: Optional[Pattern] = None
     own: bool = False  # from the sharer's own wardrobe
     image: Optional[str] = Field(default=None, max_length=1_600_000)  # the piece on white / transparent, never a user's photo
 
@@ -186,7 +187,7 @@ def payload_of(body: ShareOutfitIn) -> dict:
         "condition": body.weather.condition if body.weather else None,
         "season": discover_feed.season(time.gmtime().tm_mon),
         "items": [{"slot": i.slot, "type": i.type, "name": i.name.strip(), "color_hex": i.color_hex,
-                   "color_name": i.color_name.strip(), "own": i.own, "image": bool(i.image)} for i in body.items],
+                   "color_name": i.color_name.strip(), "own": i.own, "image": bool(i.image), **({"pattern": i.pattern} if i.pattern else {})} for i in body.items],
         "model": bool(body.image),
     }
 

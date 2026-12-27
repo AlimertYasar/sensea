@@ -605,7 +605,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
     res: TagResponse | None = None
     if llm_enabled():
         try:
-            res = await tag_with_llm(req.image_b64, req.locale)
+            res = await tag_with_llm(req.image_b64, req.locale, req.all_types)
             if res is None:
                 await usage().give_back(user, "tag_month")
                 raise HTTPException(status_code=422, detail="NOT_A_GARMENT")

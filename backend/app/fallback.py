@@ -12,11 +12,13 @@ import re
 import uuid
 
 from .catalog import EMOTIONS
-from .color_science import color_distance, in_tune_palette, lift_palette
-from . import taste
+from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
+from . import patterns, style_colors, taste
+from .color_validation.validator import accents, carries_emotion
+from .style_pieces import MORE_PIECES, STYLE_WORDS_MORE
 from .postprocess import filter_palette, finalize, swap_candidates
 from .wardrobe_first import recency_penalty
-from .schemas import Recommendation, RecommendRequest, Swatch, WardrobeItem
+from .schemas import Outfit, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
 # --------------------------------------------------------------------------- lexicon
 # Stems are matched as word prefixes so Turkish suffixes work ("yorgun" -> "yorgunum").
@@ -203,6 +205,8 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
     },
 }
 
+WARDROBE.update(MORE_PIECES)
+
 TEXT = {
     "tr": {
         "summary": {
@@ -217,13 +221,13 @@ TEXT = {
         },
         "titles": ["Uyumlu Ton", "Ruh Hali Yükselt"],
         "vibes": ["Hissettiğinle aynı frekansta", "Hafif bir enerji dokunuşu"],
-        "why": "{emo} hissine eşlik eden {c1} ve {c2} tonları, {style} çizgisinde bir araya geliyor.",
         "why_colors": [
-            "{c1} ve {c2}, {emo_l} hissinin paletinden: insanlar bu duyguyu ortalamada bu tonlarla eşleştiriyor; "
-            "doygunluk da duygunun enerjisine göre ayarlandı.",
-            "Bu kombin duyguyu yansıtmak yerine {c1} ve {c2} gibi daha açık, orta doygunlukta tonlara yöneliyor; "
-            "bu tür renkler ortalamada daha hoş bulunuyor.",
+            "{accent}, {emo_l} hissinin paletinden: insanlar bu duyguyu ortalamada bu tonla eşleştiriyor. {rest} ona sakin bir "
+            "zemin oluyor.",
+            "Bu kombin duyguyu yansıtmak yerine {accent_l} ile daha açık, daha hoş bulunan bir tona yöneliyor. {rest} ona sakin "
+            "bir zemin oluyor.",
         ],
+        "why_quiet": "{rest} yan yana sakin ve uyumlu duruyor.",
         "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; canlı renk en fazla iki parçada, gerisi nötr.",
         "weather": " {temp}°C olduğu için katmanlar ve ayakkabı havaya göre seçildi.",
         "tips": [
@@ -248,13 +252,13 @@ TEXT = {
         },
         "titles": ["In Tune", "Gentle Lift"],
         "vibes": ["Matching how you feel", "A small spark of energy"],
-        "why": "{c1} and {c2} keep company with your {emo} mood, put together in a {style} way.",
         "why_colors": [
-            "{c1} and {c2} come from the {emo_l} palette: on average, people link this feeling with these tones, "
-            "and the saturation follows the feeling's energy.",
-            "Rather than mirroring the feeling, this outfit leans to lighter, medium-saturated tones like {c1} and {c2}, "
-            "which people tend to rate as more pleasant.",
+            "{accent} comes from the {emo_l} palette: on average, people link this feeling with this tone. {rest} gives it a "
+            "quiet base.",
+            "Rather than mirroring the feeling, this outfit leans to {accent_l}, a tone people tend to rate as more "
+            "pleasant. {rest} gives it a quiet base.",
         ],
+        "why_quiet": "{rest} sits quietly together.",
         "why_pieces": "The pieces follow a {style} line and suit your day, with at most two vivid colours and the rest neutral.",
         "weather": " At {temp}°C the layers and shoes follow the weather.",
         "tips": [
@@ -273,6 +277,9 @@ STYLE_WORDS = {
     "en": {"casual": "casual", "sporty": "sporty", "old_money": "old money", "classic": "classic", "minimal": "minimal", "streetwear": "streetwear"},
 }
 
+
+for _lang, _words in STYLE_WORDS_MORE.items():
+    STYLE_WORDS[_lang].update(_words)
 
 MIN_LEAD_SHARE = 0.25  # with a style mix from the quiz, a style leads the second outfit only from this share up
 
@@ -372,24 +379,37 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
     add("shoes", pal[3] if idx == 0 else pal[4])
     add("accessory", pal[2], optional="accessory" not in anchors)
 
+    can = [(i, p) for i in items if not i.get("wardrobe_id") for p in patterns.TYPES if patterns.allowed(p, i["type"], req)]
+    if can and rng.random() < 0.3:  # now and then a patterned piece
+        piece, pattern = rng.choice(can)
+        piece["pattern"] = pattern
+
     t = TEXT[lang]
-    from .color_science import lower_first
-    c1 = items[0]["color_name"]
-    c2 = items[1]["color_name"] if len(items) > 1 else pal[1].name
-    if lang == "tr":  # mid-sentence in Turkish; English starts the sentence with c1
-        c1 = lower_first(c1, "tr")
-    c2 = lower_first(c2, lang)
     return {
         "title": t["titles"][idx],
         "vibe": t["vibes"][idx],
         "items": items,
-        "why": t["why"].format(emo=t["emo"][emo].lower() if lang == "en" else t["emo"][emo], c1=c1, c2=c2, style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix)),
-        "why_colors": t["why_colors"][idx].format(c1=c1[:1].upper() + c1[1:] if idx == 0 else lower_first(c1, lang), c2=c2,
-                                                  emo_l=t["emo"][emo].lower() if lang == "en" else t["emo"][emo].lower()),
         "why_pieces": t["why_pieces"].format(style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix))
         + (t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else ""),
         "tip": rng.choice(t["tips"]),
     }
+
+
+def _explain(o: Outfit, idx: int, emo: str, palette: list[str], req: RecommendRequest) -> Outfit:
+    """The colour texts, written once the final colours are known."""
+    lang, t = req.locale, TEXT[req.locale]
+    star = min((i for i in o.items if carries_emotion(i.color_hex, palette)),
+               key=lambda i: min(color_distance(i.color_hex, a) for a in accents(palette)), default=None)
+    names = list(dict.fromkeys(i.color_name for i in o.items if i.slot != "accessory" and (not star or i.color_name != star.color_name)))[:2]
+    names = names or [o.items[0].color_name]
+    first = lambda s: (s[:1].replace("i", "İ") if lang == "tr" else s[:1]).upper() + s[1:]  # noqa: E731
+    rest = first(names[0]) + (f" {'ve' if lang == 'tr' else 'and'} {lower_first(names[1], lang)}" if len(names) > 1 else "")
+    emo_l = t["emo"][emo].lower()
+    if star:
+        colors = t["why_colors"][idx].format(accent=first(star.color_name), accent_l=lower_first(star.color_name, lang), rest=rest, emo_l=emo_l)
+    else:
+        colors = t["why_quiet"].format(rest=rest)
+    return o.model_copy(update={"why_colors": colors, "why": f"{colors} {o.why_pieces or ''}".strip()})
 
 
 def _palette(pal: list, req: RecommendRequest) -> list:
@@ -422,8 +442,10 @@ def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: d
         "outfits": outfits,
         "wellbeing_concern": any(c in tr_lower(req.text) for c in CRISIS),
     }
-    return finalize(raw, req, source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=owned,
-                    diagnostics=diagnostics)
+    rec = finalize(raw, req, source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=owned, diagnostics=diagnostics)
+    told = [(dominant, rec.palette), (LIFT[dominant], rec.lift_palette)]
+    return rec.model_copy(update={"outfits": [_explain(o, n, told[n][0], [p.hex for p in told[n][1]], req)
+                                              for n, o in enumerate(rec.outfits)]})
 
 
 # --------------------------------------------------------------------------- swap one piece
@@ -432,7 +454,6 @@ def swap_fallback(req) -> dict:
     rng = random.Random(req.seed * 7919 + req.index)
     target = req.outfit.items[req.index]
     slot = target.slot
-    palette = [p.hex for p in req.palette] or [target.color_hex]
     name_i = 2 if req.locale == "tr" else 1
 
     # wardrobe first: an owned piece that fits today (weather, occasion, colours) before any suggestion
@@ -451,7 +472,7 @@ def swap_fallback(req) -> dict:
     pool = taste.prefer_cut(pool, slot, req)
     different_type = [p for p in pool if p[0] != target.type]
     piece = rng.choice(different_type or pool)
-    colours = [c for c in palette if c.upper() != target.color_hex.upper()] or palette
+    colours = [c for c in style_colors.swap_colours(req) if c.upper() != target.color_hex.upper()] or [target.color_hex]
     hx = rng.choice(colours)
     from .color_science import name_for
     return {"slot": slot, "type": piece[0], "name": piece[name_i], "color_hex": hx, "color_name": name_for(hx, req.locale)}

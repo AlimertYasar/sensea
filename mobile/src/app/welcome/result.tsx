@@ -6,7 +6,7 @@ import { StyleLook } from '@/components/Look';
 import { StylePicker } from '@/components/StylePicker';
 import { Button, Panel, Sheet, Txt } from '@/components/ui';
 import { WelcomeFrame } from '@/components/WelcomeFrame';
-import { STYLES } from '@/lib/catalog';
+import { STYLES, stylesFor } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
@@ -33,7 +33,7 @@ export default function QuizResult() {
   // the answers are only in memory: a reloaded page starts the quiz again
   if (answers.length < QUIZ_LENGTH && !saved) return <Redirect href={{ pathname: '/welcome/quiz', params: { from } }} />;
 
-  const weights = edited?.weights ?? toWeights(answers, STYLES);
+  const weights = edited?.weights ?? toWeights(answers, stylesFor(fit));
   const top = edited?.styles ?? topStyles(weights, STYLES);
   const shares = percentages(weights, top);
 

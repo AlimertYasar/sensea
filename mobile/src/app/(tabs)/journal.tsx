@@ -192,7 +192,7 @@ export default function Journal() {
                 </View>
                 {saved && <Feather name="heart" size={14} color={HEART} />}
                 <View style={styles.thumb}>
-                  <Garment type={hero.type} color={hero.color_hex} size={38} />
+                  <Garment type={hero.type} color={hero.color_hex} pattern={hero.pattern} size={38} />
                 </View>
               </Pressable>
             );

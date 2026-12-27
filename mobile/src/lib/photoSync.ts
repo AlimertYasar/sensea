@@ -50,7 +50,7 @@ function hash(s: string): string {
 }
 
 /** The outfit a picture shows: a swapped piece makes it another one. */
-export const lookOf = (o: Pick<Outfit, 'items'>) => hash(o.items.map((i) => `${i.type}|${i.color_hex}|${i.wardrobe_id ?? ''}`).join('~'));
+export const lookOf = (o: Pick<Outfit, 'items'>) => hash(o.items.map((i) => `${i.type}|${i.color_hex}|${i.wardrobe_id ?? ''}${i.pattern ? `|${i.pattern}` : ''}`).join('~'));
 
 // a file by its name (the folder moves when the app is updated); an inline picture (web) by its size and a few letters
 const uriSig = (uri: string) => (uri.startsWith('data:') ? `${uri.length}:${uri.substr(uri.length >> 1, 24)}` : uri.slice(uri.lastIndexOf('/') + 1));

@@ -1,6 +1,6 @@
 """What the user told us about their taste: style mix, preferred cut and garment types never to suggest.
 
-The feeling's palette stays in charge of colour; taste only decides which pieces, cuts and fabrics are suggested.
+Colour comes from the style's colour ways and the feeling's palette (style_colors.py); taste only decides which pieces, cuts and fabrics are suggested.
 `replace_avoided` runs inside postprocess.finalize, after the weather rules and before the colour validation.
 The user's own wardrobe pieces are never touched: what they own can always be worn.
 """
@@ -10,10 +10,8 @@ from __future__ import annotations
 import re
 
 from . import weather_rules
-from .catalog import GARMENTS
+from .catalog import GARMENTS, MENSWEAR_BLOCK, basic
 from .schemas import OutfitItem
-
-MENSWEAR_BLOCK = {"dress", "skirt", "heels", "blouse", "necklace"}
 
 # Cut words in the (English) names of the style catalogue. A piece without one suits every preference.
 _CUTS = {
@@ -52,7 +50,7 @@ def prompt_lines(req) -> list[str]:
     if cuts:
         lines.append(f"Fit preference (cut of the pieces you suggest): {', '.join(cuts)}. Say the cut in the name when it helps.")
     if lines:
-        lines.append("Style and fit only decide garment types, cuts and fabrics: the colours still come from the feeling's palette.")
+        lines.append("Style and fit only decide garment types, cuts and fabrics: the colours come from the style colours and the feeling's palette.")
     return lines
 
 

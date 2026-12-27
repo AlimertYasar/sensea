@@ -114,7 +114,7 @@ def test_unknown_values_are_dropped_silently():
                   prefs={"avoid_types": ["kimono", "skirt", 3, "skirt"]})
     assert req.style_weights == {"minimal": 0.6, "sporty": 1.0}
     assert req.fit_pref.top is None and req.fit_pref.bottom == "slim"
-    assert req.prefs.avoid_types == ["skirt"]
+    assert req.prefs.avoid_types == ["skirt", "denim_skirt", "maxi_skirt", "mini_skirt", "pencil_skirt", "pleated_skirt", "ruffle_skirt"]
     assert request(style_weights=["minimal"]).style_weights is None
 
 

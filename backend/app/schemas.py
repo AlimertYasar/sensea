@@ -5,10 +5,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from .catalog import GARMENTS, STYLES
+from .catalog import GARMENTS, STYLES, family
 
 EmotionKey = Literal["happy", "excited", "calm", "confident", "tired", "sad", "anxious", "angry"]
-Style = Literal["casual", "sporty", "old_money", "classic", "minimal", "streetwear"]
+Style = Literal["casual", "sporty", "old_money", "classic", "minimal", "streetwear", "clean", "stockholm", "downtown", "vintage",
+                "starboy", "techwear", "y2k", "elegant", "coastal", "tomboy_chic", "boho_chic", "chic", "mob_wife", "frugal_chic",
+                "romantic", "dark_academia"]
 Fit = Literal["menswear", "womenswear", "unisex"]
 Occasion = Literal["everyday", "work", "date", "sport", "night_out", "travel"]
 Locale = Literal["tr", "en"]
@@ -69,7 +71,7 @@ ColorFamily = Literal["black", "white", "grey", "beige", "brown", "navy", "red",
 class Prefs(BaseModel):
     """Hard constraints (avoid_*) from the profile and soft taste learned from feedback."""
     avoid_colors: list[ColorFamily] = Field(default_factory=list, max_length=13)
-    avoid_types: list[str] = Field(default_factory=list, max_length=32)
+    avoid_types: list[str] = Field(default_factory=list, max_length=len(GARMENTS))
     liked_colors: list[ColorFamily] = Field(default_factory=list, max_length=6)
     disliked_colors: list[ColorFamily] = Field(default_factory=list, max_length=6)
     liked_types: list[str] = Field(default_factory=list, max_length=8)
@@ -80,8 +82,11 @@ class Prefs(BaseModel):
     @field_validator("avoid_types", mode="before")
     @classmethod
     def _known_types(cls, v):
-        """Types this server doesn't know (a newer or older app) are ignored."""
-        return list(dict.fromkeys(t for t in v if isinstance(t, str) and t in GARMENTS)) if isinstance(v, list) else v
+        """Types this server doesn't know (a newer or older app) are ignored; "no skirts" also means no pleated skirt."""
+        if not isinstance(v, list):
+            return v
+        known = [t for t in v if isinstance(t, str) and t in GARMENTS]
+        return list(dict.fromkeys(known + sorted(family(set(known)))))
 
 
 class FitPref(BaseModel):
@@ -101,6 +106,8 @@ class StyleMix(BaseModel):
     styles: Optional[list[Style]] = Field(default=None, max_length=3)
     style_weights: Optional[dict[str, float]] = None  # 0-1 per style, from the style quiz
     fit_pref: Optional[FitPref] = None
+    all_types: bool = False  # the app has a photo of every garment type, not only of the basic ones (catalog.BASIC)
+    patterns: bool = False  # the app can draw patterned pieces (patterns.py)
 
     @field_validator("style_weights", mode="before")
     @classmethod
@@ -154,6 +161,9 @@ class Swatch(BaseModel):
     _hex = field_validator("hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
+Pattern = Literal["pinstripe", "tartan", "dots", "leopard"]
+
+
 class OutfitItem(BaseModel):
     slot: Slot
     type: str
@@ -164,6 +174,7 @@ class OutfitItem(BaseModel):
     # where the piece comes from: the user's wardrobe or a suggestion (None in answers from older servers)
     source: Optional[Literal["wardrobe", "ai"]] = None
     cut: Optional[Cut] = None  # how an owned piece fits, so the model photo is drawn that way
+    pattern: Optional[Pattern] = None  # a suggested piece's pattern (patterns.py); None = plain
 
     _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
@@ -223,10 +234,13 @@ class RenderResponse(BaseModel):
 
 
 # ---- premium plus: try wardrobe pieces on a model ---------------------------------
+MID_LAYER = family({"knit", "hoodie", "cardigan"}) | {"waistcoat"}
+
+
 def tryon_layer(slot: str, type_: str) -> str:
     """Where a piece sits on the model, so a sweater goes over a T-shirt instead of replacing it. Twin of `layerOf` in
     the app (src/lib/tryon.ts)."""
-    if type_ in ("knit", "hoodie", "cardigan"):
+    if type_ in MID_LAYER:
         return "mid"
     return "base" if slot == "top" else slot
 
@@ -274,6 +288,7 @@ class TagRequest(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)
     locale: Locale = "tr"
     remove_bg: bool = True  # False skips background removal (e.g. if a client already has a cutout)
+    all_types: bool = False  # see StyleMix.all_types
     product: bool = True  # also turn the photo into a shop product shot (Plus, own monthly limit)
 
 

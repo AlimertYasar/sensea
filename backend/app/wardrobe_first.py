@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 
 from . import taste, weather_rules
-from .catalog import GARMENTS
+from .catalog import GARMENTS, MENSWEAR_BLOCK, family
 from .color_science import avoid_safe, color_distance, name_for
 from .color_validation import info, validate
 from .schemas import OutfitItem, WardrobeItem
@@ -28,10 +28,12 @@ HARMONY = {"too_many_vivid", "vivid_clash", "dark_clash"}
 PALETTE_NEAR = 130
 # Garment types that don't suit an occasion (owned pieces and suggestions; the model is told the same).
 OCCASION_BLOCK: dict[str, set[str]] = {
-    "work": {"hoodie", "tank", "joggers", "shorts", "cap", "beanie", "sandals"},
-    "sport": {"heels", "loafers", "blazer", "coat", "dress", "skirt", "blouse", "shirt", "necklace", "trousers",
-              "jeans", "boots"},
-    "travel": {"heels"},
+    "work": (family({"hoodie", "tank", "joggers", "shorts", "cap", "beanie", "sandals"}) - {"beret", "mules"}) | {
+        "crop_tee", "jersey", "camisole", "lace_cami", "off_shoulder", "track_jacket", "mini_skirt", "overalls"},
+    "sport": family({"heels", "loafers", "blazer", "coat", "dress", "skirt", "blouse", "shirt", "necklace", "trousers",
+                     "jeans", "boots"})
+    | {"leather_jacket", "suede_fringe", "tie", "ring", "bracelet", "tights", "wide_belt"},
+    "travel": family({"heels"}),
     "date": set(),
     "night_out": set(),
     "everyday": set(),
@@ -191,7 +193,7 @@ def suggest(slot: str, req, palette: list[str], *, avoid_c: set[str], avoid_t: s
         t = p[0]
         if t in avoid_t or not type_ok(t, req):
             return False
-        if menswear and t in {"dress", "skirt", "heels", "blouse", "necklace"}:
+        if menswear and t in MENSWEAR_BLOCK:
             return False
         return _allowed(p, req)
 

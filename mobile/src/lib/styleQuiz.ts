@@ -1,5 +1,6 @@
 // "Find your style": which outfit cards to show, how the answers add up, and the resulting style mix.
 // Pure functions; the list of styles comes in as an argument (STYLES), so new styles join by themselves.
+import { basic, WOMENSWEAR_EXTRA } from './garmentTypes.ts';
 import type { Fit, Style } from './types';
 
 export type Answer = 'yes' | 'maybe' | 'no';
@@ -16,9 +17,9 @@ export interface QuizCard {
 }
 export type Answered = { card: QuizCard; answer: Answer };
 
-export const QUIZ_LENGTH = 12;
+export const QUIZ_LENGTH = 16;
 /** The first cards show every style at least once; the rest tell the leading ones apart. */
-export const OPENING = 8;
+export const OPENING = 12;
 export const TOP = 3;
 const POINTS: Record<Answer, number> = { yes: 1, maybe: 0, no: -0.6 };
 /** From this weight up a card counts as showing a style. */
@@ -85,22 +86,62 @@ export const CARDS: QuizCard[] = [
   { id: 'street-puffer', fits: WM, pieces: [['puffer', BLACK], ['hoodie', STONE], ['joggers', OLIVE], ['boots', BLACK]], weights: { streetwear: 1 } },
   { id: 'street-varsity', fits: M, pieces: [['jacket', OLIVE], ['hoodie', BLACK], ['jeans', INDIGO], ['sneakers', BLACK], ['beanie', BLACK]], weights: { streetwear: 1 } },
   { id: 'street-shades', fits: W, pieces: [['jacket', BLACK], ['tank', WHITE], ['joggers', OLIVE], ['sneakers', WHITE], ['sunglasses', BLACK]], weights: { streetwear: 1 } },
+  // The styles added in December 2026. The second style of a card lets the opening show every style.
+  { id: 'clean-white', fits: WM, pieces: [['tshirt', WHITE], ['trousers', STONE], ['sneakers', WHITE], ['watch', GREY]], weights: { clean: 1, minimal: 0.4 } },
+  { id: 'clean-knit', fits: WM, pieces: [['half_zip', CREAM], ['jeans', DENIM], ['sneakers', WHITE]], weights: { clean: 1, casual: 0.3 } },
+  { id: 'stockholm-coat', fits: WM, pieces: [['coat', COAL], ['knit', GREY], ['jeans', DENIM], ['sneakers', CREAM], ['scarf', STONE]], weights: { stockholm: 1, minimal: 0.3 } },
+  { id: 'stockholm-wide', fits: WM, pieces: [['trench', STONE], ['tshirt', WHITE], ['wide_trousers', BLACK], ['loafers', BLACK]], weights: { stockholm: 1, classic: 0.2 } },
+  { id: 'downtown-leather', fits: WM, pieces: [['leather_jacket', BLACK], ['tshirt', WHITE], ['jeans', COAL], ['chelsea', BLACK], ['sunglasses', BLACK]], weights: { downtown: 1, starboy: 0.4, mob_wife: 0.2 } },
+  { id: 'downtown-bomber', fits: WM, pieces: [['bomber', BLACK], ['tank', GREY], ['baggy_jeans', DENIM], ['sneakers', WHITE]], weights: { downtown: 1, streetwear: 0.3 } },
+  // menswear
+  { id: 'vintage-camp', fits: M, pieces: [['camp_shirt', CREAM], ['pleated_trousers', BROWN], ['loafers', BROWN], ['belt', TAN]], weights: { vintage: 1, old_money: 0.2 } },
+  { id: 'vintage-work', fits: M, pieces: [['work_jacket', TAN], ['henley', CREAM], ['jeans', INDIGO], ['work_boots', BROWN]], weights: { vintage: 1, casual: 0.4 } },
+  { id: 'starboy-varsity', fits: M, pieces: [['varsity', BLACK], ['tshirt', WHITE], ['baggy_jeans', COAL], ['chunky_sneakers', WHITE], ['sunglasses', BLACK]], weights: { starboy: 1, y2k: 0.4 } },
+  { id: 'starboy-tank', fits: M, pieces: [['leather_jacket', BROWN], ['tank', WHITE], ['baggy_jeans', DENIM], ['high_tops', BLACK], ['bracelet', GREY]], weights: { starboy: 1, downtown: 0.3 } },
+  { id: 'techwear-shell', fits: M, pieces: [['raincoat', BLACK], ['zip_hoodie', COAL], ['cargo', BLACK], ['runners', BLACK], ['messenger_bag', BLACK]], weights: { techwear: 1, streetwear: 0.3 } },
+  { id: 'techwear-gilet', fits: M, pieces: [['gilet', BLACK], ['longsleeve', COAL], ['cargo', OLIVE], ['work_boots', BLACK], ['cap', BLACK]], weights: { techwear: 1, sporty: 0.4 } },
+  { id: 'y2k-jersey', fits: M, pieces: [['jersey', GREY], ['long_denim_shorts', DENIM], ['chunky_sneakers', WHITE], ['cap', BLACK]], weights: { y2k: 1, streetwear: 0.3 } },
+  { id: 'y2k-track', fits: M, pieces: [['track_jacket', NAVY], ['tshirt', WHITE], ['baggy_jeans', DENIM], ['chunky_sneakers', GREY]], weights: { y2k: 1, sporty: 0.3 } },
+  { id: 'elegant-db', fits: M, pieces: [['db_blazer', NAVY], ['turtleneck', CREAM], ['pleated_trousers', GREY], ['oxfords', BLACK]], weights: { elegant: 1, classic: 0.4 } },
+  { id: 'elegant-waistcoat', fits: M, pieces: [['coat', BLACK], ['waistcoat', COAL], ['pleated_trousers', COAL], ['oxfords', BLACK], ['tie', BLACK]], weights: { elegant: 1, old_money: 0.2 } },
+  // womenswear
+  { id: 'coastal-linen', fits: W, pieces: [['linen_shirt', WHITE], ['linen_pants', CREAM], ['espadrilles', CAMEL], ['tote', CAMEL]], weights: { coastal: 1, clean: 0.2 } },
+  { id: 'coastal-cable', fits: W, pieces: [['cable_knit', CREAM], ['jeans', DENIM], ['sandals', TAN], ['bucket_hat', STONE]], weights: { coastal: 1, casual: 0.4 } },
+  { id: 'tomboy-waistcoat', fits: W, pieces: [['waistcoat', COAL], ['wide_trousers', COAL], ['loafers', BLACK], ['tie', BLACK]], weights: { tomboy_chic: 1, dark_academia: 0.4 } },
+  { id: 'tomboy-blazer', fits: W, pieces: [['db_blazer', GREY], ['oversize_tee', WHITE], ['baggy_jeans', DENIM], ['oxfords', BLACK]], weights: { tomboy_chic: 1, stockholm: 0.4 } },
+  { id: 'boho-fringe', fits: W, pieces: [['suede_fringe', TAN], ['camisole', CREAM], ['flared_jeans', DENIM], ['slouch_boots', TAN], ['wide_belt', BROWN]], weights: { boho_chic: 1, downtown: 0.2 } },
+  { id: 'boho-ruffle', fits: W, pieces: [['ruffle_dress', CREAM], ['slouch_boots', BROWN], ['crossbody', TAN]], weights: { boho_chic: 1, romantic: 0.4 } },
+  { id: 'chic-tweed', fits: W, pieces: [['tweed_jacket', CREAM], ['tshirt', WHITE], ['jeans', INDIGO], ['ballet_flats', BLACK], ['shoulder_bag', BLACK]], weights: { chic: 1, classic: 0.4 } },
+  { id: 'chic-pencil', fits: W, pieces: [['turtleneck', BLACK], ['pencil_skirt', GREY], ['kitten_heels', BLACK], ['silk_scarf', CREAM]], weights: { chic: 1, frugal_chic: 0.2 } },
+  { id: 'mob-fur', fits: W, pieces: [['fur_coat', BROWN], ['mini_dress', BLACK], ['knee_boots', BLACK], ['sunglasses', BLACK]], weights: { mob_wife: 1 } },
+  { id: 'mob-leather', fits: W, pieces: [['fur_coat', BLACK], ['bodysuit', BLACK], ['slim_jeans', BLACK], ['heels', BLACK], ['earrings', CAMEL]], weights: { mob_wife: 1, downtown: 0.3 } },
+  { id: 'frugal-trench', fits: W, pieces: [['trench', CAMEL], ['tshirt', WHITE], ['jeans', DENIM], ['ballet_flats', BLACK], ['tote', CREAM]], weights: { frugal_chic: 1, chic: 0.4 } },
+  { id: 'frugal-shirt', fits: W, pieces: [['shirt', WHITE], ['skirt', BLACK], ['ballet_flats', BLACK], ['belt', BLACK]], weights: { frugal_chic: 1, clean: 0.4 } },
+  { id: 'romantic-slip', fits: W, pieces: [['cardigan', CREAM], ['slip_dress', STONE], ['ballet_flats', CREAM], ['headband', CREAM]], weights: { romantic: 1, coastal: 0.4 } },
+  { id: 'romantic-ruffle', fits: W, pieces: [['ruffle_blouse', WHITE], ['pleated_skirt', STONE], ['kitten_heels', CREAM]], weights: { romantic: 1, chic: 0.2 } },
+  { id: 'academia-vest', fits: W, pieces: [['sweater_vest', BROWN], ['pleated_skirt', COAL], ['oxfords', BROWN], ['beret', BROWN]], weights: { dark_academia: 1, frugal_chic: 0.2 } },
+  { id: 'academia-tweed', fits: W, pieces: [['tweed_jacket', BROWN], ['turtleneck', BLACK], ['pleated_trousers', BROWN], ['oxfords', BLACK], ['messenger_bag', TAN]], weights: { dark_academia: 1, old_money: 0.4 } },
 ];
 
-/** Pieces that only belong in the women's section (same list as the server's MENSWEAR_BLOCK). */
+/** The basic types that only belong in the women's section (same list as the server's MENSWEAR_BLOCK). */
 export const WOMENSWEAR_ONLY = ['dress', 'skirt', 'heels', 'blouse', 'necklace'];
+export const womensOnly = (type: string) => WOMENSWEAR_ONLY.includes(basic(type)) || WOMENSWEAR_EXTRA.includes(type);
 
 /** The photo of a card in one section (a key of lookPhotos.ts). */
 export const photoKey = (id: string, fit: Fit) => `${fit === 'menswear' ? 'm' : 'w'}-${id}`;
 
 /**
  * The look that stands for a style outside the quiz: its first card in that section. Without a chosen section (older
- * accounts, the first screens) the styles take turns between the two.
+ * accounts, the first screens) the styles take turns between the two, or come from the only section that has them.
  */
 export function styleLook(style: Style, fit: Fit, styles: Style[]): string | null {
-  const section: Fit = fit !== 'unisex' ? fit : styles.indexOf(style) % 2 ? 'menswear' : 'womenswear';
-  const card = CARDS.find((c) => c.fits.includes(section) && c.weights[style] === 1);
-  return card ? photoKey(card.id, section) : null;
+  const turn: Fit = styles.indexOf(style) % 2 ? 'menswear' : 'womenswear';
+  const sections: Fit[] = fit !== 'unisex' ? [fit] : [turn, turn === 'menswear' ? 'womenswear' : 'menswear'];
+  for (const section of sections) {
+    const card = CARDS.find((c) => c.fits.includes(section) && c.weights[style] === 1);
+    if (card) return photoKey(card.id, section);
+  }
+  return null;
 }
 
 type Preview = Partial<Record<Style, { garments: string[]; colors: string[] }>>;
@@ -114,7 +155,7 @@ export function cardsFor(fit: Fit, styles: Style[], preview: Preview = {}): Quiz
     ...missing.map((s) => ({
       id: `preview-${s}`,
       fits: [fit],
-      pieces: preview[s]!.garments.map((g, i): [string, string] => [g, preview[s]!.colors[i]]).filter(([g]) => fit === 'womenswear' || !WOMENSWEAR_ONLY.includes(g)),
+      pieces: preview[s]!.garments.map((g, i): [string, string] => [g, preview[s]!.colors[i]]).filter(([g]) => fit === 'womenswear' || !womensOnly(g)),
       weights: { [s]: 1 } as Weights,
     })),
   ];
@@ -162,6 +203,11 @@ export function nextCard(answers: Answered[], cards: QuizCard[], styles: Style[]
   const fresh = (c: QuizCard) => styles.reduce((sum, s) => sum + (of(c, s) >= SHOWS ? of(c, s) / (1 + 10 * shown(s)) : 0), 0);
   if (answers.length < OPENING) return best(left, fresh) ?? null;
   const top = ranking(answers, styles).slice(0, TOP);
+  // a leading style known only from a card of another style gets a card of its own first
+  const sum = scores(answers, styles);
+  const unseen = top.find((s) => sum[s] > 0 && !answers.some((a) => of(a.card, s) === 1));
+  const own = unseen && left.find((c) => of(c, unseen) === 1);
+  if (own) return own;
   return best(left, (c) => separation(c, top) + fresh(c) / 10) ?? null;
 }
 

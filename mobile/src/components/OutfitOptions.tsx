@@ -2,8 +2,9 @@ import Feather from '@expo/vector-icons/Feather';
 import type React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { OCCASIONS, STYLE_PREVIEW, STYLES } from '@/lib/catalog';
+import { OCCASIONS, STYLE_PREVIEW, stylesFor } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
+import { useStore } from '@/lib/store';
 import { makeStyles, R, S, useColors } from '@/lib/theme';
 import type { Occasion, OutfitMode, Style } from '@/lib/types';
 import { Garment } from './garments';
@@ -168,6 +169,7 @@ export function TodayStylePicker({
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const fit = useStore((s) => s.profile.fit);
   const lead = mine[0] ?? 'casual';
   const blend = mine.length ? mine : [lead];
   // my blend: each piece of the preview comes from one of my styles in turn (top from the lead style)
@@ -177,7 +179,7 @@ export function TodayStylePicker({
   };
   const options: { key: Style | null; name: string; desc: string; preview: { garments: string[]; colors: string[] } }[] = [
     { key: null, name: t.myStyle, desc: blend.map((s) => t.style[s]).join(' + '), preview: mixed },
-    ...STYLES.map((s) => ({ key: s, name: t.style[s], desc: t.styleDesc[s], preview: STYLE_PREVIEW[s] })),
+    ...stylesFor(fit, mine).map((s) => ({ key: s, name: t.style[s], desc: t.styleDesc[s], preview: STYLE_PREVIEW[s] })),
   ];
   return (
     <View style={styles.grid} accessibilityRole="radiogroup">

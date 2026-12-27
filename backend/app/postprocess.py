@@ -14,8 +14,8 @@ import json
 
 import logging
 
-from . import color_validation, taste, wardrobe_first, weather_rules
-from .catalog import EMOTIONS, GARMENTS
+from . import color_validation, patterns, style_colors, taste, wardrobe_first, weather_rules
+from .catalog import EMOTIONS, GARMENTS, basic
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
@@ -107,7 +107,19 @@ def normalise_emotions(raw: dict) -> list[tuple[str, float]]:
 
 def _garment_type(it: dict) -> str:
     gtype = str(it.get("type", "")).strip().lower()
-    return TYPE_ALIASES.get(gtype, gtype)
+    return gtype if gtype in GARMENTS else TYPE_ALIASES.get(gtype, gtype)
+
+
+def _pattern(raw: dict) -> str | None:
+    p = raw.get("pattern")
+    return p if p in patterns.TYPES else None
+
+
+def shown(items: list[OutfitItem], req) -> list[OutfitItem]:
+    """The pieces with a type the app has a photo of: an older version gets the basic type, the name stays."""
+    if getattr(req, "all_types", False):
+        return items
+    return [i if basic(i.type) == i.type else i.model_copy(update={"type": basic(i.type)}) for i in items]
 
 
 def _allowed_slots(raw: dict, wardrobe: dict[str, WardrobeItem], avoid_t: set[str]) -> set[str]:
@@ -169,7 +181,7 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             used_ids.add(owned.id)
         items.append(OutfitItem(slot=slot, type=gtype if gtype in GARMENTS else "tshirt", name=name,
                                 color_hex=hx, color_name=cname, wardrobe_id=owned.id if owned else None,
-                                cut=owned.cut if owned else None))
+                                cut=owned.cut if owned else None, pattern=None if owned else _pattern(it)))
 
     has = set(seen_slots)
     if "one_piece" in has and ("top" in has or "bottom" in has):
@@ -324,9 +336,13 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
+    # Before it, every suggested piece takes its style's colours and one of them wears the feeling's colour.
+    ways = style_colors.ways_for(req, [[p.hex for p in s] for s in (tune, lift)][: len(outfits)], [o.items for o in outfits])
     for n, o in enumerate(outfits):
         pal = [p.hex for p in (tune if n == 0 else lift)]
-        fixed, result = color_validation.correct(o, pal, avoid_c, req.locale)
+        o = o.model_copy(update={"items": patterns.settle(o.items, req)})
+        o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0))
+        fixed, result = color_validation.correct(o, pal, avoid_c, req.locale, base=ways[n].colours)
         if wardrobe_mode and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
             # all their own clothes and none carries the feeling's colour: an accessory in the lead accent does
             acc = [a for a in color_validation.accents(pal)]
@@ -335,7 +351,7 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
             fixed = fixed.model_copy(update={"items": items})
             result = color_validation.CorrectionResult(before=result.before, after=color_validation.validate(items, pal, avoid_c))
         fixed = fixed.model_copy(update={"items": [i.model_copy(update={"source": "wardrobe" if i.wardrobe_id else "ai"})
-                                                    for i in fixed.items]})
+                                                    for i in shown(fixed.items, req)]})
         outfits[n] = fixed
         w_issues = weather_rules.issues(fixed.items, req.weather, req.prefs, set(req.anchor_ids or []))
         if not result.ok or w_issues:
@@ -376,9 +392,9 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     wid = raw.get("wardrobe_id")
     if wid and wid in owned and owned[wid].slot == target.slot and wid not in in_use and wid != target.wardrobe_id:
         w = owned[wid]
-        return OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
-                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)
-    gtype = str(raw.get("type", "")).lower()
+        return shown([OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
+                          color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)], req)[0]
+    gtype = _garment_type(raw)
     if gtype not in GARMENTS or GARMENTS[gtype] != target.slot or gtype in avoid_t:
         return None
     if req.fit == "menswear" and gtype in MENSWEAR_BLOCK:
@@ -396,8 +412,13 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     same = name.lower() == target.name.lower() and safe == target.color_hex.upper()
     if not name or same:
         return None
-    return OutfitItem(slot=target.slot, type=gtype, name=name, color_hex=safe, color_name=cname or name_for(safe, req.locale),
-                      source="ai")
+    new = OutfitItem(slot=target.slot, type=gtype, name=name, color_hex=safe, color_name=cname or name_for(safe, req.locale), source="ai",
+                     pattern=_pattern(raw))
+    others = [i for j, i in enumerate(req.outfit.items) if j != req.index]
+    if any(i.pattern for i in others):  # one patterned piece is enough
+        new = new.model_copy(update={"pattern": None})
+        new = patterns.plain(new, req)
+    return shown(patterns.settle([new], req), req)[0]
 
 
 def swap_candidates(req) -> list[WardrobeItem]:

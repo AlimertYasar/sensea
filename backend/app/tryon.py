@@ -31,6 +31,7 @@ import httpx
 from PIL import Image, ImageOps
 
 from . import images
+from .catalog import family
 from .color_science import name_for
 from .schemas import TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
@@ -41,7 +42,8 @@ MODELS = [m.strip() for m in os.getenv("SENSEA_TRYON_MODELS", "fal-ai/flux-2/fla
 MAX_TRIES = 2  # the first drawing and one more after a serious fault
 PHOTOS = 3  # reference photos for the pieces; the fourth is the model
 SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves"}
-HIDEABLE = {"tshirt", "longsleeve", "tank"}  # no collar: a closed top leaves only the neckline to see
+HIDEABLE = family({"tshirt", "longsleeve", "tank"})  # no collar: a closed top leaves only the neckline to see
+CLOSED = family({"knit", "hoodie"}) - {"half_zip", "zip_hoodie"}  # pulled over the head
 UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
 ASSETS = Path(__file__).parent / "assets" / "tryon"
@@ -92,7 +94,7 @@ def _front(p: TryOnPiece, n: int, fronts: list[str] | None) -> str:
     """"closed", "half_zip", "full_opening" or "" (not an upper-body piece, or unknown)."""
     if tryon_layer(p.slot, p.type) not in UPPER:
         return ""
-    return (fronts[n] if fronts else "") or ("closed" if p.type in ("knit", "hoodie") else "")
+    return (fronts[n] if fronts else "") or ("closed" if p.type in CLOSED else "")
 
 
 def _hidden(pieces: list[TryOnPiece], fronts: list[str] | None) -> set[int]:

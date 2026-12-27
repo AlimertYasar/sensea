@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .color_science import name_for
 from .garment_color import match_shot
+from . import patterns
 from .schemas import Outfit, RenderRef, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
@@ -117,7 +118,7 @@ async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspec
 
 
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs: list[str] | None = None) -> str:
-    descs = descs or [_garment(i.type) for i in outfit.items]
+    descs = patterns.described(outfit.items, descs or [_garment(i.type) for i in outfit.items])
     pieces = "; ".join(f"{d} in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
                        for d, i in zip(descs, outfit.items))
     ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
@@ -240,7 +241,7 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
     stronger model); only if every try is wrong is the piece left out instead of showing a wrong picture."""
     if not (GEMINI_KEY or FAL_KEY):
         return demo_piece(item.name, item.color_hex)
-    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, desc)
+    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, patterns.described([item], [desc or _garment(item.type)])[0])
     for attempt in range(tries):
         try:
             if GEMINI_KEY:

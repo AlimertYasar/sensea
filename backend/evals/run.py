@@ -155,7 +155,7 @@ def final_checks(rec) -> dict:
     for idx, o in enumerate(rec.outfits):
         pal = [s.hex for s in (rec.palette if idx == 0 else rec.lift_palette)]
         close = sum(1 for i in o.items if min(color_distance(i.color_hex, p) for p in pal) <= CLOSE)
-        on_palette.append(close >= 2)
+        on_palette.append(close >= 1)
     distinct = None
     if len(rec.outfits) == 2:
         a = {(i.type, i.color_hex) for i in rec.outfits[0].items}

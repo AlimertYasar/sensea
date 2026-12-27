@@ -200,12 +200,12 @@ def test_weather_and_colour_fixes_do_not_undo_each_other():
     assert d["color"][0].ok and d["weather"] == [[]]
 
 
-def test_well_formed_outfit_passes_through_unchanged():
+def test_well_formed_outfit_keeps_the_mood_colour_on_a_quiet_base():
     pal = palette("excited")
     raw = _raw([("tshirt", "top", pal[0]), ("jeans", "bottom", "#4A6A8F"), ("sneakers", "shoes", "#F4F2EE")])
     req = RecommendRequest(text="heyecanlıyım", locale="tr")
     o = finalize(raw, req, source="ai", rec_id="x").outfits[0]
-    assert [i.color_hex for i in o.items] == [pal[0], "#4A6A8F", "#F4F2EE"]
+    assert o.items[0].color_hex == pal[0] and all(info(i.color_hex).neutral for i in o.items[1:])
 
 
 def test_existing_colour_distance_is_unchanged():

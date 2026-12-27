@@ -4,8 +4,9 @@
     python -m evals.look_photos --env .env --out ../../stil-fotolari --only w-old-knit  # one or more keys
     python -m evals.look_photos --build ../../stil-fotolari                             # webp files for the app, free
 
-Needs FAL_KEY. Costs real money: $0.03 a photo (FLUX.2 pro, under one megapixel); ask the owner first. A photo that exists
-is never shot again: delete it (or rename it) to retake it. `--max` caps the shots of one run. Keys are
+Needs FAL_KEY. Costs real money (prices in evals/shot_models.py): ask the owner first; --ledger adds up every shot of both
+shoots and stops at the budget. A photo that exists is never shot again: delete it (or rename it) to retake it. `--max` caps
+the shots of one run. Keys are
 "<w|m>-<card id>", the cards of mobile/src/lib/styleQuiz.ts; a new card needs a look here and a line in lookPhotos.ts.
 The raw shots stay out of git.
 """
@@ -14,13 +15,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
-import os
+import io
 from pathlib import Path
 
+from evals.shot_models import MODELS, Ledger, draw
+
 APP_DIR = Path(__file__).resolve().parents[2] / "mobile" / "assets" / "looks"
-MODEL = "fal-ai/flux-2-pro"
-SIZE = {"width": 768, "height": 1024}
 
 WHO = {
     "w": "woman in her late twenties with shoulder-length dark brown hair",
@@ -67,6 +67,46 @@ LOOKS: dict[str, str] = {
     "m-street-hoodie": "an oversized grey hoodie, baggy black jeans, chunky black sneakers, a black baseball cap",
     "m-street-puffer": "a black puffer jacket worn open over an oversized beige hoodie, olive-green cargo pants, chunky black boots",
     "m-street-varsity": "an oversized olive-green bomber jacket worn open over a black hoodie, baggy dark indigo jeans, chunky black sneakers, a black beanie",
+    # ---- the styles of December 2026: women
+    "w-clean-white": "a fitted plain white T-shirt tucked into stone-beige straight pressed trousers, plain white leather sneakers, a slim steel watch",
+    "w-clean-knit": "a cream fine-knit half-zip sweater, straight clean mid-blue jeans, plain white leather sneakers",
+    "w-stockholm-coat": "a long charcoal wool coat worn open over a grey crew-neck knit, straight mid-blue jeans, cream suede sneakers, a large stone-grey wool scarf",
+    "w-stockholm-wide": "an oversized stone-beige trench coat worn open over a white T-shirt, wide black pleated trousers, chunky black leather loafers",
+    "w-downtown-leather": "a black leather biker jacket worn open over a white T-shirt, washed charcoal straight jeans, black leather Chelsea boots, narrow black sunglasses",
+    "w-downtown-bomber": "a black nylon bomber jacket worn open over a grey ribbed tank top, loose mid-blue jeans, slim white leather sneakers",
+    "w-coastal-linen": "a loose white linen shirt, wide cream linen trousers, camel canvas espadrilles, a woven straw-coloured tote bag",
+    "w-coastal-cable": "a cream cotton cable-knit sweater, relaxed mid-blue jeans rolled at the ankle, tan leather sandals, a stone-beige linen bucket hat",
+    "w-tomboy-waistcoat": "a charcoal tailored waistcoat over a white shirt with a loosely knotted black tie, matching wide charcoal trousers, chunky black loafers",
+    "w-tomboy-blazer": "an oversized grey double-breasted blazer worn open over a boxy white T-shirt, loose mid-blue jeans, black leather oxford shoes",
+    "w-boho-fringe": "a tan suede jacket with long fringes worn open over a cream top, high-waist flared mid-blue jeans with a wide brown leather belt, tan slouchy suede boots",
+    "w-boho-ruffle": "a cream tiered ruffled midi dress with long sleeves, brown slouchy suede boots, a tan suede crossbody bag",
+    "w-chic-tweed": "a short cream tweed jacket over a white T-shirt, dark indigo straight jeans, black ballet flats, a black quilted shoulder bag",
+    "w-chic-pencil": "a black fine turtleneck, a grey wool knee-length pencil skirt, black slingback kitten heels, a cream silk scarf tied at the neck",
+    "w-mob-fur": "a long dark brown faux-fur coat worn open over a black long-sleeve mini dress with opaque black tights, black knee-high boots, oversized black sunglasses",
+    "w-mob-leather": "a black faux-fur coat worn open over a fitted black long-sleeve top, slim black jeans, black pointed heels, large gold hoop earrings",
+    "w-frugal-trench": "a camel trench coat worn open over a white T-shirt, straight mid-blue jeans, plain black ballet flats, a cream canvas tote bag",
+    "w-frugal-shirt": "a crisp white shirt tucked into a plain black A-line midi skirt with a black leather belt, plain black ballet flats",
+    "w-romantic-slip": "a cream fitted cardigan over a stone-beige satin midi slip dress, cream ballet flats, a cream velvet headband",
+    "w-romantic-ruffle": "a white blouse with a ruffled collar, a flowing stone-beige pleated midi skirt, cream satin kitten heels",
+    "w-academia-vest": "a brown knitted sweater vest over a white shirt, a charcoal pleated wool skirt with opaque dark tights, brown leather oxford shoes, a brown wool beret",
+    "w-academia-tweed": "a brown tweed blazer over a black turtleneck, brown pleated wool trousers, black leather oxford shoes, a tan leather satchel",
+    # ---- men
+    "m-clean-white": "a fitted plain white crew-neck T-shirt tucked into stone-beige straight pressed trousers, plain white leather sneakers, a slim steel watch",
+    "m-clean-knit": "a cream fine-knit half-zip sweater, straight clean mid-blue jeans, plain white leather sneakers",
+    "m-stockholm-coat": "a long charcoal wool coat worn open over a grey crew-neck knit, straight mid-blue jeans, cream suede sneakers, a large stone-grey wool scarf",
+    "m-stockholm-wide": "an oversized stone-beige trench coat worn open over a white T-shirt, wide black pleated trousers, chunky black leather loafers",
+    "m-downtown-leather": "a black leather biker jacket worn open over a white T-shirt, washed charcoal straight jeans, black leather Chelsea boots, narrow black sunglasses",
+    "m-downtown-bomber": "a black nylon bomber jacket worn open over a grey ribbed tank top, loose mid-blue jeans, slim white leather sneakers",
+    "m-vintage-camp": "a cream textured camp-collar short-sleeve shirt, high-waist brown pleated trousers with a tan leather belt, dark brown penny loafers",
+    "m-vintage-work": "a tan canvas chore jacket worn open over a cream waffle henley, dark indigo straight jeans, worn brown leather work boots",
+    "m-starboy-varsity": "a black wool varsity jacket with black leather sleeves and no letters or patches, worn open over a fitted white T-shirt, baggy charcoal jeans, chunky white sneakers, black sunglasses",
+    "m-starboy-tank": "a cropped dark brown leather jacket worn open over a white ribbed tank top, baggy mid-blue jeans, black leather high-top sneakers, a silver chain bracelet",
+    "m-techwear-shell": "a black hooded waterproof shell jacket worn open over a charcoal zip hoodie, tapered black cargo trousers, black trail running shoes, a black messenger bag across the chest",
+    "m-techwear-gilet": "a black padded gilet over a charcoal long-sleeve technical top, olive-green cargo trousers, black lace-up boots, a plain black cap",
+    "m-y2k-jersey": "an oversized blank grey mesh jersey without numbers, baggy mid-blue denim shorts below the knee, chunky white skate sneakers with white socks, a plain black cap",
+    "m-y2k-track": "a navy retro zip-up track jacket worn open over a white T-shirt, very baggy mid-blue jeans, chunky grey sneakers",
+    "m-elegant-db": "a navy double-breasted blazer over a cream fine turtleneck, grey pleated wool trousers, polished black oxford shoes",
+    "m-elegant-waistcoat": "a long black wool overcoat worn open over a charcoal waistcoat, white shirt and black silk tie, matching charcoal pleated trousers, polished black oxford shoes",
 }
 
 
@@ -89,39 +129,33 @@ def prompt(key: str) -> str:
         f"Full-body e-commerce catalogue photograph of an adult {WHO[key[0]]}, a professional fashion model, wearing "
         f"{LOOKS[key]}. Every garment, cap and shoe is unbranded and blank: no logos, no small marks or tags, no prints, no text. No rings. Calm friendly expression, relaxed "
         "natural standing pose facing the camera. The whole body is visible from the top of the head to the shoes, centred, "
-        "with a little space above the head and below the feet. Plain seamless light warm-grey studio backdrop, soft even "
+        "with a little space above the head and below the feet. Styled with taste like a premium fashion lookbook. Plain seamless light warm beige-grey studio backdrop, soft even "
         "lighting, sharp focus, realistic skin, fabric and proportions. No watermark."
     )
 
 
-async def shoot(keys: list[str], out: Path, limit: int) -> None:
+async def shoot(keys: list[str], out: Path, limit: int, model: str, ledger: Ledger) -> None:
     import httpx
+    from PIL import Image
 
     out.mkdir(parents=True, exist_ok=True)
     todo = [k for k in keys if not (out / f"{k}.jpg").exists()][:limit]
     gate = asyncio.Semaphore(4)
-    made = 0
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=300) as client:
 
         async def one(key: str) -> None:
-            nonlocal made
             async with gate:
+                if not ledger.book(key, model, MODELS[model][2]):
+                    return print(key, "not shot, the budget is used up")
                 try:
-                    r = await client.post(
-                        f"https://fal.run/{MODEL}",
-                        headers={"Authorization": f"Key {os.environ['FAL_KEY']}"},
-                        json={"prompt": prompt(key), "image_size": SIZE, "output_format": "jpeg", "sync_mode": True, "safety_tolerance": "2"},
-                    )
-                except httpx.HTTPError as exc:
-                    return print(key, "FAILED", type(exc).__name__)
-            if r.status_code >= 300:
-                return print(key, "FAILED", r.status_code, r.text[:200])
-            (out / f"{key}.jpg").write_bytes(base64.b64decode(r.json()["images"][0]["url"].split(",", 1)[1]))
-            made += 1
+                    data = await draw(client, model, prompt(key), True, 7100)
+                    Image.open(io.BytesIO(data)).convert("RGB").save(out / f"{key}.jpg", quality=95)
+                except Exception as exc:
+                    return print(key, "FAILED", type(exc).__name__, str(exc)[:220])
             print(key, "made")
 
         await asyncio.gather(*(one(k) for k in todo))
-    print(f"{made} made, about ${made * 0.03:.2f}")
+    print(f"spent so far: ${ledger.spent():.2f} of ${ledger.budget:.2f}")
 
 
 def retouch(im, spots: list[tuple[int, ...]]):
@@ -162,6 +196,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--only", nargs="*", choices=sorted(LOOKS))
     ap.add_argument("--max", type=int, default=len(LOOKS))
+    ap.add_argument("--model", choices=sorted(MODELS), default="flux2pro")
+    ap.add_argument("--ledger", type=Path, help="the shared money ledger (default: ledger.json in --out)")
     ap.add_argument("--build", type=Path)
     a = ap.parse_args()
     if a.build:
@@ -172,7 +208,7 @@ def main() -> None:
         from evals.product_compare import load_env
 
         load_env(a.env)
-    asyncio.run(shoot(a.only or list(LOOKS), a.out, a.max))
+    asyncio.run(shoot(a.only or list(LOOKS), a.out, a.max, a.model, Ledger(a.ledger or a.out / "ledger.json")))
 
 
 if __name__ == "__main__":

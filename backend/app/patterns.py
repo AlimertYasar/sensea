@@ -1,0 +1,118 @@
+"""Patterns a suggested piece can have: pinstripe, tartan, polka dots and leopard.
+
+The model may propose one; the code decides. A pattern needs an app that can draw it (`patterns` in the request), a
+garment with an overlay of it (TYPES, twin of the app's garmentPatterns.ts), a style and an occasion it belongs to, and
+the outfit has at most one. Owned pieces are never touched.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .catalog import basic
+from .color_science import family_of
+from .schemas import OutfitItem
+
+# pattern: the garments the app has an overlay for (made by evals/build_patterns.py)
+TYPES: dict[str, set[str]] = {
+    "pinstripe": {"shirt", "blouse", "blazer", "trousers", "db_blazer", "wide_trousers", "pleated_trousers", "waistcoat", "shirt_dress",
+                  "pencil_skirt"},
+    "tartan": {"shirt", "scarf", "skirt", "coat", "blazer", "trousers", "mini_skirt", "pleated_skirt"},
+    "dots": {"blouse", "dress", "skirt", "scarf", "camisole", "silk_scarf", "ruffle_blouse", "maxi_skirt", "mini_dress", "slip_dress"},
+    "leopard": {"scarf", "skirt", "blouse", "coat", "dress", "silk_scarf", "mini_skirt", "maxi_skirt", "slip_dress", "camisole"},
+}
+STYLES: dict[str, set[str]] = {
+    "casual": {"tartan", "dots", "pinstripe"}, "sporty": set(), "old_money": {"pinstripe", "tartan"}, "classic": {"pinstripe", "tartan", "dots"},
+    "minimal": {"pinstripe"}, "streetwear": {"tartan"}, "clean": {"pinstripe"}, "stockholm": {"pinstripe", "leopard"},
+    "downtown": {"tartan", "leopard"}, "vintage": {"tartan", "pinstripe"}, "starboy": {"pinstripe"}, "techwear": set(), "y2k": {"tartan"},
+    "elegant": {"pinstripe"}, "coastal": {"pinstripe", "dots"}, "tomboy_chic": {"pinstripe", "tartan"}, "boho_chic": {"dots"},
+    "chic": {"dots", "leopard", "pinstripe"}, "mob_wife": {"leopard", "dots"}, "frugal_chic": {"dots", "pinstripe"}, "romantic": {"dots"},
+    "dark_academia": {"tartan", "pinstripe"},
+}
+LEOPARD_HEX = "#C99C61"  # leopard comes in its own colours only
+LEOPARD_NAME = {"tr": "Leopar tonları", "en": "Leopard tones"}
+WORDS = {  # how a name says it; the first one is added when the name doesn't
+    "pinstripe": ("İnce çizgili", "Pinstripe", r"ince\s+çizgili|çizgili|pin-?\s?strip(?:e|ed)|striped"),
+    "tartan": ("Ekose", "Tartan", r"ekose(?:li)?|kareli|tartan|plaid|check(?:ed)?"),
+    "dots": ("Puantiyeli", "Polka-dot", r"puantiye(?:li)?|benekli|polka[\s-]?dot(?:s|ted)?|dotted"),
+    "leopard": ("Leopar desenli", "Leopard-print", r"leopar(?:\s+desenli)?|leopard(?:[\s-]?print)?"),
+}
+_SAYS = {p: re.compile(rf"\b(?:{w[2]})\b", re.IGNORECASE) for p, w in WORDS.items()}
+
+
+def said(name: str) -> str | None:
+    return next((p for p, rx in _SAYS.items() if rx.search(name)), None)
+
+
+def allowed(pattern: str | None, gtype: str, req) -> bool:
+    if not pattern or pattern not in TYPES or not getattr(req, "patterns", False):
+        return False
+    drawn = gtype if getattr(req, "all_types", False) else basic(gtype)
+    if drawn not in TYPES[pattern] or not any(pattern in STYLES[s] for s in req.style_mix) or req.occasion == "sport":
+        return False
+    if pattern == "leopard":
+        avoid = set(req.prefs.avoid_colors) if req.prefs else set()
+        return req.fit != "menswear" and req.occasion != "work" and family_of(LEOPARD_HEX) not in avoid
+    return True
+
+
+def options(req) -> dict[str, list[str]]:
+    """The patterns this request may use, each with its garments (for the prompt)."""
+    out = {p: sorted(t for t in types if allowed(p, t, req)) for p, types in TYPES.items()}
+    return {p: t for p, t in out.items() if t}
+
+
+def _named(item: OutfitItem, pattern: str | None, locale: str) -> OutfitItem:
+    """The name says exactly the pattern the picture shows."""
+    name = item.name
+    if said(name) != pattern:
+        for rx in _SAYS.values():
+            name = rx.sub("", name)
+        name = re.sub(r"\s+", " ", name).strip(" -,") or item.type.replace("_", " ")
+        if pattern:
+            word = WORDS[pattern][0 if locale == "tr" else 1]
+            name = f"{word} {name[:1].lower() if locale == 'en' else name[:1].replace('İ', 'i').replace('I', 'ı').lower()}{name[1:]}"
+        else:
+            name = name[:1].upper() + name[1:]
+    changes = {"name": name[:48], "pattern": pattern}
+    if pattern == "leopard":
+        changes |= {"color_hex": LEOPARD_HEX, "color_name": LEOPARD_NAME[locale]}
+    return item.model_copy(update=changes)
+
+
+def settle(items: list[OutfitItem], req) -> list[OutfitItem]:
+    """At most one suggested piece keeps its pattern. An app without patterns gets the pieces as they are."""
+    if not getattr(req, "patterns", False):
+        return [i.model_copy(update={"pattern": None}) if i.pattern else i for i in items]
+    used = any(i.wardrobe_id and said(i.name) for i in items)  # an owned striped shirt counts too
+    out = []
+    for it in items:
+        if it.wardrobe_id:
+            out.append(it.model_copy(update={"pattern": None}) if it.pattern else it)
+            continue
+        want = it.pattern or said(it.name)
+        ok = not used and allowed(want, it.type, req)
+        used = used or ok
+        out.append(_named(it, want if ok else None, req.locale))
+    return out
+
+
+def plain(item: OutfitItem, req) -> OutfitItem:
+    return _named(item, None, req.locale) if getattr(req, "patterns", False) else item
+
+
+def prompt_line(req) -> str:
+    can = options(req)
+    if not can:
+        return ""
+    return ("Patterns: ONE piece in at most one of the two outfits may have a pattern (set \"pattern\"; every other piece is plain, pattern "
+            "null), when it lifts the look. Only these: " + "; ".join(f"{p} on {', '.join(t)}" for p, t in can.items())
+            + ". Never name a pattern you did not set.")
+
+
+# how the image models are told
+IMAGE_WORDS = {"pinstripe": "fine vertical pinstripes", "tartan": "a tartan check", "dots": "small polka dots", "leopard": "a leopard print"}
+
+
+def described(items, descs: list[str]) -> list[str]:
+    return [f"{d} with {IMAGE_WORDS[i.pattern]}" if i.pattern in IMAGE_WORDS and not said(d) else d for i, d in zip(items, descs)]

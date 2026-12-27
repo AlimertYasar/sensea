@@ -28,7 +28,7 @@ export function SharedBoard({ items, width, height, max }: { items: SharedItem[]
             it.own && it.image ? (
               <Image source={{ uri: it.image }} style={{ width: s * 0.92, height: s * 0.92, borderRadius: R.board }} contentFit="contain" />
             ) : (
-              <Garment type={it.type} color={it.color_hex} size={s} tight />
+              <Garment type={it.type} color={it.color_hex} pattern={it.pattern} size={s} tight />
             )
           }
         />

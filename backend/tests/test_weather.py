@@ -60,10 +60,10 @@ def test_cool_keeps_a_jacket_the_model_gave():
     assert types(o).count("jacket") == 1 and len(outers(o)) == 1
 
 
-def test_very_cold_upgrades_light_outer_keeping_its_colour():
+def test_very_cold_upgrades_light_outer():
     o = outfit(req(2, outerwear=True), ("cardigan", "outer"), *BASIC, color="#8A6F4E")
     (out,) = outers(o)
-    assert out.type in {"coat", "puffer"} and out.color_hex == "#8A6F4E"
+    assert out.type in {"coat", "puffer"}
 
 
 def test_mild_weather_adds_nothing():
@@ -108,11 +108,10 @@ def test_snow_needs_boots_even_with_sneakers():
     assert types(o)[-1] == "boots"
 
 
-def test_rain_needs_closed_shoes_and_keeps_shoe_colour():
-    # the top carries the calm palette's accent, so colour validation has nothing to change
+def test_rain_needs_closed_shoes():
     o = outfit(req(20, "rain"), ("tshirt", "top", "#78A1BE"), ("jeans", "bottom"), ("sandals", "shoes"), color="#C8A27A")
     shoes = [i for i in o.items if i.slot == "shoes"][0]
-    assert shoes.type in weather_rules.CLOSED_SHOES and shoes.color_hex == "#C8A27A"
+    assert shoes.type in weather_rules.CLOSED_SHOES
 
 
 def test_rain_mild_sneakers_are_fine():

@@ -86,7 +86,7 @@ test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, a
   await btn(page, 'Hemen stilini bul').click();
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
-  const card = page.getByRole('img', { name: /^Kombin \d+\/12/ }).filter({ visible: true });
+  const card = page.getByRole('img', { name: /^Kombin \d+\/16/ }).filter({ visible: true });
   await expect(card).toBeVisible();
 
   const models = () => page.locator('img').evaluateAll((l) => l.map((i) => i.currentSrc.match(/looks\/([wm])-/)?.[1]).filter(Boolean));
@@ -102,8 +102,8 @@ test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, a
   await expect(page.getByRole('radio', { name: 'Kadın' })).toBeChecked();
   await page.getByRole('radio', { name: 'Erkek' }).click();
   await btn(page, 'Devam').click();
-  for (let n = 1; n <= 12; n++) {
-    await expect(card).toHaveAccessibleName(new RegExp(` ${n}/12: `));
+  for (let n = 1; n <= 16; n++) {
+    await expect(card).toHaveAccessibleName(new RegExp(` ${n}/16: `));
     const name = await card.getAttribute('aria-label');
     await page.getByTestId(/Kapüşonlu/.test(name) ? 'quiz-yes' : 'quiz-no').filter({ visible: true }).click();
   }
@@ -131,7 +131,7 @@ test('bölümü ayar adımında seçip geri dönen, testten önce yine kendi se�
   await expect(page.getByRole('radio', { name: 'Erkek' })).toBeChecked();
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
-  await expect(page.getByRole('img', { name: /^Kombin 1\/12/ }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Kombin 1\/16/ }).filter({ visible: true })).toBeVisible();
   expect((await saved(page)).profile.fit).toBe('womenswear');
 });
 
@@ -218,6 +218,7 @@ test('hesapsız deneme isteğe bağlı: "Şimdi değil" hesap açmaya geçer, so
   await open(page);
   await btn(page, 'Şimdi değil').click();
   await expect(text(page, 'Hesabını oluştur')).toBeVisible();
+  await expect.poll(async () => (await saved(page)).profile.trialDone).toBe(true); // written a moment after the screen changes
   await page.reload();
   await expect(btn(page, 'Hesap oluştur')).toBeVisible();
   await expect(btn(page, 'Kombinimi göster')).toHaveCount(0);

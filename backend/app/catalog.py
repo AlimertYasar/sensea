@@ -4,9 +4,19 @@ Every key here has a twin in the app (src/lib/catalog.ts). If you add a garment
 type, also add its drawing in the app (src/components/garments.tsx).
 """
 
+from .garment_types import MORE, WOMENSWEAR_EXTRA, basic, family
+
 EMOTIONS = ["happy", "excited", "calm", "confident", "tired", "sad", "anxious", "angry"]
 
-STYLES = ["casual", "sporty", "old_money", "classic", "minimal", "streetwear"]
+STYLES = [
+    "casual", "sporty", "old_money", "classic", "minimal", "streetwear",
+    "clean", "stockholm", "downtown",
+    "vintage", "starboy", "techwear", "y2k", "elegant",
+    "coastal", "tomboy_chic", "boho_chic", "chic", "mob_wife", "frugal_chic", "romantic", "dark_academia",
+]
+# Styles that only one section offers; every other style is in both.
+MENSWEAR_STYLES = {"vintage", "starboy", "techwear", "y2k", "elegant"}
+WOMENSWEAR_STYLES = {"coastal", "tomboy_chic", "boho_chic", "chic", "mob_wife", "frugal_chic", "romantic", "dark_academia"}
 
 FITS = ["menswear", "womenswear", "unisex"]
 
@@ -19,9 +29,14 @@ SLOTS = ["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 # garment type -> slot it belongs to
 # Garment types whose cut (slim / regular / relaxed) is kept with a wardrobe piece. Twin of CUT_TYPES in the app
 # (src/lib/catalog.ts). Sweatshirts without a hood are often tagged as knit or longsleeve, so those have one too.
-CUT_TYPES = {"jeans", "trousers", "joggers", "tshirt", "longsleeve", "shirt", "hoodie", "knit"}
+# Detailed types that already say their cut (slim jeans, oversized tee) or have none (sweater vest) are left out.
+CUT_TYPES = {
+    "jeans", "trousers", "joggers", "tshirt", "longsleeve", "shirt", "hoodie", "knit",
+    "pleated_trousers", "chinos", "linen_pants", "cargo", "turtleneck", "vneck_knit", "cable_knit", "sweatshirt",
+    "half_zip", "zip_hoodie", "denim_shirt", "linen_shirt", "henley",
+}
 
-GARMENTS: dict[str, str] = {
+BASIC: dict[str, str] = {
     "tshirt": "top",
     "longsleeve": "top",
     "shirt": "top",
@@ -55,14 +70,39 @@ GARMENTS: dict[str, str] = {
     "belt": "accessory",
     "necklace": "accessory",
 }
+GARMENTS: dict[str, str] = {**BASIC, **{t: spec[1] for t, spec in MORE.items()}}
+
+# Never suggested in the men's section.
+MENSWEAR_BLOCK = family({"dress", "skirt", "heels", "blouse", "necklace"}) | WOMENSWEAR_EXTRA
+
+
+def garments_for(all_types: bool) -> dict[str, str]:
+    """The types an app can show: older versions only have photos of the basic ones."""
+    return GARMENTS if all_types else BASIC
 
 STYLE_BRIEFS = {
     "casual": "relaxed everyday pieces: tees, knits, straight jeans, clean sneakers",
-    "sporty": "athleisure: performance fabrics, joggers, zip layers, runners, caps",
-    "old_money": "quiet luxury: fine knits, linen, pleated trousers, loafers, muted heritage colors",
+    "sporty": "athleisure: performance fabrics, joggers or leggings, track jackets, zip hoodies, runners, caps",
+    "old_money": "quiet luxury: fine and cable knits, a sweater over the shoulders, linen, pleated trousers, loafers, muted heritage colors",
     "classic": "timeless tailoring: crisp shirts, blazers, trench coats, leather shoes",
     "minimal": "few pieces, clean lines, monochrome or tonal palettes, no logos",
-    "streetwear": "oversized silhouettes, hoodies, cargos, chunky sneakers, graphic or bold accents",
+    "streetwear": "oversized silhouettes, hoodies, cargos, baggy denim, chunky sneakers, graphic or bold accents",
+    "clean": "fresh and groomed: fitted basics in white, cream and grey, neat trousers or leggings, spotless sneakers, small jewellery",
+    "stockholm": "Scandinavian: straight denim or wide trousers, a good coat, fine knits, a scarf, slim sneakers, calm tones with one accent",
+    "downtown": "city off-duty: leather jacket, tee, straight or baggy denim, boots or slim sneakers, dark sunglasses, mostly black",
+    "vintage": "second-hand 70s-90s: washed denim, camp-collar shirts, knit polos, work or suede jackets, loafers or worn boots",
+    "starboy": "night-out star: leather or varsity jacket, fitted tee or tank, baggy jeans, chunky sneakers, sunglasses, a ring or bracelet",
+    "techwear": "technical and dark: water-resistant shells, cargo trousers, layered black, messenger bag, trail shoes or boots",
+    "y2k": "early 2000s: jerseys, zip hoodies, baggy or long denim shorts, track jackets, chunky sneakers, caps",
+    "elegant": "dressed up: double-breasted blazers, waistcoats, turtlenecks, pleated trousers, oxfords, long coats, ties",
+    "coastal": "seaside ease: linen shirts and trousers, cable knits, airy dresses, espadrilles, straw-toned totes, white and sand",
+    "tomboy_chic": "menswear on women: oversized blazers and shirts, waistcoats, wide trousers, loafers or oxfords, ties",
+    "boho_chic": "free and textured: ruffled or maxi dresses and skirts, suede and fringe, wide belts, slouchy boots, layered jewellery",
+    "chic": "polished Parisian: tweed or tailored jackets, fine knits, straight jeans or pencil skirts, ballet flats or kitten heels, a silk scarf",
+    "mob_wife": "glamorous and bold: faux fur, black fitted dresses, leather, knee boots or heels, big sunglasses, gold jewellery",
+    "frugal_chic": "elegant for less: few well-chosen basics worn often, white shirt, good jeans, trench, flats, one simple bag",
+    "romantic": "soft and feminine: lace, ruffles, slip dresses, pleated or flowing skirts, ballet flats, delicate jewellery",
+    "dark_academia": "old library: tweed, turtlenecks, sweater vests, pleated skirts or trousers, oxfords, berets, brown and deep green",
 }
 
 # Colour palettes are computed in color_science.py from published colour–emotion research.

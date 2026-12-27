@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { STYLES } from '@/lib/catalog';
+import { stylesFor } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { makeStyles, R, useColors } from '@/lib/theme';
@@ -37,7 +37,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
 
   return (
     <View style={styles.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {size > 0 && STYLES.map((s) => {
+      {size > 0 && stylesFor(fit, value).map((s) => {
         const order = value.indexOf(s);
         const on = order >= 0;
         return (
@@ -48,7 +48,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
             aria-checked={on}
             accessibilityLabel={`${t.style[s]}. ${order === 0 && value.length > 1 ? t.styleLead : t.styleDesc[s]}`}
             onPress={() => toggle(s)}
-            style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && { opacity: 0.85 }]}>
+            style={({ pressed }) => [styles.card, { width: size + 2 * BORDER }, on && styles.cardOn, pressed && { opacity: 0.85 }]}>
             <StyleLook value={s} fit={fit} size={size} style={styles.look} />
             {on && (
               <View style={styles.check}>
