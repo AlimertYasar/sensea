@@ -11,14 +11,14 @@ import random
 import re
 import uuid
 
-from .catalog import EMOTIONS, MENSWEAR_BLOCK
+from .catalog import EMOTIONS, GARMENTS, MENSWEAR_BLOCK
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
-from . import patterns, style_colors, taste
+from . import coverage, outfit_pairs, patterns, recents, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
 from .style_pieces import LATER_PIECES, MORE_PIECES, STYLE_WORDS_MORE, WIDER_PIECES, WORN_PIECES
 from .postprocess import filter_palette, finalize, swap_candidates
 from .wardrobe_first import recency_penalty, type_ok
-from .schemas import Outfit, Recommendation, RecommendRequest, Swatch, WardrobeItem
+from .schemas import Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
 # --------------------------------------------------------------------------- lexicon
 # Stems are matched as word prefixes so Turkish suffixes work ("yorgun" -> "yorgunum").
@@ -312,7 +312,9 @@ def _suits(piece: P, req, banned: set[str]) -> bool:
     return piece[0] not in banned and type_ok(piece[0], req) and not (req.fit == "menswear" and piece[0] in MENSWEAR_BLOCK)
 
 
-def _pick(rng: random.Random, slot: str, pieces: list[P], req: RecommendRequest, avoid: set[str]) -> P | None:
+def _pick(rng: random.Random, slot: str, pieces: list[P], req: RecommendRequest, avoid: set[str],
+          want: list[str] = (), worn: list[str] = ()) -> P | None:
+    """A piece for this place: the one of the worn outfit it starts from (`want`), else one that goes with `worn`."""
     prefs = req.prefs
     banned = set(prefs.avoid_types) if prefs else set()
     # what suits the day comes first: from these styles, then from any style (no loafers for sport, no heels on a trip)
@@ -320,7 +322,12 @@ def _pick(rng: random.Random, slot: str, pieces: list[P], req: RecommendRequest,
     ok = next((pool for pool in ([p for p in pieces if _wearable(p, req, banned)], [p for p in everywhere if _wearable(p, req, banned)],
                                  [p for p in pieces if _allowed(p, req) and p[0] not in banned]) if pool), [])
     ok = taste.prefer_cut(ok, slot, req)
+    if start := [p for p in ok if p[0] in want]:
+        return rng.choice(start)
     fresh = [p for p in ok if p[0] not in avoid] or ok
+    if worn and fresh:
+        goes = {p[0]: outfit_pairs.together(p[0], list(worn), req.style_mix, "womenswear" if req.fit == "womenswear" else "menswear") for p in fresh}
+        fresh = [p for p in fresh if goes[p[0]] >= max(goes.values()) - 0.1]
     if prefs:  # soft taste from feedback: skip disliked pieces, favour liked ones
         fresh = [p for p in fresh if p[0] not in prefs.disliked_types] or fresh
         liked = [p for p in fresh if p[0] in prefs.liked_types]
@@ -338,7 +345,7 @@ def _closest_owned(slot: str, target: str, owned: list[WardrobeItem], used: set[
 
 
 def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int, avoid: set[str],
-                  pal: list, owned: list[WardrobeItem], used: set[str]) -> dict:
+                  pal: list, owned: list[WardrobeItem], used: set[str], dominant: str) -> dict:
     lang = req.locale
     mix_styles = req.style_mix
     # each outfit leans on one style of the blend so two outfits show the range
@@ -355,6 +362,17 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
 
     suggestions = 0
     anchors = {w.slot: w for w in owned if req.anchor_ids and w.id in req.anchor_ids}
+    # begin from an outfit people wear in this style, one that repeats the other outfit least
+    looks = [] if owned else outfit_pairs.starts(req, lead)
+    rng.shuffle(looks)
+    lately = recents.worn(req)
+
+    def seen_before(by: dict[str, list[str]]) -> int:
+        types = [t for ts in by.values() for t in ts]
+        shows = len(coverage.excess([OutfitItem(slot=GARMENTS[t], type=t, name=t, color_hex="#FFFFFF", color_name="") for t in types], req, dominant))
+        return 10 * recents.is_repeat(types, lately) + 5 * shows + sum(t in avoid for t in types)
+
+    look = min(looks, key=seen_before, default={})
 
     def add(slot: str, sw, optional: bool = False) -> bool:
         nonlocal suggestions
@@ -369,7 +387,7 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
             items.append({"slot": slot, "type": w.type, "name": w.name, "color_hex": w.color_hex,
                           "color_name": w.color_name or w.name, "wardrobe_id": w.id})
             return True
-        p = _pick(rng, slot, wardrobe[slot], req, avoid)
+        p = _pick(rng, slot, wardrobe[slot], req, avoid, look.get(slot, ()), [i["type"] for i in items])
         if p:
             avoid.add(p[0])
             items.append({"slot": slot, "type": p[0], "name": p[name_i], "color_hex": sw.hex, "color_name": sw.name})
@@ -384,6 +402,8 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         use_dress = False
     elif owned:
         use_dress = owns_dress and (not owns_separates or rng.random() < 0.35)
+    elif look:
+        use_dress = "one_piece" in look
     else:
         use_dress = req.fit == "womenswear" and bool(wardrobe["one_piece"]) and rng.random() < 0.35
     if not (use_dress and add("one_piece", pal[0])):  # (every kind of dress may be ruled out)
@@ -391,7 +411,7 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         add("bottom", pal[4] if idx == 0 else pal[3])
     no_outer = (req.prefs is not None and req.prefs.outerwear is False) or (temp is not None and temp >= 26)
     cold = temp is not None and temp <= 14 and not no_outer
-    if "outer" in anchors or (not no_outer and (cold or (temp is None and rng.random() < 0.5) or (
+    if "outer" in anchors or (not no_outer and (cold or "outer" in look or (temp is None and not look and rng.random() < 0.5) or (
             req.weather and req.weather.condition in {"rain", "wind", "storm"}))):
         add("outer", pal[1], optional=not cold and "outer" not in anchors)
     add("shoes", pal[3] if idx == 0 else pal[4])
@@ -443,15 +463,16 @@ def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: d
     total = sum(scores.values()) or 1
     mix = sorted(((k, v / total) for k, v in scores.items()), key=lambda kv: kv[1], reverse=True)
     dominant = mix[0][0]
-    seed = int(hashlib.sha256(f"{req.text}|{'+'.join(req.style_mix)}|{req.fit}".encode()).hexdigest()[:8], 16)
+    lately = "|".join(sorted("+".join(m) for m in recents.worn(req)))  # the same words another day start from another outfit
+    seed = int(hashlib.sha256(f"{req.text}|{'+'.join(req.style_mix)}|{req.fit}{lately}".encode()).hexdigest()[:8], 16)
     rng = random.Random(seed)
     owned = list(req.wardrobe or [])
 
     avoid: set[str] = set()
     used: set[str] = set()
     outfits = [
-        _build_outfit(rng, req, dominant, 0, avoid, _palette(in_tune_palette(mix, req.locale), req), owned, used),
-        _build_outfit(rng, req, LIFT[dominant], 1, avoid, _palette(lift_palette(mix, req.locale), req), owned, used),
+        _build_outfit(rng, req, dominant, 0, avoid, _palette(in_tune_palette(mix, req.locale), req), owned, used, dominant),
+        _build_outfit(rng, req, LIFT[dominant], 1, avoid, _palette(lift_palette(mix, req.locale), req), owned, used, dominant),
     ]
     raw = {
         "emotions": scores,
@@ -482,12 +503,16 @@ def swap_fallback(req) -> dict:
                 "color_name": w.color_name or w.name, "wardrobe_id": w.id}
 
     banned = set(req.prefs.avoid_types) if req.prefs else set()
+    banned |= coverage.barred([i.type for n, i in enumerate(req.outfit.items) if n != req.index], req, req.dominant)
     pool = [p for st in req.style_mix for p in WARDROBE[st].get(slot, [])]
     pool = [p for p in pool if _wearable(p, req, banned) and p[name_i] != target.name] or \
            [p for st in WARDROBE for p in WARDROBE[st].get(slot, []) if _suits(p, req, banned) and p[name_i] != target.name]
     if not pool:  # nothing else for this place today
         return target.model_dump()
     pool = taste.prefer_cut(pool, slot, req)
+    others = [i.type for n, i in enumerate(req.outfit.items) if n != req.index]
+    goes = {p[0]: outfit_pairs.together(p[0], others, req.style_mix, outfit_pairs.section_of(req)) for p in pool}
+    pool = [p for p in pool if goes[p[0]] >= max(goes.values()) - 0.25]
     different_type = [p for p in pool if p[0] != target.type]
     piece = rng.choice(different_type or pool)
     colours = [c for c in style_colors.swap_colours(req) if c.upper() != target.color_hex.upper()] or [target.color_hex]

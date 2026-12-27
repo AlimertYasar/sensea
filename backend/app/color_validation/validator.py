@@ -2,7 +2,7 @@
 
 Rules (see docs/research/color-validation-spec.md):
   1. Emotion colour: at least one piece close to one of the palette's three accent colours (same redmean
-     distance threshold the eval already uses), unless the palette itself is neutral-led and the outfit is
+     distance threshold the eval already uses) or in a shade that colour is worn in (shades.py), unless the palette itself is neutral-led and the outfit is
      entirely neutral.
   2. At most two vivid colours; neutrals and muted tones are free.
   3. Two vivid colours must be the same hue family, analogous, or a complementary pair with one side muted.
@@ -22,6 +22,7 @@ from ..color_science import color_distance, family_of, name_fits
 from ..schemas import OutfitItem
 from .harmony import SAME_HUE, ColorInfo, dark_clash, hue_distance, info, tone, vivid_pair_ok
 from .models import Issue, ValidationResult
+from .shades import is_shade_of
 
 # Same threshold as evals/run.py CLOSE ("this palette colour"); redmean distance from color_science.
 ACCENT_CLOSE = 80
@@ -47,7 +48,8 @@ def neutral_dominant(palette: list[str]) -> bool:
 
 
 def carries_emotion(hx: str, palette: list[str]) -> bool:
-    return any(color_distance(hx, a) < ACCENT_CLOSE for a in accents(palette))
+    """The accent itself, or the deep or pale shade that colour is worn in."""
+    return any(color_distance(hx, a) < ACCENT_CLOSE or is_shade_of(hx, a) for a in accents(palette))
 
 
 def tones(items: list[OutfitItem]) -> set[str]:

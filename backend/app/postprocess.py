@@ -14,7 +14,7 @@ import json
 
 import logging
 
-from . import color_validation, patterns, style_colors, taste, wardrobe_first, weather_rules
+from . import color_validation, coverage, outfit_pairs, patterns, recents, style_colors, taste, wardrobe_first, weather_rules
 from .catalog import EMOTIONS, GARMENTS, drawn
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -337,9 +337,15 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     # Garment types the user never wants give way to another type in the same place (their own clothes stay).
     for n, o in enumerate(outfits):
         pal = [p.hex for p in (tune if n == 0 else lift)]
-        items = taste.replace_avoided(o.items, req, pal, salt=o.title)
+        items = taste.replace_avoided(o.items, req, pal, salt=o.title, extra=coverage.excess(o.items, req, dominant))
         if items is not o.items:
             outfits[n] = o.model_copy(update={"items": sorted(items, key=lambda i: SLOT_ORDER[i.slot])[:7]})
+
+    # A suggested piece nobody wears with the others gives way to one people do wear with them.
+    for n, o in enumerate(outfits):
+        used = {i.type for k, x in enumerate(outfits) if k != n for i in x.items}
+        o.items = outfit_pairs.settle(o.items, req, used, dominant)
+        o.items = outfit_pairs.renew(outfit_pairs.open_up(o.items, req, dominant, used), req, dominant, used)
 
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
@@ -349,7 +355,8 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     for n, o in enumerate(outfits):
         pal = [p.hex for p in (tune if n == 0 else lift)]
         o = o.model_copy(update={"items": patterns.settle(o.items, req)})
-        o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0, fit=req.fit))
+        o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0, fit=req.fit,
+                                                                      lately=recents.colours(req)))
         fixed, result = color_validation.correct(o, pal, avoid_c, req.locale, base=ways[n].colours)
         if wardrobe_mode and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
             # all their own clothes and none carries the feeling's colour: an accessory in the lead accent does
@@ -404,6 +411,8 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
                           color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)], req)[0]
     gtype = _garment_type(raw)
     if gtype not in GARMENTS or GARMENTS[gtype] != target.slot or gtype in avoid_t:
+        return None
+    if gtype in coverage.barred([i.type for j, i in enumerate(req.outfit.items) if j != req.index], req, req.dominant):
         return None
     if req.fit == "menswear" and gtype in MENSWEAR_BLOCK:
         return None

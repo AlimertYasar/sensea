@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import type {
   Cut,
   Fit,
+  Coverage,
   FitPref,
   Locale,
   Occasion,
@@ -161,12 +162,15 @@ export type Prefs = {
   disliked_types: string[];
 };
 
+export type RecentOutfit = { pieces: { type: string; color_hex: string }[] };
+
 export interface RecommendInput {
   text: string;
   style: Style;
   styles?: Style[];
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
+  coverage?: Coverage;
   all_types?: boolean;
   types_version?: number;
   patterns?: boolean;
@@ -178,6 +182,8 @@ export interface RecommendInput {
   wardrobe?: WardrobePayload[];
   anchor_ids?: string[];
   prefs?: Prefs;
+  /** the last outfits suggested, newest first: the new ones don't repeat them */
+  recent?: RecentOutfit[];
 }
 
 /** Guest trial before sign-up: one drawing-mode outfit a day per device and network (decided by the server). */
@@ -304,6 +310,7 @@ export interface SwapInput {
   styles?: Style[];
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
+  coverage?: Coverage;
   all_types?: boolean;
   types_version?: number;
   patterns?: boolean;

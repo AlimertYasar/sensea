@@ -7,6 +7,7 @@ from app.catalog import EMOTIONS, STYLES
 from app.color_science import family_of, in_tune_palette, name_for
 from app.color_science import color_distance, lift_palette
 from app.color_validation import MAX_TONES, accents, delta_e, info, tones, validate
+from app.color_validation.shades import is_shade_of
 from app.color_validation.validator import carries_emotion
 from app.fallback import recommend_fallback, swap_fallback
 from app.schemas import OutfitItem, RecommendRequest, SwapRequest
@@ -52,7 +53,7 @@ def test_the_models_own_choice_of_coloured_piece_stays():
     items = [piece(s, t, pal[0] if s == "accessory" else way.of(s)) for s, t in SLOTS]
     out = sc.dress(items, way, pal, set(), "tr")
     assert out[0] == items[0] and len(tones(out)) <= MAX_TONES  # the rest makes room, the coloured bag does not
-    assert out[4].color_hex == sc.wearable(pal[0], pal) and out[4].color_name == "Tereyağı"
+    assert is_shade_of(out[4].color_hex, pal[0])  # in a depth that suits the outfit
 
 
 def test_own_clothes_and_materials_are_respected():
@@ -103,7 +104,7 @@ def test_swapped_piece_stays_in_the_outfits_colours():
     for n, it in enumerate(o.items):
         s = SwapRequest(outfit=o, index=n, palette=rec.palette, dominant="happy", locale="tr", fit="womenswear", style="mob_wife",
                         styles=["mob_wife"], all_types=True)
-        way = sc.nearest_way(["mob_wife"], [i for i in o.items if i is not it])
+        way = sc.nearest_way(["mob_wife"], [i for i in o.items if i is not it], "womenswear")
         hx = swap_fallback(s)["color_hex"]
         assert hx == it.color_hex or carries_emotion(hx, pal) or min(delta_e(hx, c) for c in way.colours) < 0.01
 

@@ -30,6 +30,8 @@ DARK_NEAR = 0.16             # closer than this (but not the same): an awkward n
 LIGHT_L = 0.83               # white, ivory, cream, oat: one light colour to the eye
 CREAM_HUE = (50.0, 110.0)    # hues of cream and ivory; a pale pink is a pink
 GREY_CHROMA = 0.02           # below this a colour is black or grey, not a brown or a blue
+RUST = (47.0, 0.085)         # redder and stronger than these: rust, a colour, not a brown
+SLATE = (0.5, 0.03)          # darker than the first and duller than the second: a slate reads as a grey too
 BLACK_L = 0.42               # greys darker than this read with black
 
 
@@ -88,10 +90,12 @@ def tone(c: ColorInfo) -> str:
     """The colour a person would count: light, black, grey, brown, blue (navy, denim), or a hue of its own."""
     if c.L >= LIGHT_L and (c.C < GREY_CHROMA or c.C < NEUTRAL_CHROMA and CREAM_HUE[0] <= c.h <= CREAM_HUE[1]):
         return "light"
-    if c.C < GREY_CHROMA:
+    if c.C < GREY_CHROMA or c.L < SLATE[0] and c.C < SLATE[1] and c.h > 180:
         return "black" if c.L < BLACK_L else "grey"
     if DENIM_HUE[0] - 15 <= c.h <= DENIM_HUE[1] + 5:
         return "blue"
+    if c.C >= RUST[1] and c.h < RUST[0]:
+        return f"hue{round(c.h / 30) % 12}"
     if c.L < LIGHT_L and EARTH_HUE[0] - 15 <= c.h <= EARTH_HUE[1] and (c.neutral or c.L < 0.5) and c.C < EARTH_CHROMA:
         return "brown"
     return f"hue{round(c.h / 30) % 12}"

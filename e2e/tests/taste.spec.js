@@ -1,7 +1,7 @@
 // Getting to know a new user: clothing section, cut, what never to suggest; and the optional style quiz from the settings
 // (from the intro: onboarding.spec.js).
 import path from 'node:path';
-import { DAY, PASSWORD, api, btn, expect, open, ready, register, saved, seed, tab, test, text } from '../lib/fixtures.mjs';
+import { DAY, PASSWORD, api, btn, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, tab, test, text } from '../lib/fixtures.mjs';
 
 const { E2E_SHOTS } = process.env;
 const NEW = { tasteDone: false };
@@ -220,6 +220,43 @@ test('yeni cihazda giriş yapan eski kullanıcı akışı görmez, yarım bırak
   await other.close();
 });
 
+test('yaka, kol ve boy tercihi: tanışmada ve ayarlarda seçilir, isteğe girer, kombin ona uyar', async ({ page }) => {
+  await mockWeather(page, { temp: 27 });
+  await seed(page, { user: await register(), profile: { ...NEW, fit: 'womenswear' } });
+  await open(page);
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+  await page.getByRole('radio', { name: 'Yaka, kol ve boy: Ölçülü' }).click();
+  await expect(text(page, /Kollu üstler/)).toBeVisible();
+  await btn(page, 'Devam').click();
+  await expect.poll(async () => (await profileOf(page)).coverage).toBe('covered');
+  await btn(page, 'Devam').click();
+  await btn(page, 'İlk kombinimi oluştur').click();
+
+  const first = page.waitForRequest('**/v1/recommend');
+  await makeOutfit(page, 'Bugün çok mutluyum');
+  expect((await first).postDataJSON()).toMatchObject({ coverage: 'covered', recent: [] });
+  const outfits = (await saved(page)).entries[0].rec.outfits;
+  const types = outfits.flatMap((o) => o.items.map((i) => i.type));
+  for (const t of ['tank', 'camisole', 'crop_tee', 'mini_skirt', 'mini_dress', 'slip_dress', 'shorts', 'denim_shorts']) expect(types).not.toContain(t);
+
+  // the same sentence again: the last outfits go along, and the new ones are others
+  const again = page.waitForRequest('**/v1/recommend');
+  await btn(page, /Yeniden oluştur/).click();
+  expect((await again).postDataJSON().recent.map((o) => o.pieces.length)).toEqual(outfits.map((o) => o.items.length));
+  await expect.poll(async () => (await saved(page)).entries.length).toBe(2);
+  const main = (o) => o.items.filter((i) => ['top', 'bottom', 'one_piece'].includes(i.slot)).map((i) => i.type).join('+');
+  const now = (await saved(page)).entries.sort((a, b) => b.createdAt - a.createdAt)[0].rec.outfits.map(main);
+  for (const o of outfits.filter((x) => x.items.every((i) => i.slot !== 'one_piece'))) expect(now).not.toContain(main(o));
+
+  await open(page, '/settings/style');
+  await page.getByRole('radio', { name: 'Yaka, kol ve boy: İddialı' }).click();
+  await expect.poll(async () => (await profileOf(page)).coverage).toBe('bold');
+  await btn(page, 'Yaka, kol ve boy: Duyguma göre').click();
+  await expect.poll(async () => (await profileOf(page)).coverage).toBe(null);
+  await page.getByRole('radio', { name: 'Erkek' }).or(page.getByRole('tab', { name: 'Erkek' })).click();
+  await expect(text(page, 'Yaka, kol ve boy'), 'only in the women’s section').toHaveCount(0);
+});
+
 // ---------------------------------------------------------------- how every step looks
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 for (const [device, viewport] of Object.entries(SIZES))
@@ -259,6 +296,8 @@ for (const [device, viewport] of Object.entries(SIZES))
         await expect(tab(page, 'index')).toBeVisible();
         await open(page, '/settings/style');
         await look('5-settings');
+        await btn(page, en ? /^Necklines and lengths: / : /^Yaka, kol ve boy: /).scrollIntoViewIfNeeded();
+        await look('5b-coverage');
         await btn(page, en ? 'Start the quiz' : 'Testi çözmeye başla').click();
         await next();
         await expect(card(page)).toBeVisible();
