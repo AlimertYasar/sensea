@@ -209,6 +209,10 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Bölüme özel stiller: erkek 14, kadın 17 stil görür (`stylesFor`).
   - "Etek önerme" bütün etek türlerini kapsar; Ayarlar'daki liste temel türleri gösterir.
   - Testler `backend/tests/test_garment_types.py`, `mobile/tests/garmentTypes.test.mjs`.
+- **Stil başına örnek kombinler (`style_looks.py`; parça listeleri `style_pieces.py` `WIDER_PIECES`):**
+  - Altı eski stilin (spor, old money, klasik, minimal, sokak, günlük) listesi inceydi: 18°C'de spor 4 kombin çıkarıyordu. Pinterest'te yaklaşık 540 kombin incelendi (27 Aralık 2026, sahibinin isteği); sadece hangi parçaların birlikte giyildiği yazıldı, görsel, kişi ya da marka alınmadı.
+  - Her istekte havaya, bölüme, etkinliğe ve elenen türlere uyan en çok 4 örnek rastgele seçilip prompt'a girer; örneği olmayan stil kendi listesinden rastgele parçalar gösterir. Gardırop modunda girmez.
+  - Bir örnekte geçen her tür o stilin parça listesinde de olmalı. Testler `backend/tests/test_style_looks.py`.
 - **Stilin renk düzeni (`style_colors.py`, sahibinin isteği, 27 Aralık 2026: "kombinler zipteki gibi uyumlu renklerden oluşsun"):**
   - Her stilin birkaç hazır renk düzeni var (`WAYS`: üst, alt, dış, ayakkabı, aksesuar için sakin tonlar). Kombin en yakın düzene oturur, duygunun vurgu rengi **tek** parçada kalır. Gardırop parçaları boyanmaz.
   - Sıra: `finalize`'da renk doğrulamadan önce; doğrulama yedek rengi de düzenden seçer (`base=`). Parça değiştirme (`swap_colours`) ve yedek motor aynı düzeni kullanır. Yeni stil eklenince `WAYS`'e de ekle.

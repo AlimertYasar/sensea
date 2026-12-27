@@ -115,7 +115,7 @@ def test_finalize_repairs_bad_llm_output():
     assert len(rec.palette) == 5 and len(rec.lift_palette) == 5 and rec.color_notes
     assert len(rec.outfits) == 1  # second outfit was incomplete
     types = [i.type for i in rec.outfits[0].items]
-    assert "skirt" not in types and "fedora" not in types and "sneakers" in types
+    assert "skirt" not in types and "fedora" not in types and any(i.slot == "shoes" for i in rec.outfits[0].items)
 
 
 def test_rate_limit():
