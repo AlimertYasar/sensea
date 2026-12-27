@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .catalog import basic
+from .catalog import drawn
 from .color_science import family_of
 from .schemas import OutfitItem
 from .weather_rules import NAMES
@@ -22,6 +22,7 @@ TYPES: dict[str, set[str]] = {
     "dots": {"blouse", "dress", "skirt", "scarf", "camisole", "silk_scarf", "ruffle_blouse", "maxi_skirt", "mini_dress", "slip_dress"},
     "leopard": {"scarf", "skirt", "blouse", "coat", "dress", "silk_scarf", "mini_skirt", "maxi_skirt", "slip_dress", "camisole"},
 }
+BUILT_IN = {"rugby_shirt", "flannel_shirt", "striped_polo"}  # striped or checked in their own photo: they count as the patterned piece
 STYLES: dict[str, set[str]] = {
     "casual": {"tartan", "dots", "pinstripe"}, "sporty": set(), "old_money": {"pinstripe", "tartan"}, "classic": {"pinstripe", "tartan", "dots"},
     "minimal": {"pinstripe"}, "streetwear": {"tartan"}, "clean": {"pinstripe"}, "stockholm": {"pinstripe", "leopard"},
@@ -48,8 +49,7 @@ def said(name: str) -> str | None:
 def allowed(pattern: str | None, gtype: str, req) -> bool:
     if not pattern or pattern not in TYPES or not getattr(req, "patterns", False):
         return False
-    drawn = gtype if getattr(req, "all_types", False) else basic(gtype)
-    if drawn not in TYPES[pattern] or not any(pattern in STYLES[s] for s in req.style_mix) or req.occasion == "sport":
+    if drawn(gtype, req) not in TYPES[pattern] or not any(pattern in STYLES[s] for s in req.style_mix) or req.occasion == "sport":
         return False
     if pattern == "leopard":
         avoid = set(req.prefs.avoid_colors) if req.prefs else set()
@@ -81,15 +81,22 @@ def _named(item: OutfitItem, pattern: str | None, locale: str) -> OutfitItem:
     return item.model_copy(update=changes)
 
 
+def _own(item: OutfitItem, req) -> bool:
+    return drawn(item.type, req) in BUILT_IN
+
+
 def settle(items: list[OutfitItem], req) -> list[OutfitItem]:
     """At most one suggested piece keeps its pattern. An app without patterns gets the pieces as they are."""
     if not getattr(req, "patterns", False):
         return [i.model_copy(update={"pattern": None}) if i.pattern else i for i in items]
-    used = any(i.wardrobe_id and said(i.name) for i in items)  # an owned striped shirt counts too
+    used = any((i.wardrobe_id and said(i.name)) or _own(i, req) for i in items)  # an owned striped shirt counts too
     out = []
     for it in items:
         if it.wardrobe_id:
             out.append(it.model_copy(update={"pattern": None}) if it.pattern else it)
+            continue
+        if _own(it, req):
+            out.append(it.model_copy(update={"pattern": None}))
             continue
         want = it.pattern or said(it.name)
         ok = not used and allowed(want, it.type, req)
@@ -99,7 +106,7 @@ def settle(items: list[OutfitItem], req) -> list[OutfitItem]:
 
 
 def plain(item: OutfitItem, req) -> OutfitItem:
-    return _named(item, None, req.locale) if getattr(req, "patterns", False) else item
+    return _named(item, None, req.locale) if getattr(req, "patterns", False) and not _own(item, req) else item
 
 
 def prompt_line(req) -> str:

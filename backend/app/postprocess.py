@@ -15,7 +15,7 @@ import json
 import logging
 
 from . import color_validation, patterns, style_colors, taste, wardrobe_first, weather_rules
-from .catalog import EMOTIONS, GARMENTS, basic
+from .catalog import EMOTIONS, GARMENTS, drawn
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
@@ -117,9 +117,7 @@ def _pattern(raw: dict) -> str | None:
 
 def shown(items: list[OutfitItem], req) -> list[OutfitItem]:
     """The pieces with a type the app has a photo of: an older version gets the basic type, the name stays."""
-    if getattr(req, "all_types", False):
-        return items
-    return [i if basic(i.type) == i.type else i.model_copy(update={"type": basic(i.type)}) for i in items]
+    return [i if drawn(i.type, req) == i.type else i.model_copy(update={"type": drawn(i.type, req)}) for i in items]
 
 
 def _allowed_slots(raw: dict, wardrobe: dict[str, WardrobeItem], avoid_t: set[str]) -> set[str]:
@@ -428,7 +426,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     if new.name.lower() == target.name.lower() and new.color_hex.upper() == target.color_hex.upper():
         return None
     others = [i for j, i in enumerate(req.outfit.items) if j != req.index]
-    if any(i.pattern for i in others):  # one patterned piece is enough
+    if any(i.pattern or i.type in patterns.BUILT_IN for i in others):  # one patterned piece is enough
         new = new.model_copy(update={"pattern": None})
         new = patterns.plain(new, req)
     return shown(patterns.settle([new], req), req)[0]

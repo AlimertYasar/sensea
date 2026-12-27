@@ -11,7 +11,7 @@ from functools import lru_cache
 
 from anthropic import AsyncAnthropic
 
-from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for
+from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for, photo_level
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
@@ -325,13 +325,28 @@ def weather_prompt(req) -> str:
     return ""
 
 
+SEASON_CLOTHES = {
+    "winter": "warm knitwear, heavier fabrics, a coat",
+    "spring": "light layers and lighter fabrics, at most a light jacket or trench; nothing wintry and nothing beachy",
+    "summer": "light, airy fabrics and short sleeves",
+    "autumn": "layers, a jacket or trench rather than a puffer or heavy coat, medium fabrics",
+}
+
+
+def day_prompt(req) -> str:
+    """The weather right now, or the season the outfit is for."""
+    if req.season:
+        return (f"Season: {req.season}. Both outfits are for {req.season}: {SEASON_CLOTHES[req.season]}. "
+                "It may be another season outside: never mention a temperature or today's weather, say the season instead.")
+    return f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}" if req.weather else "Weather: unknown"
+
+
 def _user_prompt(req: RecommendRequest) -> str:
     lang = "Turkish" if req.locale == "tr" else "English"
-    weather = f"{req.weather.temp_c:.0f}C, {req.weather.condition}" if req.weather else "unknown"
     parts = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}"
         + (" (blend these styles naturally; the first one leads)" if len(req.style_mix) > 1 else "")
-        + f"\nFit: {req.fit}\nOccasion: {req.occasion}\nWeather: {weather}",
+        + f"\nFit: {req.fit}\nOccasion: {req.occasion}\n{day_prompt(req)}",
     ]
     if taste.prompt_lines(req):
         parts.append("\n".join(taste.prompt_lines(req)))
@@ -382,8 +397,8 @@ def with_types(tool: dict, types: dict[str, str]) -> dict:
     return json.loads(json.dumps(tool).replace(old, new))
 
 
-def system_prompt(version: str | None = None, all_types: bool = False) -> str:
-    types = garments_for(all_types)
+def system_prompt(version: str | None = None, level: int = 0) -> str:
+    types = garments_for(level)
     v = version or PROMPT_VERSION
     return _system_prompt_v2(types) if v == "v2" else _system_prompt(types)
 
@@ -391,8 +406,8 @@ def system_prompt(version: str | None = None, all_types: bool = False) -> str:
 async def recommend_raw(req: RecommendRequest, *, model: str | None = None, prompt: str | None = None,
                         effort: str | None = None) -> tuple[dict, dict]:
     """The model's own answer before any repair (used by the eval to measure prompt adherence)."""
-    return await call_tool(model=model or MODEL, system=system_prompt(prompt, req.all_types),
-                           tool=with_types(TOOL, garments_for(req.all_types)),
+    return await call_tool(model=model or MODEL, system=system_prompt(prompt, photo_level(req)),
+                           tool=with_types(TOOL, garments_for(photo_level(req))),
                            content=_user_prompt(req), max_tokens=2000, effort=effort)
 
 
@@ -447,11 +462,11 @@ def cut_for(gtype: str, cut) -> str | None:
     return cut if gtype in CUT_TYPES and cut in ("slim", "regular", "relaxed") else None
 
 
-async def tag_with_llm(image_b64: str, locale: str, all_types: bool = False) -> TagResponse | None:
+async def tag_with_llm(image_b64: str, locale: str, level: int = 0) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
     r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=with_types(TAG_TOOL, garments_for(all_types)), max_tokens=700, retries=PHOTO_RETRIES,
+        model=VISION_MODEL, system=None, tool=with_types(TAG_TOOL, garments_for(level)), max_tokens=700, retries=PHOTO_RETRIES,
         content=[
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
             {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
@@ -509,7 +524,7 @@ async def swap_with_llm(req) -> dict:
     lang = "Turkish" if req.locale == "tr" else "English"
     others = [f"{i.name} ({i.slot}, {i.color_hex}" + (f", {i.cut} cut)" if i.cut else ")")
               for j, i in enumerate(req.outfit.items) if j != req.index]
-    allowed = {k: v for k, v in garments_for(req.all_types).items() if v == target.slot}
+    allowed = {k: v for k, v in garments_for(photo_level(req)).items() if v == target.slot}
     lines = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}\nFit: {req.fit}\nOccasion: {req.occasion}\nMood: {req.dominant}",
         f"Outfit: {req.outfit.title}. Keep these pieces: {'; '.join(others)}.",
@@ -524,7 +539,7 @@ async def swap_with_llm(req) -> dict:
     if can and not any(i.pattern for j, i in enumerate(req.outfit.items) if j != req.index):
         lines.append(f"The new piece may have a pattern when it suits: {', '.join(can)}; otherwise pattern null.")
     if req.weather:
-        lines.append(f"Weather: {req.weather.temp_c:.0f}C, {req.weather.condition}.")
+        lines.append(day_prompt(req))
         if weather_prompt(req):
             lines.append(f"Weather rules: {weather_prompt(req)}")
     if req.prefs and (req.prefs.avoid_colors or req.prefs.avoid_types):
@@ -538,7 +553,7 @@ async def swap_with_llm(req) -> dict:
         if any(w.cut for w in owned):
             lines.append(CUT_RULE)
     lines.append(f"Variation seed: {req.seed}")
-    raw, _ = await call_tool(model=MODEL, system=None, tool=with_types(SWAP_TOOL, garments_for(req.all_types)), max_tokens=600, content="\n".join(lines))
+    raw, _ = await call_tool(model=MODEL, system=None, tool=with_types(SWAP_TOOL, garments_for(photo_level(req))), max_tokens=600, content="\n".join(lines))
     return raw
 
 

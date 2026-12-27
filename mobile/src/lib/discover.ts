@@ -1,7 +1,7 @@
 // Keşfet (Discover): pure logic (no React Native imports), so it can be tested with `node --test`.
 // What may be shared, what is sent, the feed's pages and filters, and the copies kept in the user's own outfits.
 import { isOwnPiece, isSaved, withFeedback } from './journal.ts'; // with its ending: `node --test` needs it
-import type { EmotionKey, Entry, Fit, Locale, Occasion, Outfit, OutfitItem, Pattern, Slot, Style, Weather } from './types';
+import type { EmotionKey, Entry, Fit, Locale, Occasion, Outfit, OutfitItem, Pattern, Season, Slot, Style, Weather } from './types';
 
 export interface SharedItem {
   slot: Slot;
@@ -14,7 +14,6 @@ export interface SharedItem {
   image?: string | null;
 }
 
-export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
 export interface Share {
   id: string;

@@ -89,6 +89,11 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Konum izni karşılamada değil ilk kombin isteğinde sorulur (`locationAsked`, cihaza özel). Reddedilirse kombin hava durumu olmadan üretilir.
   - Prompt aynı kuralları istekteki "Weather rules" satırıyla söyler; parça değiştirmede `weather_rules.piece_ok` uygulanır.
   - Konum ve tahmin süre sınırlıdır (`within`, `src/lib/timeout.ts`): hava servisi yanıt vermezse kombin en çok 10 sn sonra havasız istenir.
+- **Kombin mevsimi (sahibinin isteği, 27 Aralık 2026; `mobile/src/lib/season.ts`, `schemas.Day`):**
+  - Bugün'de Hava'nın yanında "Mevsim" satırı. Kendiliğinden seçili gelir: önce sıcaklığa, hava yoksa takvime göre (`autoSeason`). Başka mevsim seçilebilir (kışın bahar kombini).
+  - İstekte ya gerçek hava ya `season` gider, ikisi birden değil (`dayFor`). `season` gelince sunucu gerçek havayı bırakır, o mevsimin olağan gününü koyar (`SEASON_DAY`); bütün hava kuralları, örnek kombinler ve gardırop seçimi oradan çalışır. Açıklamada derece yazılmaz, mevsim söylenir.
+  - Kayıtta `entry.season` durur (o kayıtta `weather` yoktur); "Yeniden oluştur" ve parça değiştirme aynı mevsimi kullanır. Konum izni olmayan da artık takvimin mevsimine göre kombin alır.
+  - Testler `backend/tests/test_season.py`, `mobile/tests/season.test.mjs`, `e2e/tests/today.spec.js`.
 - **Renk doğrulama (`color_validation/`, `finalize`'da hava kurallarından sonra):**
   - Sadece rengi değiştirir, parça türünü asla değiştirmez; kombini asla atmaz; gardırop parçalarını boyamaz.
   - Öncelik: duygu paletinin vurgu rengi (redmean < 80, eval'deki eşik) > kaçınılan renkler > uyum. Yedek renk önce paletten, sonra klasik nötrlerden.
@@ -205,13 +210,18 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Sahibinin gönderdiği görsellerden 16 stil ve 98 tür eklendi (27 Aralık 2026). O görseller sadece ilham: içlerindeki kişi ve markalar uygulamaya ya da depoya girmez.
   - Her ayrıntılı tür bir temel türe bağlıdır (`knee_boots` → `boots`). Hava, etkinlik, bölüm ve giydirme kuralları temel tür için yazılır, `family()` ayrıntılılara taşır; yeni kuralı tek tek türlerle yazma.
   - Uygulama `all_types: true` göndermezse sunucu sadece 32 temel türü sunar ve yanıtta temel türe çevirir (`postprocess.shown`): eski sürümlerde o türün fotoğrafı yok.
+  - Sonradan eklenen türler `garment_types.LATER`'da; uygulama hangilerinin fotoğrafı olduğunu `types_version` (`TYPES_VERSION`, şu an 2) ile söyler, bilmeyene temel tür gider (yoksa telefon ayakkabı yerine tişört çizer). Yeni parça grubu eklerken sürümü artır ve `catalog.garments_for`'a ekle.
   - Çekim tarifleri `evals/garment_photos.py` ve `evals/look_photos.py`; modeller ve fiyatlar `evals/shot_models.py` (`--model`, `--ledger`: harcama defteri, sınırı geçen çekimi yapmaz). Dört model yan yana denendi (27 Aralık 2026): parçalar `flux31` (kürk, süet, dantel en gerçek), model fotoğrafları `gpt26` (tarif edilen kombini en doğru giydiren).
   - Bölüme özel stiller: erkek 14, kadın 17 stil görür (`stylesFor`).
   - "Etek önerme" bütün etek türlerini kapsar; Ayarlar'daki liste temel türleri gösterir.
   - Testler `backend/tests/test_garment_types.py`, `mobile/tests/garmentTypes.test.mjs`.
-- **Stil başına örnek kombinler (`style_looks.py`; parça listeleri `style_pieces.py` `WIDER_PIECES`):**
-  - Altı eski stilin (spor, old money, klasik, minimal, sokak, günlük) listesi inceydi: 18°C'de spor 4 kombin çıkarıyordu. Pinterest'te yaklaşık 540 kombin incelendi (27 Aralık 2026, sahibinin isteği); sadece hangi parçaların birlikte giyildiği yazıldı, görsel, kişi ya da marka alınmadı.
-  - Her istekte havaya, bölüme, etkinliğe ve elenen türlere uyan en çok 4 örnek rastgele seçilip prompt'a girer; örneği olmayan stil kendi listesinden rastgele parçalar gösterir. Gardırop modunda girmez.
+- **Stil başına örnek kombinler (`style_looks.py`; parça listeleri `style_pieces.py`):**
+  - 22 stilin hepsinde örnek kombin var (605; 27 Aralık 2026, sahibinin isteği). Pinterest'te yaklaşık 1.200 kombin incelendi; sadece hangi parçaların birlikte giyildiği yazıldı, görsel, kişi ya da marka alınmadı. Bölüme özel stillerde yalnız o bölümün örnekleri bulunur.
+  - Hedef genç ve orta yaş (sahibinin kararı, 27 Aralık 2026): örnek ararken yaş belirten kelime (grandmother, elder, young) yazma, yaşlı birinin üstündeki kombini alma.
+  - Parça listeleri: `WIDER_PIECES` (altı eski stil), `WORN_PIECES` (16 yeni stil; türün adı ortak `_COMMON` listesinden, stil başına sadece tür yazılır).
+  - Her mevsimde, 5°C altında bile (yalnız kaban ya da şişme montlu örnekler kalır), en az 2 örnek uymalı; test bunu denetler.
+  - Her istekte havaya, bölüme, etkinliğe ve elenen türlere uyan en çok 4 örnek rastgele seçilip prompt'a girer; hiçbiri uymuyorsa stilin kendi listesinden rastgele parçalar gösterilir. Gardırop modunda girmez.
+  - Pinterest'te sık görülüp uygulamada olmayan 16 parça ayrıca çekildi (27 Aralık 2026, sahibinin onayıyla, `flux31`): `LATER_PIECES`. Aynı gün 7 parça daha (sahibi listeden seçti): `layered_tee`, `rugby_shirt`, `flannel_shirt`, `striped_polo`, `kimono`, `lined_boots`, `skate_shoes`. Çekimde o iş için onaylanan tutarı `--budget` ile ver.
   - Bir örnekte geçen her tür o stilin parça listesinde de olmalı. Testler `backend/tests/test_style_looks.py`.
 - **Stilin renk düzeni (`style_colors.py`, sahibinin isteği, 27 Aralık 2026: "kombinler zipteki gibi uyumlu renklerden oluşsun"):**
   - Her stilin birkaç hazır renk düzeni var (`WAYS`: üst, alt, dış, ayakkabı, aksesuar için sakin tonlar). Kombin en yakın düzene oturur, duygunun vurgu rengi **tek** parçada kalır. Gardırop parçaları boyanmaz.
@@ -223,6 +233,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Desenler (`patterns.py`; uygulama `components/garments.tsx`, `src/lib/garmentPatterns.ts`):**
   - Dört desen (sahibinin seçimi): ince çizgi, ekose, puantiye, leopar. Fotoğraf çekilmez, kodla çizilir: `python -m evals.build_patterns` parça fotoğrafının üstüne `<tür>-<desen>.webp` katmanını ve `garmentPatterns.ts`'i yazar (ücretsiz). Parça fotoğrafı yenilenirse yeniden çalıştır.
   - Kombinde en fazla bir önerilen parça desenli olur; hangi parça, stil ve etkinlikte olabileceğine kod karar verir (`TYPES`, `STYLES`, `allowed`). Parçanın adı ile resmi hep aynı deseni söyler (`settle`). Leopar kendi renklerinde kalır. Gardırop parçasına dokunulmaz.
+  - Deseni fotoğrafında olan parçalar (`patterns.BUILT_IN`: rugby, oduncu gömleği, çizgili polo) kombinin tek desenli parçası sayılır; adlarına dokunulmaz.
   - İstekte `patterns: true` göndermeyen eski uygulama desen almaz. `lookOf` ve Keşfet paylaşımı deseni taşır.
   - Testler `backend/tests/test_patterns.py`.
 - **Orijinal fotoğrafla kalan parça:** Etiket (tür, renk, kalınlık) ve gerçekçi görselin referansı her zaman orijinal `photoUri`'den gelir; ürün fotoğrafı sadece gösterim içindir (`cutoutUri`). `cutoutUri` yoksa panoda orijinal, beyaz çerçeveli fotoğraf olarak durur. "Orijinal fotoğrafı kullan" (tekli, toplu ve kayıtlı parça) temizlenmiş görseli silmez, `cleanUri`'ye ayırır; "Temizlenmiş fotoğrafa dön" beklemeden ve hak harcamadan geri getirir. İkisi de senkronlanır (`p:` kaydında `cutout` ya da `clean`). Önce/Sonra paneli açıkken "Bunu kullan"a basmadan kaydedilirse ekrandaki ürün fotoğrafı kullanılır; hazırlanırken kaydet düğmesi kapalıdır (26 Aralık 2026: fotoğraf kayboluyor, parça askılı kalıyor ve ikinci bir hak harcanıyordu). Fotoğraf uzun kenarı 1024 px saklanır ve gönderilir (`wardrobePhoto`).
@@ -303,7 +314,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Renk örnekleri (nokta, çubuk, kapak): `rimOf(C, hex)` ekle; zemine karışan renge (açık temada beyaz, koyu temada siyah) ince çerçeve verir, diğerlerine vermez.
   - Erişilebilirlik: web `accessibilityState`'i yok sayar; seçili/işaretli/açık durumunu `aria-selected` / `aria-checked` / `aria-expanded` ile de yaz. Sayfa kapatırken `router.back()` yerine `goBack()` (`src/lib/openTab.ts`) kullan; yenilenmiş ya da bağlantıyla açılmış sayfada geri gidecek yer yoktur.
 - **Parça fotoğrafları (`components/garments.tsx`, sahibinin kararı: çizim yok, gerçek kumaş fotoğrafı):**
-  - `Garment({type, color, size, tight?})`, `memo`'lu. 130 türün her biri iki katman (`mobile/assets/garments/`, 440 px webp, eşleme `src/lib/garmentPhotos.ts`): `<tür>-cloth` parçanın silueti, uygulamada parçanın rengine boyanır; `<tür>-light` kıvrımlar, parlamalar ve rengi değişmeyen yerler (taban, metal, cam). Boyama cihazda, ücretsiz. Çok koyu renkler biraz açılır (`clothColour`).
+  - `Garment({type, color, size, tight?})`, `memo`'lu. 153 türün her biri iki katman (`mobile/assets/garments/`, 440 px webp, eşleme `src/lib/garmentPhotos.ts`): `<tür>-cloth` parçanın silueti, uygulamada parçanın rengine boyanır; `<tür>-light` kıvrımlar, parlamalar ve rengi değişmeyen yerler (taban, metal, cam). Boyama cihazda, ücretsiz. Çok koyu renkler biraz açılır (`clothColour`).
   - Boyama `components/Cloth.tsx` (telefonda expo-image `tintColor`) ve `Cloth.web.tsx` (web'de CSS mask).
   - Yeni tür eklemek: `backend/evals/garment_photos.py`'deki `SHOTS`'a ekle, çek (gerçek `FAL_KEY` ister, çekim başına ~1,5 TL, önce sahibine sor), `python -m evals.build_garments --shots <klasör> --pick tür=çekim --sheet <önizleme.jpg>` ile katmanları üret (numpy ister), `garmentPhotos.ts`'e ekle. Tabanı/metali olan türler yeşil çekilir (yeşil = boyanacak yer). Ham çekimleri git'e koyma.
   - Tepsi (`components/Tray.tsx`): radyal `trayHi`→`trayLo` (koyu `#1B2431`→`#0E1520`, açık `#EFEAE1`→`#E4DED3`). Sonuç panosu (`OutfitBoard`) ve Kombinlerim kartları (`MiniBoard`) sahibinin istediği sabit yerlerle: sol üst dış giyim, yanında üst giyim (ya da elbise), sol alt alt giyim, sağ alt ayakkabı. Aksesuar boş kalan yere, yer yoksa ayakkabının üstüne küçük (`src/lib/tray.ts` `traySeats`, çizimi `components/TraySeats.tsx`; kartta en fazla 4 parça). Parça listesi de aynı sırada (`wornOrder`), testler `tests/tray.test.mjs`. Diğer ekranlar (stil kartları, gardırop) hâlâ `board` `#EFEBE4` kullanır.

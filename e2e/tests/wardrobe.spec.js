@@ -257,6 +257,9 @@ test('toplu ekleme: ekle, atla, geri al, bitir', async ({ page }) => {
 test('gardırop kombini: kendi parçaların etiketlenir, eksik yer söylenir', async ({ page }) => {
   await start(page, { wardrobe: closet().filter((w) => w.slot !== 'shoes') });
   await open(page);
+  // in winter the coat would be the first missing piece
+  await btn(page, /^Mevsim/).click();
+  await page.getByRole('radio', { name: /İlkbahar/ }).click();
   await page.getByRole('radio', { name: /Gardırobumdan/ }).click();
   await makeOutfit(page);
   await expect(text(page, 'Gardırobundan').first()).toBeVisible();

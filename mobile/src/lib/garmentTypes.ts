@@ -25,6 +25,13 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   off_shoulder: ['blouse', 'top'],
   ruffle_blouse: ['blouse', 'top'],
   peplum_top: ['blouse', 'top'],
+  knit_polo: ['knit', 'top'],
+  high_neck_tank: ['blouse', 'top'],
+  zip_training_top: ['longsleeve', 'top'],
+  layered_tee: ['longsleeve', 'top'],
+  rugby_shirt: ['longsleeve', 'top'],
+  flannel_shirt: ['shirt', 'top'],
+  striped_polo: ['polo', 'top'],
   // ---- outer
   trench: ['coat', 'outer'],
   peacoat: ['coat', 'outer'],
@@ -42,6 +49,10 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   tweed_jacket: ['blazer', 'outer'],
   parka: ['puffer', 'outer'],
   long_puffer: ['puffer', 'outer'],
+  suede_jacket: ['jacket', 'outer'],
+  windbreaker: ['jacket', 'outer'],
+  overshirt: ['jacket', 'outer'],
+  kimono: ['cardigan', 'outer'],
   // ---- bottom
   wide_trousers: ['trousers', 'bottom'],
   pleated_trousers: ['trousers', 'bottom'],
@@ -62,6 +73,11 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   denim_skirt: ['skirt', 'bottom'],
   maxi_skirt: ['skirt', 'bottom'],
   ruffle_skirt: ['skirt', 'bottom'],
+  athletic_shorts: ['shorts', 'bottom'],
+  jersey_shorts: ['shorts', 'bottom'],
+  ruffle_mini: ['skirt', 'bottom'],
+  wrap_skort: ['skirt', 'bottom'],
+  denim_mini: ['skirt', 'bottom'],
   // ---- one_piece
   mini_dress: ['dress', 'one_piece'],
   maxi_dress: ['dress', 'one_piece'],
@@ -88,6 +104,11 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   espadrilles: ['sandals', 'shoes'],
   slides: ['sandals', 'shoes'],
   thong_sandals: ['sandals', 'shoes'],
+  court_sneakers: ['sneakers', 'shoes'],
+  clogs: ['loafers', 'shoes'],
+  heeled_boots: ['boots', 'shoes'],
+  lined_boots: ['boots', 'shoes'],
+  skate_shoes: ['sneakers', 'shoes'],
   // ---- accessory
   tote: ['bag', 'accessory'],
   crossbody: ['bag', 'accessory'],
@@ -107,12 +128,18 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   ring: ['watch', 'accessory'],
   earrings: ['necklace', 'accessory'],
   eyeglasses: ['sunglasses', 'accessory'],
+  duffel: ['bag', 'accessory'],
+  straw_bag: ['bag', 'accessory'],
 };
+
+/** Which detailed types this app has photos of; the server never sends newer ones. Raise it with every new batch (backend garment_types.LATER). */
+export const TYPES_VERSION = 2;
 
 /** Women's section only, although their basic type is worn by everyone. */
 export const WOMENSWEAR_EXTRA = [
   'ballet_flats', 'beret', 'clutch', 'crop_tee', 'fur_coat', 'headband', 'knee_boots',
   'leggings', 'mules', 'slouch_boots', 'tights', 'tweed_jacket', 'wide_belt',
+  'heeled_boots', 'straw_bag', 'zip_training_top', 'kimono', 'lined_boots',
 ];
 
 /** The basic type a detailed one belongs to; anything else stays as it is. */

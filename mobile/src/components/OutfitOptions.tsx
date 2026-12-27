@@ -4,9 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { OCCASIONS, STYLE_PREVIEW, stylesFor } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
+import { SEASONS } from '@/lib/season';
 import { useStore } from '@/lib/store';
 import { makeStyles, R, S, useColors } from '@/lib/theme';
-import type { Occasion, OutfitMode, Style } from '@/lib/types';
+import type { Occasion, OutfitMode, Season, Style } from '@/lib/types';
 import { Garment } from './garments';
 import { SegmentItem, tap, Txt } from './ui';
 
@@ -150,6 +151,53 @@ export function OccasionPicker({ value, onPick }: { value: Occasion; onPick: (o:
   );
 }
 
+export const SEASON_ICON: Record<Season, keyof typeof Feather.glyphMap> = {
+  winter: 'cloud-snow',
+  spring: 'sunrise',
+  summer: 'sun',
+  autumn: 'wind',
+};
+
+/** The four seasons as tiles (in a bottom sheet); the one that suits today says so. */
+export function SeasonPicker({ value, auto, onPick }: { value: Season; auto: Season; onPick: (s: Season) => void }) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  return (
+    <View>
+      <Txt v="small" color={C.muted} style={{ marginBottom: S.md }}>
+        {t.seasonHint}
+      </Txt>
+      <View style={styles.grid} accessibilityRole="radiogroup">
+        {SEASONS.map((s) => {
+          const on = s === value;
+          return (
+            <Pressable
+              key={s}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              aria-checked={on}
+              accessibilityLabel={s === auto ? `${t.season[s]}, ${t.seasonToday}` : t.season[s]}
+              onPress={() => {
+                tap();
+                onPick(s);
+              }}
+              style={({ pressed }) => [styles.tile, styles.seasonTile, on && styles.tileOn, pressed && !on && { opacity: 0.7 }]}>
+              <Feather name={SEASON_ICON[s]} size={20} color={on ? C.accent : C.ink} />
+              <Txt v="smallSemi">{t.season[s]}</Txt>
+              {s === auto && (
+                <Txt v="tiny" color={on ? C.ink2 : C.muted}>
+                  {t.seasonToday}
+                </Txt>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 /** The current style's name: "Benim stilim" for the saved blend. */
 export function styleName(value: Style | null, t: ReturnType<typeof useT>) {
   return value === null ? t.myStyle : t.style[value];
@@ -256,6 +304,7 @@ const useStyles = makeStyles((C) =>
       borderColor: C.rule,
       backgroundColor: C.paper2,
     },
+    seasonTile: { flexBasis: '46%', minHeight: 104 },
     tileOn: { backgroundColor: C.accentSoft, borderColor: C.accent },
     card: {
       flexBasis: '46%',

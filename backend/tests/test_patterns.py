@@ -100,3 +100,12 @@ def test_image_prompt_names_the_pattern():
     assert patterns.described([it], ["cotton shirt"]) == ["cotton shirt with fine vertical pinstripes"]
     assert patterns.described([it], ["striped cotton shirt"]) == ["striped cotton shirt"]
     assert sc.base_colour(sc.WAYS["classic"][0], "top", "shirt")
+
+
+def test_a_piece_striped_in_its_own_photo_is_the_patterned_one():
+    items = (("striped_polo", "Çizgili örgü polo", None), ("trousers", "Kumaş pantolon", "pinstripe"), ("loafers", "Deri loafer", None))
+    polo, trousers, _ = one(req(fit="menswear", types_version=2), *items)
+    assert (polo.name, polo.pattern, trousers.pattern) == ("Çizgili örgü polo", None, None)
+    # an app without its photo shows a plain polo, so the trousers may keep theirs
+    polo, trousers, _ = one(req(fit="menswear", types_version=1), *items)
+    assert polo.type == "polo" and trousers.pattern == "pinstripe"
