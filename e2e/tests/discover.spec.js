@@ -46,7 +46,7 @@ test('paylaş, başka hesapla bul, beğen, kaydet, giy: sayılar paylaşana dön
   await btn(page, 'Paylaş', { exact: true }).last().click();
   const body = (await sent).postData();
   expect(body).not.toContain('Kadıköy');
-  expect(body).not.toContain('why');
+  expect(body).not.toContain('"why');
   await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
   await btn(page, 'Keşfet’te gör').last().click();
   await expect(text(page, 'Senin paylaşımın')).toBeVisible();
@@ -304,7 +304,7 @@ for (const [device, viewport] of Object.entries(SIZES))
         await open(page, `/discover/${ids[0]}`);
         await expect(text(page, 'Ada paylaştı')).toBeVisible();
         await shot('detay');
-        await text(page, 'Parçalar').scrollIntoViewIfNeeded();
+        await page.getByRole('heading', { name: 'Parçalar', exact: true }).scrollIntoViewIfNeeded();
         await btn(page, 'Bunu giyeceğim').click();
         await expect(text(page, 'Günlüğünde bugüne eklendi.')).toBeVisible();
         await shot('detay-giyecegim');

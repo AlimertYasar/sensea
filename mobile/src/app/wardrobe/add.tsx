@@ -12,7 +12,6 @@ import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt } from '@/compo
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
 import { BATCH_MAX } from '@/lib/batch';
 import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
-import { ALL_TYPES } from '@/lib/garmentTypes';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
@@ -66,7 +65,7 @@ export default function AddPiece() {
   const [cutGuessed, setCutGuessed] = useState(false);
   const [pickedPlace, setPlace] = useState<Slot | null>(null);
   const place = pickedPlace ?? GARMENT_SLOTS[type];
-  const types = useMemo(() => Object.keys(GARMENT_SLOTS).filter((g) => !ALL_TYPES || GARMENT_SLOTS[g] === place), [place]);
+  const types = useMemo(() => Object.keys(GARMENT_SLOTS).filter((g) => GARMENT_SLOTS[g] === place), [place]);
   // product shot: the candidate waiting for "use this / try again / original", progress, notes and the monthly count
   const [details, setDetails] = useState<string | null>(null);
   const [candidate, setCandidate] = useState<string | null>(null);
@@ -590,14 +589,12 @@ export default function AddPiece() {
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
             {t.pieceType}
           </Txt>
-          {ALL_TYPES && (
-            // too many types for one row: the place in the outfit first
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.places}>
-              {PLACES.map((s) => (
-                <Chip key={s} label={t.slot[s]} selected={s === place} onPress={() => setPlace(s)} />
-              ))}
-            </ScrollView>
-          )}
+          {/* too many types for one row: the place in the outfit first */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.places}>
+            {PLACES.map((s) => (
+              <Chip key={s} label={t.slot[s]} selected={s === place} onPress={() => setPlace(s)} />
+            ))}
+          </ScrollView>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {types.map((g) => (
               <Pressable

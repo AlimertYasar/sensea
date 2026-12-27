@@ -1,10 +1,9 @@
-// The app with every garment type and style switched on (they wait for their photos: src/lib/garmentTypes.ts).
+// The detailed garment types and the styles that came with them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-process.env.EXPO_PUBLIC_ALL_TYPES = '1';
-const { ALL_TYPES, MORE_TYPES, WOMENSWEAR_EXTRA, basic } = await import('../src/lib/garmentTypes.ts');
+const { MORE_TYPES, WOMENSWEAR_EXTRA, basic } = await import('../src/lib/garmentTypes.ts');
 const { BASIC_SLOTS, FITS, GARMENT_SLOTS, STYLES, STYLE_PREVIEW, stylesFor } = await import('../src/lib/catalog.ts');
 const quiz = await import('../src/lib/styleQuiz.ts');
 const { layerOf } = await import('../src/lib/tryon.ts');
@@ -19,7 +18,6 @@ function play(fit, answer) {
 }
 
 test('every detailed type belongs to a basic type in the same place', () => {
-  assert.ok(ALL_TYPES);
   for (const [t, [base, slot]] of Object.entries(MORE_TYPES)) assert.ok(!BASIC_SLOTS[t] && BASIC_SLOTS[base] === slot && GARMENT_SLOTS[t] === slot, t);
   for (const t of WOMENSWEAR_EXTRA) assert.ok(MORE_TYPES[t], t);
   assert.equal(basic('knee_boots'), 'boots');
@@ -76,4 +74,15 @@ test('try-on layers follow the basic type', () => {
   assert.equal(layerOf({ slot: 'top', type: 'cable_knit' }), 'mid');
   assert.equal(layerOf({ slot: 'top', type: 'waistcoat' }), 'mid');
   assert.equal(layerOf({ slot: 'top', type: 'henley' }), 'base');
+});
+
+test('every type has both layers of its photo, and every pattern layer belongs to a photographed type', () => {
+  const files = new Set(fs.readdirSync(new URL('../assets/garments/', import.meta.url)));
+  const photos = fs.readFileSync(new URL('../src/lib/garmentPhotos.ts', import.meta.url), 'utf8');
+  const prints = fs.readFileSync(new URL('../src/lib/garmentPatterns.ts', import.meta.url), 'utf8');
+  for (const t of Object.keys(GARMENT_SLOTS)) {
+    assert.ok(photos.includes(`  ${t}: [require('../../assets/garments/${t}-cloth.webp'), require('../../assets/garments/${t}-light.webp')]`), t);
+    assert.ok(files.delete(`${t}-cloth.webp`) && files.delete(`${t}-light.webp`), t);
+  }
+  for (const f of files) assert.ok(GARMENT_SLOTS[f.split('-')[0]] && prints.includes(`garments/${f}`), f);
 });

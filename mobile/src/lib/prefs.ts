@@ -1,4 +1,3 @@
-import { ALL_TYPES } from './garmentTypes.ts';
 import type { Profile } from './store';
 import type { Entry, Style } from './types';
 
@@ -57,7 +56,7 @@ export function styleRequest(profile: Profile, today?: Style | null) {
     ...(!today && profile.styleWeights ? { style_weights: profile.styleWeights } : {}),
     ...(top || bottom ? { fit_pref: { top, bottom } } : {}),
     patterns: true, // this app can draw them (lib/garmentPatterns.ts)
-    ...(ALL_TYPES ? { all_types: true } : {}),
+    all_types: true, // and it has a photo of every garment type (lib/garmentPhotos.ts)
   };
 }
 

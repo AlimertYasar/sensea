@@ -1,6 +1,6 @@
 // "Find your style": which outfit cards to show, how the answers add up, and the resulting style mix.
 // Pure functions; the list of styles comes in as an argument (STYLES), so new styles join by themselves.
-import { ALL_TYPES, basic, WOMENSWEAR_EXTRA } from './garmentTypes.ts';
+import { basic, WOMENSWEAR_EXTRA } from './garmentTypes.ts';
 import type { Fit, Style } from './types';
 
 export type Answer = 'yes' | 'maybe' | 'no';
@@ -17,10 +17,9 @@ export interface QuizCard {
 }
 export type Answered = { card: QuizCard; answer: Answer };
 
-/** With more styles to tell apart the quiz takes a few cards longer. */
-export const QUIZ_LENGTH = ALL_TYPES ? 16 : 12;
+export const QUIZ_LENGTH = 16;
 /** The first cards show every style at least once; the rest tell the leading ones apart. */
-export const OPENING = ALL_TYPES ? 12 : 8;
+export const OPENING = 12;
 export const TOP = 3;
 const POINTS: Record<Answer, number> = { yes: 1, maybe: 0, no: -0.6 };
 /** From this weight up a card counts as showing a style. */
@@ -51,7 +50,7 @@ const OLIVE = '#5A5C42';
  * sporty is training wear where streetwear is hooded layers, denim, boots and headwear.
  */
 // Every card is shown on a model: backend/evals/look_photos.py describes the same looks and makes the photos.
-const FIRST_CARDS: QuizCard[] = [
+export const CARDS: QuizCard[] = [
   // ---- casual: denim, tees, canvas shoes
   { id: 'casual-denim', fits: M, pieces: [['tshirt', WHITE], ['jeans', DENIM], ['sneakers', WHITE], ['belt', TAN]], weights: { casual: 1 } },
   { id: 'casual-tee', fits: W, pieces: [['tshirt', WHITE], ['jeans', DENIM], ['sneakers', WHITE], ['bag', STONE]], weights: { casual: 1 } },
@@ -87,10 +86,7 @@ const FIRST_CARDS: QuizCard[] = [
   { id: 'street-puffer', fits: WM, pieces: [['puffer', BLACK], ['hoodie', STONE], ['joggers', OLIVE], ['boots', BLACK]], weights: { streetwear: 1 } },
   { id: 'street-varsity', fits: M, pieces: [['jacket', OLIVE], ['hoodie', BLACK], ['jeans', INDIGO], ['sneakers', BLACK], ['beanie', BLACK]], weights: { streetwear: 1 } },
   { id: 'street-shades', fits: W, pieces: [['jacket', BLACK], ['tank', WHITE], ['joggers', OLIVE], ['sneakers', WHITE], ['sunglasses', BLACK]], weights: { streetwear: 1 } },
-];
-
-/** The looks of the styles added in December 2026. The second style of a card lets the opening show every style. */
-const MORE_CARDS: QuizCard[] = [
+  // The styles added in December 2026. The second style of a card lets the opening show every style.
   { id: 'clean-white', fits: WM, pieces: [['tshirt', WHITE], ['trousers', STONE], ['sneakers', WHITE], ['watch', GREY]], weights: { clean: 1, minimal: 0.4 } },
   { id: 'clean-knit', fits: WM, pieces: [['half_zip', CREAM], ['jeans', DENIM], ['sneakers', WHITE]], weights: { clean: 1, casual: 0.3 } },
   { id: 'stockholm-coat', fits: WM, pieces: [['coat', COAL], ['knit', GREY], ['jeans', DENIM], ['sneakers', CREAM], ['scarf', STONE]], weights: { stockholm: 1, minimal: 0.3 } },
@@ -126,7 +122,6 @@ const MORE_CARDS: QuizCard[] = [
   { id: 'academia-vest', fits: W, pieces: [['sweater_vest', BROWN], ['pleated_skirt', COAL], ['oxfords', BROWN], ['beret', BROWN]], weights: { dark_academia: 1, frugal_chic: 0.2 } },
   { id: 'academia-tweed', fits: W, pieces: [['tweed_jacket', BROWN], ['turtleneck', BLACK], ['pleated_trousers', BROWN], ['oxfords', BLACK], ['messenger_bag', TAN]], weights: { dark_academia: 1, old_money: 0.4 } },
 ];
-export const CARDS: QuizCard[] = ALL_TYPES ? [...FIRST_CARDS, ...MORE_CARDS] : FIRST_CARDS;
 
 /** The basic types that only belong in the women's section (same list as the server's MENSWEAR_BLOCK). */
 export const WOMENSWEAR_ONLY = ['dress', 'skirt', 'heels', 'blouse', 'necklace'];

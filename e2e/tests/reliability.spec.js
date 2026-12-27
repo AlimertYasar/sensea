@@ -108,7 +108,7 @@ test('görsel hazırlanırken çıkıp dönünce ikinci kez istenmez, parça de�
   await expect(btn(page, 'Değiştir').first()).toBeDisabled();
   await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {}), { timeout: 15_000 }).toEqual(['0']);
   expect(asked).toBe(1);
-  expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(2);
+  expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(0); // one free picture a week, asked for once
 });
 
 test('plandan yapılan kombin silinince düğme yeniden "oluştur" der', async ({ page }) => {

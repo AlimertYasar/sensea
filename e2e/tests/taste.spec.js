@@ -6,12 +6,12 @@ import { DAY, PASSWORD, api, btn, expect, open, ready, register, saved, seed, ta
 const { E2E_SHOTS } = process.env;
 const NEW = { tasteDone: false };
 const profileOf = async (page) => (await saved(page)).profile;
-const card = (page) => page.getByRole('img', { name: /^(Kombin|Outfit) \d+\/12/ }).filter({ visible: true });
+const card = (page) => page.getByRole('img', { name: /^(Kombin|Outfit) \d+\/16/ }).filter({ visible: true });
 
 /** Answers the whole quiz; `answer(pieces)` returns yes | maybe | no. */
 async function takeQuiz(page, answer) {
-  for (let n = 1; n <= 12; n++) {
-    await expect(card(page)).toHaveAccessibleName(new RegExp(` ${n}/12: `));
+  for (let n = 1; n <= 16; n++) {
+    await expect(card(page)).toHaveAccessibleName(new RegExp(` ${n}/16: `));
     const name = await card(page).getAttribute('aria-label');
     await page.getByTestId(`quiz-${answer(name)}`).filter({ visible: true }).click();
   }
@@ -58,7 +58,7 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
 
   // back: the last card is open again, and the same answer leads to the same result
   await btn(page, 'Geri').click();
-  await expect(card(page)).toHaveAccessibleName(/ 12\/12: /);
+  await expect(card(page)).toHaveAccessibleName(/ 16\/16: /);
   await page.getByTestId('quiz-no').filter({ visible: true }).click();
   await expect(text(page, 'Senin stilin')).toBeVisible();
   await btn(page, 'Geri').click(); // a second time: the card must be there again, not already thrown away
@@ -134,11 +134,11 @@ test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', asyn
   await expect(card(page)).toHaveAccessibleName(first);
   await expect.poll(async () => Math.round((await card(page).boundingBox()).x)).toBe(Math.round(box.x));
   await throwCard(-160);
-  await expect(card(page)).toHaveAccessibleName(/ 2\/12: /);
+  await expect(card(page)).toHaveAccessibleName(/ 2\/16: /);
   await btn(page, 'Geri al').click();
   await expect(card(page)).toHaveAccessibleName(first);
   await throwCard(160);
-  await expect(card(page)).toHaveAccessibleName(/ 2\/12: /);
+  await expect(card(page)).toHaveAccessibleName(/ 2\/16: /);
   await btn(page, 'Geri al').click();
   await takeQuiz(page, () => 'no');
   await expect(text(page, '%100')).toBeVisible();
@@ -188,7 +188,7 @@ test('mevcut kullanıcı akışa zorlanmaz; testi ayarlardan çözer, vazgeçer,
   await expect.poll(async () => (await profileOf(page)).styleWeights.classic).toBeGreaterThan(0);
   await btn(page, 'Testi yeniden çöz').click();
   await btn(page, 'Devam').click(); // the section, already marked
-  await expect(card(page)).toHaveAccessibleName(/ 1\/12: /);
+  await expect(card(page)).toHaveAccessibleName(/ 1\/16: /);
   await takeQuiz(page, () => 'maybe');
   await btn(page, 'Kaydet').click();
   await expect(btn(page, 'Testi yeniden çöz')).toBeVisible();

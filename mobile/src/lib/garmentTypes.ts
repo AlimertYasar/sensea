@@ -1,12 +1,6 @@
 // The detailed garment types added to the 32 basic ones. Twin of backend/app/garment_types.py.
 import type { Slot } from './types';
 
-/**
- * True once every type below has its photo (garmentPhotos.ts) and every new style its model photos (lookPhotos.ts).
- * Until then the app offers only the basic types and the first six styles, and tells the server so (`all_types`).
- */
-export const ALL_TYPES: boolean = process.env.EXPO_PUBLIC_ALL_TYPES === '1'; // '1' only to try it out locally
-
 /** type: [the basic type it belongs to, its place in the outfit] */
 export const MORE_TYPES: Record<string, [string, Slot]> = {
   // ---- top

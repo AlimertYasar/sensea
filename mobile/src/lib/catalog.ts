@@ -1,4 +1,4 @@
-import { ALL_TYPES, MORE_TYPES } from './garmentTypes.ts';
+import { MORE_TYPES } from './garmentTypes.ts';
 import type { EmotionKey, Fit, Occasion, Slot, Style } from './types';
 
 export const EMOTIONS: EmotionKey[] = ['happy', 'excited', 'calm', 'confident', 'tired', 'sad', 'anxious', 'angry'];
@@ -28,9 +28,8 @@ export const BASIC_SLOTS: Record<string, Slot> = {
   bag: 'accessory', cap: 'accessory', beanie: 'accessory', scarf: 'accessory', watch: 'accessory',
   sunglasses: 'accessory', belt: 'accessory', necklace: 'accessory',
 };
-const ALL_SLOTS: Record<string, Slot> = { ...BASIC_SLOTS, ...Object.fromEntries(Object.entries(MORE_TYPES).map(([t, [, slot]]) => [t, slot])) };
 /** The types the app offers. */
-export const GARMENT_SLOTS = ALL_TYPES ? ALL_SLOTS : BASIC_SLOTS;
+export const GARMENT_SLOTS: Record<string, Slot> = { ...BASIC_SLOTS, ...Object.fromEntries(Object.entries(MORE_TYPES).map(([t, [, slot]]) => [t, slot])) };
 
 /** Types whose cut is kept with a wardrobe piece. Twin of CUT_TYPES on the server (catalog.py). */
 export const CUT_TYPES = new Set([
@@ -39,13 +38,12 @@ export const CUT_TYPES = new Set([
   'half_zip', 'zip_hoodie', 'denim_shirt', 'linen_shirt', 'henley',
 ]);
 
-const FIRST_STYLES: Style[] = ['casual', 'sporty', 'old_money', 'classic', 'minimal', 'streetwear'];
-const NEW_STYLES: Style[] = [
+export const STYLES: Style[] = [
+  'casual', 'sporty', 'old_money', 'classic', 'minimal', 'streetwear',
   'clean', 'stockholm', 'downtown',
   'vintage', 'starboy', 'techwear', 'y2k', 'elegant',
   'coastal', 'tomboy_chic', 'boho_chic', 'chic', 'mob_wife', 'frugal_chic', 'romantic', 'dark_academia',
 ];
-export const STYLES: Style[] = ALL_TYPES ? [...FIRST_STYLES, ...NEW_STYLES] : FIRST_STYLES;
 /** Styles only one section offers; every other style is in both. Twin of MENSWEAR_STYLES / WOMENSWEAR_STYLES on the server. */
 const MENSWEAR_STYLES: Style[] = ['vintage', 'starboy', 'techwear', 'y2k', 'elegant'];
 const WOMENSWEAR_STYLES: Style[] = ['coastal', 'tomboy_chic', 'boho_chic', 'chic', 'mob_wife', 'frugal_chic', 'romantic', 'dark_academia'];
