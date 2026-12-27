@@ -1,14 +1,15 @@
 import Feather from '@expo/vector-icons/Feather';
 import type React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { OCCASIONS, STYLE_PREVIEW, stylesFor } from '@/lib/catalog';
+import { OCCASIONS, stylesFor } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { SEASONS } from '@/lib/season';
 import { useStore } from '@/lib/store';
 import { makeStyles, R, S, useColors } from '@/lib/theme';
 import type { Occasion, OutfitMode, Season, Style } from '@/lib/types';
-import { Garment } from './garments';
+import { StyleLook } from './Look';
 import { SegmentItem, tap, Txt } from './ui';
 
 export const OCCASION_ICON: Record<Occasion, keyof typeof Feather.glyphMap> = {
@@ -203,7 +204,13 @@ export function styleName(value: Style | null, t: ReturnType<typeof useT>) {
   return value === null ? t.myStyle : t.style[value];
 }
 
-/** Style as small cards with a drawn preview, two per row (shown in a bottom sheet); "My style" (the saved blend) first. */
+const COLUMNS = 3;
+const GAP = 10;
+const BORDER = 2;
+/** Width of each photo on the "My style" card: three of them leave the text less room. */
+const minePhoto = (count: number) => (count > 2 ? 60 : 72);
+
+/** Styles as photos of a model wearing them (shown in a bottom sheet). "My style" comes first, with a photo per style in the blend. */
 export function TodayStylePicker({
   value,
   mine,
@@ -218,57 +225,70 @@ export function TodayStylePicker({
   const styles = useStyles();
   const t = useT();
   const fit = useStore((s) => s.profile.fit);
-  const lead = mine[0] ?? 'casual';
-  const blend = mine.length ? mine : [lead];
-  // my blend: each piece of the preview comes from one of my styles in turn (top from the lead style)
-  const mixed = {
-    garments: [0, 1, 2].map((i) => STYLE_PREVIEW[blend[i % blend.length]].garments[i]),
-    colors: [0, 1, 2].map((i) => STYLE_PREVIEW[blend[i % blend.length]].colors[i]),
+  const [width, setWidth] = useState(0);
+  const size = Math.floor((Math.min(width, 520) - (COLUMNS - 1) * GAP) / COLUMNS) - 2 * BORDER;
+  const blend: Style[] = mine.length ? mine : ['casual'];
+  const mineNames = blend.map((s) => t.style[s]).join(' + ');
+
+  const card = (key: Style | null, label: string, style: StyleProp<ViewStyle>, children: React.ReactNode) => {
+    const on = key === value;
+    return (
+      <Pressable
+        key={key ?? 'mine'}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: on }}
+        aria-checked={on}
+        accessibilityLabel={label}
+        onPress={() => {
+          tap();
+          onPick(key);
+        }}
+        style={({ pressed }) => [styles.card, style, on && styles.cardOn, pressed && !on && { opacity: 0.8 }]}>
+        {children}
+        {on && (
+          <View style={styles.check}>
+            <Feather name="check" size={13} color={C.accentInk} />
+          </View>
+        )}
+      </Pressable>
+    );
   };
-  const options: { key: Style | null; name: string; desc: string; preview: { garments: string[]; colors: string[] } }[] = [
-    { key: null, name: t.myStyle, desc: blend.map((s) => t.style[s]).join(' + '), preview: mixed },
-    ...stylesFor(fit, mine).map((s) => ({ key: s, name: t.style[s], desc: t.styleDesc[s], preview: STYLE_PREVIEW[s] })),
-  ];
+
   return (
-    <View style={styles.grid} accessibilityRole="radiogroup">
-      {options.map((o) => {
-        const on = o.key === value;
-        const p = o.preview;
-        return (
-          <Pressable
-            key={o.key ?? 'mine'}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            aria-checked={on}
-            accessibilityLabel={`${o.name}. ${o.desc}`}
-            onPress={() => {
-              tap();
-              onPick(o.key);
-            }}
-            style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && !on && { opacity: 0.8 }]}>
-            <View style={styles.preview}>
-              {p.garments.map((g, i) => (
-                <View key={`${g}${i}`} style={{ marginLeft: i ? -10 : 0, transform: [{ rotate: `${(i - 1) * 6}deg` }] }}>
-                  <Garment type={g} color={p.colors[i]} size={i === 2 ? 32 : 44} />
-                </View>
+    <View style={styles.styleGrid} accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {size > 0 && (
+        <>
+          {card(
+            null,
+            `${t.myStyle}. ${mineNames}`,
+            styles.mine,
+            <>
+              {blend.map((s) => (
+                <StyleLook key={s} value={s} fit={fit} size={minePhoto(blend.length)} />
               ))}
-            </View>
-            <View style={styles.cardText}>
-              <Txt v="title" numberOfLines={1}>
-                {o.name}
-              </Txt>
-              <Txt v="tiny" color={C.muted} numberOfLines={2}>
-                {o.desc}
-              </Txt>
-            </View>
-            {on && (
-              <View style={styles.check}>
-                <Feather name="check" size={13} color={C.accentInk} />
+              <View style={styles.mineText}>
+                <Txt v="title">{t.myStyle}</Txt>
+                <Txt v="tiny" color={C.muted}>
+                  {mineNames}
+                </Txt>
               </View>
-            )}
-          </Pressable>
-        );
-      })}
+            </>,
+          )}
+          {stylesFor(fit, mine).map((s) =>
+            card(
+              s,
+              `${t.style[s]}. ${t.styleDesc[s]}`,
+              { width: size + 2 * BORDER },
+              <>
+                <StyleLook value={s} fit={fit} size={size} />
+                <Txt v="smallSemi" style={styles.styleName}>
+                  {t.style[s]}
+                </Txt>
+              </>,
+            ),
+          )}
+        </>
+      )}
     </View>
   );
 }
@@ -306,25 +326,12 @@ const useStyles = makeStyles((C) =>
     },
     seasonTile: { flexBasis: '46%', minHeight: 104 },
     tileOn: { backgroundColor: C.accentSoft, borderColor: C.accent },
-    card: {
-      flexBasis: '46%',
-      flexGrow: 1,
-      borderRadius: R.card,
-      borderWidth: 1,
-      borderColor: C.rule,
-      backgroundColor: C.paper2,
-      overflow: 'hidden',
-    },
-    cardOn: { borderColor: C.accent, borderWidth: 2, backgroundColor: C.accentSoft },
-    preview: {
-      height: 84,
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      justifyContent: 'center',
-      paddingBottom: 6,
-      backgroundColor: C.board,
-    },
-    cardText: { padding: 12, gap: 2 },
+    styleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, paddingBottom: S.md },
+    card: { borderRadius: R.card, borderWidth: BORDER, borderColor: C.rule, backgroundColor: C.paper2, overflow: 'hidden' },
+    cardOn: { borderColor: C.accent, backgroundColor: C.accentSoft },
+    mine: { width: '100%', maxWidth: 520, flexDirection: 'row', alignItems: 'center' },
+    mineText: { flex: 1, minWidth: 0, gap: 2, paddingVertical: 8, paddingLeft: 12, paddingRight: 36 },
+    styleName: { textAlign: 'center', paddingHorizontal: 4, paddingVertical: 10 },
     check: {
       position: 'absolute',
       top: 8,

@@ -132,11 +132,13 @@ export const photoKey = (id: string, fit: Fit) => `${fit === 'menswear' ? 'm' : 
 
 /**
  * The look that stands for a style outside the quiz: its first card in that section. Without a chosen section (older
- * accounts, the first screens) the styles take turns between the two, or come from the only section that has them.
+ * accounts, the first screens) the styles take turns between the two. A style only the other section has (kept after
+ * the section changed) is shown by that section's model.
  */
 export function styleLook(style: Style, fit: Fit, styles: Style[]): string | null {
   const turn: Fit = styles.indexOf(style) % 2 ? 'menswear' : 'womenswear';
-  const sections: Fit[] = fit !== 'unisex' ? [fit] : [turn, turn === 'menswear' ? 'womenswear' : 'menswear'];
+  const first = fit === 'unisex' ? turn : fit;
+  const sections: Fit[] = [first, first === 'menswear' ? 'womenswear' : 'menswear'];
   for (const section of sections) {
     const card = CARDS.find((c) => c.fits.includes(section) && c.weights[style] === 1);
     if (card) return photoKey(card.id, section);
