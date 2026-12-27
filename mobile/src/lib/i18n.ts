@@ -866,7 +866,8 @@ const tr = {
     suede_jacket: 'Süet ceket', windbreaker: 'Rüzgârlık', overshirt: 'Gömlek ceket', athletic_shorts: 'Atletik şort',
     jersey_shorts: 'Eşofman şort', ruffle_mini: 'Fırfırlı mini etek', wrap_skort: 'Şort etek', denim_mini: 'Kot mini etek',
     court_sneakers: 'Retro sneaker', clogs: 'Süet sabo', heeled_boots: 'Topuklu bot', duffel: 'Spor çantası',
-    straw_bag: 'Hasır çanta',
+    straw_bag: 'Hasır çanta', layered_tee: 'Çift katlı tişört', rugby_shirt: 'Rugby tişörtü', flannel_shirt: 'Oduncu gömleği',
+    striped_polo: 'Çizgili örgü polo', kimono: 'Kimono', lined_boots: 'Kürklü kısa bot', skate_shoes: 'Kaykay ayakkabısı',
   } as Record<string, string>,
 
   emotion: {
@@ -1780,6 +1781,8 @@ const en: Dict = {
     jersey_shorts: 'Sweat shorts', ruffle_mini: 'Ruffled mini skirt', wrap_skort: 'Wrap skort',
     denim_mini: 'Denim mini skirt', court_sneakers: 'Retro court sneakers', clogs: 'Suede clogs',
     heeled_boots: 'Heeled ankle boots', duffel: 'Gym duffel', straw_bag: 'Straw bag',
+    layered_tee: 'Layered tee', rugby_shirt: 'Rugby shirt', flannel_shirt: 'Flannel shirt', striped_polo: 'Striped knit polo',
+    kimono: 'Kimono', lined_boots: 'Fur-lined short boots', skate_shoes: 'Skate shoes',
   },
 
   emotion: {

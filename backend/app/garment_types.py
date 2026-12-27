@@ -34,6 +34,10 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "knit_polo": ("knit", "top", "Triko polo", "Knit polo"),
     "high_neck_tank": ("blouse", "top", "Kolsuz dik yaka üst", "Sleeveless high-neck top"),
     "zip_training_top": ("longsleeve", "top", "Fermuarlı spor üst", "Zip training top"),
+    "layered_tee": ("longsleeve", "top", "Çift katlı tişört", "Layered tee"),
+    "rugby_shirt": ("longsleeve", "top", "Rugby tişörtü", "Rugby shirt"),
+    "flannel_shirt": ("shirt", "top", "Oduncu gömleği", "Flannel shirt"),
+    "striped_polo": ("polo", "top", "Çizgili örgü polo", "Striped knit polo"),
     # ---- outer layers
     "trench": ("coat", "outer", "Trençkot", "Trench coat"),
     "peacoat": ("coat", "outer", "Denizci kabanı", "Peacoat"),
@@ -54,6 +58,7 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "suede_jacket": ("jacket", "outer", "Süet ceket", "Suede jacket"),
     "windbreaker": ("jacket", "outer", "Rüzgârlık", "Windbreaker"),
     "overshirt": ("jacket", "outer", "Gömlek ceket", "Overshirt"),
+    "kimono": ("cardigan", "outer", "Kimono", "Kimono"),
     # ---- bottoms
     "wide_trousers": ("trousers", "bottom", "Bol paça pantolon", "Wide-leg trousers"),
     "pleated_trousers": ("trousers", "bottom", "Pileli pantolon", "Pleated trousers"),
@@ -108,6 +113,8 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "court_sneakers": ("sneakers", "shoes", "Retro sneaker", "Retro court sneakers"),
     "clogs": ("loafers", "shoes", "Süet sabo", "Suede clogs"),
     "heeled_boots": ("boots", "shoes", "Topuklu bot", "Heeled ankle boots"),
+    "lined_boots": ("boots", "shoes", "Kürklü kısa bot", "Fur-lined short boots"),
+    "skate_shoes": ("sneakers", "shoes", "Kaykay ayakkabısı", "Skate shoes"),
     # ---- accessories
     "tote": ("bag", "accessory", "Büyük çanta", "Tote bag"),
     "crossbody": ("bag", "accessory", "Çapraz çanta", "Crossbody bag"),
@@ -136,13 +143,14 @@ MORE: dict[str, tuple[str, str, str, str]] = {
 LATER = {
     "knit_polo", "high_neck_tank", "zip_training_top", "suede_jacket", "windbreaker", "overshirt", "athletic_shorts", "jersey_shorts",
     "ruffle_mini", "wrap_skort", "denim_mini", "court_sneakers", "clogs", "heeled_boots", "duffel", "straw_bag",
+    "layered_tee", "rugby_shirt", "flannel_shirt", "striped_polo", "kimono", "lined_boots", "skate_shoes",
 }
 
 # Women's section only, although their basic type is worn by everyone. (Kinds of dress, skirt, heels, blouse and necklace
 # are in that section through their basic type.)
 WOMENSWEAR_EXTRA = {
     "crop_tee", "fur_coat", "tweed_jacket", "leggings", "knee_boots", "slouch_boots", "ballet_flats", "mules", "clutch",
-    "headband", "beret", "wide_belt", "tights", "zip_training_top", "heeled_boots", "straw_bag",
+    "headband", "beret", "wide_belt", "tights", "zip_training_top", "heeled_boots", "straw_bag", "kimono", "lined_boots",
 }
 
 

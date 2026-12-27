@@ -33,7 +33,7 @@ SLOTS = ["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 CUT_TYPES = {
     "jeans", "trousers", "joggers", "tshirt", "longsleeve", "shirt", "hoodie", "knit",
     "pleated_trousers", "chinos", "linen_pants", "cargo", "turtleneck", "vneck_knit", "cable_knit", "sweatshirt",
-    "half_zip", "zip_hoodie", "denim_shirt", "linen_shirt", "henley", "knit_polo",
+    "half_zip", "zip_hoodie", "denim_shirt", "linen_shirt", "henley", "knit_polo", "rugby_shirt", "flannel_shirt",
 }
 
 BASIC: dict[str, str] = {

@@ -35,7 +35,7 @@ export const GARMENT_SLOTS: Record<string, Slot> = { ...BASIC_SLOTS, ...Object.f
 export const CUT_TYPES = new Set([
   'jeans', 'trousers', 'joggers', 'tshirt', 'longsleeve', 'shirt', 'hoodie', 'knit',
   'pleated_trousers', 'chinos', 'linen_pants', 'cargo', 'turtleneck', 'vneck_knit', 'cable_knit', 'sweatshirt',
-  'half_zip', 'zip_hoodie', 'denim_shirt', 'linen_shirt', 'henley', 'knit_polo',
+  'half_zip', 'zip_hoodie', 'denim_shirt', 'linen_shirt', 'henley', 'knit_polo', 'rugby_shirt', 'flannel_shirt',
 ]);
 
 export const STYLES: Style[] = [

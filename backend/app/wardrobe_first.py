@@ -30,10 +30,11 @@ PALETTE_NEAR = 130
 OCCASION_BLOCK: dict[str, set[str]] = {
     "work": (family({"hoodie", "tank", "joggers", "shorts", "cap", "beanie", "sandals"}) - {"beret", "mules"}) | {
         "crop_tee", "jersey", "camisole", "lace_cami", "off_shoulder", "track_jacket", "mini_skirt", "ruffle_mini", "denim_mini",
-        "wrap_skort", "windbreaker", "zip_training_top", "clogs", "duffel", "overalls"},
+        "wrap_skort", "windbreaker", "zip_training_top", "clogs", "duffel", "overalls",
+        "layered_tee", "rugby_shirt", "flannel_shirt", "kimono", "lined_boots", "skate_shoes"},
     "sport": family({"heels", "loafers", "blazer", "coat", "dress", "skirt", "blouse", "shirt", "necklace", "trousers",
                      "jeans", "boots"})
-    | {"leather_jacket", "suede_fringe", "tie", "ring", "bracelet", "tights", "wide_belt", "suede_jacket", "overshirt", "straw_bag"},
+    | {"leather_jacket", "suede_fringe", "tie", "ring", "bracelet", "tights", "wide_belt", "suede_jacket", "overshirt", "straw_bag", "kimono", "skate_shoes"},
     "travel": family({"heels"}),
     "date": set(),
     "night_out": set(),

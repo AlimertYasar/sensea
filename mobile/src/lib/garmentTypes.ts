@@ -28,6 +28,10 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   knit_polo: ['knit', 'top'],
   high_neck_tank: ['blouse', 'top'],
   zip_training_top: ['longsleeve', 'top'],
+  layered_tee: ['longsleeve', 'top'],
+  rugby_shirt: ['longsleeve', 'top'],
+  flannel_shirt: ['shirt', 'top'],
+  striped_polo: ['polo', 'top'],
   // ---- outer
   trench: ['coat', 'outer'],
   peacoat: ['coat', 'outer'],
@@ -48,6 +52,7 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   suede_jacket: ['jacket', 'outer'],
   windbreaker: ['jacket', 'outer'],
   overshirt: ['jacket', 'outer'],
+  kimono: ['cardigan', 'outer'],
   // ---- bottom
   wide_trousers: ['trousers', 'bottom'],
   pleated_trousers: ['trousers', 'bottom'],
@@ -102,6 +107,8 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   court_sneakers: ['sneakers', 'shoes'],
   clogs: ['loafers', 'shoes'],
   heeled_boots: ['boots', 'shoes'],
+  lined_boots: ['boots', 'shoes'],
+  skate_shoes: ['sneakers', 'shoes'],
   // ---- accessory
   tote: ['bag', 'accessory'],
   crossbody: ['bag', 'accessory'],
@@ -132,7 +139,7 @@ export const TYPES_VERSION = 2;
 export const WOMENSWEAR_EXTRA = [
   'ballet_flats', 'beret', 'clutch', 'crop_tee', 'fur_coat', 'headband', 'knee_boots',
   'leggings', 'mules', 'slouch_boots', 'tights', 'tweed_jacket', 'wide_belt',
-  'heeled_boots', 'straw_bag', 'zip_training_top',
+  'heeled_boots', 'straw_bag', 'zip_training_top', 'kimono', 'lined_boots',
 ];
 
 /** The basic type a detailed one belongs to; anything else stays as it is. */

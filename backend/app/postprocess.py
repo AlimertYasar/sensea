@@ -423,7 +423,7 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
     new = OutfitItem(slot=target.slot, type=gtype, name=name, color_hex=safe, color_name=cname or name_for(safe, req.locale), source="ai",
                      pattern=_pattern(raw))
     others = [i for j, i in enumerate(req.outfit.items) if j != req.index]
-    if any(i.pattern for i in others):  # one patterned piece is enough
+    if any(i.pattern or i.type in patterns.BUILT_IN for i in others):  # one patterned piece is enough
         new = new.model_copy(update={"pattern": None})
         new = patterns.plain(new, req)
     return shown(patterns.settle([new], req), req)[0]

@@ -398,7 +398,7 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
     add("accessory", pal[2], optional="accessory" not in anchors)
 
     can = [(i, p) for i in items if not i.get("wardrobe_id") for p in patterns.TYPES if patterns.allowed(p, i["type"], req)]
-    if can and rng.random() < 0.3:  # now and then a patterned piece
+    if can and not any(i["type"] in patterns.BUILT_IN for i in items) and rng.random() < 0.3:  # now and then a patterned piece
         piece, pattern = rng.choice(can)
         piece["pattern"] = pattern
 
