@@ -6,10 +6,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import type { Share, SharedItem } from '@/lib/discover';
 import { fmt, useT } from '@/lib/i18n';
-import { moodsOf, seedOf } from '@/lib/moodLight';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
 import { Garment } from './garments';
-import { MoodLight } from './MoodLight';
 import { Tray } from './Tray';
 import { TraySeats } from './TraySeats';
 import { GlowDot, Panel, tap, Txt } from './ui';
@@ -37,7 +35,7 @@ export function SharedBoard({ items, width, height, max }: { items: SharedItem[]
   );
 }
 
-/** One shared outfit in the feed: the model photo, or its pieces under the feeling's light. */
+/** One shared outfit in the feed: the model photo, or only its pieces. */
 export const DiscoverCard = memo(function DiscoverCard({
   share: s,
   width,
@@ -57,7 +55,6 @@ export const DiscoverCard = memo(function DiscoverCard({
   const t = useT();
   const lead = s.emotions[0]?.key ?? 'calm';
   const h = Math.round(width * 1.34);
-  const light = Math.round(h * 0.26);
   const style = s.styles[0] ? t.style[s.styles[0]] : '';
   return (
     <Panel padded={false} style={[styles.card, { width }]}>
@@ -69,21 +66,16 @@ export const DiscoverCard = memo(function DiscoverCard({
         style={({ pressed }) => pressed && { opacity: 0.85 }}>
         <View style={{ width, height: h, backgroundColor: C.board }}>
           {s.image ? (
-            <>
-              <Image
-                source={{ uri: s.thumb ?? s.image }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                contentPosition="top"
-                transition={150}
-                recyclingKey={s.id}
-              />
-            </>
+            <Image
+              source={{ uri: s.thumb ?? s.image }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              contentPosition="top"
+              transition={150}
+              recyclingKey={s.id}
+            />
           ) : (
-            <>
-              <MoodLight moods={moodsOf(s.emotions)} seed={seedOf(s.id)} horizon={0.6} height={light} animate={false} />
-              <SharedBoard items={s.items} max={4} width={width} height={h - light} />
-            </>
+            <SharedBoard items={s.items} max={4} width={width} height={h} />
           )}
         </View>
         <View style={styles.meta}>
