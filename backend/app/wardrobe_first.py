@@ -210,8 +210,9 @@ def suggest(slot: str, req, palette: list[str], *, avoid_c: set[str], avoid_t: s
         gtype, name = pool[h % len(pool)][0], pool[h % len(pool)][name_i]
     else:
         tr_name, en_name, gtype = TYPE_NAMES[slot]
-        if gtype in avoid_t or not type_ok(gtype, req):
-            gtype = next((t for t, s in GARMENTS.items() if s == slot and t not in avoid_t and type_ok(t, req)), None)
+        if gtype in avoid_t or not type_ok(gtype, req) or (menswear and gtype in MENSWEAR_BLOCK):
+            gtype = next((t for t, s in GARMENTS.items() if s == slot and t not in avoid_t and type_ok(t, req)
+                          and not (menswear and t in MENSWEAR_BLOCK)), None)
             if gtype is None:
                 return None
             tr_name = en_name = weather_rules.NAMES.get(gtype, (gtype, gtype))[0 if req.locale == "tr" else 1]
@@ -230,6 +231,7 @@ def arrange(items: list[OutfitItem], req, wardrobe: dict[str, WardrobeItem], pal
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
     avoid_t = set(req.prefs.avoid_types) if req.prefs else set()
     items = list(items)
+    gone: OutfitItem | None = None
 
     # 1. owned pieces that don't fit today (or repeat the other outfit while there is another choice) are replaced
     for k in range(len(items)):
@@ -249,6 +251,9 @@ def arrange(items: list[OutfitItem], req, wardrobe: dict[str, WardrobeItem], pal
                           prefer_type=it.type if type_ok(it.type, req) else None, salt=f"{k}{it.wardrobe_id}")
             if sub is not None:
                 items[k] = sub
+            elif it.slot == "one_piece":  # nothing to put in a dress's place: a top and a bottom (step 3) instead
+                gone = it
+    items = [i for i in items if i is not gone]
 
     # 2. a suggested piece gives way to an owned piece that fits the same place
     for k in range(len(items)):
@@ -275,7 +280,7 @@ def arrange(items: list[OutfitItem], req, wardrobe: dict[str, WardrobeItem], pal
         needs += [s for s in ("top", "bottom") if s not in slots]
     for slot in needs:
         w = best_owned(slot, items, None, req, wardrobe, palette, taken)
-        piece = owned_item(w) if w else suggest(slot, req, palette, avoid_c=avoid_c, avoid_t=avoid_t, salt=slot)
+        piece = owned_item(w) if w else taste.stand_in(slot, req, palette, None, slot, avoid_t)
         if piece is not None:
             items.append(piece)
     return items

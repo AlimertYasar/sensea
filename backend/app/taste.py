@@ -75,9 +75,10 @@ def avoided(req) -> set[str]:
     return set(req.prefs.avoid_types) if req.prefs else set()
 
 
-def _stand_in(slot: str, req, palette: list[str], colour: str, salt: str, avoid: set[str]) -> OutfitItem | None:
-    """Another piece for the same place in the same colour. The avoided types always hold; when nothing suits both the
-    weather and the occasion, the occasion gives way first, then the weather (closed shoes before open ones)."""
+def stand_in(slot: str, req, palette: list[str], colour: str | None, salt: str, avoid: set[str]) -> OutfitItem | None:
+    """Another piece for the same place in the same colour (None: a palette colour). The avoided types always
+    hold; when nothing suits both the weather and the occasion, the occasion gives way first, then the weather (closed
+    shoes before open ones)."""
     from . import wardrobe_first
 
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
@@ -86,7 +87,7 @@ def _stand_in(slot: str, req, palette: list[str], colour: str, salt: str, avoid:
         return piece  # an extra layer or accessory can simply be left out
     left = [t for t, s in GARMENTS.items() if s == slot and t not in avoid and not (req.fit == "menswear" and t in MENSWEAR_BLOCK)]
     left.sort(key=lambda t: (not weather_rules.piece_ok(t, req.weather, req.prefs), t in weather_rules.OPEN_SHOES))
-    return wardrobe_first.named_piece(slot, left[0], req, colour, avoid_c, palette) if left else None
+    return wardrobe_first.named_piece(slot, left[0], req, colour or (palette or ["#1C1C22"])[-1], avoid_c, palette) if left else None
 
 
 def replace_avoided(items: list[OutfitItem], req, palette: list[str], salt: str = "") -> list[OutfitItem]:
@@ -101,12 +102,12 @@ def replace_avoided(items: list[OutfitItem], req, palette: list[str], salt: str 
             continue
         taken = {x.type for x in [*items, *out] if x.slot == it.slot}
         # a second accessory should not repeat the first one
-        piece = _stand_in(it.slot, req, palette, it.color_hex, salt + it.type, avoid | (taken if it.slot == "accessory" else set()))
+        piece = stand_in(it.slot, req, palette, it.color_hex, salt + it.type, avoid | (taken if it.slot == "accessory" else set()))
         if piece is not None:
             out.append(piece)
         elif it.slot == "one_piece":  # no dresses at all: a top and a bottom instead
-            halves = [_stand_in("top", req, palette, it.color_hex, salt, avoid),
-                      _stand_in("bottom", req, palette, (palette or [it.color_hex])[-1], salt, avoid)]
+            halves = [stand_in("top", req, palette, it.color_hex, salt, avoid),
+                      stand_in("bottom", req, palette, (palette or [it.color_hex])[-1], salt, avoid)]
             out += [h for h in halves if h] if all(halves) else [it]
         elif it.slot not in ("accessory", "outer"):
             out.append(it)  # every type of this place is avoided: an outfit still needs it

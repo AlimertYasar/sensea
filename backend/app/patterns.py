@@ -12,6 +12,7 @@ import re
 from .catalog import basic
 from .color_science import family_of
 from .schemas import OutfitItem
+from .weather_rules import NAMES
 
 # pattern: the garments the app has an overlay for (made by evals/build_patterns.py)
 TYPES: dict[str, set[str]] = {
@@ -68,7 +69,7 @@ def _named(item: OutfitItem, pattern: str | None, locale: str) -> OutfitItem:
     if said(name) != pattern:
         for rx in _SAYS.values():
             name = rx.sub("", name)
-        name = re.sub(r"\s+", " ", name).strip(" -,") or item.type.replace("_", " ")
+        name = re.sub(r"\s+", " ", name).strip(" -,") or NAMES[item.type][0 if locale == "tr" else 1]
         if pattern:
             word = WORDS[pattern][0 if locale == "tr" else 1]
             name = f"{word} {name[:1].lower() if locale == 'en' else name[:1].replace('İ', 'i').replace('I', 'ı').lower()}{name[1:]}"
