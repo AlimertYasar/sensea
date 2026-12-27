@@ -85,7 +85,7 @@ test('kalıp: fotoğraftan gelen tahmin değiştirilir, tişörtte ayrı adlarla
   await open(page, '/wardrobe/add');
   await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
   await page.getByTestId('product-use').click();
-  const chip = (name) => page.getByRole('radio', { name, exact: true });
+  const kind = (name) => page.getByRole('radio', { name, exact: true });
   const cut = (name) => page.getByTestId('piece-cut').getByRole('radio', { name, exact: true });
   await expect(cut('Slim')).toBeChecked();
   await expect(text(page, /Fotoğraftan tahmin ettik/)).toBeVisible();
@@ -96,11 +96,11 @@ test('kalıp: fotoğraftan gelen tahmin değiştirilir, tişörtte ayrı adlarla
 
   await btn(page, 'Mavi kot').click();
   await expect(cut('Baggy')).toBeChecked();
-  await chip('Ayakkabı').click(); // kinds are listed by place
-  await chip('Sneaker').click();
+  await btn(page, 'Ayakkabı', { exact: true }).click(); // kinds are listed by place
+  await kind('Sneaker').click();
   await expect(page.getByTestId('piece-cut')).toHaveCount(0);
-  await chip('Üst').click();
-  await chip('Tişört').click();
+  await btn(page, 'Üst', { exact: true }).click();
+  await kind('Tişört').click();
   await expect(cut('Oversize')).not.toBeChecked(); // said about the trousers, not about a top
   await btn(page, 'Kaydet').click();
   await expect.poll(async () => (await saved(page)).wardrobe[0]).toMatchObject({ type: 'tshirt', cut: null });
