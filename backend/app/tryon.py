@@ -187,8 +187,8 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
 async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[str]) -> str:
     if not images.FAL_KEY:  # Gemini is the only image provider configured
         data = await images.gemini_image(client, images.GEMINI_MODEL, prompt, "3:4", uris)
-        return images._jpeg(data, 1024)
-    r = await client.post(f"https://fal.run/{model}", headers={"Authorization": f"Key {images.FAL_KEY}"}, json={
+        return await images.off_loop(images._jpeg, data, 1024)
+    r = await images.fal_post(client, model, {
         "prompt": prompt, "image_urls": uris, "image_size": {"width": 768, "height": 1024}, "num_images": 1,
         "output_format": "jpeg", "enable_safety_checker": True,
         "sync_mode": True})  # the image comes back inline; nothing is stored on fal's side
@@ -234,7 +234,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
     hidden = _hidden(pieces, fronts)
     groups = _groups(pieces, hidden)
     refs = ["data:image/jpeg;base64," + base64.b64encode(stock).decode(),
-            *(photos[g[0]] if len(g) == 1 else _side_by_side([photos[n] for n in g]) for g in groups)]
+            *[photos[g[0]] if len(g) == 1 else await images.off_loop(_side_by_side, [photos[n] for n in g]) for g in groups]]
     best: tuple[int, str, dict] | None = None
     fix, drawn, error = "", 0, None
     async with _client() as client:

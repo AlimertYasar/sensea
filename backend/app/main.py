@@ -21,7 +21,8 @@ from . import images, tryon
 from . import admin, billing, guard, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy
-from .entitlements import LIMITS, PRODUCT_PACKS, Usage, rc_pack_purchases, resolve_tier
+from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
+                           render_limit, resolve_plan, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
@@ -97,7 +98,7 @@ SIGNUPS_PER_IP_DAY = int(os.getenv("SENSEA_SIGNUPS_PER_IP", "3"))
 # free realistic photos: per network per week (stops one person farming many accounts) and a hard daily budget
 # for all free users together, so a bot wave can never run up the image bill
 FREE_RENDERS_PER_IP_WEEK = int(os.getenv("SENSEA_FREE_RENDERS_PER_IP_WEEK", "6"))
-FREE_RENDERS_DAILY_BUDGET = int(os.getenv("SENSEA_FREE_RENDERS_DAILY_BUDGET", "150"))
+FREE_RENDERS_DAILY_BUDGET = int(os.getenv("SENSEA_FREE_RENDERS_DAILY_BUDGET", "50"))
 # Guest trial: one drawing-mode outfit before sign-up, per install AND per network a day, plus a daily budget
 # for all guests together so a bot wave can't run up the Claude bill.
 TRIALS_PER_INSTALL_DAY = 1
@@ -254,7 +255,9 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         batch = request.url.path in WARDROBE_BATCH_PATHS
         if not batch:
             _burst(user)
-        tier = best_tier(await resolve_tier(acct["id"], x_dev_tier), Accounts.server_tier(acct))
+        store, (given, until) = await resolve_plan(acct["id"], x_dev_tier), Accounts.server_plan(acct)
+        tier = best_tier(store.tier, given)
+        cycle.set(granted_cycle(until) if tier == given else store_cycle(store))
         if batch:
             _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
         return user, tier, ip
@@ -265,8 +268,9 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
     if user != f"ip:{ip}":
         _burst(user)
-    tier = await resolve_tier(x_install_id, x_dev_tier)
-    return user, tier, ip
+    store = await resolve_plan(x_install_id, x_dev_tier)
+    cycle.set(store_cycle(store))
+    return user, store.tier, ip
 
 
 @app.get("/health")
@@ -295,8 +299,8 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
     u = usage()
     daily, renders, tags, products, credits, tryons = await asyncio.gather(  # asked together: one database request
         u.left(user, "recommend_day", lim["recommend_day"]),
-        u.left(user, "render_week" if tier == "free" else "render_month", lim["render_week" if tier == "free" else "render_month"]),
-        u.left(user, "tag_month", lim["tag_month"]), u.left(user, "product_month", lim.get("product_month", 0)),
+        u.left(user, "render_week", lim["render_week"]) if tier == "free" else u.left(user, "render_month", render_limit(tier)),
+        u.left(user, "tag_month", lim["tag_month"]), _month_left(user, tier),
         u.credits(user), _tryons_left(user, tier))
     return MeResponse(tier=tier, daily_left=daily if tier == "free" else None, renders_left=renders, tags_left=tags,
                       products_left=products, product_credits=credits, tryons_left=tryons)
@@ -455,7 +459,7 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     kind = "render_week" if tier == "free" else "render_month"
-    limit = LIMITS[tier][kind]
+    limit = LIMITS[tier][kind] if tier == "free" else render_limit(tier)
     taken: list[tuple[str, str]] = []
 
     async def give_back() -> None:
@@ -475,6 +479,8 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
             await give_back()
             raise HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
         taken.append(("all", "free_render_day"))
+    elif await usage().left(user, kind, limit) > 0 and not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
+        raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
     if not await usage().take(user, kind, limit):
         await give_back()
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
@@ -529,32 +535,51 @@ PRODUCT_OUTCOMES = ("product_cheap", "product_fallback")
 async def _take_product(user: str, tier: str) -> str:
     """Reserve one product shot: 'month' (this month's Plus shots), 'credit' (a bought pack), or why not:
     'daily' (today's attempts are used up) / 'limit' (no monthly shots and no credits left). Every attempt counts
-    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling."""
+    toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling. The
+    month's attempts are capped too; a bought pack still works after that."""
     lim = LIMITS[tier]
     if not await usage().take(user, "product_day", lim.get("product_day", 0)):
+        await _count("product_capped", tier)
         return "daily"
-    if await usage().take(user, "product_month", lim.get("product_month", 0)):
-        return "month"
+    if await usage().take(user, "product_try_month", lim.get("product_try_month", 0)):
+        if await usage().take(user, "product_month", lim.get("product_month", 0)):
+            return "month"
+        await usage().give_back(user, "product_try_month")
     if await usage().spend_credit(user):
         return "credit"
     await usage().give_back(user, "product_day")  # nothing was tried
     return "limit"
 
 
+async def _month_left(user: str, tier: str) -> int:
+    lim = LIMITS[tier]
+    if not lim.get("product_month"):
+        return 0
+    return min(await asyncio.gather(usage().left(user, "product_month", lim["product_month"]),
+                                    usage().left(user, "product_try_month", lim["product_try_month"])))
+
+
 async def _product_left(user: str, tier: str) -> tuple[int, int]:
-    return await usage().left(user, "product_month", LIMITS[tier].get("product_month", 0)), await usage().credits(user)
+    return await _month_left(user, tier), await usage().credits(user)
+
+
+async def _count(name: str, tier: str) -> None:
+    """An anonymous counter for the admin panel; never the reason a request fails."""
+    try:
+        await usage().count_event(name, tier)
+    except Exception:
+        pass
 
 
 async def _make_product(user: str, tier: str, source: str, image_b64: str, type_: str, color_hex: str,
-                        color_name: str, details: str | None, slot: str) -> str | None:
+                        color_name: str, details: str | None, slot: str,
+                        again: bool = False) -> str | None:
     """One product shot, already reserved by _take_product. A failed shot is given back (to the month or the pack it
     came from; the daily attempt stays counted). Which model made it (cheap / fallback / failed) is counted for the
     admin panel."""
-    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product)
-    try:
-        await usage().count_event(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
-    except Exception:
-        pass
+    shot, idx = await images.product_photo(image_b64, type_, color_hex, color_name, details, slot, check_product,
+                                           again)
+    await _count(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
     if shot is None:
         if source == "credit":
             await usage().refund_credit(user)
@@ -587,11 +612,15 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         except HTTPException:
             raise
         except Exception as exc:
+            # never guess here: calling every piece a T-shirt looked like a wrong answer, and the product shot then
+            # turned trousers into one. The app says so and offers another try.
             log.warning("tagging failed: %s", type(exc).__name__)
-            res = None
-    if res is None:
+            await usage().give_back(user, "tag_month")
+            await _count("tag_failed", tier)
+            raise HTTPException(status_code=503, detail="TAG_BUSY") from exc
+    else:  # no key (local development): the main colour only
         try:
-            res = images.tag_locally(req.image_b64, req.locale)
+            res = await images.off_loop(images.tag_locally, req.image_b64, req.locale)
         except Exception as exc:
             await usage().give_back(user, "tag_month")
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
@@ -642,9 +671,10 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
         except Exception as exc:
             log.warning("re-reading the piece failed: %s", type(exc).__name__)
     shot = await _make_product(user, tier, source, req.image_b64, gtype, colour, req.color_name, details,
-                               GARMENTS[gtype])
+                               GARMENTS[gtype], req.again)
     left, credits = await _product_left(user, tier)
-    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits)
+    return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits,
+                           today=await usage().left(user, "product_day", LIMITS[tier]["product_day"]))
 
 
 @app.post("/v1/wardrobe/credits", response_model=CreditsResponse)
@@ -679,7 +709,7 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     limit = LIMITS[tier]["cutout_month"]
     if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
         try:
-            clear = images.see_through(images._split_uri(req.image_b64)[1])
+            clear = await images.off_loop(images.see_through, images._split_uri(req.image_b64)[1])
         except Exception as exc:
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
         if clear:
@@ -699,7 +729,7 @@ async def _tryons_left(user: str, tier: str) -> int:
     if not lim.get("tryon_month"):
         return 0
     return min(await asyncio.gather(usage().left(user, "tryon_month", lim["tryon_month"]),
-                                    usage().left(user, "render_month", lim["render_month"])))
+                                    usage().left(user, "render_month", render_limit(tier))))
 
 
 @app.get("/v1/tryon/model/{fit}")
@@ -727,7 +757,7 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
             await u.give_back(user, k)
 
     for kind, code in (("tryon_day", "TRYON_DAILY_LIMIT"), ("tryon_month", "TRYON_LIMIT"), ("render_month", "RENDER_LIMIT")):
-        if not await u.take(user, kind, lim[kind]):
+        if not await u.take(user, kind, render_limit(tier) if kind == "render_month" else lim[kind]):
             await back(taken)  # nothing was tried
             raise HTTPException(status_code=429, detail=code)
         taken.append(kind)

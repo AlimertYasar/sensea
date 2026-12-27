@@ -2,7 +2,7 @@
 // and which photos to prepare next. Pure: the API calls are passed in, so it can be tested.
 import type { Cut, Slot, Warmth } from './types';
 
-/** Photos per batch: the same as the server's daily product shot attempts. */
+/** Photos per batch. */
 export const BATCH_MAX = 20;
 /** Photos prepared at a time: the one on screen and the next two. Later ones wait, so leaving early doesn't use up shots. */
 export const BATCH_AHEAD = 3;
@@ -33,12 +33,13 @@ export type BatchRow = {
   made: string | null; // product shot, or the photo without its background
   madeKind: 'product' | 'bg' | null;
   note: BatchNote;
+  again?: boolean; // "try again" on a shot the user didn't like: the server starts with the stronger model
 };
 
 export type BatchDeps = {
   resize: (uri: string) => Promise<BatchPhoto>;
   tag: (b64: string, signal: AbortSignal) => Promise<BatchTag>;
-  product: (b64: string, tag: BatchTag, signal: AbortSignal) => Promise<string | null>;
+  product: (b64: string, tag: BatchTag, signal: AbortSignal, again: boolean) => Promise<string | null>;
   cutout: (b64: string, signal: AbortSignal) => Promise<string | null>;
 };
 /** Shared by the whole batch: once the server says the shots are used up, the other photos don't ask again. */
@@ -84,7 +85,7 @@ export async function processRow(
   if (!limits.product) {
     set({ stage: 'product', error: null, note: null });
     try {
-      const shot = await deps.product(photo.base64, tag, signal);
+      const shot = await deps.product(photo.base64, tag, signal, !!row.again);
       if (shot) return set({ stage: 'done', made: shot, madeKind: 'product', note: null });
       note = 'failed';
     } catch (e) {

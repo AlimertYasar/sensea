@@ -189,17 +189,16 @@ test('olmayan sayfa ve olmayan kombin çıkmaz sokak değildir', async ({ page }
 });
 
 test.describe('gerçekçi görsel', () => {
-  test('ücretsiz haftada 3; bitince 7 gün deneme teklifi, bir kez', async ({ page }) => {
+  test('ücretsiz haftada 1; bitince 7 gün deneme teklifi, bir kez', async ({ page }) => {
     const u = await register();
     const e = await entryFor(u);
-    used(u, 'render_week', 2);
     await seed(page, { user: u, entries: [e] });
     await open(page, `/result/${e.id}`);
     await btn(page, /Gerçekçi görsel oluştur/).click();
     await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {})).toEqual(['0']);
     await page.getByRole('tab', { name: 'Moral yükselt' }).click();
     await btn(page, /Gerçekçi görsel oluştur/).click();
-    await expect(text(page, 'Bu haftaki ücretsiz görsellerin bitti.')).toBeVisible();
+    await expect(text(page, 'Bu haftaki ücretsiz görselin bitti.')).toBeVisible();
     await expect(text(page, /7 gün ücretsiz, sonra .*otomatik yenilenir/)).toBeVisible();
     await btn(page, 'Kapat').click();
     await btn(page, /Gerçekçi görsel oluştur/).click();

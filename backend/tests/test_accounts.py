@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 import jwt  # noqa: E402
@@ -256,13 +257,15 @@ def test_invites_reward_premium_then_plus():
     acct = client.get("/v1/account", headers=h).json()
     assert acct["granted_tier"] == "premium"
 
-    # 20 qualified invites: Premium Plus
+    # 20 qualified invites: a month of Premium Plus
     for i in range(17):
         r = client.post("/v1/auth/register", json={"consent": True, "email": f"more{time.time_ns()}{i}@example.com",
                                                    "password": "correct horse", "invite": inv["code"]}).json()
         _outfit(r["token"])
     assert client.get("/v1/invite", headers=h).json()["qualified"] == 20
     assert client.get("/v1/me", headers=h).json()["tier"] == "plus"
+    until = asyncio.run(main.accounts().user(inviter["user"]["id"]))["granted_until"]
+    assert 29 * 86400 < int(until) - time.time() <= 30 * 86400
 
 
 def test_own_or_unknown_invite_code_is_ignored():
@@ -389,14 +392,13 @@ def _render_body():
         "fit": "menswear"}
 
 
-def test_free_users_get_three_realistic_photos_a_week():
+def test_free_users_get_one_realistic_photo_a_week():
     _, reg = _register()
     h = _auth(reg["token"])
-    assert client.get("/v1/me", headers=h).json()["renders_left"] == 3
-    for left in (2, 1, 0):
-        r = client.post("/v1/render", json=_render_body(), headers=h)
-        assert r.status_code == 200, r.text
-        assert r.json()["remaining"] == left
+    assert client.get("/v1/me", headers=h).json()["renders_left"] == 1
+    r = client.post("/v1/render", json=_render_body(), headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["remaining"] == 0
     assert client.post("/v1/render", json=_render_body(), headers=h).json()["detail"] == "RENDER_LIMIT"
 
 

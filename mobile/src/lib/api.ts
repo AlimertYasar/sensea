@@ -34,7 +34,7 @@ export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
-  | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily'
+  | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily' | 'render_daily'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
@@ -120,6 +120,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
   if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
   if (res.status === 429 && detail === 'PRODUCT_DAILY_LIMIT') throw new ApiError('product_daily');
+  if (res.status === 429 && detail === 'RENDER_DAILY_LIMIT') throw new ApiError('render_daily');
   if (res.status === 429 && detail === 'TRYON_DAILY_LIMIT') throw new ApiError('tryon_daily');
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : String(detail).endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
@@ -230,6 +231,7 @@ export interface ProductInput {
   color_hex: string;
   color_name?: string;
   details?: string | null;
+  again?: boolean; // the user didn't like the last shot: start with the stronger model
 }
 
 export interface ProductResult {
@@ -237,11 +239,12 @@ export interface ProductResult {
   product_failed: boolean;
   remaining: number;
   credits?: number;
+  today?: number | null; // tries left today
 }
 
 /** Wardrobe photo -> white-background shop product shot (Plus, own monthly limit; a failed shot isn't counted). */
 export const productGarment = (input: ProductInput, installId: string, signal?: AbortSignal) =>
-  callKept<ProductResult>('/v1/wardrobe/product', installId, input, 120000, signal);
+  callKept<ProductResult>('/v1/wardrobe/product', installId, input, 180000, signal);
 
 export interface TryonInput {
   pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null }[]; // all the model wears, one per layer

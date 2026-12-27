@@ -89,7 +89,7 @@ test('cihaz dolunca en eski kombin hesaptan silinmez', async ({ page }) => {
 });
 
 test('görsel hazırlanırken çıkıp dönünce ikinci kez istenmez, parça değiştirilemez', async ({ page }) => {
-  const u = await register();
+  const u = await register({ tier: 'premium' }); // (free has one picture a week: a second charge wouldn't show)
   const e = await entryFor(u);
   await seed(page, { user: u, entries: [e] });
   let asked = 0;
@@ -108,7 +108,7 @@ test('görsel hazırlanırken çıkıp dönünce ikinci kez istenmez, parça de�
   await expect(btn(page, 'Değiştir').first()).toBeDisabled();
   await expect.poll(async () => Object.keys((await saved(page)).entries[0].renders ?? {}), { timeout: 15_000 }).toEqual(['0']);
   expect(asked).toBe(1);
-  expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(2);
+  expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(29);
 });
 
 test('plandan yapılan kombin silinince düğme yeniden "oluştur" der', async ({ page }) => {

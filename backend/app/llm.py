@@ -36,7 +36,7 @@ def llm_enabled() -> bool:
 def _get_client() -> AsyncAnthropic:
     global _client
     if _client is None:
-        _client = AsyncAnthropic(timeout=TIMEOUT_S, max_retries=1)
+        _client = AsyncAnthropic(timeout=TIMEOUT_S, max_retries=2)
     return _client
 
 
@@ -45,8 +45,11 @@ def _forced_tool_ok(model: str) -> bool:
     return model.startswith("claude-haiku") or os.getenv("SENSEA_FORCE_TOOL") == "1"
 
 
+PHOTO_RETRIES = 4  # wardrobe photos: a busy moment at Claude must not turn into a wrong tag or a lost product shot
+
+
 async def call_tool(*, model: str, system: str | None, tool: dict, content, max_tokens: int,
-                    effort: str | None = None) -> tuple[dict, dict]:
+                    effort: str | None = None, retries: int | None = None) -> tuple[dict, dict]:
     """One structured call: returns (tool input, stats with latency and token usage).
 
     Forced tool_choice where the model supports it; otherwise auto with an explicit instruction
@@ -67,7 +70,10 @@ async def call_tool(*, model: str, system: str | None, tool: dict, content, max_
     if eff:
         kwargs["extra_body"] = {"output_config": {"effort": eff}}
     t0 = time.perf_counter()
-    msg = await _get_client().messages.create(**kwargs)
+    client = _get_client()
+    if retries is not None and hasattr(client, "with_options"):
+        client = client.with_options(max_retries=retries)
+    msg = await client.messages.create(**kwargs)
     stats = {"latency_s": round(time.perf_counter() - t0, 2), "model": model}
     u = getattr(msg, "usage", None)
     for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
@@ -424,7 +430,7 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
     r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=TAG_TOOL, max_tokens=700,
+        model=VISION_MODEL, system=None, tool=TAG_TOOL, max_tokens=700, retries=PHOTO_RETRIES,
         content=[
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
             {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
@@ -437,12 +443,13 @@ async def tag_with_llm(image_b64: str, locale: str) -> TagResponse | None:
     hx = _hex(r.get("color_hex"))
     cname = str(r.get("color_name", ""))[:24]
     if hx is None:  # unusable colour from the model: measure it from the photo instead
-        local = tag_locally(image_b64, locale)
+        local = await images.off_loop(tag_locally, image_b64, locale)
         hx, cname = local.color_hex, local.color_name
     else:
         try:
             # the squares of a check average to a grey that is nowhere on the fabric
-            measured = None if r.get("patterned") is True else garment_color.measure(image_b64, r.get("fabric_points"))
+            measured = None if r.get("patterned") is True else await images.off_loop(
+                garment_color.measure, image_b64, r.get("fabric_points"))
         except Exception as exc:  # an unreadable image: keep Claude's reading
             log.warning("colour not measured: %s", type(exc).__name__)
             measured = None
@@ -630,7 +637,7 @@ async def check_share(model_uri: str | None, pieces_uri: str | None, words: list
 
 # what a product shot can be faulted for; the last three are never a reason to reject it
 PRODUCT_RULES = ["other_garment", "colour", "print_or_logo_lost", "print_or_logo_invented", "person", "cut_off", "deformed",
-                 "belt_left_out", "small_difference", "none"]
+                 "untidy", "belt_left_out", "small_difference", "none"]
 PRODUCT_FORGIVEN = {"belt_left_out", "small_difference", "none"}
 
 PRODUCT_CHECK_TOOL = {
@@ -655,7 +662,8 @@ PRODUCT_CHECK_TOOL = {
 async def check_product(original_uri: str, shot_uri: str, garment: str, color_name: str,
                         details: str | None = None) -> tuple[str, str]:
     """Claude compares the user's photo (image 1) with the product shot (image 2): same piece, colour, pattern and
-    logos kept, no person left, whole piece visible. Invented logos or text are 'wrong'. Returns the verdict and the reason."""
+    logos kept, no person left, whole piece visible. Invented logos or text are 'wrong'; a shot that is right but still
+    creased or not cleanly cut out is 'untidy'. Returns the verdict and the reason."""
     content: list[dict] = []
     for uri in (original_uri, shot_uri):
         head, data = uri.split(",", 1)
@@ -675,15 +683,22 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
         "(laid flat or ghost mannequin), small stitching or texture differences, a soft shadow, and a belt or other "
         "separate accessory from image 1 left out (that is wanted, never a fault), a small label inside the neck or "
         "waistband, and parts that can't be seen because image 2 shows the front or image 1 is folded or crumpled. "
-        "Only answer 'wrong' when a hard rule is clearly broken."
+        "Only answer 'wrong' when a hard rule is clearly broken.\n"
+        "Tidiness, only when no hard rule is broken: the garment should look freshly ironed on a clean backdrop. If image 2 "
+        "still shows obvious creases or crumpling, a garment folded over itself, or remains of the room, bed or floor behind "
+        "it, answer 'minor' with broken = untidy and say where. Natural drape, knit texture, quilting, gathers, distressing "
+        "and creases that belong to the design are not untidy."
     )
     content.append({"type": "text", "text": rules})
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=250, content=content)
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=250, content=content,
+                           retries=PHOTO_RETRIES)
     verdict = str(r.get("verdict", "ok"))
     if verdict not in ("ok", "minor", "wrong"):
         verdict = "ok"
     if verdict == "wrong" and r.get("broken") in PRODUCT_FORGIVEN:
         verdict = "minor"
+    if r.get("broken") == "untidy":  # usable, but worth one try with the stronger model
+        verdict = "untidy"
     problem = " ".join(str(r.get("problem") or "").split())[:160]
     if verdict != "ok":
         log.info("product shot %s (%s): %s", verdict, garment, problem)
@@ -784,9 +799,9 @@ def _outermost(pieces) -> int | None:
     return max(upper)[1] if upper else None
 
 
-def _other_hue(wanted: str, image: str, points) -> bool:
+async def _other_hue(wanted: str, image: str, points) -> bool:
     try:
-        return garment_color.other_hue(wanted, garment_color.measure(image, points))
+        return garment_color.other_hue(wanted, await images.off_loop(garment_color.measure, image, points))
     except Exception as exc:
         log.warning("try-on colour not measured: %s", type(exc).__name__)
         return False
@@ -855,7 +870,7 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
             note = note or ("Önü açık ceket gibi çizildi" if tr else "Drawn like an open jacket")
-        elif broken in ("none", "detail", "cut") and _other_hue(piece.color_hex, image, p.get("drawn_points")):
+        elif broken in ("none", "detail", "cut") and await _other_hue(piece.color_hex, image, p.get("drawn_points")):
             verdict, broken = "wrong", "colour"
             problem = f"its colour was off; it must be {name_for(piece.color_hex, 'en').lower()} {piece.color_hex}"
             note = "Rengi farklı çıktı" if tr else "The colour came out different"
