@@ -11,7 +11,7 @@ import random
 import re
 import uuid
 
-from .catalog import EMOTIONS, GARMENTS, MENSWEAR_BLOCK
+from .catalog import EMOTIONS, GARMENTS, MENSWEAR_BLOCK, WOMENS_BAGS, WOMENSWEAR_STYLES
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
 from . import coverage, outfit_pairs, patterns, recents, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
@@ -178,7 +178,7 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
                       ("sunglasses", "Tortoise sunglasses", "Kaplumbağa desen gözlük", ""), ("necklace", "Pearl necklace", "İnci kolye", "f")],
     },
     "classic": {
-        "top": [("shirt", "Crisp poplin shirt", "Poplin gömlek", ""), ("knit", "Merino turtleneck", "Merino balıkçı yaka", "cold"), ("blouse", "Tie-neck blouse", "Fular yaka bluz", "f")],
+        "top": [("shirt", "Crisp poplin shirt", "Poplin gömlek", ""), ("knit", "Merino crew-neck jumper", "Merino bisiklet yaka kazak", ""), ("blouse", "Tie-neck blouse", "Fular yaka bluz", "f")],
         "bottom": [("trousers", "Tailored trousers", "Kumaş pantolon", ""), ("jeans", "Slim straight jeans", "Düz kesim ince jean", "")],
         "one_piece": [("dress", "Wrap dress", "Kruvaze elbise", "f")],
         "outer": [("blazer", "Tailored blazer", "Kesimli blazer", ""), ("coat", "Trench coat", "Trençkot", "")],
@@ -187,7 +187,7 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
     },
     "minimal": {
         "top": [("tshirt", "Heavyweight boxy tee", "Kalın kumaş boxy tişört", ""), ("knit", "Fine-gauge knit", "İnce örgü triko", ""), ("shirt", "Collarless shirt", "Hakim yaka gömlek", "")],
-        "bottom": [("trousers", "Wide-leg trousers", "Bol paça pantolon", ""), ("jeans", "Raw denim", "Ham denim", ""), ("skirt", "Column skirt", "Düz kesim etek", "f")],
+        "bottom": [("trousers", "Straight wool trousers", "Düz paça pantolon", ""), ("wide_trousers", "Wide-leg trousers", "Bol paça pantolon", ""), ("jeans", "Raw denim", "Ham denim", ""), ("skirt", "Column skirt", "Düz kesim etek", "f")],
         "one_piece": [("dress", "Slip dress", "Saten askılı elbise", "f")],
         "outer": [("coat", "Clean-line coat", "Sade kesim kaban", "cold"), ("jacket", "Minimal overshirt", "Minimal gömlek ceket", "")],
         "shoes": [("sneakers", "Minimal leather sneakers", "Minimal deri sneaker", ""), ("boots", "Sleek boots", "Sade bot", "cold")],
@@ -209,6 +209,12 @@ WARDROBE.update(MORE_PIECES)
 for _style, _slots in [*WIDER_PIECES.items(), *LATER_PIECES.items(), *WORN_PIECES.items()]:
     for _slot, _pieces in _slots.items():
         WARDROBE[_style][_slot] += _pieces
+for _style, _slots in WARDROBE.items():  # women's bags for women; a style that has one offers men a messenger bag instead
+    _bags = _slots["accessory"]
+    _womens = any(p[0] in WOMENS_BAGS for p in _bags)
+    _slots["accessory"] = [(*p[:3], p[3] if "f" in p[3] or p[0] not in WOMENS_BAGS else f"f {p[3]}".strip()) for p in _bags]
+    if _womens and _style not in WOMENSWEAR_STYLES and not any(p[0] == "messenger_bag" for p in _bags):
+        _slots["accessory"].append(("messenger_bag", "Leather messenger bag", "Deri postacı çantası", ""))
 
 TEXT = {
     "tr": {
@@ -225,12 +231,19 @@ TEXT = {
         "titles": ["Uyumlu Ton", "Ruh Hali Yükselt"],
         "vibes": ["Hissettiğinle aynı frekansta", "Hafif bir enerji dokunuşu"],
         "why_colors": [
-            "{accent}, {emo_l} hissinin paletinden: insanlar bu duyguyu ortalamada bu tonla eşleştiriyor. {rest} ona sakin bir "
-            "zemin oluyor.",
-            "Bu kombin duyguyu yansıtmak yerine {accent_l} ile daha açık, daha hoş bulunan bir tona yöneliyor. {rest} ona sakin "
-            "bir zemin oluyor.",
+            ["{accent}, {emo_l} hissinin paletinden: insanlar bu duyguyu ortalamada bu tonla eşleştiriyor. {rest} ona sakin bir "
+             "zemin oluyor.",
+             "{emo_c} denince insanların aklına çoğunlukla bu ton geliyor: {accent_l}. {rest} yanında sade kalıyor.",
+             "Kombinde duygunu taşıyan renk {accent_l}; {emo_l} ortalamada bu tonla anılıyor. {rest} onu dengeliyor."],
+            ["Bu kombin duyguyu yansıtmak yerine {accent_l} ile daha hoş bulunan bir tona yöneliyor. {rest} ona sakin bir zemin "
+             "oluyor.",
+             "Burada renk hissinin aynısı değil: {accent_l}, ortalamada daha hoş bulunan tonlardan. {rest} yanında sade kalıyor.",
+             "Moral için öne çıkan renk {accent_l}; insanlar bu tonu genelde daha hoş buluyor. {rest} onu dengeliyor."],
         ],
-        "why_quiet": "{rest} yan yana sakin ve uyumlu duruyor.",
+        "why_swap": ["Öne çıkan renk {accent_l}. {rest} ona sakin bir zemin oluyor.",
+                     "Duygunun rengini {accent_l} taşıyor. {rest} yanında sade kalıyor."],
+        "why_quiet": ["{rest} yan yana sakin ve uyumlu duruyor.", "Bugün renkler geri planda: {rest_l} birbirini tamamlıyor."],
+        "tip_plain": "Aksesuarları sade tut; bütün görünüm toparlanır.",
         "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; kombin en fazla üç renkte tutuldu.",
         "weather": " {temp}°C olduğu için katmanlar ve ayakkabı havaya göre seçildi.",
         "season": {"winter": " Katmanlar ve ayakkabı kışa göre seçildi.", "spring": " Katmanlar ve ayakkabı ilkbahara göre seçildi.",
@@ -258,12 +271,16 @@ TEXT = {
         "titles": ["In Tune", "Gentle Lift"],
         "vibes": ["Matching how you feel", "A small spark of energy"],
         "why_colors": [
-            "{accent} comes from the {emo_l} palette: on average, people link this feeling with this tone. {rest} gives it a "
-            "quiet base.",
-            "Rather than mirroring the feeling, this outfit leans to {accent_l}, a tone people tend to rate as more "
-            "pleasant. {rest} gives it a quiet base.",
+            ["{accent} comes from the {emo_l} palette: on average, people link this feeling with this tone. {rest} gives it a "
+             "quiet base.",
+             "The colour that carries your feeling is {accent_l}: on average, people link the two. {rest} keeps it calm."],
+            ["Rather than mirroring the feeling, this outfit leans to {accent_l}, a tone people tend to rate as more "
+             "pleasant. {rest} gives it a quiet base.",
+             "The colour here is not your feeling's own: {accent_l} is a tone people usually find more pleasant. {rest} keeps it calm."],
         ],
-        "why_quiet": "{rest} sits quietly together.",
+        "why_swap": ["The colour that stands out is {accent_l}. {rest} gives it a quiet base."],
+        "why_quiet": ["{rest} sits quietly together.", "The colours stay in the background today: {rest_l} go well together."],
+        "tip_plain": "Keep the accessories simple so the look holds together.",
         "why_pieces": "The pieces follow a {style} line and suit your day, and the outfit stays within three colours.",
         "weather": " At {temp}°C the layers and shoes follow the weather.",
         "season": {"winter": " The layers and shoes are chosen for winter.", "spring": " The layers and shoes are chosen for spring.",
@@ -427,27 +444,39 @@ def _build_outfit(rng: random.Random, req: RecommendRequest, emo: str, idx: int,
         "title": t["titles"][idx],
         "vibe": t["vibes"][idx],
         "items": items,
-        "why_pieces": t["why_pieces"].format(style=" / ".join(STYLE_WORDS[lang][st] for st in req.style_mix))
-        + (t["season"][req.season] if req.season else t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else ""),
+        "why_pieces": pieces_text(req),
         "tip": rng.choice(t["tips"]),
     }
 
 
-def _explain(o: Outfit, idx: int, emo: str, palette: list[str], req: RecommendRequest) -> Outfit:
-    """The colour texts, written once the final colours are known."""
-    lang, t = req.locale, TEXT[req.locale]
+def explain(o: Outfit, idx: int | None, emo: str, palette: list[str], locale: str) -> str:
+    """Why these colours, from the final pieces. `idx`: 0 in tune, 1 the lift, None when it isn't known which (a swap)."""
+    t = TEXT[locale]
     star = min((i for i in o.items if carries_emotion(i.color_hex, palette)),
                key=lambda i: min(color_distance(i.color_hex, a) for a in accents(palette)), default=None)
     names = list(dict.fromkeys(i.color_name for i in o.items if i.slot != "accessory" and (not star or i.color_name != star.color_name)))[:2]
     names = names or [o.items[0].color_name]
-    first = lambda s: (s[:1].replace("i", "İ") if lang == "tr" else s[:1]).upper() + s[1:]  # noqa: E731
-    rest = first(names[0]) + (f" {'ve' if lang == 'tr' else 'and'} {lower_first(names[1], lang)}" if len(names) > 1 else "")
-    emo_l = t["emo"][emo].lower()
-    if star:
-        colors = t["why_colors"][idx].format(accent=first(star.color_name), accent_l=lower_first(star.color_name, lang), rest=rest, emo_l=emo_l)
-    else:
-        colors = t["why_quiet"].format(rest=rest)
+    first = lambda s: (s[:1].replace("i", "İ") if locale == "tr" else s[:1]).upper() + s[1:]  # noqa: E731
+    rest = first(names[0]) + (f" {'ve' if locale == 'tr' else 'and'} {lower_first(names[1], locale)}" if len(names) > 1 else "")
+    ways = t["why_quiet"] if not star else t["why_swap"] if idx is None else t["why_colors"][idx]
+    way = ways[sum(map(ord, o.title + "".join(i.color_hex for i in o.items))) % len(ways)]  # the same outfit, the same words
+    accent = star.color_name if star else ""
+    return way.format(accent=first(accent), accent_l=lower_first(accent, locale), rest=rest, rest_l=lower_first(rest, locale),
+                      emo_l=t["emo"][emo].lower(), emo_c=t["emo"][emo])
+
+
+def _explain(o: Outfit, idx: int, emo: str, palette: list[str], req: RecommendRequest) -> Outfit:
+    """The colour texts, written once the final colours are known."""
+    colors = explain(o, idx, emo, palette, req.locale)
     return o.model_copy(update={"why_colors": colors, "why": f"{colors} {o.why_pieces or ''}".strip()})
+
+
+def pieces_text(req) -> str:
+    """Why these pieces, without naming one."""
+    t = TEXT[req.locale]
+    season = getattr(req, "season", None)
+    return t["why_pieces"].format(style=" / ".join(STYLE_WORDS[req.locale][st] for st in req.style_mix)) \
+        + (t["season"][season] if season else t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else "")
 
 
 def _palette(pal: list, req: RecommendRequest) -> list:

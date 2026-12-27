@@ -14,8 +14,14 @@ test('duygu yazılır, kombin çıkar, günlüğe düşer', async ({ page }) => 
   await makeOutfit(page, 'Bugün çok mutluyum');
   await expect(page.getByRole('heading', { name: 'Mutlu' })).toBeVisible();
   await expect(text(page, 'Neden bu kombin')).toBeVisible();
+  // the strip shows the colours of the pieces below it, on both sides
+  const { outfits } = (await saved(page)).entries[0].rec;
+  const strip = () => page.getByLabel('Kombinin renkleri').filter({ visible: true }).locator('[aria-label]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')).sort());
+  const colours = (o) => [...new Set(o.items.map((i) => i.color_name))].sort();
+  expect(await strip()).toEqual(colours(outfits[0]));
   await page.getByRole('tab', { name: 'Moral yükselt' }).click();
   await expect(text(page, 'Ruh Hali Yükselt').first()).toBeVisible();
+  expect(await strip()).toEqual(colours(outfits[1]));
   await btn(page, 'Geri').click();
   await expect(field(page)).toHaveValue('');
   await tab(page, 'journal').click();

@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import images, tryon
+from . import images, outfit_text, tryon
 from . import admin, billing, guard, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy
@@ -456,7 +456,8 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     if not item:
         await _give_back_daily(user, ip, tier, "swap_day")
         raise HTTPException(status_code=422, detail="NO_ALTERNATIVE")
-    return SwapResponse(item=item, why=why, why_colors=why_colors, why_pieces=why_pieces, tip=tip)
+    texts = {"why": why, "why_colors": why_colors, "why_pieces": why_pieces, "tip": tip}
+    return SwapResponse(item=item, **outfit_text.after_swap(req.outfit, item, req.index, texts, req))
 
 
 @app.post("/v1/render", response_model=RenderResponse)
@@ -495,18 +496,21 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
     own = {r.wardrobe_id for r in refs or []}
     check = check_piece if llm_enabled() else None  # Claude checks each piece shot before it is shown
-    descs = None
-    if llm_enabled() and images.render_enabled():  # English descriptions keep details like "pleated" in the photos
+    items = req.outfit.items
+    mine = [n for n, i in enumerate(items) if i.wardrobe_id]
+    said: dict[int, str] = {}
+    if mine and llm_enabled() and images.render_enabled():  # English descriptions keep details like "pleated" of their own clothes
         try:
-            descs = await describe_pieces(req.outfit.items)
+            said = dict(zip(mine, await describe_pieces([items[n] for n in mine]) or []))
         except Exception as exc:
             log.warning("describe pieces failed: %s", type(exc).__name__)
-    descs = images.with_cuts(req.outfit.items, descs)
+    descs = images.with_cuts(items, images.piece_words(items, said))
+    worn = images.with_cuts(items, images.piece_words(items, said, worn=True))
     only = set(req.piece_indexes) if req.piece_indexes is not None else None
     pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs, only))
                   if req.pieces else None)
     try:
-        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, descs)
+        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, worn)
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()

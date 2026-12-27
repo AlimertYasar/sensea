@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .color_science import name_for
 from .garment_color import match_shot
+from .garment_looks import look
 from . import patterns
 from .schemas import Outfit, RenderRef, TagResponse
 
@@ -118,8 +119,8 @@ async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspec
 
 
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs: list[str] | None = None) -> str:
-    descs = patterns.described(outfit.items, descs or [_garment(i.type) for i in outfit.items])
-    pieces = "; ".join(f"{d} in {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
+    descs = patterns.described(outfit.items, descs or [look(i.type, worn=True) for i in outfit.items])
+    pieces = "; ".join(f"{d}, main colour {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
                        for d, i in zip(descs, outfit.items))
     ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
     # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
@@ -151,6 +152,12 @@ def with_cuts(items, descs: list[str] | None) -> list[str] | None:
             for i, d in zip(items, descs or [_garment(i.type) for i in items])]
 
 
+def piece_words(items, own: dict[int, str] | None = None, worn: bool = False) -> list[str]:
+    """What to draw for each piece. A suggested one looks as the app's own photo of its type does, so both views show the same
+    garment; the user's own clothes are described from their name (`own`, by index)."""
+    return [((own or {}).get(n) or _garment(i.type)) if i.wardrobe_id else look(i.type, worn) for n, i in enumerate(items)]
+
+
 def _garment(type_: str) -> str:
     """Catalogue slug -> plain English garment name (image models follow English best)."""
     return type_.replace("_", " ").strip() or "garment"
@@ -168,9 +175,9 @@ SHOE_WORDS = ("shoe", "sneaker", "loafer", "boot", "sandal", "heel", "flat", "mu
 
 def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "", desc: str | None = None) -> str:
     who = {"menswear": "men's ", "womenswear": "women's "}.get(fit, "")
-    thing = (desc or _garment(type_)).lower()
-    shoe = slot == "shoes" or any(w in thing for w in SHOE_WORDS)
-    colour = f"colour {name_for(color_hex, 'en').lower()} ({color_hex})"
+    thing = (desc or look(type_)).lower()
+    shoe = slot == "shoes" if slot else any(w in _garment(type_).lower() for w in SHOE_WORDS)
+    colour = f"main colour {name_for(color_hex, 'en').lower()} ({color_hex})"
     if shoe:
         subject = (f"a single {who}{thing} (just ONE shoe, not a pair), {colour}, shown in clean side profile, "
                    "toe pointing left, the whole shoe in frame")
@@ -241,7 +248,8 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
     stronger model); only if every try is wrong is the piece left out instead of showing a wrong picture."""
     if not (GEMINI_KEY or FAL_KEY):
         return demo_piece(item.name, item.color_hex)
-    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, patterns.described([item], [desc or _garment(item.type)])[0])
+    words = patterns.described([item], [desc or piece_words([item])[0]])[0]
+    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, words)
     for attempt in range(tries):
         try:
             if GEMINI_KEY:
@@ -254,7 +262,7 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
         if check is None:
             return shot
         try:
-            if await check(shot, _garment(item.type), name_for(item.color_hex, "en").lower()):
+            if await check(shot, words, name_for(item.color_hex, "en").lower()):
                 return shot
             log.info("piece shot rejected by check (%s, attempt %d)", item.type, attempt + 1)
         except Exception as exc:  # the check itself failed: don't block the photo on it

@@ -73,7 +73,17 @@ BASIC: dict[str, str] = {
 GARMENTS: dict[str, str] = {**BASIC, **{t: spec[1] for t, spec in MORE.items()}}
 
 # Never suggested in the men's section.
-MENSWEAR_BLOCK = family({"dress", "skirt", "heels", "blouse", "necklace"}) | WOMENSWEAR_EXTRA
+# Photographed as women's bags (a top-handle bag, a small chain bag, a half-moon bag): men get one of the others instead.
+WOMENS_BAGS = {"bag", "crossbody", "shoulder_bag"}
+MENSWEAR_BLOCK = family({"dress", "skirt", "heels", "blouse", "necklace"}) | WOMENSWEAR_EXTRA | WOMENS_BAGS
+# What makes an outfit read as women's: a knit, straight trousers and lace-up boots look like a man's outfit without one of these.
+WOMENS_CUT = {t for t in MENSWEAR_BLOCK if GARMENTS[t] != "accessory"} | {"flared_jeans", "trench"}
+MENS_BAG = {"sport": "duffel", "travel": "backpack"}  # by occasion; otherwise a messenger bag
+
+
+def for_men(gtype: str, occasion: str | None = None) -> str:
+    """The same piece as men wear it: only bags have another shape."""
+    return MENS_BAG.get(occasion or "", "messenger_bag") if gtype in WOMENS_BAGS else gtype
 
 
 def garments_for(level: int) -> dict[str, str]:
