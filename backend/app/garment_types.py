@@ -114,6 +114,9 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "clogs": ("loafers", "shoes", "Süet sabo", "Suede clogs"),
     "heeled_boots": ("boots", "shoes", "Topuklu bot", "Heeled ankle boots"),
     "lined_boots": ("boots", "shoes", "Kürklü kısa bot", "Fur-lined short boots"),
+    "shearling_boots": ("boots", "shoes", "Kürk astarlı bot", "Shearling-lined boots"),
+    "platform_shearling": ("boots", "shoes", "Platform kürklü bot", "Platform shearling boots"),
+    "shearling_slippers": ("loafers", "shoes", "Kürklü terlik", "Shearling slippers"),
     "skate_shoes": ("sneakers", "shoes", "Kaykay ayakkabısı", "Skate shoes"),
     # ---- accessories
     "tote": ("bag", "accessory", "Büyük çanta", "Tote bag"),
@@ -138,19 +141,21 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "straw_bag": ("bag", "accessory", "Hasır çanta", "Straw bag"),
 }
 
-# Photographed after the first version that knew the detailed types: an app says which it has (schemas `types_version`).
-# The next batch gets its own number in catalog.garments_for.
-LATER = {
-    "knit_polo", "high_neck_tank", "zip_training_top", "suede_jacket", "windbreaker", "overshirt", "athletic_shorts", "jersey_shorts",
-    "ruffle_mini", "wrap_skort", "denim_mini", "court_sneakers", "clogs", "heeled_boots", "duffel", "straw_bag",
-    "layered_tee", "rugby_shirt", "flannel_shirt", "striped_polo", "kimono", "lined_boots", "skate_shoes",
+# Photographed after the first version that knew the detailed types, by the version of the app that brought them: an app
+# says which it has (schemas `types_version`). A new batch gets the next number, here and in the app's TYPES_VERSION.
+BATCHES: dict[int, set[str]] = {
+    2: {"knit_polo", "high_neck_tank", "zip_training_top", "suede_jacket", "windbreaker", "overshirt", "athletic_shorts", "jersey_shorts",
+        "ruffle_mini", "wrap_skort", "denim_mini", "court_sneakers", "clogs", "heeled_boots", "duffel", "straw_bag",
+        "layered_tee", "rugby_shirt", "flannel_shirt", "striped_polo", "kimono", "lined_boots", "skate_shoes"},
+    3: {"shearling_boots", "platform_shearling", "shearling_slippers"},
 }
+SINCE = {t: version for version, types in BATCHES.items() for t in types}
 
 # Women's section only, although their basic type is worn by everyone. (Kinds of dress, skirt, heels, blouse and necklace
 # are in that section through their basic type.)
 WOMENSWEAR_EXTRA = {
     "crop_tee", "fur_coat", "tweed_jacket", "leggings", "knee_boots", "slouch_boots", "ballet_flats", "mules", "clutch",
-    "headband", "beret", "wide_belt", "tights", "zip_training_top", "heeled_boots", "straw_bag", "kimono", "lined_boots",
+    "headband", "beret", "wide_belt", "tights", "zip_training_top", "heeled_boots", "straw_bag", "kimono", "lined_boots", "platform_shearling",
 }
 
 

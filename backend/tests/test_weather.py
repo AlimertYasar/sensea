@@ -194,3 +194,15 @@ def test_denied_location_request_still_returns_an_outfit():
     r = TestClient(app).post("/v1/recommend", json={"text": "biraz yorgunum", "locale": "tr",
                                                     "prefs": {"outerwear": True}})
     assert r.status_code == 200 and len(r.json()["outfits"]) == 2
+
+
+def test_sheepskin_shoes_have_their_season():
+    """Lined shoes are for cool days; the backless slipper stays home in rain and cold."""
+    from app.schemas import Weather
+    from app.weather_rules import LINED_SHOES, piece_ok
+
+    ok = lambda t, temp, cond="clear": piece_ok(t, Weather(temp_c=temp, condition=cond), None)  # noqa: E731
+    for t in LINED_SHOES - {"shearling_slippers"}:
+        assert ok(t, 3) and ok(t, 0, "snow") and ok(t, 15) and not ok(t, 25) and not ok(t, 23, "rain")
+    assert ok("shearling_slippers", 16) and not any(ok("shearling_slippers", *w) for w in ((8,), (16, "rain"), (0, "snow"), (25,)))
+    assert ok("sneakers", 25) and ok("sandals", 25)

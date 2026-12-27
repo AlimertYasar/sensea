@@ -108,6 +108,9 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   clogs: ['loafers', 'shoes'],
   heeled_boots: ['boots', 'shoes'],
   lined_boots: ['boots', 'shoes'],
+  shearling_boots: ['boots', 'shoes'],
+  platform_shearling: ['boots', 'shoes'],
+  shearling_slippers: ['loafers', 'shoes'],
   skate_shoes: ['sneakers', 'shoes'],
   // ---- accessory
   tote: ['bag', 'accessory'],
@@ -132,14 +135,14 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   straw_bag: ['bag', 'accessory'],
 };
 
-/** Which detailed types this app has photos of; the server never sends newer ones. Raise it with every new batch (backend garment_types.LATER). */
-export const TYPES_VERSION = 2;
+/** Which detailed types this app has photos of; the server never sends newer ones. Raise it with every new batch (backend garment_types.BATCHES). */
+export const TYPES_VERSION = 3;
 
 /** Women's section only, although their basic type is worn by everyone. */
 export const WOMENSWEAR_EXTRA = [
   'ballet_flats', 'beret', 'clutch', 'crop_tee', 'fur_coat', 'headband', 'knee_boots',
   'leggings', 'mules', 'slouch_boots', 'tights', 'tweed_jacket', 'wide_belt',
-  'heeled_boots', 'straw_bag', 'zip_training_top', 'kimono', 'lined_boots',
+  'heeled_boots', 'straw_bag', 'zip_training_top', 'kimono', 'lined_boots', 'platform_shearling',
 ];
 
 /** The basic type a detailed one belongs to; anything else stays as it is. */
