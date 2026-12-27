@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter
 from itertools import combinations
 
-from . import patterns, taste
+from . import coverage, patterns, recents, taste
 from .catalog import GARMENTS, MENSWEAR_BLOCK
 from .garment_types import basic
 from .schemas import OutfitItem
@@ -83,16 +83,62 @@ def _clashes(items: list[OutfitItem], styles: list[str], section: str) -> list[t
     return sorted(out)
 
 
-def settle(items: list[OutfitItem], req, used: set[str] = frozenset()) -> list[OutfitItem]:
+def options(items: list[OutfitItem], n: int, req, barred: set[str] = frozenset(), used: set[str] = frozenset()) -> list[tuple]:
+    """Pieces of the user's styles that could take the place of items[n] today, the ones worn with the others first."""
+    from .fallback import WARDROBE, _allowed  # imported late: it imports the engine that imports us
+    from .wardrobe_first import type_ok
+
+    it, styles, section, banned = items[n], req.style_mix, section_of(req), taste.avoided(req) | barred
+    others = [i.type for k, i in enumerate(items) if k != n]
+    pool = [p for s in styles for p in WARDROBE[s].get(it.slot, []) if p[0] not in banned and p[0] not in others and _allowed(p, req)
+            and type_ok(p[0], req) and not (section != "womenswear" and p[0] in MENSWEAR_BLOCK)]
+    if any(i.type in patterns.BUILT_IN or i.pattern for k, i in enumerate(items) if k != n):
+        pool = [p for p in pool if p[0] not in patterns.BUILT_IN]
+    pool = taste.prefer_cut(pool, it.slot, req)
+    return sorted(pool, key=lambda p: 0.1 * (p[0] in used) - together(p[0], others, styles, section))
+
+
+def retyped(it: OutfitItem, piece: tuple, req) -> OutfitItem:
+    return it.model_copy(update={"type": piece[0], "name": piece[2 if req.locale == "tr" else 1], "cut": None, "pattern": None})
+
+
+def renew(items: list[OutfitItem], req, dominant: str, used: set[str] = frozenset()) -> list[OutfitItem]:
+    """An outfit suggested lately changes its top (or dress), else its bottom or shoes, for one worn with the rest."""
+    if not recents.repeats(items, req):
+        return items
+    for slot in ("top", "one_piece", "bottom", "shoes"):
+        for n, it in enumerate(items):
+            if it.slot != slot or it.wardrobe_id:
+                continue
+            others = [i.type for k, i in enumerate(items) if k != n]
+            for p in options(items, n, req, coverage.barred(others, req, dominant), used):
+                new = [*items[:n], retyped(it, p, req), *items[n + 1:]]
+                if together(p[0], others, req.style_mix, section_of(req)) >= USUAL and not recents.repeats(new, req):
+                    return new
+    return items
+
+
+def open_up(items: list[OutfitItem], req, dominant: str, used: set[str] = frozenset()) -> list[OutfitItem]:
+    """"Bold" with nothing open about it: the top, else the bottom or the dress, becomes a piece that is."""
+    if not coverage.wants_open(items, req):
+        return items
+    for slot in ("top", "bottom", "one_piece"):
+        for n, it in enumerate(items):
+            if it.slot != slot or it.wardrobe_id:
+                continue
+            others = [i.type for k, i in enumerate(items) if k != n]
+            for p in options(items, n, req, used=used):
+                if p[0] in coverage.BARE and together(p[0], others, req.style_mix, section_of(req)) >= USUAL:
+                    return [*items[:n], retyped(it, p, req), *items[n + 1:]]
+    return items
+
+
+def settle(items: list[OutfitItem], req, used: set[str] = frozenset(), dominant: str = "calm") -> list[OutfitItem]:
     """Suggested pieces that don't go with the rest become the piece of that place people do wear with it.
 
     `used`: types of the other outfit, taken only when nothing else goes as well.
     """
-    from .fallback import WARDROBE, _allowed  # imported late: it imports the engine that imports us
-    from .wardrobe_first import type_ok
-
-    items, styles, section, banned = list(items), req.style_mix, section_of(req), taste.avoided(req)
-    name_i = 2 if req.locale == "tr" else 1
+    items, styles, section = list(items), req.style_mix, section_of(req)
     tried: set[int] = set()
     for _ in range(3):
         clash = next(((a, b) for _, a, b in _clashes(items, styles, section) if not {a, b} <= tried), None)
@@ -104,17 +150,13 @@ def settle(items: list[OutfitItem], req, used: set[str] = frozenset()) -> list[O
                 continue
             tried.add(n)
             others = [i.type for k, i in enumerate(items) if k != n]
-            pool = [p for s in styles for p in WARDROBE[s].get(it.slot, []) if p[0] not in banned and p[0] not in others and _allowed(p, req)
-                    and type_ok(p[0], req) and not (section != "womenswear" and p[0] in MENSWEAR_BLOCK)]
-            if any(i.type in patterns.BUILT_IN or i.pattern for k, i in enumerate(items) if k != n):
-                pool = [p for p in pool if p[0] not in patterns.BUILT_IN]
-            pool = taste.prefer_cut(pool, it.slot, req)
+            pool = options(items, n, req, coverage.barred(others, req, dominant), used)
             if not pool:
                 continue
-            best = max(pool, key=lambda p: together(p[0], others, styles, section) - 0.1 * (p[0] in used))
+            best = pool[0]
             if together(best[0], others, styles, section) <= together(it.type, others, styles, section) + 0.05:
                 continue
-            items[n] = it.model_copy(update={"type": best[0], "name": best[name_i], "cut": None, "pattern": None})
+            items[n] = retyped(it, best, req)
             break
     return items
 

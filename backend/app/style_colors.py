@@ -17,7 +17,7 @@ from .garment_types import basic
 from .color_science import avoid_safe, color_distance, family_of
 from .color_validation import MAX_TONES, UNCOUNTED, accents, delta_e, info, recolor, tones, validate
 from .color_validation.harmony import NAVY_L, tone, vivid_pair_ok
-from .color_validation.shades import SHADES, shade_near
+from .color_validation.shades import SHADES, shade_near, shades_of
 from .color_validation.validator import ACCENT_CLOSE, carries_emotion
 from .schemas import OutfitItem
 from .seen_outfits import SEEN
@@ -256,7 +256,8 @@ def ways_for(req, palettes: list[list[str]], items: list[list[OutfitItem]] | Non
     the two mostly agree. With owned pieces the way closest to them wins. The second outfit ("lift") prefers a lighter way.
     """
     avoid = set(req.prefs.avoid_colors) if req.prefs else set()
-    text = f"{getattr(req, 'text', '')}|{req.fit}|{'+'.join(req.style_mix)}"
+    lately = [[p.color_hex for p in o.pieces] for o in getattr(req, "recent", None) or []]  # another day, another way
+    text = f"{getattr(req, 'text', '')}|{req.fit}|{'+'.join(req.style_mix)}{lately[:3] if lately else ''}"
     salt = int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
     weights = getattr(req, "style_weights", None) or {}
     out: list[Way] = []
@@ -316,12 +317,17 @@ def wearable(hx: str, palette: list[str], like: str | None = None, avoid: set[st
     return shade_near(hx, like, avoid)
 
 
-def _accent(item: OutfitItem, way: Way, palette: list[str], avoid: set[str]) -> str | None:
+def _accent(item: OutfitItem, way: Way, palette: list[str], avoid: set[str], lately: list[str] = ()) -> str | None:
     """What the coloured piece takes: the palette colour the model gave it, else the one that suits its place in the way best."""
     options = [a for a in accents(palette) if family_of(a) not in avoid]
     if not options:
         return None
     was = way.of(item.slot)
+    if lately and shades_of(options[0]):  # the shade changes from one outfit to the next, inside the feeling's palette
+        used = [c.upper() for c in lately]
+        close = [color_distance(a, item.color_hex) < ACCENT_CLOSE for a in options]
+        worn = [(k, s) for k, a in enumerate(options) if shades_of(a) for s in ([x for x in shades_of(a) if family_of(x) not in avoid] or [a.upper()])]
+        return min(worn, key=lambda x: abs(info(x[1]).L - info(was).L) + 0.08 * x[0] - 0.2 * close[x[0]] + 0.25 * min(3, used.count(x[1])))[1]
     if is_hue(item.color_hex) and (own := [a for a in options if color_distance(a, item.color_hex) < ACCENT_CLOSE]):
         return wearable(own[0], palette, was, avoid)
     if not is_hue(options[0]):  # a feeling in greys (tired, sad): no colour is forced on it
@@ -449,7 +455,7 @@ def _carrier(items: list[OutfitItem], palette: list[str], second: bool, fit: str
 
 
 def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str], locale: str, second: bool = False,
-          fit: str = "") -> list[OutfitItem]:
+          fit: str = "", lately: list[str] = ()) -> list[OutfitItem]:
     """The outfit in its style's colour way, with exactly one suggested piece in the feeling's colour."""
     lead = next((a for a in accents(palette) if family_of(a) not in avoid), None)
     owned_carries = any(i.wardrobe_id and carries_emotion(i.color_hex, palette) for i in items)
@@ -458,7 +464,7 @@ def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str]
     if star is not None:
         it = items[star]
         echo = way.of(it.slot) if is_hue(way.of(it.slot)) else None
-        accent = _accent(it, way, palette, avoid)
+        accent = _accent(it, way, palette, avoid, lately)
     coloured = [c for c in [accent, *(i.color_hex for i in items if i.wardrobe_id)] if c and own_colour(c)]
     out = []
     for n, it in enumerate(items):

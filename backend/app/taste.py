@@ -90,9 +90,10 @@ def stand_in(slot: str, req, palette: list[str], colour: str | None, salt: str, 
     return wardrobe_first.named_piece(slot, left[0], req, colour or (palette or ["#1C1C22"])[-1], avoid_c, palette) if left else None
 
 
-def replace_avoided(items: list[OutfitItem], req, palette: list[str], salt: str = "") -> list[OutfitItem]:
-    """No suggested piece is of an avoided type: each one gives way to a different type in its place."""
-    avoid = avoided(req)
+def replace_avoided(items: list[OutfitItem], req, palette: list[str], salt: str = "",
+                    extra: set[str] = frozenset()) -> list[OutfitItem]:
+    """No suggested piece is of an avoided type (or an `extra` one): each one gives way to a different type in its place."""
+    avoid = avoided(req) | extra
     if not avoid:
         return items
     out: list[OutfitItem] = []

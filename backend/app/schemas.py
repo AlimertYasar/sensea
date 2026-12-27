@@ -20,6 +20,10 @@ Slot = Literal["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 Tier = Literal["free", "premium", "plus"]
 Warmth = Literal["light", "medium", "warm"]
 Cut = Literal["slim", "regular", "relaxed"]
+Coverage = Literal["covered", "balanced", "bold"]
+# "covered": no strappy, sleeveless or cropped tops and nothing above the knee (the open pieces are in coverage.py)
+NOT_COVERED = ["tank", "high_neck_tank", "camisole", "lace_cami", "bodysuit", "off_shoulder", "crop_tee", "mini_skirt", "ruffle_mini",
+               "denim_mini", "wrap_skort", "dress", "maxi_dress", "mini_dress", "slip_dress", "jumpsuit"]
 
 HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -137,6 +141,35 @@ class StyleMix(BaseModel):
         return sorted(picked, key=lambda s: -weights.get(s, 0.0))  # stable: without weights the order stays
 
 
+class Covered(BaseModel):
+    """How much the outfit may show (coverage.py); only used for the women's section. None = the feeling decides."""
+    coverage: Optional[Coverage] = None
+
+    @field_validator("coverage", mode="before")
+    @classmethod
+    def _known_coverage(cls, v):
+        return v if v in ("covered", "balanced", "bold") else None
+
+    @model_validator(mode="after")
+    def _covered_types(self):
+        if self.coverage == "covered" and self.fit == "womenswear":
+            prefs = self.prefs or Prefs()
+            types = list(dict.fromkeys([*prefs.avoid_types, *NOT_COVERED, *sorted(family({"shorts"}))]))
+            self.prefs = prefs.model_copy(update={"avoid_types": types})
+        return self
+
+
+class RecentPiece(BaseModel):
+    type: str = Field(max_length=20)
+    color_hex: str
+
+    _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
+
+
+class RecentOutfit(BaseModel):
+    pieces: list[RecentPiece] = Field(max_length=8)
+
+
 class Day(BaseModel):
     """What the outfit is dressed for: the weather right now, or a season (which then replaces the weather)."""
     weather: Optional[Weather] = None
@@ -155,7 +188,7 @@ class Day(BaseModel):
         return self
 
 
-class RecommendRequest(Day, StyleMix):
+class RecommendRequest(Covered, Day, StyleMix):
     text: str = Field(min_length=1, max_length=600)
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
@@ -163,6 +196,7 @@ class RecommendRequest(Day, StyleMix):
     wardrobe: Optional[list[WardrobeItem]] = Field(default=None, max_length=250)
     prefs: Optional[Prefs] = None
     anchor_ids: Optional[list[str]] = Field(default=None, max_length=2)  # wardrobe pieces that must be worn
+    recent: Optional[list[RecentOutfit]] = Field(default=None, max_length=10)  # the last outfits suggested, newest first (recents.py)
 
     @field_validator("text")
     @classmethod
@@ -392,7 +426,7 @@ class MeResponse(BaseModel):
 
 
 # ---- swap a single piece ------------------------------------------------------------
-class SwapRequest(Day, StyleMix):
+class SwapRequest(Covered, Day, StyleMix):
     outfit: Outfit
     index: int = Field(ge=0, le=6)
     dominant: EmotionKey = "calm"

@@ -15,7 +15,7 @@ from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STY
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, images, outfit_pairs, patterns, style_colors, style_looks, taste, weather_rules
+from . import coverage, garment_color, images, outfit_pairs, patterns, recents, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -357,6 +357,10 @@ def _user_prompt(req: RecommendRequest) -> str:
         parts.append(patterns.prompt_line(req))
     if ideas := style_looks.prompt_line(req):
         parts.append(ideas)
+    if shows := coverage.prompt_line(req):
+        parts.append(shows)
+    if lately := recents.prompt_line(req):
+        parts.append(lately)
     rules = weather_prompt(req)
     if rules:
         parts.append(f"Weather rules: {rules}")
@@ -526,7 +530,8 @@ async def swap_with_llm(req) -> dict:
     lang = "Turkish" if req.locale == "tr" else "English"
     others = [f"{i.name} ({i.slot}, {i.color_hex}" + (f", {i.cut} cut)" if i.cut else ")")
               for j, i in enumerate(req.outfit.items) if j != req.index]
-    allowed = {k: v for k, v in garments_for(photo_level(req)).items() if v == target.slot}
+    barred = coverage.barred([i.type for j, i in enumerate(req.outfit.items) if j != req.index], req, req.dominant)
+    allowed = {k: v for k, v in garments_for(photo_level(req)).items() if v == target.slot and k not in barred}
     lines = [
         f"Language: {lang}\nStyle: {' + '.join(req.style_mix)}\nFit: {req.fit}\nOccasion: {req.occasion}\nMood: {req.dominant}",
         f"Outfit: {req.outfit.title}. Keep these pieces: {'; '.join(others)}.",
@@ -538,6 +543,8 @@ async def swap_with_llm(req) -> dict:
         f"Then rewrite the outfit's 'why_colors', 'why_pieces' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]
     lines += taste.prompt_lines(req)
+    if coverage.prompt_line(req):
+        lines.append(coverage.prompt_line(req))
     can = [p for p in patterns.TYPES if any(patterns.allowed(p, t, req) for t in allowed)]
     if can and not any(i.pattern for j, i in enumerate(req.outfit.items) if j != req.index):
         lines.append(f"The new piece may have a pattern when it suits: {', '.join(can)}; otherwise pattern null.")
