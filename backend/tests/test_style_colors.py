@@ -51,7 +51,7 @@ def test_the_models_own_choice_of_coloured_piece_stays():
     pal, way = palette("happy"), sc.WAYS["old_money"][0]
     items = [piece(s, t, pal[0] if s == "accessory" else way.of(s)) for s, t in SLOTS]
     out = sc.dress(items, way, pal, set(), "tr")
-    assert [i.color_hex for i in out[:4]] == [i.color_hex for i in items[:4]]
+    assert out[0] == items[0] and len(tones(out)) <= MAX_TONES  # the rest makes room, the coloured bag does not
     assert out[4].color_hex == sc.wearable(pal[0], pal) and out[4].color_name == "Tereyağı"
 
 
@@ -187,4 +187,5 @@ def test_pale_pink_is_a_colour_beside_another_one():
     pal = [s.hex for s in lift_palette([("angry", 1.0)], "tr")]
     items = [piece("outer", "cardigan", "#82CAB2"), piece("top", "tshirt", sc.CREAM), piece("bottom", "skirt", sc.WHITE), piece("shoes", "boots", sc.BLUSH)]
     for way in sc.WAYS["romantic"]:
-        assert sum(sc.is_hue(i.color_hex) for i in sc.dress(items, way, pal, set(), "tr")) <= 1
+        coloured = [i.color_hex for i in sc.dress(items, way, pal, set(), "tr") if sc.is_hue(i.color_hex)]
+        assert all(sc.delta_e(c, coloured[0]) <= sc.SAME_COLOUR for c in coloured)  # a second one only repeats the first

@@ -116,7 +116,7 @@ WAYS: dict[str, list[Way]] = {
                       (WHITE, IVORY, GREY, BLACK, BLACK), (IVORY, CHARCOAL, SAND, BLACK, GOLD),
                       (WHITE, OAT, OAT, WHITE, OAT), (CHOCOLATE, OAT, CHOCOLATE, CHOCOLATE, CHOCOLATE), (BLACK, GREY, BLACK, BLACK, BLACK), (OLIVE, CHOCOLATE, BROWN, BROWN, BROWN)),
     "romantic": _w((ROSE, IVORY, IVORY, BLUSH, GOLD), (IVORY, IVORY, ROSE, BLUSH, GOLD), (BLUSH, STONE, IVORY, ROSE, GOLD),
-                   (BLUSH, BLUSH, IVORY, GOLD, IVORY), (IVORY, SAGE, BLUSH, IVORY, GOLD), (IVORY, LIGHT_DENIM, BLUSH, BLUSH, IVORY),
+                   (BLUSH, BLUSH, IVORY, GOLD, IVORY), (IVORY, SAGE, IVORY, IVORY, GOLD), (IVORY, LIGHT_DENIM, BLUSH, BLUSH, IVORY),
                    (CREAM, BLUSH, CREAM, CREAM, GOLD), (BURGUNDY, CREAM, CREAM, COGNAC, COGNAC)),
     "dark_academia": _w((IVORY, BLACK, CHOCOLATE, CHOCOLATE, COGNAC), (BLACK, CHOCOLATE, BROWN, BLACK, BROWN), (NAVY, NAVY, TAUPE, BLACK, CAMEL),
                         (BLACK, BLACK, BROWN, OXBLOOD, CHOCOLATE), (IVORY, BROWN, BURGUNDY, CHOCOLATE, COGNAC), (CREAM, CHARCOAL, BROWN, CHOCOLATE, BROWN),
@@ -152,8 +152,9 @@ SHADES: dict[str, tuple[str, str]] = {
 SHADE_HUE = 32.0  # a shade of another hue is another colour, not a calmer one
 CALM_CHROMA = 0.055  # a colour the model chose at or below this is already calm enough
 LEATHER_TYPES = family({"bag", "belt"})  # worn in the leather of the shoes
-# Which piece gives up its colour first when an outfit has too many
-QUIET_ORDER = {"accessory": 0, "shoes": 1, "outer": 2, "bottom": 3, "top": 4, "one_piece": 5}
+# How much of the outfit a piece is: the colour that covers least goes first when there are too many
+WEIGHT = {"accessory": 1, "shoes": 2, "outer": 4, "bottom": 5, "top": 6, "one_piece": 8}
+SAME_COLOUR = 0.08  # a second coloured piece only repeats the first
 KEPT = 0.04  # a piece this close (OKLab) to its colour way is left as the model chose it
 
 
@@ -280,6 +281,23 @@ def _comes_in(slot: str, gtype: str, hx: str) -> bool:
     return gtype not in NATURAL_TYPES or c.neutral
 
 
+def _repeat(items: list[OutfitItem], n: int, among: list[int], star: int | None, avoid: set[str]) -> str | None:
+    """The colour of another piece that suits items[n] best."""
+    it, best = items[n], None
+    for m in among:
+        hx = items[m].color_hex.upper()
+        if items[m].pattern == "leopard" or not _comes_in(it.slot, it.type, hx) or family_of(hx) in avoid:
+            continue
+        if m == star and it.slot != "accessory" and not info(hx).neutral:
+            continue  # only something small echoes the feeling's colour
+        trial = items[:n] + [it.model_copy(update={"color_hex": hx})] + items[n + 1:]
+        clash = any(i.code in ("dark_clash", "vivid_clash") and n in i.items for i in validate(trial, [], check_emotion=False).issues)
+        key = (clash, m == star, delta_e(hx, it.color_hex))
+        if best is None or key < best[0]:
+            best = (key, hx)
+    return best and best[1]
+
+
 def quiet(items: list[OutfitItem], locale: str, star: int | None = None, avoid: set[str] = frozenset()) -> list[OutfitItem]:
     """At most three colours, the way people really dress: a bag, shoes or a coat repeats a colour already worn.
 
@@ -287,28 +305,24 @@ def quiet(items: list[OutfitItem], locale: str, star: int | None = None, avoid: 
     """
     items = list(items)
     fixed = {n for n, i in enumerate(items) if n == star or i.wardrobe_id or i.pattern == "leopard" or i.type in UNCOUNTED}
-    for _ in range(len(items)):
-        count = len(tones(items))
-        if count <= MAX_TONES:
-            break
-        best = None
+    while len(tones(items)) > MAX_TONES:
+        groups: dict[str, list[int]] = {}
         for n, it in enumerate(items):
-            if n in fixed:
-                continue
-            for m, other in enumerate(items):
-                hx = other.color_hex.upper()
-                if m == n or other.type in UNCOUNTED or other.pattern == "leopard" or not _comes_in(it.slot, it.type, hx) or family_of(hx) in avoid:
-                    continue
-                if m == star and it.slot != "accessory" and not info(hx).neutral:
-                    continue  # only something small echoes the feeling's colour
-                trial = items[:n] + [_dyed(it, hx, locale)] + items[n + 1:]
-                clash = any(i.code in ("dark_clash", "vivid_clash") for i in validate(trial, [], check_emotion=False).issues)
-                key = (len(tones(trial)), clash, QUIET_ORDER.get(it.slot, 2), delta_e(hx, it.color_hex))
-                if best is None or key < best[0]:
-                    best = (key, n, trial)
-        if best is None or best[0][0] >= count:
-            break
-        items = best[2]
+            if it.type not in UNCOUNTED:
+                groups.setdefault("brown" if it.pattern == "leopard" else tone(info(it.color_hex)), []).append(n)
+        # the smallest colour whose pieces may all change takes the colours that stay
+        for name in sorted((g for g in groups if not fixed & set(groups[g])), key=lambda g: sum(WEIGHT.get(items[n].slot, 3) for n in groups[g])):
+            trial = list(items)
+            for n in groups[name]:
+                hx = _repeat(trial, n, [m for g, ns in groups.items() if g != name for m in ns], star, avoid)
+                if hx is None:
+                    break
+                trial[n] = _dyed(trial[n], hx, locale)
+            else:
+                items = trial
+                break
+        else:
+            break  # the user's own clothes bring the colours
     # bag, belt and shoes share one leather; white shoes and sneakers in a cloth colour go with any
     shoes = next((i.color_hex for i in items if i.slot == "shoes" and tone(info(i.color_hex)) in ("brown", "black")), None)
     if shoes and family_of(shoes) not in avoid:
@@ -335,24 +349,28 @@ def dress(items: list[OutfitItem], way: Way, palette: list[str], avoid: set[str]
     lead = next((a for a in accents(palette) if family_of(a) not in avoid), None)
     owned_carries = any(i.wardrobe_id and carries_emotion(i.color_hex, palette) for i in items)
     star = None if owned_carries or not lead else _carrier(items, way, palette, second, fit)
-    worn = [i.color_hex for i in items if i.wardrobe_id] + ([wearable(lead, palette)] if star is not None else [])
+    accent = None
+    if star is not None:
+        it = items[star]
+        own = it.color_hex if carries_emotion(it.color_hex, palette) and family_of(it.color_hex) not in avoid else lead
+        accent = wearable(own, palette)
+        if family_of(accent) in avoid:
+            accent = own.upper()
+    coloured = [c for c in [accent, *(i.color_hex for i in items if i.wardrobe_id)] if c and (is_hue(c) or tone(info(c)) == "blue" and info(c).L >= NAVY_L)]
     out = []
     for n, it in enumerate(items):
         if it.wardrobe_id or it.pattern == "leopard":  # leopard keeps its own colours
             out.append(it)
             continue
         if n == star:
-            keep = carries_emotion(it.color_hex, palette) and family_of(it.color_hex) not in avoid
-            want = wearable(it.color_hex if keep else lead, palette)
-            if family_of(want) in avoid:
-                want = it.color_hex if keep else lead
+            want = accent
         else:
             want = base_colour(way, it.slot, it.type)
-            if is_hue(want) and any(is_hue(c) and tone(info(c)) != tone(info(want)) for c in worn):
+            if is_hue(want) and any(delta_e(c, want) > SAME_COLOUR for c in coloured):
                 # beside the feeling's colour (or the user's own coloured piece) the rest of the outfit stays neutral
                 want = min([c for c in way.colours if not is_hue(c)] or [CREAM], key=lambda c: delta_e(c, want))
             near = delta_e(want, it.color_hex) <= KEPT and info(it.color_hex).C <= info(want).C + 0.01  # a stronger tone would be a second accent
-            if near and family_of(it.color_hex) not in avoid:
+            if near and is_hue(it.color_hex) <= is_hue(want) and family_of(it.color_hex) not in avoid:
                 want = it.color_hex  # close enough: the model's own shade and colour name stay
         if family_of(want) in avoid:
             want = avoid_safe(want, avoid, list(way.colours))
