@@ -205,7 +205,8 @@ def test_well_formed_outfit_keeps_the_mood_colour_on_a_quiet_base():
     raw = _raw([("tshirt", "top", pal[0]), ("jeans", "bottom", "#4A6A8F"), ("sneakers", "shoes", "#F4F2EE")])
     req = RecommendRequest(text="heyecanlıyım", locale="tr")
     o = finalize(raw, req, source="ai", rec_id="x").outfits[0]
-    assert o.items[0].color_hex == pal[0] and all(info(i.color_hex).neutral for i in o.items[1:])
+    from app.color_validation.validator import carries_emotion
+    assert carries_emotion(o.items[0].color_hex, pal) and info(o.items[0].color_hex).C < info(pal[0]).C and all(info(i.color_hex).neutral for i in o.items[1:])
 
 
 def test_existing_colour_distance_is_unchanged():

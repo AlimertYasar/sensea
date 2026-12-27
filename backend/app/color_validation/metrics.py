@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .models import CorrectionResult
 
-HARMONY = {"too_many_vivid", "vivid_clash", "dark_clash"}
+HARMONY = {"too_many_colours", "too_many_vivid", "vivid_clash", "dark_clash"}
 
 
 def summarize(results: list[CorrectionResult]) -> dict:

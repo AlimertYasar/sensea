@@ -231,7 +231,7 @@ TEXT = {
             "bir zemin oluyor.",
         ],
         "why_quiet": "{rest} yan yana sakin ve uyumlu duruyor.",
-        "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; canlı renk en fazla iki parçada, gerisi nötr.",
+        "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; kombin en fazla üç renkte tutuldu.",
         "weather": " {temp}°C olduğu için katmanlar ve ayakkabı havaya göre seçildi.",
         "tips": [
             "Tek bir renkli parçayı yüzüne yakın taşı; ilk o fark edilir.",
@@ -262,7 +262,7 @@ TEXT = {
             "pleasant. {rest} gives it a quiet base.",
         ],
         "why_quiet": "{rest} sits quietly together.",
-        "why_pieces": "The pieces follow a {style} line and suit your day, with at most two vivid colours and the rest neutral.",
+        "why_pieces": "The pieces follow a {style} line and suit your day, and the outfit stays within three colours.",
         "weather": " At {temp}°C the layers and shoes follow the weather.",
         "tips": [
             "Keep the one coloured piece close to your face; it's what people notice first.",

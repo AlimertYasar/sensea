@@ -232,8 +232,8 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             "Renkler bu duygunun paletinden: insanlar bu duyguyu ortalamada bu tonlarla eşleştiriyor." if tr
             else "The colours come from this feeling's palette: on average, people link this feeling with these tones.")
         pieces_txt = pieces_txt or (
-            "Parçalar stiline, gününe ve havaya göre seçildi; canlı renk en fazla iki parçada." if tr
-            else "The pieces follow your style, your day and the weather, with at most two vivid colours.")
+            "Parçalar stiline, gününe ve havaya göre seçildi; kombin en fazla üç renkte tutuldu." if tr
+            else "The pieces follow your style, your day and the weather, and the outfit stays within three colours.")
         raw["why"], raw["tip"] = " ".join(x for x in (colors_txt, pieces_txt) if x), tip_b
     else:  # an older answer with a single 'why'
         raw["why"], raw["tip"] = split_leak(raw.get("why"), tip_raw)
@@ -424,6 +424,9 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
         return None
     new = OutfitItem(slot=target.slot, type=gtype, name=name, color_hex=safe, color_name=cname or name_for(safe, req.locale), source="ai",
                      pattern=_pattern(raw))
+    new = style_colors.settle_swap(new, req)
+    if new.name.lower() == target.name.lower() and new.color_hex.upper() == target.color_hex.upper():
+        return None
     others = [i for j, i in enumerate(req.outfit.items) if j != req.index]
     if any(i.pattern for i in others):  # one patterned piece is enough
         new = new.model_copy(update={"pattern": None})
@@ -448,4 +451,5 @@ def swap_candidates(req) -> list[WardrobeItem]:
         trial = items[: req.index] + [wardrobe_first.owned_item(w)] + items[req.index + 1:]
         if wardrobe_first.colour_fits(trial, req.index, palette):
             out.append(w)
-    return sorted(out, key=lambda w: wardrobe_first._rank(w, palette, None) + wardrobe_first._cut_cost(w, items, req))
+    return sorted(out, key=lambda w: wardrobe_first._rank(w, palette, None) + wardrobe_first._cut_cost(w, items, req)
+                  + wardrobe_first._crowd_cost(w, items, req.index))

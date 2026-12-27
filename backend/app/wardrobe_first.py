@@ -18,7 +18,7 @@ import hashlib
 from . import taste, weather_rules
 from .catalog import GARMENTS, MENSWEAR_BLOCK, family
 from .color_science import avoid_safe, color_distance, name_for
-from .color_validation import info, validate
+from .color_validation import MAX_TONES, info, tones, validate
 from .schemas import OutfitItem, WardrobeItem
 
 CORE = ("outer", "top", "one_piece", "bottom", "shoes")
@@ -137,6 +137,12 @@ def _cut_cost(w: WardrobeItem, items: list[OutfitItem], req) -> float:
     return cost
 
 
+def _crowd_cost(w: WardrobeItem, items: list[OutfitItem], n: int | None) -> float:
+    """An owned piece that would bring a fourth colour among the user's own clothes comes after one that doesn't."""
+    own = [i for k, i in enumerate(items) if i.wardrobe_id and k != n]
+    return 150.0 * max(0, len(tones([*own, owned_item(w)])) - MAX_TONES)
+
+
 def _rank(w: WardrobeItem, palette: list[str], target: str | None) -> float:
     pal = min((color_distance(w.color_hex, p) for p in palette), default=0.0)
     near = color_distance(w.color_hex, target) * 0.5 if target else 0.0
@@ -166,7 +172,8 @@ def best_owned(slot: str, items: list[OutfitItem], n: int | None, req, wardrobe:
         cands.append(w)
     fresh = [w for w in cands if w.id not in taken]
     pool = fresh or (cands if allow_taken else [])
-    return min(pool, key=lambda w: _rank(w, palette, target) + _cut_cost(w, items, req), default=None)
+    return min(pool, key=lambda w: _rank(w, palette, target) + _cut_cost(w, items, req) + _crowd_cost(w, items, n),
+               default=None)
 
 
 def named_piece(slot: str, gtype: str, req, hx: str, avoid_c: set[str], palette: list[str]) -> OutfitItem:

@@ -242,8 +242,10 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
   piece takes its place's colour from that list (or a very close tone), and EXACTLY ONE piece (a top, dress, outer layer,
   scarf, bag or other accessory; never denim, jewellery or a belt) carries the feeling's accent from the palette above, in a
   strength that sits well on the style colours. The outfit should look like one considered colour story, not a colour block.
-- At most TWO vivid colours per outfit; the rest neutral or muted. Two vivid colours must be the same hue family,
-  neighbours on the colour wheel, or opposites where one is soft. Avoid near-identical dark tones on top and
+- AT MOST THREE colours in the whole outfit, counting white, black, grey, brown and blue (navy and denim together) as colours
+  too. Bag, belt and shoes repeat a colour already worn; brown leathers share one brown. Beside the accent piece everything
+  suggested is neutral or denim. Wear the accent as cloth is really dyed: butter, terracotta, cherry, smoky blue, sage, old
+  rose, never neon or candy bright. Avoid near-identical dark tones on top and
   bottom (black with charcoal, navy with black): repeat the exact tone or separate them with a light piece.
 
 STEP 3 - Build TWO complete, wearable outfits in the user's style.
@@ -295,7 +297,7 @@ WRITING (in the requested language, natural and native-sounding; Turkish with co
   a colour will change, fix or heal their mood; no health, therapy or energy claims. No study names or years
   (the app lists the sources).
 - why_pieces (EACH outfit, 1-2 sentences, never empty): why these pieces - the weather (if given), the occasion,
-  cut, fabric or texture, comfort, and how the colours are balanced (at most two vivid colours, the rest neutral).
+  cut, fabric or texture, comfort, and how the colours are balanced (one coloured piece, at most three colours in all).
   Mention only pieces that are in that outfit's items.
 - tip: one concrete styling action (tuck, roll, layer, accessorise) that fits the pieces of THAT outfit,
   not a life tip. Write it for EACH outfit; never leave it empty. It must use a piece from that outfit

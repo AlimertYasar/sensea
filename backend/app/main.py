@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import secrets
 import time
 from collections import defaultdict, deque
@@ -431,6 +432,10 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
                 c, t = split_leak(raw.get("why_colors"), raw.get("tip"))
                 p, t = split_leak(raw.get("why_pieces"), t)
                 why_colors, why_pieces, tip = (c[:320] or None), (p[:320] or None), (t[:240] or None)
+                said = str(raw.get("color_name") or "").strip()
+                if said and said != item.color_name and not item.wardrobe_id:  # the colour was settled: the text names the real one
+                    why_colors, why_pieces, tip = (x and re.sub(re.escape(said), lambda _: item.color_name, x, flags=re.IGNORECASE)
+                                                   for x in (why_colors, why_pieces, tip))
                 why = " ".join(x for x in (why_colors, why_pieces) if x)[:640] or None
                 if not why:  # an answer in the older one-paragraph shape
                     w, t = split_leak(raw.get("why"), raw.get("tip"))
