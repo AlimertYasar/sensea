@@ -6,7 +6,6 @@ import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDim
 
 import { SharedBoard } from '@/components/DiscoverCard';
 import { LookGallery } from '@/components/LookGallery';
-import { MoodLight } from '@/components/MoodLight';
 import { ShareReportSheet } from '@/components/ReportSheet';
 import { Button, GlowDot, IconButton, Panel, Screen, tap, TopBar, Txt } from '@/components/ui';
 import { ApiError, discoverShare } from '@/lib/api';
@@ -14,7 +13,6 @@ import { EMOTION_COLOR } from '@/lib/catalog';
 import { outfitOf, savedCopy, shareFromCopy, wornToday, type Share } from '@/lib/discover';
 import { block, letGo, like, putShare, removeShare, save, showLess, useDiscover, wear } from '@/lib/discoverStore';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { moodsOf, seedOf } from '@/lib/moodLight';
 import { goBack } from '@/lib/openTab';
 import { useStore } from '@/lib/store';
 import { HEART, R, S, lit, makeStyles, rimOf, useColors } from '@/lib/theme';
@@ -109,7 +107,6 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
   const outfit = useMemo(() => outfitOf(s, t.garment), [s, t]);
   const pieces = wornOrder(s.items);
   const boardW = Math.min(width, 640) - S.gutter * 2;
-  const lightH = 120;
   const fail = (at: 'top' | 'actions') => setNote({ at, text: t.errOther, bad: true });
   const away = () => goBack('/discover');
 
@@ -216,7 +213,6 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
         <LookGallery model={s.image} outfit={outfit} pieces={s.items.map((i) => i.image ?? null)} own={{}} />
       ) : (
         <View style={styles.board}>
-          <MoodLight moods={moodsOf(s.emotions)} seed={seedOf(s.id)} horizon={0.6} height={lightH} />
           <SharedBoard items={s.items} width={boardW} height={Math.round(boardW * 0.9)} />
         </View>
       )}

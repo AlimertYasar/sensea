@@ -293,6 +293,7 @@ for (const [device, viewport] of Object.entries(SIZES))
         await seed(page, { user, entries: [own], profile: { fit: 'womenswear' } });
         await open(page, '/discover');
         await expect(btn(page, /^Beğen,/).first()).toBeVisible();
+        await expect(page.locator('canvas:visible'), 'no feeling light over the pieces').toHaveCount(0);
         await shot('kesfet');
         await btn(page, 'Duygu', { exact: true }).click();
         await btn(page, 'Heyecanlı', { exact: true }).click();
@@ -310,6 +311,7 @@ for (const [device, viewport] of Object.entries(SIZES))
         await shot('detay-giyecegim');
         await open(page, `/discover/${ids[1]}`);
         await btn(page, 'Daha fazla').click();
+        await expect(page.locator('canvas:visible'), 'no feeling light over the pieces').toHaveCount(0);
         await shot('detay-cizim');
         await open(page, `/result/${own.id}`);
         await btn(page, 'Keşfet’te paylaş').scrollIntoViewIfNeeded();
