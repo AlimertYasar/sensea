@@ -7,7 +7,7 @@ import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
 import type { CopyChange } from './discover';
 import { atHome } from './media';
-import type { Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
+import type { Coverage, Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
   name: string;
@@ -18,6 +18,8 @@ export interface Profile {
   styleWeights: Partial<Record<Style, number>> | null;
   /** preferred cut of tops and bottoms */
   fitPref: FitPref;
+  /** how much outfits show (women's section); null = the feeling and the occasion decide */
+  coverage: Coverage | null;
   /** the getting-to-know-you steps: false = a new account still has to go through them, true = done,
       null = an account from before them (never forced; Bugün shows a card instead) */
   tasteDone: boolean | null;
@@ -123,6 +125,7 @@ export const DEFAULT_PROFILE: Profile = {
   fit: 'unisex',
   styleWeights: null,
   fitPref: { top: null, bottom: null },
+  coverage: null,
   tasteDone: null,
   locale: null,
   useWeather: true, // on by default; the first outfit asks for location and turns it off if refused
@@ -287,7 +290,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 14,
+      version: 15,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -320,6 +323,7 @@ export const useStore = create<State>()(
           fit: 'unisex',
           styleWeights: null,
           fitPref: { top: null, bottom: null },
+          coverage: null, // v15
           tasteDone: null,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,

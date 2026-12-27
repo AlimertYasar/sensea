@@ -7,7 +7,7 @@ import { useLocale, useT } from './i18n';
 import { useStore } from './store';
 import type { Entry, Occasion, OutfitMode, Season, Style } from './types';
 import { reportError, track } from './monitoring';
-import { buildPrefs, styleRequest } from './prefs';
+import { buildPrefs, recentOutfits, styleRequest } from './prefs';
 import { dayFor } from './season';
 import { outfitWeather } from './weather';
 import { wardrobePayload } from './wear';
@@ -53,6 +53,7 @@ export function useGenerate() {
           locale,
           ...day,
           prefs: buildPrefs(entries, profile),
+          recent: recentOutfits(entries),
           ...(sendWardrobe ? { wardrobe: wardrobePayload(wardrobe, entries, anchors) } : {}),
           ...(anchors.length ? { anchor_ids: anchors } : {}),
         },

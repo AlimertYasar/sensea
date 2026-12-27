@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { CoveragePicker } from '@/components/CoveragePicker';
 import { CutPicker } from '@/components/CutPicker';
 import { Row } from '@/components/settings';
 import { StylePicker } from '@/components/StylePicker';
@@ -71,6 +72,18 @@ export default function StyleSettings() {
           }}
         />
       </View>
+
+      {profile.fit === 'womenswear' ? (
+        <View style={styles.block}>
+          <CoveragePicker
+            value={profile.coverage}
+            onChange={(coverage) => {
+              setProfile({ coverage });
+              track('prefs_changed');
+            }}
+          />
+        </View>
+      ) : null}
 
       <View style={styles.row}>
         <Row

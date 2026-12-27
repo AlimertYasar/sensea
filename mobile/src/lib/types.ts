@@ -7,6 +7,9 @@ export type Style =
 export type Fit = 'menswear' | 'womenswear' | 'unisex';
 /** Preferred cut; null = no preference. */
 export type Cut = 'slim' | 'regular' | 'relaxed';
+/** how much an outfit shows, women's section only (neckline, sleeves, length) */
+export type Coverage = 'covered' | 'balanced' | 'bold';
+
 export interface FitPref {
   top: Cut | null;
   bottom: Cut | null;

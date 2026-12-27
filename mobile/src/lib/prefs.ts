@@ -56,10 +56,24 @@ export function styleRequest(profile: Profile, today?: Style | null) {
     styles: today ? [today] : profile.styles,
     ...(!today && profile.styleWeights ? { style_weights: profile.styleWeights } : {}),
     ...(top || bottom ? { fit_pref: { top, bottom } } : {}),
+    ...(profile.coverage && profile.fit === 'womenswear' ? { coverage: profile.coverage } : {}),
     patterns: true, // this app can draw them (lib/garmentPatterns.ts)
     all_types: true, // and it has a photo of every garment type (lib/garmentPhotos.ts)
     types_version: TYPES_VERSION,
   };
+}
+
+const RECENT = 10;
+
+/** The last outfits suggested, newest first, as types and colours only; the server doesn't suggest them again. */
+export function recentOutfits(entries: Entry[]) {
+  return entries
+    .filter((e) => !e.tryon && !e.discover)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, RECENT)
+    .flatMap((e) => e.rec.outfits)
+    .slice(0, RECENT)
+    .map((o) => ({ pieces: o.items.slice(0, 8).map((i) => ({ type: i.type, color_hex: i.color_hex })) }));
 }
 
 /** Hard constraints from the profile + soft taste learned from likes, dislikes and worn outfits. */

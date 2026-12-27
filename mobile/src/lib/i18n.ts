@@ -1,7 +1,7 @@
 import { getLocales } from 'expo-localization';
 
 import { useStore } from './store';
-import type { Condition, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
+import type { Condition, Coverage, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
 
 const tr = {
   appName: 'Sensea',
@@ -178,6 +178,15 @@ const tr = {
   quizPitch: '16 kombine bak, sana yakışan stili bulalım. Yaklaşık 1 dakika sürer, istediğin zaman yeniden çözebilirsin.',
   quizStart: 'Testi çözmeye başla',
   quizAgain: 'Testi yeniden çöz',
+  coverageTitle: 'Yaka, kol ve boy',
+  coverageAny: 'Duyguma göre',
+  coverage: { covered: 'Ölçülü', balanced: 'Dengeli', bold: 'İddialı' } as Record<Coverage, string>,
+  coverageAbout: {
+    any: 'Duyguna ve gittiğin yere göre biz seçeriz.',
+    covered: 'Kollu üstler, kapalı yakalar ve dizin altında boylar.',
+    balanced: 'Bir kombinde en fazla bir açık parça: ya yaka ya bacak.',
+    bold: 'Hava ve ortam uygunsa açık yaka, açık omuz ya da kısa boy.',
+  } as Record<Coverage | 'any', string>,
   cutSettings: 'Kalıp',
   language: 'Dil',
   auto: 'Otomatik',
@@ -1183,6 +1192,15 @@ const en: Dict = {
   quizPitch: 'Look at 16 outfits and we’ll find the style that suits you. It takes about a minute, and you can retake it any time.',
   quizStart: 'Start the quiz',
   quizAgain: 'Retake the quiz',
+  coverageTitle: 'Necklines and lengths',
+  coverageAny: 'Follow my mood',
+  coverage: { covered: 'Covered', balanced: 'Balanced', bold: 'Bold' } as Record<Coverage, string>,
+  coverageAbout: {
+    any: 'We follow your feeling and where you are going.',
+    covered: 'Tops with sleeves, higher necklines and hems below the knee.',
+    balanced: 'One open piece at most: the neckline or the legs.',
+    bold: 'An open neckline, bare shoulders or a short hem, weather and occasion allowing.',
+  } as Record<Coverage | 'any', string>,
   cutSettings: 'Cut',
   language: 'Language',
   auto: 'Automatic',
