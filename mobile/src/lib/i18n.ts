@@ -868,7 +868,7 @@ const tr = {
   } as Record<EmotionKey, string>,
   style: {
     casual: 'Casual', sporty: 'Sportif', old_money: 'Old Money', classic: 'Klasik', minimal: 'Minimal', streetwear: 'Streetwear',
-    clean: 'Temiz ve bakımlı', stockholm: 'Stockholm', downtown: 'Downtown', vintage: 'Vintage', starboy: 'Starboy', techwear: 'Techwear', y2k: 'Y2K', elegant: 'Şık',
+    clean: 'Clean', stockholm: 'Stockholm', downtown: 'Downtown', vintage: 'Vintage', starboy: 'Starboy', techwear: 'Techwear', y2k: 'Y2K', elegant: 'Şık',
     coastal: 'Sahil', tomboy_chic: 'Tomboy şık', boho_chic: 'Boho şık', chic: 'Parizyen', mob_wife: 'Mob Wife', frugal_chic: 'Az ve öz', romantic: 'Romantik', dark_academia: 'Dark Academia',
   } as Record<Style, string>,
   styleDesc: {

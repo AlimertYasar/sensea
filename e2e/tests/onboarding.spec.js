@@ -218,6 +218,7 @@ test('hesapsız deneme isteğe bağlı: "Şimdi değil" hesap açmaya geçer, so
   await open(page);
   await btn(page, 'Şimdi değil').click();
   await expect(text(page, 'Hesabını oluştur')).toBeVisible();
+  await expect.poll(async () => (await saved(page)).profile.trialDone).toBe(true); // written a moment after the screen changes
   await page.reload();
   await expect(btn(page, 'Hesap oluştur')).toBeVisible();
   await expect(btn(page, 'Kombinimi göster')).toHaveCount(0);

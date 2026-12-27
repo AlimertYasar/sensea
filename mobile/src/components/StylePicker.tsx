@@ -48,7 +48,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
             aria-checked={on}
             accessibilityLabel={`${t.style[s]}. ${order === 0 && value.length > 1 ? t.styleLead : t.styleDesc[s]}`}
             onPress={() => toggle(s)}
-            style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && { opacity: 0.85 }]}>
+            style={({ pressed }) => [styles.card, { width: size + 2 * BORDER }, on && styles.cardOn, pressed && { opacity: 0.85 }]}>
             <StyleLook value={s} fit={fit} size={size} style={styles.look} />
             {on && (
               <View style={styles.check}>

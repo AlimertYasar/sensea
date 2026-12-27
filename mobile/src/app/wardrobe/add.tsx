@@ -65,7 +65,11 @@ export default function AddPiece() {
   const [cutGuessed, setCutGuessed] = useState(false);
   const [pickedPlace, setPlace] = useState<Slot | null>(null);
   const place = pickedPlace ?? GARMENT_SLOTS[type];
-  const types = useMemo(() => Object.keys(GARMENT_SLOTS).filter((g) => GARMENT_SLOTS[g] === place), [place]);
+  const [lead, setLead] = useState(existing?.type ?? null); // the kind read from the photo (or saved) opens the list, in sight
+  const types = useMemo(() => {
+    const all = Object.keys(GARMENT_SLOTS).filter((g) => GARMENT_SLOTS[g] === place);
+    return lead && all.includes(lead) ? [lead, ...all.filter((g) => g !== lead)] : all;
+  }, [place, lead]);
   // product shot: the candidate waiting for "use this / try again / original", progress, notes and the monthly count
   const [details, setDetails] = useState<string | null>(null);
   const [candidate, setCandidate] = useState<string | null>(null);
@@ -138,6 +142,7 @@ export default function AddPiece() {
       // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
       const tag = await tagGarment(small.base64, locale, installId, false, false);
       setType(tag.type);
+      setLead(tag.type);
       setPlace(null);
       setName(tag.name);
       setColor({ hex: tag.color_hex, name: tag.color_name });
@@ -590,11 +595,11 @@ export default function AddPiece() {
             {t.pieceType}
           </Txt>
           {/* too many types for one row: the place in the outfit first */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.places}>
+          <View style={styles.places}>
             {PLACES.map((s) => (
               <Chip key={s} label={t.slot[s]} selected={s === place} onPress={() => setPlace(s)} />
             ))}
-          </ScrollView>
+          </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {types.map((g) => (
               <Pressable
@@ -609,7 +614,7 @@ export default function AddPiece() {
                 }}
                 style={[styles.typeChip, g === type && styles.typeOn]}>
                 <Garment type={g} color={color.hex} size={40} />
-                <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={1}>
+                <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={2} style={styles.typeName}>
                   {t.garment[g]}
                 </Txt>
               </Pressable>
@@ -720,8 +725,9 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },
-  places: { gap: 8, paddingBottom: S.md },
+  places: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: S.md },
   typeChip: { width: 76, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 2, borderColor: C.surface },
+  typeName: { textAlign: 'center', paddingHorizontal: 2 },
   typeOn: { borderColor: C.brandSoft },
   input: { height: 52, paddingHorizontal: 16, borderRadius: R.input, backgroundColor: C.surface, color: C.text, fontFamily: F.body, fontSize: 16 },
   colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
