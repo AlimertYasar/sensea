@@ -14,7 +14,7 @@ import json
 
 import logging
 
-from . import color_validation, patterns, style_colors, taste, wardrobe_first, weather_rules
+from . import color_validation, outfit_pairs, patterns, style_colors, taste, wardrobe_first, weather_rules
 from .catalog import EMOTIONS, GARMENTS, drawn
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
@@ -340,6 +340,11 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
         items = taste.replace_avoided(o.items, req, pal, salt=o.title)
         if items is not o.items:
             outfits[n] = o.model_copy(update={"items": sorted(items, key=lambda i: SLOT_ORDER[i.slot])[:7]})
+
+    # A suggested piece nobody wears with the others gives way to one people do wear with them.
+    for n, o in enumerate(outfits):
+        used = {i.type for k, x in enumerate(outfits) if k != n for i in x.items}
+        o.items = outfit_pairs.settle(o.items, req, used)
 
     # Colour validation runs last, after the weather rules and the anchored pieces are in place. It only changes
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.

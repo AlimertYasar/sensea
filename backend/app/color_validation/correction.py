@@ -11,8 +11,9 @@ import re
 
 from ..color_science import _NAME_WORDS, avoid_safe, family_of, name_fits, name_for
 from ..schemas import Outfit, OutfitItem
-from .harmony import delta_e
+from .harmony import delta_e, info
 from .models import CorrectionResult, ValidationResult
+from .shades import shade_near
 from .validator import accents, carries_emotion, validate
 
 # Classic wardrobe neutrals (black, white, cream, grey, navy, beige, camel, brown, denim blue)
@@ -25,7 +26,12 @@ SLOT_COST = {"accessory": 0, "shoes": 1, "outer": 2, "bottom": 2, "top": 3, "one
 
 def _candidates(palette: list[str], avoid: set[str], base: tuple[str, ...] = ()) -> list[tuple[str, int]]:
     out: list[tuple[str, int]] = []
-    for tier, colours in ((0, palette), (0, base), (1, NEUTRALS)):
+    if base:  # an outfit with a colour way: its own colours, then neutrals; the feeling's colour in the shades it is worn in
+        worn = [shade_near(h) for h in accents(palette)]
+        tiers = ((0, base), (0, [h for h in palette if info(h).neutral]), (1, NEUTRALS), (2, worn), (3, palette))
+    else:
+        tiers = ((0, palette), (1, NEUTRALS))
+    for tier, colours in tiers:
         for h in colours:
             h = h.upper()
             if family_of(h) in avoid or any(h == c for c, _ in out):

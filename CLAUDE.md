@@ -33,6 +33,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `color_science.py`, `catalog.py` | Duygu → renk paleti, parça türleri |
 | `color_validation/` | Deterministik renk doğrulama ve düzeltme (OKLCH): duygu rengi korunur, en fazla 2 canlı renk, uyumsuz canlı çiftler, birbirine çok yakın koyu tonlar, kaçınılan renkler, renk adı–hex uyumu |
 | `weather_rules.py` | Hava kuralları (kodla zorunlu): dış giyim tercihi, ayakkabı, şort, sıcakta mont kaldırma |
+| `outfit_pairs.py`, `seen_outfits.py` | Hangi parça hangi parçayla giyilir: Pinterest'te not edilen 936 kombin (tür + renk) ve ondan öğrenen kurallar |
 | `taste.py` | Tanışma tercihleri: stil ağırlıkları ve kalıbın prompt satırları, kalıba yakın parça (`prefer_cut`), kaçınılan türün yerine başka tür (`replace_avoided`) |
 | `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
 | `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, gardırop ürün fotoğrafı (`product_photo`, ortak stil `PACKSHOT_STYLE`), gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
@@ -96,7 +97,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Testler `backend/tests/test_season.py`, `mobile/tests/season.test.mjs`, `e2e/tests/today.spec.js`.
 - **Renk doğrulama (`color_validation/`, `finalize`'da hava kurallarından sonra):**
   - Sadece rengi değiştirir, parça türünü asla değiştirmez; kombini asla atmaz; gardırop parçalarını boyamaz.
-  - Öncelik: duygu paletinin vurgu rengi (redmean < 80, eval'deki eşik) > kaçınılan renkler > uyum. Yedek renk önce paletten, sonra klasik nötrlerden.
+  - Öncelik: duygu paletinin vurgu rengi (redmean < 80, eval'deki eşik; ya da o rengin giyilen koyu/açık tonu, `shades.is_shade_of`) > kaçınılan renkler > uyum. Yedek renk önce stilin düzeninden ve nötrlerden, sonra paletten.
   - `color_science.py` ve `color_distance()` değişmedi. Kurallar ve eşikler: `docs/research/color-validation-spec.md`.
   - Ölçüm: `python -m evals.color_eval` (etiketli vakalar) ve `python -m evals.run` içindeki "colour:" satırları.
 - **Yarını planla (`mobile/src/lib/planner.ts`, `PlannerSheet`):**
@@ -227,9 +228,15 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Her stilin birkaç hazır renk düzeni var (`WAYS`: üst, alt, dış, ayakkabı, aksesuar için sakin tonlar). Kombin en yakın düzene oturur, duygunun vurgu rengi **tek** parçada kalır. Gardırop parçaları boyanmaz.
   - Sıra: `finalize`'da renk doğrulamadan önce; doğrulama yedek rengi de düzenden seçer (`base=`). Parça değiştirme (`swap_colours`) ve yedek motor aynı düzeni kullanır. Yeni stil eklenince `WAYS`'e de ekle.
   - **En fazla üç renk (sahibinin isteği, 27 Aralık 2026: "Pinterest'tekiler gibi, birçok renk bir araya gelmesin"):** nötrler de sayılır (`harmony.tone`: açık, siyah, gri, kahve, mavi = lacivert + denim, ya da kendi rengi). Fazlaysa kombinde en az yer kaplayan renk (`WEIGHT`) gider, o renkteki parçalar kalan renklerden birini tekrarlar (`quiet`); çanta ve kemer kahverengi ya da siyah ayakkabının rengini alır (Pinterest'te 10 kombinin 8-9'u). Erkekte duygunun rengi pantolona gelmez. Takı, saat ve gözlük sayılmaz. `WAYS`'e üçten çok renkli düzen ekleme.
-  - Duygunun rengi neon değil, kumaşın gerçekten boyandığı en yakın tonda giyilir (`wearable`, `SHADES`: tereyağı, kiremit, vişne, dumanlı mavi…) ama paletin rengi olarak kalır (redmean < 80). Yanında ikinci renkli öneri ancak aynı rengin yakın tonuysa olur (`SAME_COLOUR`). Uygulamada gösterilen palet değişmedi.
+  - **Üç renk bile olsa renkli durmasın (sahibinin isteği, 27 Aralık 2026: "3 renk ve renkler colorful'sa kombin kötü gözüküyor"):** en fazla iki göz alan renk (`lively`, `MAX_LIVELY`: kendi rengi olan parça, mavi denim, camel/taba); üçüncüsü sakin tona döner. Not edilen 936 kombinin %72'sinde hiç renkli parça yok, %27'sinde tek renk var.
+  - Duygunun rengi orta parlaklıkta değil, koyu ya da açık kumaş tonunda giyilir (`color_validation/shades.py`: bordo, orman yeşili, kiremit, tereyağı, pudra pembesi, buz mavisi…); hangisi olacağını düzenin o yerdeki açıklığı seçer (`_accent`). Renk üstte ya da küçük bir parçadadır: ayakkabıya ve monta gelmez, onu yalnızca aksesuar tekrarlayabilir. Uygulamada gösterilen palet değişmedi.
+  - Düzenler elle yazılan `WAYS` ve `seen_outfits.py`'den kurulan `WORN`'dur (kurallara uymayanlar alınmaz). `ways_for` parçaların türüne ve rengine en yakın olanı seçer; prompt'a o düzenin gerçekte giyilen parçaları da yazılır.
   - Gardırop parçaları yine boyanmaz: dördüncü renk getiren parça sıralamada geriye düşer (`_crowd_cost`), başka seçenek yoksa kullanılır. Parça değiştirmede renk kodla da oturtulur (`settle_swap`).
   - Testler `backend/tests/test_style_colors.py`.
+- **Parça uyumu (`outfit_pairs.py`, sahibinin isteği, 27 Aralık 2026: "özensiz parça seçimi oluyor"):**
+  - Yaklaşık 1.500 kombinden (`LOOKS` + `SEEN`) hangi iki türün birlikte giyildiği sayılır (`match`). `finalize`'da tercihlerden sonra, renkten önce `settle`: diğerleriyle hiç giyilmeyen önerilen parça, aynı yerde onlarla en çok giyilen parçaya döner. Gardırop parçası değişmez; hava, etkinlik ve kaçınılan türler korunur. Az görülen tür (`SEEN_ENOUGH`, ör. erkekte sandalet) için karar verilmez.
+  - Yedek motor kombine gerçek bir örnekten başlar (`starts`); parça değiştirmede de uyan türler önce gelir (`swap_line`, `swap_fallback`).
+  - `seen_outfits.py`'ye satır eklerken sadece tür ve `CLOTH`'taki renk kelimesi yazılır; kişi, marka, görsel yazılmaz. Testler `backend/tests/test_outfit_pairs.py`.
 - **Desenler (`patterns.py`; uygulama `components/garments.tsx`, `src/lib/garmentPatterns.ts`):**
   - Dört desen (sahibinin seçimi): ince çizgi, ekose, puantiye, leopar. Fotoğraf çekilmez, kodla çizilir: `python -m evals.build_patterns` parça fotoğrafının üstüne `<tür>-<desen>.webp` katmanını ve `garmentPatterns.ts`'i yazar (ücretsiz). Parça fotoğrafı yenilenirse yeniden çalıştır.
   - Kombinde en fazla bir önerilen parça desenli olur; hangi parça, stil ve etkinlikte olabileceğine kod karar verir (`TYPES`, `STYLES`, `allowed`). Parçanın adı ile resmi hep aynı deseni söyler (`settle`). Leopar kendi renklerinde kalır. Gardırop parçasına dokunulmaz.

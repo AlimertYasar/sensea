@@ -15,7 +15,7 @@ from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, OCCASIONS, SLOTS, STY
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .images import tag_locally
-from . import garment_color, images, patterns, style_colors, style_looks, taste, weather_rules
+from . import garment_color, images, outfit_pairs, patterns, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -179,6 +179,8 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
 STEP 3 - Build TWO complete outfits in the user's style.
 Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
+- Choose pieces people wear together: same level of polish, same season, one silhouette idea. When the request shows a worn
+  outfit ("worn like this") or example outfits, start from one of them instead of picking pieces one by one.
 - Use only these garment types (slot in brackets): {json.dumps(types)}.
 - menswear -> no dress/skirt/heels/blouse/necklace of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Respect weather when given: follow the "Weather rules" line; snow -> boots, rain -> closed shoes, hot (>=26C) -> no outer layer.
@@ -244,8 +246,8 @@ tracks arousal and lightness tracks pleasantness. Per emotion, 5 swatches:
   strength that sits well on the style colours. The outfit should look like one considered colour story, not a colour block.
 - AT MOST THREE colours in the whole outfit, counting white, black, grey, brown and blue (navy and denim together) as colours
   too. Bag, belt and shoes repeat a colour already worn; brown leathers share one brown. Beside the accent piece everything
-  suggested is neutral or denim. Wear the accent as cloth is really dyed: butter, terracotta, cherry, smoky blue, sage, old
-  rose, never neon or candy bright. Avoid near-identical dark tones on top and
+  suggested is neutral or denim, so the outfit never looks colourful. Wear the accent as cloth is really dyed, deep or pale:
+  burgundy, forest, olive, rust, butter, powder blue, sage, blush, never a mid-strength bright, neon or candy tone. Avoid near-identical dark tones on top and
   bottom (black with charcoal, navy with black): repeat the exact tone or separate them with a light piece.
 
 STEP 3 - Build TWO complete, wearable outfits in the user's style.
@@ -350,7 +352,7 @@ def _user_prompt(req: RecommendRequest) -> str:
     ]
     if taste.prompt_lines(req):
         parts.append("\n".join(taste.prompt_lines(req)))
-    parts.append("\n".join(style_colors.prompt_lines(style_colors.ways_for(req, [[], []]))))
+    parts.append("\n".join(style_colors.prompt_lines(style_colors.ways_for(req, [[], []]), req)))
     if patterns.prompt_line(req):
         parts.append(patterns.prompt_line(req))
     if ideas := style_looks.prompt_line(req):
@@ -532,6 +534,7 @@ async def swap_with_llm(req) -> dict:
         f"Suggest ONE different piece for the same slot ({target.slot}); types allowed: {', '.join(allowed)}.",
         f"Its colour: {', '.join(style_colors.swap_colours(req))} or a very close tone.",
         "It must clearly differ from the replaced piece (type or colour) and work with the rest of the outfit.",
+        *outfit_pairs.swap_line(req, allowed),
         f"Then rewrite the outfit's 'why_colors', 'why_pieces' and 'tip' in {lang} for the outfit as it will be after the swap.",
     ]
     lines += taste.prompt_lines(req)
