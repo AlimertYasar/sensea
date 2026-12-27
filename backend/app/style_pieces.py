@@ -358,6 +358,74 @@ WIDER_PIECES: dict[str, dict[str, list[P]]] = {
     },
 }
 
+# Pieces photographed after the Pinterest look: what those outfits showed and the app did not have yet.
+LATER_PIECES: dict[str, dict[str, list[P]]] = {
+    "sporty": {
+        "top": [("zip_training_top", "Fitted zip training jacket", "Dar kesim fermuarlı antrenman üstü", "f")],
+        "bottom": [("athletic_shorts", "Woven running shorts", "Dokuma koşu şortu", "hot"),
+                   ("jersey_shorts", "Cotton sweat shorts", "Pamuklu eşofman şort", "")],
+        "outer": [("windbreaker", "Crinkled nylon windbreaker", "Kırışık dokulu naylon rüzgârlık", "")],
+        "shoes": [("court_sneakers", "Retro court sneakers", "Retro salon ayakkabısı", "")],
+        "accessory": [("duffel", "Nylon gym duffel", "Naylon spor çantası", "")],
+    },
+    "old_money": {
+        "top": [("knit_polo", "Contrast-collar knit polo", "Kontrast yakalı triko polo", ""),
+                ("high_neck_tank", "Sleeveless high-neck knit", "Kolsuz dik yakalı triko", "f")],
+        "outer": [("suede_jacket", "Short suede jacket", "Kısa süet ceket", "")],
+        "shoes": [("heeled_boots", "Pointed ankle boots", "Sivri burunlu topuklu bot", "f cold")],
+        "accessory": [("straw_bag", "Woven straw bag", "Örgü hasır çanta", "f hot")],
+    },
+    "classic": {
+        "top": [("knit_polo", "Long-sleeve knit polo", "Uzun kollu triko polo", ""),
+                ("high_neck_tank", "Sleeveless high-neck top", "Kolsuz dik yakalı üst", "f")],
+        "outer": [("overshirt", "Wool overshirt", "Yün gömlek ceket", "")],
+        "shoes": [("heeled_boots", "Pointed ankle boots", "Sivri burunlu topuklu bot", "f")],
+    },
+    "minimal": {
+        "top": [("knit_polo", "Fine long-sleeve knit polo", "İnce uzun kollu triko polo", ""),
+                ("high_neck_tank", "Ribbed high-neck tank", "Fitilli dik yakalı kolsuz üst", "f")],
+        "outer": [("overshirt", "Clean wool overshirt", "Sade yün gömlek ceket", ""), ("suede_jacket", "Clean suede jacket", "Sade süet ceket", "")],
+        "shoes": [("court_sneakers", "Slim retro sneakers", "İnce tabanlı retro sneaker", ""),
+                  ("heeled_boots", "Sleek heeled boots", "Sade topuklu bot", "f"), ("clogs", "Plain suede clogs", "Düz süet sabo", "")],
+    },
+    "streetwear": {
+        "bottom": [("jersey_shorts", "Heavy sweat shorts", "Kalın kumaş eşofman şort", ""), ("denim_mini", "Denim mini skirt", "Kot mini etek", "f")],
+        "outer": [("windbreaker", "Boxy windbreaker", "Bol rüzgârlık", "")],
+        "shoes": [("court_sneakers", "Low retro sneakers", "Alçak retro sneaker", ""),
+                  ("clogs", "Chunky suede clogs", "Kalın tabanlı süet sabo", "")],
+        "accessory": [("duffel", "Nylon duffel", "Naylon spor çantası", "")],
+    },
+    "casual": {
+        "top": [("knit_polo", "Soft knit polo", "Yumuşak triko polo", "")],
+        "bottom": [("jersey_shorts", "Soft sweat shorts", "Yumuşak eşofman şort", ""), ("denim_mini", "Denim mini skirt", "Kot mini etek", "f"),
+                   ("ruffle_mini", "Ruffled mini skirt", "Fırfırlı mini etek", "f"),
+                   ("wrap_skort", "Wrap-front skort", "Önü kapaklı şort etek", "f")],
+        "outer": [("suede_jacket", "Soft suede jacket", "Yumuşak süet ceket", ""), ("overshirt", "Wool overshirt", "Yün gömlek ceket", ""),
+                  ("windbreaker", "Light windbreaker", "Hafif rüzgârlık", "")],
+        "shoes": [("court_sneakers", "Retro court sneakers", "Retro sneaker", ""), ("clogs", "Suede clogs", "Süet sabo", "")],
+        "accessory": [("straw_bag", "Straw basket bag", "Hasır sepet çanta", "f hot")],
+    },
+    "vintage": {
+        "top": [("knit_polo", "Contrast-collar knit polo", "Kontrast yakalı triko polo", "")],
+        "outer": [("suede_jacket", "Worn-in suede jacket", "Yıpranmış süet ceket", "")],
+        "shoes": [("court_sneakers", "Seventies court sneakers", "Yetmişler tarzı sneaker", "")],
+    },
+    "stockholm": {
+        "shoes": [("court_sneakers", "Slim retro sneakers", "İnce retro sneaker", ""), ("clogs", "Suede clogs", "Süet sabo", "")],
+    },
+    "coastal": {
+        "bottom": [("ruffle_mini", "Cotton ruffled mini", "Pamuklu fırfırlı mini etek", "f")],
+        "accessory": [("straw_bag", "Straw basket bag", "Hasır sepet çanta", "f")],
+    },
+    "chic": {
+        "top": [("high_neck_tank", "Fine high-neck shell", "İnce dik yakalı kolsuz üst", "f")],
+        "shoes": [("heeled_boots", "Pointed heeled boots", "Sivri burunlu topuklu bot", "f")],
+    },
+    "romantic": {
+        "bottom": [("ruffle_mini", "Tiered ruffled mini", "Kat kat fırfırlı mini etek", "f")],
+    },
+}
+
 STYLE_WORDS_MORE = {
     "tr": {"clean": "temiz ve bakımlı", "stockholm": "İskandinav", "downtown": "şehirli", "vintage": "vintage", "starboy": "starboy",
            "techwear": "teknik", "y2k": "2000'ler", "elegant": "şık", "coastal": "sahil", "tomboy_chic": "maskülen şık",

@@ -107,6 +107,7 @@ class StyleMix(BaseModel):
     style_weights: Optional[dict[str, float]] = None  # 0-1 per style, from the style quiz
     fit_pref: Optional[FitPref] = None
     all_types: bool = False  # the app has a photo of every garment type, not only of the basic ones (catalog.BASIC)
+    types_version: int = Field(default=1, ge=1, le=99)  # which detailed types that is: 1 the first 98, 2 with garment_types.LATER
     patterns: bool = False  # the app can draw patterned pieces (patterns.py)
 
     @field_validator("style_weights", mode="before")
@@ -289,6 +290,7 @@ class TagRequest(BaseModel):
     locale: Locale = "tr"
     remove_bg: bool = True  # False skips background removal (e.g. if a client already has a cutout)
     all_types: bool = False  # see StyleMix.all_types
+    types_version: int = Field(default=1, ge=1, le=99)
     product: bool = True  # also turn the photo into a shop product shot (Plus, own monthly limit)
 
 

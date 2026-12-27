@@ -31,6 +31,9 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "off_shoulder": ("blouse", "top", "Omuzları açık üst", "Off-shoulder top"),
     "ruffle_blouse": ("blouse", "top", "Fırfırlı bluz", "Ruffled blouse"),
     "peplum_top": ("blouse", "top", "Peplum bluz", "Peplum top"),
+    "knit_polo": ("knit", "top", "Triko polo", "Knit polo"),
+    "high_neck_tank": ("blouse", "top", "Kolsuz dik yaka üst", "Sleeveless high-neck top"),
+    "zip_training_top": ("longsleeve", "top", "Fermuarlı spor üst", "Zip training top"),
     # ---- outer layers
     "trench": ("coat", "outer", "Trençkot", "Trench coat"),
     "peacoat": ("coat", "outer", "Denizci kabanı", "Peacoat"),
@@ -48,6 +51,9 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "tweed_jacket": ("blazer", "outer", "Tüvit ceket", "Tweed jacket"),
     "parka": ("puffer", "outer", "Parka", "Parka"),
     "long_puffer": ("puffer", "outer", "Uzun şişme mont", "Long puffer coat"),
+    "suede_jacket": ("jacket", "outer", "Süet ceket", "Suede jacket"),
+    "windbreaker": ("jacket", "outer", "Rüzgârlık", "Windbreaker"),
+    "overshirt": ("jacket", "outer", "Gömlek ceket", "Overshirt"),
     # ---- bottoms
     "wide_trousers": ("trousers", "bottom", "Bol paça pantolon", "Wide-leg trousers"),
     "pleated_trousers": ("trousers", "bottom", "Pileli pantolon", "Pleated trousers"),
@@ -68,6 +74,11 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "denim_skirt": ("skirt", "bottom", "Kot etek", "Denim skirt"),
     "maxi_skirt": ("skirt", "bottom", "Uzun etek", "Maxi skirt"),
     "ruffle_skirt": ("skirt", "bottom", "Fırfırlı etek", "Ruffled skirt"),
+    "athletic_shorts": ("shorts", "bottom", "Atletik şort", "Athletic shorts"),
+    "jersey_shorts": ("shorts", "bottom", "Eşofman şort", "Sweat shorts"),
+    "ruffle_mini": ("skirt", "bottom", "Fırfırlı mini etek", "Ruffled mini skirt"),
+    "wrap_skort": ("skirt", "bottom", "Şort etek", "Wrap skort"),
+    "denim_mini": ("skirt", "bottom", "Kot mini etek", "Denim mini skirt"),
     # ---- one piece
     "mini_dress": ("dress", "one_piece", "Mini elbise", "Mini dress"),
     "maxi_dress": ("dress", "one_piece", "Uzun elbise", "Maxi dress"),
@@ -94,6 +105,9 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "espadrilles": ("sandals", "shoes", "Espadril", "Espadrilles"),
     "slides": ("sandals", "shoes", "Terlik", "Slides"),
     "thong_sandals": ("sandals", "shoes", "Parmak arası sandalet", "Thong sandals"),
+    "court_sneakers": ("sneakers", "shoes", "Retro sneaker", "Retro court sneakers"),
+    "clogs": ("loafers", "shoes", "Süet sabo", "Suede clogs"),
+    "heeled_boots": ("boots", "shoes", "Topuklu bot", "Heeled ankle boots"),
     # ---- accessories
     "tote": ("bag", "accessory", "Büyük çanta", "Tote bag"),
     "crossbody": ("bag", "accessory", "Çapraz çanta", "Crossbody bag"),
@@ -113,13 +127,22 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "ring": ("watch", "accessory", "Yüzük", "Ring"),
     "earrings": ("necklace", "accessory", "Küpe", "Earrings"),
     "eyeglasses": ("sunglasses", "accessory", "Gözlük", "Eyeglasses"),
+    "duffel": ("bag", "accessory", "Spor çantası", "Gym duffel"),
+    "straw_bag": ("bag", "accessory", "Hasır çanta", "Straw bag"),
+}
+
+# Photographed after the first version that knew the detailed types: an app says which it has (schemas `types_version`).
+# The next batch gets its own number in catalog.garments_for.
+LATER = {
+    "knit_polo", "high_neck_tank", "zip_training_top", "suede_jacket", "windbreaker", "overshirt", "athletic_shorts", "jersey_shorts",
+    "ruffle_mini", "wrap_skort", "denim_mini", "court_sneakers", "clogs", "heeled_boots", "duffel", "straw_bag",
 }
 
 # Women's section only, although their basic type is worn by everyone. (Kinds of dress, skirt, heels, blouse and necklace
 # are in that section through their basic type.)
 WOMENSWEAR_EXTRA = {
     "crop_tee", "fur_coat", "tweed_jacket", "leggings", "knee_boots", "slouch_boots", "ballet_flats", "mules", "clutch",
-    "headband", "beret", "wide_belt", "tights",
+    "headband", "beret", "wide_belt", "tights", "zip_training_top", "heeled_boots", "straw_bag",
 }
 
 

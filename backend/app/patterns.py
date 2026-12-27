@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .catalog import basic
+from .catalog import drawn
 from .color_science import family_of
 from .schemas import OutfitItem
 from .weather_rules import NAMES
@@ -48,8 +48,7 @@ def said(name: str) -> str | None:
 def allowed(pattern: str | None, gtype: str, req) -> bool:
     if not pattern or pattern not in TYPES or not getattr(req, "patterns", False):
         return False
-    drawn = gtype if getattr(req, "all_types", False) else basic(gtype)
-    if drawn not in TYPES[pattern] or not any(pattern in STYLES[s] for s in req.style_mix) or req.occasion == "sport":
+    if drawn(gtype, req) not in TYPES[pattern] or not any(pattern in STYLES[s] for s in req.style_mix) or req.occasion == "sport":
         return False
     if pattern == "leopard":
         avoid = set(req.prefs.avoid_colors) if req.prefs else set()

@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 
 from evals.product_compare import load_env
-from evals.shot_models import CUT_USD, MODELS, Ledger, draw
+from evals.shot_models import BUDGET_USD, CUT_USD, MODELS, Ledger, draw
 
 GREY = "plain solid mid-light grey (#A8A8A8)"
 GREEN = "plain solid bright green (#3FAE5A)"
@@ -164,6 +164,24 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "ring": ("gold signet ring with an oval green stone", "standing upright, three-quarter front view, large in frame", GREEN),
     "earrings": ("pair of medium gold hoop earrings, each with one small round green stone drop", "side by side, front view", GREEN),
     "eyeglasses": ("round eyeglasses with a thin green acetate frame and fully clear lenses", "front view, arms folded open behind", GREEN),
+    # ---- the pieces seen most on people but missing here (Pinterest look, 27 December 2026)
+    "knit_polo": ("long-sleeve fine-knit polo sweater, short buttoned placket, green knit body and sleeves, cream-white knitted collar and cuffs", TOP, GREEN),
+    "high_neck_tank": ("women's sleeveless high-neck ribbed knit top, high round collar, cut-in shoulders, opaque, e-shop ghost packshot", FLAT, GREY),
+    "zip_training_top": ("women's fitted full-zip sports jacket, slim waist, stand collar, thumbhole cuffs, smooth matte stretch fabric, closed zip", TOP, GREY),
+    "suede_jacket": ("short waist-length suede jacket, soft matte napped suede, pointed shirt collar, closed zip, two welt pockets, no fringes", TOP, GREY),
+    "windbreaker": ("light crinkled nylon windbreaker jacket, stand collar with a rolled hood, closed zip, elastic cuffs and hem, loose fit", TOP, GREY),
+    "overshirt": ("thick wool flannel overshirt, shirt collar, full button front with tone-on-tone buttons, two flap chest pockets, straight hem", TOP, GREY),
+    "athletic_shorts": ("woven nylon running shorts, elastic drawstring waist, short side slits, light crinkled fabric, mid-thigh length", LEGS, GREY),
+    "jersey_shorts": ("heavyweight cotton jersey sweat shorts, elastic drawstring waist, wide legs ending just above the knee, soft sweatshirt fabric", LEGS, GREY),
+    "ruffle_mini": ("very short mini skirt made of three wide gathered ruffle tiers, elastic waist, light cotton, clearly wider than it is long", FLAT, GREY),
+    "wrap_skort": ("very short tailored skort, a flat asymmetric wrap panel across the front over shorts, clean waistband, clearly wider than it is long", FLAT, GREY),
+    "denim_mini": ("very short straight denim mini skirt, zip fly with one button, five pockets, even tone, no fading, clearly wider than it is long", FLAT, GREY),
+    "court_sneakers": ("slim low-profile retro indoor court sneaker, green suede upper with a T-shaped toe overlay, green laces, thin flat caramel gum rubber sole, plain sides without any stripes", SHOE, GREEN),
+    "clogs": ("backless suede clog with a closed rounded toe and one buckled strap, green suede, thick natural cork sole", SHOE, GREEN),
+    "heeled_boots": ("women's pointed-toe ankle boot with a slim mid-height heel, matte green leather, thin dark sole", SHOE, GREEN),
+    "duffel": ("horizontal barrel-shaped gym duffel bag, about twice as wide as it is tall, green nylon, round end panels, long dark metal zip along the top, two short carry handles",
+               "side view, lying lengthwise on its long side, handles up", GREEN),
+    "straw_bag": ("woven straw basket tote bag, clearly visible raffia weave, two short rounded handles", "front view, standing upright", GREY),
 }
 
 
@@ -211,6 +229,7 @@ async def main() -> None:
     ap.add_argument("--take", type=int, default=1, help="another number gives another photo")
     ap.add_argument("--model", choices=sorted(MODELS), default="flux2pro")
     ap.add_argument("--ledger", type=Path, help="the shared money ledger (default: ledger.json in --out)")
+    ap.add_argument("--budget", type=float, default=BUDGET_USD, help="USD this ledger may reach, when less was agreed")
     ap.add_argument("--env", default=".env")
     args = ap.parse_args()
     load_env(args.env)
@@ -221,7 +240,7 @@ async def main() -> None:
         sys.exit(f"unknown types: {unknown}")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    ledger = Ledger(args.ledger or out / "ledger.json")
+    ledger = Ledger(args.ledger or out / "ledger.json", args.budget)
     limit = asyncio.Semaphore(3)
 
     async with httpx.AsyncClient(timeout=300) as client:

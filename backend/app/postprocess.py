@@ -15,7 +15,7 @@ import json
 import logging
 
 from . import color_validation, patterns, style_colors, taste, wardrobe_first, weather_rules
-from .catalog import EMOTIONS, GARMENTS, basic
+from .catalog import EMOTIONS, GARMENTS, drawn
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
 from .schemas import HEX_RE, Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
@@ -117,9 +117,7 @@ def _pattern(raw: dict) -> str | None:
 
 def shown(items: list[OutfitItem], req) -> list[OutfitItem]:
     """The pieces with a type the app has a photo of: an older version gets the basic type, the name stays."""
-    if getattr(req, "all_types", False):
-        return items
-    return [i if basic(i.type) == i.type else i.model_copy(update={"type": basic(i.type)}) for i in items]
+    return [i if drawn(i.type, req) == i.type else i.model_copy(update={"type": drawn(i.type, req)}) for i in items]
 
 
 def _allowed_slots(raw: dict, wardrobe: dict[str, WardrobeItem], avoid_t: set[str]) -> set[str]:
