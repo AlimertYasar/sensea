@@ -27,7 +27,7 @@ from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cy
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
-from .llm import check_piece, check_product, check_tryon, describe_pieces, describe_tryon, swap_with_llm
+from .llm import check_piece, check_product, check_sleeves, check_tryon, describe_pieces, describe_tryon, swap_with_llm
 from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
@@ -510,7 +510,8 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs, only))
                   if req.pieces else None)
     try:
-        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, worn)
+        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, worn,
+                                              check_sleeves if check else None)
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()

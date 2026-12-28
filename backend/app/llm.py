@@ -642,6 +642,35 @@ async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
     return True
 
 
+SLEEVE_TOOL = {
+    "name": "read_sleeves",
+    "description": "Say how long the sleeves of one garment are in a photo.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "sleeves": {"type": "string", "enum": ["none", "short", "elbow", "long", "unclear"],
+                        "description": "none: sleeveless; short: ends above the elbow; elbow: ends around the elbow; long: reaches "
+                                       "the forearm or wrist, also when pushed or rolled up; unclear: can't be seen"},
+        },
+        "required": ["sleeves"],
+    },
+}
+# What is clearly another garment; anything in between passes
+SLEEVES_OFF = {"long": {"none", "short", "elbow"}, "short": {"none", "long"}, "none": {"short", "elbow", "long"}}
+
+
+async def check_sleeves(image_uri: str, garment: str, want: str) -> bool:
+    """Claude reads the sleeves on the model photo, the code decides: a long-sleeved cardigan must not come out short."""
+    head, data = image_uri.split(",", 1)
+    r, _ = await call_tool(
+        model=VISION_MODEL, system=None, tool=SLEEVE_TOOL, max_tokens=60,
+        content=[{"type": "image", "source": {"type": "base64", "media_type": head[5:].split(";")[0] or "image/jpeg", "data": data}},
+                 {"type": "text", "text": f"Look at the {garment} the person wears. How long are the sleeves of the {garment} itself, "
+                                          "as drawn? Don't count the sleeves of another garment worn under or over it."}],
+    )
+    return str(r.get("sleeves", "unclear")) not in SLEEVES_OFF.get(want, set())
+
+
 SHARE_RULES = ["not_dressed", "sexual", "minor_unsafe", "deformed_body", "text_in_image", "real_snapshot", "person_in_piece",
                "bad_words", "personal_details", "small_flaw", "none"]
 SHARE_FORGIVEN = {"small_flaw", "none"}
