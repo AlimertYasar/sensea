@@ -103,16 +103,28 @@ export default function AddPiece() {
     };
   }, [installId]);
 
-  const pick = async (camera: boolean) => {
+  const takePhoto = async () => {
     setError(null);
-    if (camera) {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) return setError(t.cameraDenied);
-    }
-    const res = camera
-      ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [4, 5] })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [4, 5] });
-    if (res.canceled || !res.assets?.[0]) return;
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return setError(t.cameraDenied);
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [4, 5] });
+    if (!res.canceled && res.assets?.[0]) await addOne(res.assets[0].uri);
+  };
+
+  // One photo opens the form below; several go one after another on the batch screen. No cropping in either.
+  const pickPhotos = async () => {
+    setError(null);
+    const res = await ImagePicker.launchImageLibraryAsync({
+      // the files are copied as they are: re-encoding opens every photo at full size (see wardrobePhoto)
+      quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
+    });
+    if (res.canceled || !res.assets?.length) return;
+    if (res.assets.length > 1) setBatch(res.assets.map((a) => a.uri));
+    else await addOne(res.assets[0].uri);
+  };
+
+  const addOne = async (uri: string) => {
     job.current?.abort();
     setPhoto(null);
     setBusy(true);
@@ -124,7 +136,7 @@ export default function AddPiece() {
     setNote(null);
     setLimitHit(false);
     try {
-      await identify(await wardrobePhoto(res.assets[0].uri));
+      await identify(await wardrobePhoto(uri));
     } catch {
       setBusy(false); // a file that can't be read as a picture
       setError(t.tagFailed);
@@ -161,17 +173,6 @@ export default function AddPiece() {
       setBusy(false);
     }
     if (tagged) void makeProduct(tagged);
-  };
-
-  // Several photos at once (no cropping there): they continue on the batch screen.
-  const pickMany = async () => {
-    setError(null);
-    const res = await ImagePicker.launchImageLibraryAsync({
-      // the files are copied as they are: re-encoding opens every photo at full size (see wardrobePhoto)
-      quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-      mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
-    });
-    if (!res.canceled && res.assets?.length) setBatch(res.assets.map((a) => a.uri));
   };
 
   // A new cleaned picture for a saved piece, under a new file name so cached images of the old one aren't shown.
@@ -426,9 +427,8 @@ export default function AddPiece() {
           <Txt v="body" color={C.textDim}>
             {t.wardrobeHint}
           </Txt>
-          {Platform.OS !== 'web' && <Button label={t.takePhoto} icon="camera" onPress={() => pick(true)} />}
-          <Button label={t.fromLibrary} icon="image" kind="ghost" onPress={() => pick(false)} loading={busy} />
-          <Button label={t.batchPick} icon="grid" kind="ghost" onPress={() => void pickMany()} disabled={busy} testID="batch-pick" />
+          {Platform.OS !== 'web' && <Button label={t.takePhoto} icon="camera" onPress={() => void takePhoto()} />}
+          <Button label={t.fromLibrary} icon="image" kind="ghost" onPress={() => void pickPhotos()} loading={busy} testID="pick-photos" />
           <Txt v="small" color={C.muted}>
             {fmt(t.batchPickHint, { n: BATCH_MAX })}
           </Txt>
