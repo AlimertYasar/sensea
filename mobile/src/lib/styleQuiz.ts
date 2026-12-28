@@ -132,13 +132,12 @@ export const photoKey = (id: string, fit: Fit) => `${fit === 'menswear' ? 'm' : 
 
 /**
  * The look that stands for a style outside the quiz: its first card in that section. Without a chosen section (older
- * accounts, the first screens) the styles take turns between the two. A style only the other section has (kept after
- * the section changed) is shown by that section's model.
+ * accounts, the first screens) the styles take turns between the two. With one chosen, the other section's model is
+ * never shown.
  */
 export function styleLook(style: Style, fit: Fit, styles: Style[]): string | null {
   const turn: Fit = styles.indexOf(style) % 2 ? 'menswear' : 'womenswear';
-  const first = fit === 'unisex' ? turn : fit;
-  const sections: Fit[] = [first, first === 'menswear' ? 'womenswear' : 'menswear'];
+  const sections: Fit[] = fit !== 'unisex' ? [fit] : [turn, turn === 'menswear' ? 'womenswear' : 'menswear'];
   for (const section of sections) {
     const card = CARDS.find((c) => c.fits.includes(section) && c.weights[style] === 1);
     if (card) return photoKey(card.id, section);
@@ -249,4 +248,12 @@ export function withStyles(weights: Weights, chosen: Style[], styles: Style[]): 
   });
   for (const s of styles) if (!chosen.includes(s)) out[s] = Math.min(weights[s] ?? 0, Math.round(last * 50) / 100);
   return out;
+}
+
+/** After the section changed: styles only the other one has go (casual when none is left). `offered`: the section's styles. */
+export function inSection<P extends { style: Style; styles: Style[]; styleWeights: Weights | null }>(profile: P, offered: Style[], styles: Style[]): P {
+  if (profile.styles.every((s) => offered.includes(s))) return profile;
+  const left = profile.styles.filter((s) => offered.includes(s));
+  const kept: Style[] = left.length ? left : ['casual'];
+  return { ...profile, styles: kept, style: kept[0], styleWeights: profile.styleWeights && withStyles(profile.styleWeights, kept, styles) };
 }

@@ -315,6 +315,9 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Hesap değişince (`resetSync`) süren tur sonucunu yazmaz (`epoch`, `live()`). `round()`'a yeni bir `await` eklersen ardından `live()` sor. Cihaz başka bir hesabın kayıtlarını taşıyorsa giriş onları önce siler (`leaveOtherAccount`).
   - Cihazda en çok `MAX_ENTRIES` kayıt durur; yer açmak için düşen kayıt (`fitEntries`, `madeRoom`) hesaptan silinmez. Kalpliler düşmez.
   - Gönderilemeyen değişiklik varken `signOut()` `false` döner ve ekran ikinci kez sorar; `signOut(true)` yine de çıkar.
+- **Bölüm seçiliyse öbür bölümün modeli asla görünmez (sahibinin bildirimi, 28 Aralık 2026: Kadın hesabında stil penceresinde erkek modeller çıkıyordu):**
+  - Var olan hesaba girince uygulama hesabın profili gelene kadar (en çok 8 sn, `session.arriving`) bekler; yoksa bölümsüz (`unisex`) açılıyor ve stil fotoğrafları kadın/erkek karışık geliyordu. İlk okumada hesabın profili cihazdakini her zaman ezer (`meta.first`).
+  - Bölüm değişince sadece öbür bölümde olan stiller düşer (`inSection`, `store.ownStyles`; profil değişince, açılışta ve senkronda). Hiç kalmazsa casual. Bölümü hiç seçmemiş hesapta fotoğraflar hâlâ karışıktır.
 - **Zamana bağlı ekranlar:** Sekmeler günlerce açık kalır; "bugün" için `new Date()` değil `useNow()` (`src/lib/useNow.ts`) kullan.
 - **Gerçekçi görsel işi (`src/lib/renderStore.ts`):** Çekim Sonuç ekranından bağımsız sürer; çıkıp dönünce aynı iş gösterilir, ikinci istek gitmez. Çekim sürerken parça değiştirme kapalıdır; kombin yine de değiştiyse görsel atılır (`lookOf`).
 - **Satın alma (`purchases.ts`):** Mağaza işlemi her zaman giriş yapan hesabın kimliğiyle yapılır (`asAccount`). Oturum okunmadan mağaza başlatılmaz.

@@ -274,7 +274,7 @@ export function TodayStylePicker({
               </View>
             </>,
           )}
-          {stylesFor(fit, mine).map((s) =>
+          {stylesFor(fit).map((s) =>
             card(
               s,
               `${t.style[s]}. ${t.styleDesc[s]}`,

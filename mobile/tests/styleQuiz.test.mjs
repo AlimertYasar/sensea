@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { FITS, GARMENT_SLOTS, STYLES, STYLE_PREVIEW, stylesFor } from '../src/lib/catalog.ts';
 import {
   CARDS, OPENING, QUIZ_LENGTH, SHOWS, WOMENSWEAR_ONLY,
-  cardsFor, nextCard, percentages, photoKey, ranking, separation, styleLook, toWeights, topStyles, withStyles,
+  cardsFor, inSection, nextCard, percentages, photoKey, ranking, separation, styleLook, toWeights, topStyles, withStyles,
 } from '../src/lib/styleQuiz.ts';
 
 /** Plays the whole quiz; `answer(card)` decides. */
@@ -127,6 +127,16 @@ test('every card has its model photo in every section, and nothing more is shipp
 test('every style has a look of its own in the chosen section', () => {
   for (const fit of [...FITS, 'unisex']) assert.equal(new Set(stylesFor(fit).map((s) => styleLook(s, fit, STYLES))).size, stylesFor(fit).length);
   assert.ok(stylesFor('menswear').every((s) => styleLook(s, 'menswear', STYLES).startsWith('m-')));
-  assert.equal(styleLook('chic', 'menswear', STYLES), 'w-chic-tweed', 'kept from the other section: still a model, not loose pieces');
+  assert.ok(stylesFor('womenswear').every((s) => styleLook(s, 'womenswear', STYLES).startsWith('w-')));
+  for (const s of STYLES) assert.ok(!styleLook(s, 'womenswear', STYLES)?.startsWith('m-') && !styleLook(s, 'menswear', STYLES)?.startsWith('w-'), 'never the other section');
   assert.equal(styleLook('preppy', 'menswear', STYLES), null, 'not photographed yet');
+});
+
+test('changing the section drops the styles only the other one has', () => {
+  const p = { style: 'starboy', styles: ['starboy', 'clean'], styleWeights: { starboy: 1, clean: 0.6, casual: 0.2 } };
+  const woman = inSection(p, stylesFor('womenswear'), STYLES);
+  assert.deepEqual([woman.style, woman.styles, woman.styleWeights.clean], ['clean', ['clean'], 1]);
+  assert.ok(woman.styleWeights.starboy < 1);
+  assert.equal(inSection(p, stylesFor('menswear'), STYLES), p, 'nothing to change');
+  assert.deepEqual(inSection({ style: 'y2k', styles: ['y2k'], styleWeights: null }, stylesFor('womenswear'), STYLES), { style: 'casual', styles: ['casual'], styleWeights: null });
 });

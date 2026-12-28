@@ -1,7 +1,9 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { ActivityIndicator, View } from 'react-native';
 
 import { TabBar } from '@/components/TabBar';
+import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 
@@ -10,6 +12,13 @@ import { useColors } from '@/lib/theme';
 export default function MainLayout() {
   const C = useColors();
   const isNew = useStore((s) => s.profile.tasteDone === false);
+  const arriving = useSession((s) => s.arriving);
+  if (arriving)
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: C.bg }}>
+        <ActivityIndicator color={C.muted} />
+      </View>
+    );
   if (isNew) return <Redirect href="/welcome" />; // a new account gets to know us first
   return (
     <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>

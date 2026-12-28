@@ -33,7 +33,6 @@ test('each section offers its own styles; one chosen before stays', () => {
   assert.equal(stylesFor('menswear').length, 14);
   assert.equal(stylesFor('womenswear').length, 17);
   assert.equal(stylesFor('unisex').length, STYLES.length);
-  assert.ok(stylesFor('menswear', ['mob_wife']).includes('mob_wife'));
 });
 
 test('two cards of its own for every style of a section, with known pieces', () => {

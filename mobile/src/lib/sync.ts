@@ -13,7 +13,7 @@ import { fitEntries, normalizeEntry } from './journal';
 import { syncPull, syncPush, type SyncItem } from './api';
 import { clearPictures, savePng, saveJpeg } from './media';
 import { getToken, useSession } from './session';
-import { madeRoom, useStore, type Profile } from './store';
+import { madeRoom, ownStyles, useStore, type Profile } from './store';
 import { keepLocal, localKeys, lostKeys } from './syncRepair';
 import type { Plan } from './planner';
 import type { Entry, WardrobeItem } from './types';
@@ -23,6 +23,7 @@ interface Meta {
   rev: number; // server revision pulled so far
   mtimes: Record<string, number>;
   dirty: string[];
+  first?: boolean; // the account was not read to the end yet
   gone?: string[]; // known deletions; missing until the account was read once from the start
 }
 
@@ -218,7 +219,8 @@ function quietly(change: () => void) {
   }
 }
 
-function applyRemote(items: SyncItem[]) {
+/** `first`: this device has not been in step with the account yet, so the account's profile wins over anything set meanwhile. */
+function applyRemote(items: SyncItem[], first: boolean) {
   const s = useStore.getState();
   let profile = s.profile;
   let entries = s.entries;
@@ -228,7 +230,7 @@ function applyRemote(items: SyncItem[]) {
 
   const have = haveKeys();
   for (const it of items) {
-    if (keepLocal(it, meta.mtimes[it.k], have, meta.dirty)) continue;
+    if (!(first && it.k === 'profile') && keepLocal(it, meta.mtimes[it.k], have, meta.dirty)) continue;
     meta.mtimes[it.k] = it.mtime;
     meta.dirty = meta.dirty.filter((k) => k !== it.k);
     const id = it.k.slice(2);
@@ -237,7 +239,7 @@ function applyRemote(items: SyncItem[]) {
       for (const k of LOCAL_ONLY_PROFILE) (keep as any)[k] = profile[k];
       const theirs = it.v as Partial<Profile>;
       // a profile saved before the welcome quiz existed belongs to an existing user: don't send them through it
-      profile = { ...profile, ...theirs, ...keep, tasteDone: theirs.tasteDone ?? profile.tasteDone ?? true, onboarded: true };
+      profile = ownStyles({ ...profile, ...theirs, ...keep, tasteDone: theirs.tasteDone ?? profile.tasteDone ?? true, onboarded: true });
     } else if (it.k.startsWith('e:')) {
       const rest = entries.filter((e) => e.id !== id);
       if (it.v) {
@@ -297,7 +299,7 @@ async function round() {
     // First sync of this account on this device: what's already on the account wins; anything only this
     // device has (e.g. the answers from the welcome steps) is uploaded.
     const s = useStore.getState();
-    meta = { owner: account.id, rev: 0, mtimes: {}, dirty: [] };
+    meta = { owner: account.id, rev: 0, mtimes: {}, dirty: [], first: true };
     mark('profile', 1);
     s.entries.forEach((e) => mark(`e:${e.id}`, 1));
     s.plans.forEach((p) => mark(`t:${p.date}`, 1));
@@ -324,10 +326,11 @@ async function round() {
       break;
     }
   }
-  if (pulled.length) applyRemote(pulled);
+  if (pulled.length) applyRemote(pulled, !!meta.first);
   meta.rev = rev;
   // what is still not here was deleted: don't look for it again
   if (complete) {
+    meta.first = false;
     const have = haveKeys();
     meta.gone = Object.keys(meta.mtimes).filter((k) => !have.has(k) && !meta.dirty.includes(k));
   }

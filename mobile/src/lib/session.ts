@@ -24,6 +24,8 @@ interface SessionState {
   ready: boolean; // finished reading the saved session
   token: string | null;
   account: Account | null;
+  /** Just signed in: the account's own profile (clothing section, styles) is still on its way. */
+  arriving: boolean;
   /** How the sign-in screen opens: after the welcome steps (sign up) or from "I already have an account". */
   authMode: 'signup' | 'login';
   skippedWelcome: boolean;
@@ -38,6 +40,7 @@ export const useSession = create<SessionState>(() => ({
   ready: false,
   token: null,
   account: null,
+  arriving: false,
   authMode: 'signup',
   skippedWelcome: false,
   invite: null,
@@ -88,7 +91,7 @@ export async function updateAccount(account: Account) {
 }
 
 export async function clearSession() {
-  useSession.setState({ token: null, account: null });
+  useSession.setState({ token: null, account: null, arriving: false });
   await write(null);
 }
 

@@ -37,7 +37,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
 
   return (
     <View style={styles.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {size > 0 && stylesFor(fit, value).map((s) => {
+      {size > 0 && stylesFor(fit).map((s) => {
         const order = value.indexOf(s);
         const on = order >= 0;
         return (
