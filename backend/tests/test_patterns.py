@@ -55,7 +55,7 @@ def test_an_app_without_patterns_gets_none():
 
 def test_a_named_pattern_is_drawn_or_the_word_goes():
     assert one(req(), ("shirt", "Çizgili gömlek", None), *SET[1:])[0].pattern == "pinstripe"
-    knit = one(req(fit="menswear"), ("knit", "Ekose triko", None), ("jeans", "Düz jean", None), SET[2])[0]
+    knit = one(req(), ("knit", "Ekose triko", None), ("jeans", "Düz jean", None), SET[2])[0]
     assert knit.pattern is None and knit.name == "Triko"
 
 

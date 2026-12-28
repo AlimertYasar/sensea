@@ -11,7 +11,7 @@ import random
 import re
 import uuid
 
-from .catalog import EMOTIONS, GARMENTS, MENSWEAR_BLOCK, WOMENS_BAGS, WOMENSWEAR_STYLES
+from .catalog import BAGS, EMOTIONS, GARMENTS, MENSWEAR_BLOCK
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
 from . import coverage, outfit_pairs, patterns, recents, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
@@ -209,12 +209,8 @@ WARDROBE.update(MORE_PIECES)
 for _style, _slots in [*WIDER_PIECES.items(), *LATER_PIECES.items(), *WORN_PIECES.items()]:
     for _slot, _pieces in _slots.items():
         WARDROBE[_style][_slot] += _pieces
-for _style, _slots in WARDROBE.items():  # women's bags for women; a style that has one offers men a messenger bag instead
-    _bags = _slots["accessory"]
-    _womens = any(p[0] in WOMENS_BAGS for p in _bags)
-    _slots["accessory"] = [(*p[:3], p[3] if "f" in p[3] or p[0] not in WOMENS_BAGS else f"f {p[3]}".strip()) for p in _bags]
-    if _womens and _style not in WOMENSWEAR_STYLES and not any(p[0] == "messenger_bag" for p in _bags):
-        _slots["accessory"].append(("messenger_bag", "Leather messenger bag", "Deri postacı çantası", ""))
+for _slots in WARDROBE.values():  # bags are only suggested in the women's section
+    _slots["accessory"] = [(*p[:3], p[3] if "f" in p[3] or p[0] not in BAGS else f"f {p[3]}".strip()) for p in _slots["accessory"]]
 
 TEXT = {
     "tr": {
