@@ -184,7 +184,7 @@ Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Choose pieces people wear together: same level of polish, same season, one silhouette idea. When the request shows a worn
   outfit ("worn like this") or example outfits, start from one of them instead of picking pieces one by one.
 - Use only these garment types (slot in brackets): {json.dumps(types)}.
-- menswear -> no dress/skirt/heels/blouse/necklace of any kind and no handbag (only tote, messenger_bag, backpack or duffel) unless they own it; womenswear -> anything; unisex -> gender-neutral.
+- menswear -> no dress/skirt/heels/blouse/necklace of any kind and no bag of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Respect weather when given: follow the "Weather rules" line; snow -> boots, rain -> closed shoes, hot (>=26C) -> no outer layer.
 - Respect the occasion: {", ".join(OCCASIONS)}.
 
@@ -256,7 +256,7 @@ STEP 3 - Build TWO complete, wearable outfits in the user's style.
 Style briefs: {json.dumps(STYLE_BRIEFS)}
 - Each outfit: either top+bottom or one_piece, plus shoes, optionally outer and 1-2 accessories. 4-6 items.
 - Use only these garment types (slot in brackets): {json.dumps(types)}.
-- menswear -> no dress/skirt/heels/blouse/necklace of any kind and no handbag (only tote, messenger_bag, backpack or duffel) unless they own it; womenswear -> anything; unisex -> gender-neutral.
+- menswear -> no dress/skirt/heels/blouse/necklace of any kind and no bag of any kind unless they own it; womenswear -> anything; unisex -> gender-neutral.
 - Weather when given: follow the "Weather rules" line of the request exactly. Always: snow -> boots;
   rain or <= 12C -> closed shoes (sneakers, boots, loafers); no sandals or open-toe shoes in rain or at <= 18C;
   >= 26C -> light fabrics, no outer layer, no boots, no knitwear.
@@ -361,9 +361,6 @@ def _user_prompt(req: RecommendRequest) -> str:
         parts.append(ideas)
     if shows := coverage.prompt_line(req):
         parts.append(shows)
-    if req.fit == "womenswear" and req.occasion != "sport" and req.style_mix[0] != "tomboy_chic":
-        parts.append("Women's section: each outfit must read as a woman's at a glance. Besides accessories it has at least one piece of women's "
-                     "cut (blouse, skirt, dress, heels, ballet flats, heeled or knee boots, trench, flared jeans...), never only pieces men wear too.")
     if lately := recents.prompt_line(req):
         parts.append(lately)
     rules = weather_prompt(req)

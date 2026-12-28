@@ -12,8 +12,8 @@ from collections import Counter
 from itertools import combinations
 
 from . import coverage, patterns, recents, taste
-from .catalog import GARMENTS, MENSWEAR_BLOCK, WOMENS_CUT
-from .garment_types import basic, family
+from .catalog import GARMENTS, MENSWEAR_BLOCK
+from .garment_types import basic
 from .schemas import OutfitItem
 from .seen_outfits import SEEN
 from .style_looks import LOOKS, season
@@ -23,7 +23,6 @@ FREE = {"necklace", "earrings", "bracelet", "ring", "watch", "sunglasses", "eyeg
 USUAL = 0.35  # below this two pieces are not worn together
 SEEN_ENOUGH = 8  # a type noted in fewer outfits than this (men's sandals) says nothing about what it goes with
 # which of two pieces that don't suit each other changes first: the smaller one
-THIN_SHOES = family({"heels"}) | {"ballet_flats", "mules"}  # not the first idea on a cold day
 CHANGE = {"accessory": 0, "shoes": 1, "outer": 2, "bottom": 3, "top": 4, "one_piece": 5}
 
 
@@ -131,40 +130,6 @@ def open_up(items: list[OutfitItem], req, dominant: str, used: set[str] = frozen
             for p in options(items, n, req, used=used):
                 if p[0] in coverage.BARE and together(p[0], others, req.style_mix, section_of(req)) >= USUAL:
                     return [*items[:n], retyped(it, p, req), *items[n + 1:]]
-    return items
-
-
-def womens(items: list[OutfitItem], req, dominant: str, used: set[str] = frozenset()) -> list[OutfitItem]:
-    """In the women's section an outfit has at least one piece of women's cut (own clothes count), unless the style is a
-    masculine one: the suggested piece that suits the rest best takes the place of one anybody wears."""
-    from .fallback import WARDROBE, _allowed
-    from .wardrobe_first import type_ok
-
-    if req.fit != "womenswear" or req.occasion == "sport" or req.style_mix[0] == "tomboy_chic" or any(i.type in WOMENS_CUT for i in items):
-        return items
-    cold, section, styles = bool(req.weather and req.weather.temp_c <= 10), section_of(req), req.style_mix
-    banned = taste.avoided(req) | (set(req.prefs.disliked_types) if req.prefs else set())
-    best, clashes = None, len(_clashes(items, styles, section))
-    # the user's styles first, then any style, and at last a piece that is only seldom worn with the rest
-    for own_style, least in ((True, USUAL), (False, USUAL), (False, 0.0)):
-        for n, it in enumerate(items):
-            if it.wardrobe_id or it.slot not in CORE and it.slot != "shoes":
-                continue
-            others = [i.type for k, i in enumerate(items) if k != n]
-            barred = banned | coverage.barred(others, req, dominant)
-            pool = options(items, n, req, barred, used) if own_style else [
-                p for s in WARDROBE for p in WARDROBE[s].get(it.slot, []) if p[0] not in barred and _allowed(p, req) and type_ok(p[0], req)]
-            for p in pool:
-                if p[0] not in WOMENS_CUT or cold and (p[0] in THIN_SHOES or it.slot == "bottom" and p[0] not in ("leggings", "flared_jeans")):
-                    continue
-                turn = sum(map(ord, p[0] + req.text)) % 7 / 25  # not always the same piece
-                score = together(p[0], others, styles, section) + turn - 0.3 * (p[0] in used)
-                new = [*items[:n], retyped(it, p, req), *items[n + 1:]]
-                goes = together(p[0], others, styles, section) >= least and (not least or len(_clashes(new, styles, section)) <= clashes)
-                if goes and (best is None or score > best[0]) and not recents.repeats(new, req):
-                    best = (score, new)
-        if best:
-            return best[1]
     return items
 
 

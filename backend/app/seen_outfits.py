@@ -7,7 +7,7 @@ colours. Colour words are resolved by style_colors.CLOTH (denim: light, mid, dar
 
 from __future__ import annotations
 
-from .catalog import GARMENTS, for_men
+from .catalog import BAGS, GARMENTS
 
 Worn = tuple[tuple[str, str], ...]  # (garment type, colour word), ...
 
@@ -991,7 +991,7 @@ def _read(text: str) -> dict[str, dict[str, list[Worn]]]:
             _, style, section = line.split()
             rows = seen.setdefault(style, {}).setdefault(section, [])
         else:
-            rows.append(tuple((for_men(t) if section == "menswear" else t, c) for t, _, c in (p.partition(":") for p in line.split())))
+            rows.append(tuple((t, c) for t, _, c in (p.partition(":") for p in line.split()) if not (section == "menswear" and t in BAGS)))
     return seen
 
 
