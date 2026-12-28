@@ -254,6 +254,36 @@ test('toplu ekleme: ekle, atla, geri al, bitir', async ({ page }) => {
   await expect(btn(page, 'Mavi gömlek')).toHaveCount(2);
 });
 
+test('toplu ekleme: üç büyük fotoğraf küçültülüp gönderilir, seçilen dosya tam boy gösterilmez', async ({ page }) => {
+  // 28 Dec 2026: three full-size iPhone photos at once used up the memory and the app closed
+  await start(page);
+  await photoService(page);
+  const sent = [];
+  page.on('request', (r) => r.url().endsWith('/v1/wardrobe/tag') && r.method() === 'POST' && sent.push(r.postDataJSON().image_b64));
+  await open(page, '/wardrobe/add');
+  await page.evaluate(() => {
+    window.widest = 0;
+    document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') window.widest = Math.max(window.widest, e.target.naturalWidth); }, true);
+  });
+  const big = [];
+  for (const [i, c] of ['#2F5D8C', '#8C2F2F', '#888888'].entries()) big.push(toFile(await photo(page, c, 3000), `buyuk${i}.jpg`));
+  await choose(page, page.getByTestId('batch-pick'), big);
+  for (const n of [1, 2, 3]) {
+    await expect(page.getByTestId('batch-progress')).toHaveText(`${n} / 3`);
+    await page.getByTestId('product-use').click();
+  }
+  await expect(page.getByTestId('batch-finished')).toContainText('3 parça');
+  expect(sent).toHaveLength(3);
+  const sizes = await page.evaluate((all) => Promise.all(all.map(async (b) => {
+    const im = new Image();
+    im.src = b.startsWith('data:') ? b : `data:image/jpeg;base64,${b}`;
+    await im.decode();
+    return Math.max(im.naturalWidth, im.naturalHeight);
+  })), sent);
+  expect(sizes).toEqual([1024, 1024, 1024]);
+  expect(await page.evaluate(() => window.widest)).toBeLessThanOrEqual(1024);
+});
+
 test('gardırop kombini: kendi parçaların etiketlenir, eksik yer söylenir', async ({ page }) => {
   await start(page, { wardrobe: closet().filter((w) => w.slot !== 'shoes') });
   await open(page);

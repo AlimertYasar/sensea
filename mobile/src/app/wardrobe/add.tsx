@@ -167,7 +167,9 @@ export default function AddPiece() {
   const pickMany = async () => {
     setError(null);
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'], quality: 0.9, allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
+      // the files are copied as they are: re-encoding opens every photo at full size (see wardrobePhoto)
+      quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
     });
     if (!res.canceled && res.assets?.length) setBatch(res.assets.map((a) => a.uri));
   };
