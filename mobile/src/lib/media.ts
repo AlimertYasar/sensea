@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
 import { relocateAll, strayPictures } from './localFiles';
+import { oneByOne } from './oneByOne';
 
 const isWeb = Platform.OS === 'web';
 
@@ -13,14 +14,18 @@ export async function resizeToBase64(uri: string, width: number, compress = 0.8)
   return { base64: out.base64 ?? '', uri: out.uri };
 }
 
-/** A wardrobe photo for upload and keeping: 1024 px on the long side, so photos taken sideways stay as sharp as upright ones. */
-export async function wardrobePhoto(uri: string) {
-  const full = await ImageManipulator.manipulate(uri).renderAsync();
-  const long = Math.min(1024, Math.max(full.width, full.height));
-  const ref = await ImageManipulator.manipulate(full).resize(full.width >= full.height ? { width: long } : { height: long }).renderAsync();
+const LONG_SIDE = 1024;
+
+/**
+ * A wardrobe photo for upload and keeping: 1024 px on the long side, so photos taken sideways stay as sharp as upright ones.
+ * The bounds go to the loader and photos are read one at a time: a 48 MP iPhone photo opened whole takes ~200 MB (twice that
+ * while it is turned upright), and three at once made iOS close the app.
+ */
+export const wardrobePhoto = oneByOne(async (uri: string) => {
+  const ref = await ImageManipulator.manipulate(uri, { maxWidth: LONG_SIDE, maxHeight: LONG_SIDE }).renderAsync();
   const out = await ref.saveAsync({ base64: true, compress: 0.82, format: SaveFormat.JPEG });
   return { base64: out.base64 ?? '', uri: out.uri };
-}
+});
 
 /** The same as a PNG, so a cleaned piece keeps its transparent background. */
 export async function resizeToPng(uri: string, width: number) {

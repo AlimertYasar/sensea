@@ -216,7 +216,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
                 </View>
               ) : (
                 <View style={[styles.tile, styles.single]}>
-                  <Image source={{ uri: row.photo?.uri ?? row.source }} style={StyleSheet.absoluteFill} contentFit="contain" />
+                  {/* the picked file itself is never shown: at full size it can use up the phone's memory */}
+                  {row.photo && <Image source={{ uri: row.photo.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />}
                   {busy && (
                     <View style={styles.busy} accessibilityLiveRegion="polite">
                       <ActivityIndicator color={C.nightInk} />
