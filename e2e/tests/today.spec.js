@@ -1,5 +1,5 @@
 // Bugün and the result: from a sentence to an outfit, and everything one can do with it.
-import { api, btn, entryFor, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, tab, test, text, used } from '../lib/fixtures.mjs';
+import { DAY, PASSWORD, PROFILE, api, btn, entryFor, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, tab, test, text, used } from '../lib/fixtures.mjs';
 
 const field = (page) => page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true });
 
@@ -352,4 +352,42 @@ test.describe('the light', () => {
     await tab(page, 'index').click();
     await expect.poll(drawn).toBeGreaterThan(0);
   });
+});
+
+/** The model photos on the open sheet: "w-…" women, "m-…" men. */
+const models = (page) =>
+  page.getByRole('dialog').locator('img').evaluateAll((all) => all.map((i) => /\/([wm])-[^/]*$/.exec(i.src)?.[1] ?? i.src));
+
+test('giriş yapınca stil penceresi hesabın bölümünün modellerini gösterir', async ({ page }) => {
+  const u = await register();
+  const profile = { ...PROFILE, fit: 'womenswear', styles: ['minimal', 'classic', 'streetwear'], style: 'minimal', tasteDone: true };
+  await api('/v1/sync', { token: u.token, body: { items: [{ k: 'profile', v: profile, mtime: Date.now() - DAY }] } });
+  // the account's profile takes a while to arrive
+  await page.route(/\/v1\/sync/, async (route) => {
+    await new Promise((r) => setTimeout(r, 3000));
+    await route.continue();
+  });
+  await seed(page, { profile: { name: '' } });
+  await open(page, '/auth');
+  await btn(page, 'Giriş yap').first().click();
+  await page.getByLabel('E-posta', { exact: true }).fill(u.email);
+  await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
+  await btn(page, 'Giriş yap').last().click();
+  await btn(page, /^Stil/).click({ timeout: 20_000 });
+  await expect(page.getByRole('dialog').locator('img').first()).toBeVisible();
+  expect(new Set(await models(page))).toEqual(new Set(['w']));
+  expect((await saved(page)).profile.fit).toBe('womenswear');
+});
+
+test('bölüm Kadın olunca erkek stilleri ve modelleri kalmaz', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u, profile: { fit: 'menswear', style: 'starboy', styles: ['starboy', 'clean'] } });
+  await open(page, '/settings/style');
+  await page.getByRole('tab', { name: 'Kadın' }).or(page.getByRole('radio', { name: 'Kadın' })).click();
+  await expect.poll(async () => (await saved(page)).profile.styles).toEqual(['clean']);
+  await page.goto('/');
+  await ready(page);
+  await btn(page, /^Stil/).click();
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(18);
+  expect(new Set(await models(page))).toEqual(new Set(['w']));
 });

@@ -8,7 +8,11 @@ import { clearSession, getToken, saveSession, updateAccount, useSession } from '
 import { useStore } from './store';
 import { clearTryon } from './tryonStore';
 import { clearPictures } from './media';
+import { within } from './timeout';
 import { leaveOtherAccount, resetSync, syncNow, syncPhotosNow, unsentChanges } from './sync';
+
+/** A slow connection doesn't keep anyone out: after this the app opens and the profile follows. */
+const ARRIVE_MS = 8000;
 
 /** Re-read the account (name, sign-in methods, granted tier) and apply its tier. */
 export async function refreshAccount() {
@@ -28,6 +32,8 @@ export async function signedIn(reply: AuthReply, name?: string) {
   await leaveOtherAccount(reply.user.id);
   // a new account starts with the welcome steps (set first, so Bugün doesn't show for a moment)
   if (reply.created) useStore.getState().setProfile({ tasteDone: false });
+  // an existing account: the app opens once its profile is here, or it would start without a clothing section
+  if (!reply.created) useSession.setState({ arriving: true });
   await saveSession(reply.token, reply.user);
   applyTier();
   // the welcome steps asked for a name; keep it if the account doesn't have one
@@ -38,7 +44,7 @@ export async function signedIn(reply: AuthReply, name?: string) {
   if (reply.created && s.entries.some((e) => e.trial)) track('trial_signup'); // the guest outfit led to an account
   s.setProfile({ trialDone: true });
   void purchasesLogIn(reply.user.id);
-  void syncNow();
+  void within(syncNow(), ARRIVE_MS).catch(() => {}).then(() => useSession.setState({ arriving: false }));
 }
 
 async function forgetHere() {

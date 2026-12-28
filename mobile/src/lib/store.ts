@@ -7,6 +7,8 @@ import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
 import type { CopyChange } from './discover';
 import { atHome } from './media';
+import { STYLES, stylesFor } from './catalog';
+import { inSection } from './styleQuiz';
 import type { Coverage, Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
@@ -116,6 +118,9 @@ const withRoom = (entries: Entry[]) => {
   return kept;
 };
 
+/** The profile with styles of its own clothing section only. */
+export const ownStyles = (p: Profile): Profile => inSection(p, stylesFor(p.fit), STYLES);
+
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 export const DEFAULT_PROFILE: Profile = {
@@ -167,7 +172,7 @@ export const useStore = create<State>()(
           const next = { ...s.profile, ...p };
           if (p.styles?.length) next.style = p.styles[0];
           else if (p.style) next.styles = [p.style];
-          return { profile: next };
+          return { profile: ownStyles(next) };
         }),
       setTier: (tier) => {
         // a tier granted to the account by hand wins over a lower store subscription
@@ -333,7 +338,10 @@ export const useStore = create<State>()(
           styles: persisted?.profile?.styles ?? [persisted?.profile?.style ?? 'casual'],
         },
       }),
-      merge: (persisted, current) => ({ ...current, ...atHome((persisted ?? {}) as Partial<State>) }),
+      merge: (persisted, current) => {
+        const state = { ...current, ...atHome((persisted ?? {}) as Partial<State>) };
+        return { ...state, profile: ownStyles(state.profile) };
+      },
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },
   ),

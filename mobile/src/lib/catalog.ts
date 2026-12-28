@@ -47,10 +47,10 @@ export const STYLES: Style[] = [
 /** Styles only one section offers; every other style is in both. Twin of MENSWEAR_STYLES / WOMENSWEAR_STYLES on the server. */
 const MENSWEAR_STYLES: Style[] = ['vintage', 'starboy', 'techwear', 'y2k', 'elegant'];
 const WOMENSWEAR_STYLES: Style[] = ['coastal', 'tomboy_chic', 'boho_chic', 'chic', 'mob_wife', 'frugal_chic', 'romantic', 'dark_academia'];
-/** The styles of a section, plus any already chosen (`keep`) before the section changed. */
-export const stylesFor = (fit: Fit, keep: Style[] = []): Style[] => {
+/** The styles of a section. */
+export const stylesFor = (fit: Fit): Style[] => {
   const hidden = fit === 'menswear' ? WOMENSWEAR_STYLES : fit === 'womenswear' ? MENSWEAR_STYLES : [];
-  return STYLES.filter((s) => !hidden.includes(s) || keep.includes(s));
+  return STYLES.filter((s) => !hidden.includes(s));
 };
 /** The sections people choose from. 'unisex' stays a valid value: nothing chosen yet, or an older account. */
 export const FITS: Fit[] = ['womenswear', 'menswear'];
