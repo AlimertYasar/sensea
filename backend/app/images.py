@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .color_science import name_for
 from .garment_color import match_shot
-from .garment_looks import look
+from .garment_looks import look, sleeves
 from . import patterns
 from .schemas import Outfit, RenderRef, TagResponse
 
@@ -118,6 +118,30 @@ async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspec
     raise RuntimeError("no image in Gemini response")
 
 
+# Worn over other clothes: a bare arm here belongs to what is underneath
+_VESTS = {"gilet", "waistcoat", "sweater_vest", "overalls"}
+
+
+def arms_seen(items) -> tuple[int, str] | None:
+    """The piece that covers the arms on the model, and the sleeves it must have; None when that isn't known for sure
+    (the user's own clothes, or a vest or two-in-one top)."""
+    worn = [n for slot in ("outer", "top", "one_piece") for n, i in enumerate(items) if i.slot == slot and i.type not in _VESTS]
+    if not worn or items[worn[0]].wardrobe_id or items[worn[0]].type == "layered_tee":
+        return None
+    want = sleeves(items[worn[0]].type)
+    return (worn[0], want) if want else None
+
+
+def sleeve_line(items) -> str:
+    """Each piece keeps its own sleeves: said out loud, or the model copies them from one layer to the other."""
+    seen = arms_seen(items)
+    line = " Every garment keeps exactly its own described sleeve length."
+    if seen and seen[1] == "long" and items[seen[0]].slot == "outer" and any(i.slot in ("top", "one_piece") for i in items):
+        line += (f" The {_garment(items[seen[0]].type)} is the outer layer: its long sleeves cover both arms down to the wrists, "
+                 "and the sleeves of the garment underneath are hidden inside them.")
+    return line
+
+
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs: list[str] | None = None) -> str:
     descs = patterns.described(outfit.items, descs or [look(i.type, worn=True) for i in outfit.items])
     pieces = "; ".join(f"{d}, main colour {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
@@ -126,7 +150,7 @@ def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs
     # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
     return (
         f"Full-body e-commerce fashion lookbook photograph of {PERSON.get(fit, PERSON['unisex'])} model wearing: "
-        f"{pieces}.{ref} Plain seamless light warm-grey studio backdrop, soft even studio lighting, "
+        f"{pieces}.{sleeve_line(outfit.items)}{ref} Plain seamless light warm-grey studio backdrop, soft even studio lighting, "
         "natural relaxed standing pose, head-to-toe framing with space above the head and below the feet, "
         "sharp focus, realistic fabric texture and skin, premium fashion brand catalogue style. "
         "No text, no logos, no watermark."
@@ -293,9 +317,32 @@ def demo_piece(name: str, color_hex: str) -> str:
 
 
 async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] | None,
-                 descs: list[str] | None = None) -> tuple[str, str]:
-    """Returns (data URI, provider name)."""
+                 descs: list[str] | None = None, check=None) -> tuple[str, str]:
+    """Returns (data URI, provider name). With `check` (a vision model) a photo with the wrong sleeves is drawn once more;
+    if the check or the second drawing fails, the first photo is kept."""
     prompt = build_prompt(outfit, fit, dominant, bool(refs), descs)
+    image, provider = await _draw_model(prompt, outfit, dominant, refs)
+    seen = arms_seen(outfit.items)
+    if check is None or provider == "demo" or not seen:
+        return image, provider
+    n, want = seen
+    name = _garment(outfit.items[n].type)
+    try:
+        if await check(image, name, want):
+            return image, provider
+        log.info("model photo redrawn: wrong sleeves on %s", outfit.items[n].type)
+        return await _draw_model(f"{prompt} Important: the {name} {SLEEVE_FIX[want]}.", outfit, dominant, refs)
+    except Exception as exc:
+        log.warning("model photo check or redraw failed: %s", type(exc).__name__)
+        return image, provider
+
+
+SLEEVE_FIX = {"long": "has full-length long sleeves that end at the wrists, no bare forearms",
+              "short": "has short sleeves that end above the elbow, bare forearms",
+              "none": "is sleeveless, bare arms and shoulders"}
+
+
+async def _draw_model(prompt: str, outfit: Outfit, dominant: str, refs: list[RenderRef] | None) -> tuple[str, str]:
     if GEMINI_KEY:
         uris = [x.image_b64 if x.image_b64.startswith("data:") else f"data:image/jpeg;base64,{x.image_b64}"
                 for x in refs or []]

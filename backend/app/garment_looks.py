@@ -178,6 +178,9 @@ _SHUT = re.compile(r", (?:fully buttoned|buttoned|closed zip|closed front|closed
 def look(gtype: str, worn: bool = False) -> str:
     """The piece in words; `worn` on a model, where a coat or jacket is open over the rest instead of buttoned up flat."""
     words = LOOKS.get(gtype) or gtype.replace("_", " ").strip() or "garment"
+    arms = sleeves(gtype)
+    if arms and not _ARMS.search(words):
+        words += f", {_ARM_WORDS[arms]}"
     if worn and GARMENTS.get(gtype) == "outer":
         return _SHUT.sub("", words) + ", worn open"
     return words
@@ -191,6 +194,18 @@ _TOPS = {"longsleeve", "knit", "shirt", "blouse", "hoodie", "cardigan", "turtlen
          "denim_shirt", "linen_shirt", "henley", "off_shoulder", "ruffle_blouse", "knit_polo", "zip_training_top", "rugby_shirt", "flannel_shirt",
          "mini_dress", "shirt_dress", "knit_dress", "layered_tee"}
 _LONG_COATS = {"coat", "trench", "fur_coat", "parka", "long_puffer", "kimono"}
+# Sleeves have to be said for every piece: left out, the model photo gave a cardigan the short sleeves of the polo under it.
+_ARMS = re.compile(r"\b(?:long|short)[- ]sleeve|sleeveless|\blong (?:\w+ )?sleeves|elbow-length sleeves|short ruffled sleeves|thin straps", re.I)
+_ARM_WORDS = {"long": "long sleeves down to the wrists", "short": "short sleeves ending above the elbow", "none": "sleeveless"}
+
+
+def sleeves(gtype: str) -> str:
+    """"long", "short" or "none" as the app's photo of the type shows it; empty for what has no sleeves to speak of."""
+    if GARMENTS.get(gtype) not in ("top", "outer", "one_piece"):
+        return ""
+    return "short" if gtype in _SHORT_SLEEVE else "none" if gtype in _SLEEVELESS else "long"
+
+
 _PROMISES: list[tuple[str, set[str], set[str]]] = [  # (words, types that show it, types the words are checked on)
     (r"kısa kollu|short[- ]sleeved?", _SHORT_SLEEVE, _SHORT_SLEEVE | _SLEEVELESS | _TOPS),
     (r"uzun kollu|long[- ]sleeved?", _TOPS, _SHORT_SLEEVE | _SLEEVELESS | _TOPS),

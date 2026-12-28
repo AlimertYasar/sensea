@@ -1,12 +1,13 @@
 """A suggested piece is the same garment in the pieces view (the app's photo of its type) and in the realistic photo."""
 import asyncio
+import re
 
 import pytest
 
-from app import images
+from app import images, llm
 from app.catalog import GARMENTS
 from app.fallback import WARDROBE
-from app.garment_looks import LOOKS, look, promises_kept, true_name
+from app.garment_looks import LOOKS, look, promises_kept, sleeves, true_name
 from app.garment_types import MORE
 from app.postprocess import shown
 from app.schemas import Outfit, OutfitItem, RecommendRequest
@@ -69,3 +70,65 @@ def test_the_catalogue_keeps_its_promises():
     names += [(t, n) for t, spec in MORE.items() for n in spec[2:4]]
     assert not [x for x in names if not promises_kept(*x)]
     assert look("knit") and look("something_new") == "something new"
+
+
+@pytest.mark.parametrize("gtype", [t for t, slot in GARMENTS.items() if slot in ("top", "outer", "one_piece")])
+def test_every_piece_says_its_sleeves(gtype):
+    words, arms = look(gtype), sleeves(gtype)
+    said = {"long": r"long[- ]sleeve|long (\w+ )?sleeves", "short": r"short[- ]sleeve|short (\w+ )?sleeves|elbow-length", "none": r"sleeveless|thin straps"}
+    assert re.search(said[arms], words), words
+    if arms != "long" and gtype != "layered_tee":
+        assert not re.search(said["long"], words), words
+
+
+def outfit(*items):
+    return Outfit(title="t", vibe="v", items=list(items), why="w", tip="t")
+
+
+def test_a_cardigan_covers_the_short_sleeves_under_it():
+    # Alimert, 28 Dec 2026: the cardigan was long-sleeved in the pieces and short-sleeved on the model
+    cardigan, polo = piece("outer", "cardigan", "Kısa ince hırka"), piece("top", "polo", "Pike polo")
+    prompt = images.build_prompt(outfit(cardigan, polo), "menswear", "calm", False)
+    assert "patch pockets, long sleeves down to the wrists" in prompt and "The cardigan is the outer layer" in prompt
+    assert "outer layer" not in images.build_prompt(outfit(polo, piece("bottom", "trousers", "Pantolon")), "menswear", "calm", False)
+    assert images.arms_seen([polo, cardigan]) == (1, "long") and images.arms_seen([polo]) == (0, "short")
+    assert images.arms_seen([piece("outer", "gilet", "Yelek"), polo]) == (1, "short")
+    assert images.arms_seen([piece("outer", "cardigan", "Hırkam", wardrobe_id="w1"), polo]) is None
+
+
+@pytest.mark.parametrize("drawn,photos", [("long", 1), ("short", 2), ("unclear", 1), (None, 1)])
+def test_wrong_sleeves_on_the_model_are_drawn_once_more(monkeypatch, drawn, photos):
+    prompts = []
+
+    async def draw(prompt, *_):
+        prompts.append(prompt)
+        return f"data:image/jpeg;base64,{len(prompts)}", "fal"
+
+    async def read(**_):
+        if drawn is None:
+            raise RuntimeError("busy")
+        return {"sleeves": drawn}, {}
+
+    monkeypatch.setattr(images, "_draw_model", draw)
+    monkeypatch.setattr(llm, "call_tool", read)
+    worn = outfit(piece("outer", "cardigan", "Hırka"), piece("top", "polo", "Polo"))
+    image, _ = asyncio.run(images.render(worn, "menswear", "calm", None, None, llm.check_sleeves))
+    assert len(prompts) == photos and image.endswith(str(photos))
+    assert ("no bare forearms" in prompts[-1]) is (photos == 2)
+
+
+def test_the_first_photo_stays_when_the_second_cannot_be_drawn(monkeypatch):
+    calls = []
+
+    async def draw(prompt, *_):
+        calls.append(prompt)
+        if len(calls) == 2:
+            raise RuntimeError("busy")
+        return "data:image/jpeg;base64,1", "fal"
+
+    async def wrong(*_):
+        return False
+
+    monkeypatch.setattr(images, "_draw_model", draw)
+    image, provider = asyncio.run(images.render(outfit(piece("top", "polo", "Polo"), piece("bottom", "trousers", "Pantolon")), "menswear", "calm", None, None, wrong))
+    assert (image, provider, len(calls)) == ("data:image/jpeg;base64,1", "fal", 2)

@@ -176,6 +176,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Parça iki görünümde de aynı (`garment_looks.py`, sahibinin bildirimi, 28 Aralık 2026: "Örme polo" fotoğrafta kısa, parçalarda uzun kolluydu):**
   - `LOOKS` her türün uygulamadaki fotoğrafının tarifidir; gerçekçi model ve parça fotoğrafı önerilen parçayı adına göre değil bu tarife göre çizer (`images.piece_words`, modelde dış giyim açık durur). Kendi gardırop parçası adından tarif edilir. Claude kontrolü kol, boy ve yakaya da bakar.
   - Parçanın adı fotoğrafında olmayanı söylerse (`_PROMISES`: kısa kollu, balıkçı yaka, uzun…) `shown` türün kendi adını yazar. Yeni tür eklerken `LOOKS`'a satır ekle. Testler `backend/tests/test_garment_looks.py`.
+  - Kol boyu (sahibinin bildirimi, 28 Aralık 2026: hırka parçada uzun, modelde altındaki polonun kısa koluyla çizilmişti): `look` her üst, dış giyim ve elbisenin kolunu mutlaka söyler (`sleeves`); model fotoğrafının prompt'u dış giyimin kolunun alttakini örttüğünü ayrıca yazar (`images.sleeve_line`). Claude çekilen fotoğrafta kolu okur (`llm.check_sleeves`), kararı kod verir; açıkça yanlışsa fotoğraf bir kez yeniden çizilir, ikinci hak düşmez. Kontrol ya da ikinci çizim olmazsa ilk fotoğraf kalır. Kendi gardırop parçası bu kontrole girmez.
 - **Erkeğe çanta önerilmez (sahibinin isteği, 28 Aralık 2026):** Hiçbir çanta türü (`catalog.BAGS`, `MENSWEAR_BLOCK` içinde) erkek bölümünde önerilmez; örnek kombinler okunurken de çıkarılır. Kendi gardırobundaki çanta kullanılabilir. Yeni parça eklerken fotoğrafı kadın parçası gibi duruyorsa `MENSWEAR_BLOCK`'a ekle.
 - **İçerik bildirimi:** Sonuç ekranında görsel ve açıklama için "Bildir" (`ReportSheet`). `POST /v1/report` giriş ister, hesap başına günde 20 (`SENSEA_REPORTS_PER_DAY`). `reports` tablosunda sebep, not ve kombin özeti tutulur; görsel asla gönderilmez/saklanmaz, 90 gün sonra silinir, hesap silinince gider. Admin: `/admin/api/reports`, `/admin/api/reports/resolve`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus, 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
@@ -279,7 +280,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → 1 ay Plus (`INVITE_REWARDS`; daha önce süresiz kazanan korur).
 - **Gerçekçi görsel akışı:**
   1. Önerilen parçalar `LOOKS` tarifiyle, gardırop parçaları Claude'un İngilizce açıklamasıyla anlatılır.
-  2. Model fotoğrafı stüdyo fonunda çekilir.
+  2. Model fotoğrafı stüdyo fonunda çekilir; kol boyu yanlışsa bir kez yeniden çekilir (`check_sleeves`).
   3. Her parça beyaz fonda ayrı çekilir.
   4. Claude her parça fotoğrafını kontrol eder (`check_piece`: ok/minor/wrong). Hatalı fotoğraf 3 kereye kadar yeniden çizilir.
   5. Parça değişince sadece model ve değişen parça yeniden çizilir (`piece_indexes`).
