@@ -18,7 +18,7 @@ from .color_science import name_for
 from .images import tag_locally
 from . import coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
-from .schemas import Recommendation, RecommendRequest, TagResponse, tryon_layer
+from .schemas import SHIRTS, Recommendation, RecommendRequest, TagResponse, tryon_layer
 
 log = logging.getLogger("sensea.llm")
 MODEL = os.getenv("SENSEA_MODEL", "claude-haiku-5-5")
@@ -829,6 +829,9 @@ TRYON_CHECK_TOOL = {
                                 "opens from neck to hem, even when worn shut, none = not a top"},
                 "front_drawn": {"type": "string", "enum": [*TRYON_FRONTS, "hidden"], "description": "The front on the "
                                 "generated model, judged on its own; hidden = another garment covers it"},
+                "worn_open": {"type": "boolean", "description": "On the generated model only: true when this garment's front "
+                              "hangs open, so that skin or a layer beneath shows between its edges below the chest. An undone "
+                              "top button or an open collar is false; so is a garment that is hidden or has no opening"},
                 "drawn_points": {"type": "array", "maxItems": 7, "description": "5-7 points on this garment's main fabric in "
                                  "the LAST image, evenly lit, not on logos, seams, folds or shadows. x and y in thousandths "
                                  "of its width and height (0-1000, origin top left). Empty when patterned or hidden.",
@@ -839,7 +842,7 @@ TRYON_CHECK_TOOL = {
                 "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"]},
                 "note": {"type": "string", "description": "The same difference for the user, in their language, plain "
                                                           "words, max 60 characters; empty when ok"},
-            }, "required": ["n", "front_photo", "front_drawn", "drawn_points", "problem", "broken", "verdict", "note"]}},
+            }, "required": ["n", "front_photo", "front_drawn", "worn_open", "drawn_points", "problem", "broken", "verdict", "note"]}},
             "sleeves": {"type": "string", "enum": ["normal", "doubled"], "description": "Follow each arm of the generated "
                         "model from shoulder to hand. doubled = two sleeves of the same garment on one side, or an empty "
                         "sleeve hanging beside an arm; a cuff of the layer below peeking out is normal"},
@@ -922,7 +925,8 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
         "Judge what is really in the last image. closure = a pullover or half-zip that became a jacket open down the front, or "
-        "the other way round: always wrong. A lining or zip the photo does not have is wrong too. colour = a clearly different "
+        "the other way round: always wrong. A shirt, blouse or jacket photographed open and worn "
+        "buttoned is right. A lining or zip the photo does not have is wrong too. colour = a clearly different "
         "shade a person would notice at once, such as dark brown turned light tan.\n"
         "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
         "wrong_logo = another brand's logo, or one that belongs to another garment: always wrong; "
@@ -960,6 +964,10 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
             note = note or ("Önü açık ceket gibi çizildi" if tr else "Drawn like an open jacket")
+        elif p.get("worn_open") is True and piece.type in SHIRTS:  # not a wrap dress or a deep neckline
+            verdict, broken = "wrong", "closure"
+            problem = "it was worn open down the front; button it up from the chest to the hem"
+            note = "Önü açık bırakıldı" if tr else "Left open down the front"
         elif broken in ("none", "detail", "cut") and await _other_hue(piece.color_hex, image, p.get("drawn_points")):
             verdict, broken = "wrong", "colour"
             problem = f"its colour was off; it must be {name_for(piece.color_hex, 'en').lower()} {piece.color_hex}"

@@ -293,6 +293,8 @@ class RenderResponse(BaseModel):
 
 # ---- premium plus: try wardrobe pieces on a model ---------------------------------
 MID_LAYER = family({"knit", "hoodie", "cardigan"}) | {"waistcoat"}
+# A list, not `family`, which would call a waistcoat a shirt.
+SHIRTS = {"shirt", "camp_shirt", "denim_shirt", "linen_shirt", "flannel_shirt"}
 
 
 def tryon_layer(slot: str, type_: str) -> str:
