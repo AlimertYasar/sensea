@@ -284,6 +284,25 @@ test('toplu ekleme: üç büyük fotoğraf küçültülüp gönderilir, seçilen
   expect(await page.evaluate(() => window.widest)).toBeLessThanOrEqual(1024);
 });
 
+test('galeriden fotoğraflar gelene kadar beklendiği yazar, gelmezse söylenir', async ({ page }) => {
+  await start(page);
+  await photoService(page);
+  await open(page, '/wardrobe/add');
+  const picking = page.waitForEvent('filechooser');
+  await btn(page, /Galeriden seç/).click();
+  const chooser = await picking;
+  await expect(page.getByTestId('photos-fetching')).toContainText('Fotoğrafların hazırlanıyor');
+  // closed without choosing: the button is back
+  await page.locator('input[type=file]').dispatchEvent('cancel');
+  await expect(btn(page, /Galeriden seç/)).toBeVisible();
+  expect(chooser.isMultiple()).toBe(true);
+  // the photos can't be read
+  await page.evaluate(() => { FileReader.prototype.readAsDataURL = function () { setTimeout(() => this.onerror?.(new Event('error')), 0); }; URL.createObjectURL = () => { throw new Error('gone'); }; });
+  await choose(page, btn(page, /Galeriden seç/), [toFile(await photo(page), 'a.jpg'), toFile(await photo(page), 'b.jpg')]);
+  await expect(text(page, /Fotoğraflar alınamadı/)).toBeVisible();
+  await expect(btn(page, /Galeriden seç/)).toBeVisible();
+});
+
 test('gardırop kombini: kendi parçaların etiketlenir, eksik yer söylenir', async ({ page }) => {
   await start(page, { wardrobe: closet().filter((w) => w.slot !== 'shoes') });
   await open(page);
