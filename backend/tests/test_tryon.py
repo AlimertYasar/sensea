@@ -493,6 +493,13 @@ def test_endpoint_wants_one_piece_per_layer(pieces):
     assert _post("try-4", pieces).status_code == 422
 
 
+def test_there_are_two_models_and_no_section_gets_the_man():
+    assert sorted(p.stem for p in tryon.ASSETS.glob("*.jpg")) == ["menswear", "womenswear"]
+    tryon.stock_photo.cache_clear()
+    photos = {fit: client.get(f"/v1/tryon/model/{fit}").content for fit in ("menswear", "womenswear", "unisex")}
+    assert photos["unisex"] == photos["menswear"] != photos["womenswear"]
+
+
 def test_model_photo_is_public_and_404_when_missing(use):
     r = client.get("/v1/tryon/model/menswear")
     assert r.status_code == 200 and r.content == b"stock" and r.headers["content-type"] == "image/jpeg"

@@ -59,7 +59,7 @@ STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque ligh
 
 def stock_prompt(fit: str) -> str:
     """How our own model photos were made (evals/tryon_models.py)."""
-    who = {"menswear": "man", "womenswear": "woman"}.get(fit, "androgynous person with soft, gender-neutral facial features, a slim build and chin-length hair")
+    who = "woman" if fit == "womenswear" else "man"
     return (
         f"Full-body e-commerce catalogue photograph of an adult {who} in their late twenties, a professional fashion "
         f"model, wearing only basic layers: {STOCK_WEAR}. No other clothing, no jewellery, no logos, no text. Neutral "
@@ -71,7 +71,8 @@ def stock_prompt(fit: str) -> str:
 
 @lru_cache(maxsize=4)
 def stock_photo(fit: str) -> bytes | None:
-    path = ASSETS / f"{fit}.jpg"
+    """An account without a clothing section ("unisex") gets the man."""
+    path = ASSETS / f"{'womenswear' if fit == 'womenswear' else 'menswear'}.jpg"
     return path.read_bytes() if path.exists() else None
 
 

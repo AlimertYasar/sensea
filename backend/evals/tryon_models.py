@@ -33,7 +33,7 @@ async def make_models(tryon, images) -> None:
 
     tryon.ASSETS.mkdir(parents=True, exist_ok=True)
     async with httpx.AsyncClient(timeout=120) as client:
-        for fit in ("menswear", "womenswear", "unisex"):
+        for fit in ("menswear", "womenswear"):
             dest = tryon.ASSETS / f"{fit}.jpg"
             if dest.exists():
                 print(dest.name, "exists, skipped")

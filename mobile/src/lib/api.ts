@@ -275,8 +275,8 @@ export interface TryonResult {
   fixing?: string | null;
 }
 
-/** The model nothing is worn on yet. */
-export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit}`;
+/** The model nothing is worn on yet. No clothing section chosen: the man, as on the server. */
+export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit === 'womenswear' ? fit : 'menswear'}`;
 
 /** The model wearing the user's wardrobe pieces, drawn from their own photos (Plus). */
 export const tryOnPieces = (input: TryonInput, installId: string, signal?: AbortSignal) =>
