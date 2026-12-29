@@ -37,6 +37,7 @@ from PIL import Image, ImageOps
 from . import images
 from .catalog import family
 from .color_science import name_for
+from .garment_looks import sleeves
 from .schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
 log = logging.getLogger("sensea.tryon")
@@ -138,6 +139,20 @@ def _side_by_side(uris: list[str]) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def _arms(top: TryOnPiece) -> str:
+    """The sleeves of the outermost garment. A short or sleeveless one follows its photo: "ending at the wrist" was said of
+    every piece, T-shirts too, until Dec 2026."""
+    arms = sleeves(top.type)
+    if arms == "none":
+        return (f"The {_name(top)} gets no sleeves its photo doesn't show: the arms are bare or in the sleeves of the garment "
+                "underneath. No empty or hanging sleeve, and nothing draped over the shoulders.")
+    end = ("each ending at the wrist with the hand coming out of it" if arms != "short" else
+           "each exactly as long as in its own photo: a short sleeve ends above the elbow, and below it comes the bare forearm "
+           "or the longer sleeve of the garment underneath")
+    return ("Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, "
+            f"{end}. No second, empty or hanging sleeve, and nothing draped over the shoulders.")
+
+
 def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
     """Which upper-body piece goes over which, and how each one closes in its photo."""
     upper = [(n, p) for n, p in enumerate(pieces) if tryon_layer(p.slot, p.type) in UPPER]
@@ -171,9 +186,7 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
         if tryon_layer(over.slot, over.type) == "shirt":
             out.append(f"The sleeves of the {_name(under)} are inside the sleeves of the {_name(over)}, never on top of them.")
     if upper:
-        out.append("Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, "
-                   "each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing "
-                   "draped over the shoulders.")
+        out.append(_arms(upper[-1][1]))
     return " ".join(out)
 
 

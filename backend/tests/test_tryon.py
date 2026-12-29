@@ -345,6 +345,25 @@ def test_a_tshirt_sleeve_outside_the_shirt_is_a_serious_fault(monkeypatch):
     assert _check(monkeypatch, SHOTS[0], COAT)["broken"] == "none"
 
 
+@pytest.mark.parametrize("gtype, slot, said", [
+    ("tshirt", "top", "short"), ("polo", "top", "short"), ("camp_shirt", "top", "short"), ("tank", "top", "none"),
+    ("waistcoat", "top", "none"), ("gilet", "outer", "none"), ("dress", "one_piece", "none"),
+    ("shirt", "top", "long"), ("knit", "top", "long"), ("coat", "outer", "long"), ("shirt_dress", "one_piece", "long")])
+def test_sleeves_are_as_long_as_the_garments_own(gtype, slot, said):
+    p = tryon.build_prompt([TryOnPiece(**{**TEE, "slot": slot, "type": gtype})], [[0]])
+    assert ("ending at the wrist" in p, "short sleeve ends above the elbow" in p, "gets no sleeves" in p) == (
+        said == "long", said == "short", said == "none")
+
+
+def test_the_outermost_garment_sets_the_sleeves():
+    def said(*pieces):
+        return tryon._layering([TryOnPiece(**p) for p in pieces])
+
+    assert "ending at the wrist" in said(TEE, COAT) and "above the elbow" not in said(TEE, COAT)
+    short_over_long = said({**TEE, "type": "longsleeve"}, {**OPEN, "type": "camp_shirt"})
+    assert "or the longer sleeve of the garment underneath" in short_over_long and "ending at the wrist" not in short_over_long
+
+
 def test_a_long_note_is_cut_between_words():
     assert llm._short("bordo manşet eklenmiş", 15) == "bordo manşet…" and llm._short("kısa", 15) == "kısa"
 
