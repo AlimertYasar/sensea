@@ -42,7 +42,6 @@ export default function Home() {
   const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
   const [text, setText] = useState('');
-  const [focused, setFocused] = useState(false);
   const [sheet, setSheet] = useState<'occasion' | 'style' | 'season' | null>(null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -208,7 +207,7 @@ export default function Home() {
       </View>
 
       {/* what they feel, on a panel that rides over the night */}
-      <Panel padded={false} style={[styles.lift, focused && styles.focused]}>
+      <Panel padded={false} style={styles.lift}>
         <TextInput
           ref={input}
           value={text}
@@ -216,8 +215,6 @@ export default function Home() {
             setText(v.slice(0, MAX));
             if (error) setError(null);
           }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           placeholder={t.placeholder}
           placeholderTextColor={C.muted}
           multiline
@@ -534,7 +531,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   date: { marginTop: S.lg },
   title: { marginTop: S.sm, maxWidth: 330 },
   lift: { marginTop: -S.xxl, zIndex: 2 },
-  focused: { borderColor: C.accent, borderWidth: 2 },
   input: {
     minHeight: 120,
     paddingHorizontal: S.lg,
