@@ -386,6 +386,130 @@ test.describe('model üzerinde dene', () => {
     expect(sql("SELECT n FROM usage WHERE user = ? AND kind = 'render_month'", `u:${user.id}`)[0].n).toBe(60);
   });
 
+  /** A wardrobe with a shirt to put over the T-shirt; the drawings are faked and what was asked for is kept. */
+  const layered = async (page) => {
+    const of = (id, slot, type, name, color_hex) => piece({ id, slot, type, name, color_hex });
+    const user = await start(page, { wardrobe: [
+      of('w-tee', 'top', 'tshirt', 'Beyaz tişört', '#F4F4F2'), of('w-tee2', 'top', 'tank', 'Siyah atlet', '#1C1C1E'),
+      of('w-shirt', 'top', 'flannel_shirt', 'Oduncu gömleği', '#7A2E2E'), of('w-polo', 'top', 'polo', 'Yeşil polo', '#2E5A3C'),
+      of('w-knit', 'top', 'knit', 'Gri kazak', '#8A8A8A'), of('w-coat', 'outer', 'jacket', 'Siyah ceket', '#1C1C1E'),
+      of('w-jean', 'bottom', 'jeans', 'Mavi kot', '#35507A'), of('w-shoe', 'shoes', 'sneakers', 'Beyaz spor ayakkabı', '#F4F4F2'),
+      of('w-hat', 'accessory', 'cap', 'Lacivert şapka', '#1F2A44'),
+    ] });
+    const sent = [];
+    await page.route('**/v1/wardrobe/tryon', (r) => {
+      const b = r.request().postDataJSON();
+      sent.push(b.pieces.map((p) => p.id + (p.worn_open ? ':open' : '')));
+      return r.fulfill({ json: { image: DOT, remaining: 60 - sent.length, pieces: b.pieces.map((p) => ({ id: p.id, verdict: 'ok', note: '' })) } });
+    });
+    const pick = (name) => page.getByRole('checkbox', { name }).click();
+    const slot = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+    return { user, sent, pick, slot };
+  };
+
+  test('gömlek tişörtün üstüne gelir: önü açık ya da ilikli, her hâli bir çizim', async ({ page }) => {
+    const { sent, pick } = await layered(page);
+    const front = (name) => page.getByRole('radio', { name });
+    await open(page, '/wardrobe?tab=try');
+    await expect(page.getByRole('tab', { name: 'Gömlek' }), 'no slot of its own').toHaveCount(0);
+    await pick('Oduncu gömleği');
+    await expect(front('Önü açık'), 'a shirt alone is buttoned').toHaveCount(0);
+    await pick('Beyaz tişört');
+    await expect(page.getByRole('checkbox', { name: 'Oduncu gömleği, Üstte' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Beyaz tişört', exact: true })).toBeChecked();
+    await expect(page.getByRole('tab', { name: 'Üst: Beyaz tişört, Oduncu gömleği' })).toBeVisible();
+    await expect(front('Önü açık')).toBeChecked();
+    for (const name of ['Önü açık', 'İlikli']) {
+      const [cap, label] = [await front(name).boundingBox(), await text(page, name).boundingBox()];
+      expect(label.width, `"${name}" is readable whole`).toBeGreaterThan(20);
+      expect(cap.width).toBeGreaterThan(label.width);
+    }
+    await btn(page, 'Giydir').click();
+    await expect(btn(page, 'Kombinlerime kaydet')).toBeVisible();
+    await front('İlikli').click();
+    await btn(page, 'Giydir').click();
+    await expect.poll(() => sent).toEqual([['w-tee', 'w-shirt:open'], ['w-tee', 'w-shirt']]);
+    await expect(btn(page, 'Kombinlerime kaydet')).toBeVisible();
+    await front('Önü açık').click();
+    await btn(page, 'Giydir').click();
+    await expect(btn(page, 'Kombinlerime kaydet'), 'drawn before: free').toBeVisible();
+    expect(sent).toHaveLength(2);
+    await pick('Siyah atlet');
+    await expect(page.getByRole('tab', { name: 'Üst: Siyah atlet, Oduncu gömleği' })).toBeVisible();
+    await pick('Yeşil polo');
+    await expect(page.getByRole('tab', { name: 'Üst: Yeşil polo', exact: true })).toBeVisible();
+  });
+
+  test('kazak varken gömlek ilikli çizilir; yedinci parça alınmaz', async ({ page }) => {
+    const { sent, pick, slot } = await layered(page);
+    await open(page, '/wardrobe?tab=try');
+    await pick('Beyaz tişört');
+    await pick('Oduncu gömleği');
+    await slot('Kazak');
+    await pick('Gri kazak');
+    await expect(text(page, /gömlek ilikli çizilir/)).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    for (const [s, name] of [['Dış giyim', 'Siyah ceket'], ['Alt', 'Mavi kot'], ['Ayakkabı', 'Beyaz spor ayakkabı'], ['Aksesuar', 'Lacivert şapka']]) {
+      await slot(s);
+      await pick(name);
+    }
+    await expect(text(page, /En fazla 6 parça/)).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Lacivert şapka' })).not.toBeChecked();
+    await btn(page, 'Giydir').click();
+    await expect.poll(() => sent).toEqual([['w-tee', 'w-shirt', 'w-knit', 'w-coat', 'w-jean', 'w-shoe']]);
+  });
+
+  test('kaydedilen açık gömlek açık döner; eski kayıtlar yeni alan olmadan açılır', async ({ page }) => {
+    const { sent, pick } = await layered(page);
+    await open(page, '/wardrobe?tab=try');
+    await pick('Beyaz tişört');
+    await pick('Oduncu gömleği');
+    await btn(page, 'Giydir').click();
+    await btn(page, 'Kombinlerime kaydet').click();
+    const entry = (await saved(page)).entries.find((e) => e.tryon);
+    expect(entry.tryon.open).toBe(true);
+    await open(page, `/wardrobe/try?id=${entry.id}`);
+    await btn(page, 'Bununla devam et').click();
+    await expect(page.getByRole('radio', { name: 'Önü açık' })).toBeChecked();
+    await expect(btn(page, 'Kombinlerimde'), 'nothing to draw').toBeVisible();
+    expect(sent).toHaveLength(1);
+  });
+
+  test('yeni alandan önce kaydedilen deneme açılır, gömleği ilikli sayılır', async ({ page }) => {
+    const user = await register({ tier: 'plus' });
+    const tee = piece({ id: 'w-tee' });
+    const shirt = piece({ id: 'w-shirt', type: 'shirt', name: 'Mavi gömlek', color_hex: '#8FB0D8' });
+    const old = await entryFor(user, {});
+    const item = (w) => ({ slot: w.slot, type: w.type, name: w.name, color_hex: w.color_hex, color_name: w.color_name, wardrobe_id: w.id, source: 'wardrobe' });
+    const tryon = (id, ws) => ({ ...old, id, tryon: { pieces: [] }, renders: { 0: DOT }, feedback: { 0: 'like' }, favorite: 0,
+      rec: { ...old.rec, id, emotions: [], outfits: [{ ...old.rec.outfits[0], title: id, items: ws.map(item) }] } });
+    await seed(page, { user, wardrobe: [tee, shirt], entries: [tryon('eski-tek', [shirt]), tryon('eski-cift', [tee, shirt])] });
+    await open(page, '/wardrobe/try?id=eski-tek');
+    await btn(page, 'Bununla devam et').click();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Beyaz tişört' }).click();
+    await expect(page.getByRole('radio', { name: 'Önü açık' }), 'a T-shirt added now: open is the default').toBeChecked();
+    await open(page, '/wardrobe/try?id=eski-cift');
+    await btn(page, 'Bununla devam et').click();
+    await expect(page.getByRole('radio', { name: 'İlikli' })).toBeChecked();
+  });
+
+  // the demo is off for users: E2E_ONE_BY_ONE=1 for both `npm run build` and `npm test -- wardrobe -g "tek tek"`
+  test('tek tek giydirme demosu aynı kuralları kullanır', async ({ page }) => {
+    test.skip(!process.env.E2E_ONE_BY_ONE, 'needs the demo build');
+    const { sent, pick, slot } = await layered(page);
+    await open(page, '/wardrobe?tab=try');
+    await pick('Beyaz tişört');
+    await expect(page.getByRole('checkbox', { name: 'Beyaz tişört' })).toBeEnabled();
+    await pick('Oduncu gömleği');
+    await expect(page.getByRole('radio', { name: 'Önü açık' })).toBeChecked();
+    await page.getByRole('radio', { name: 'İlikli' }).click();
+    await expect.poll(() => sent).toEqual([['w-tee'], ['w-tee', 'w-shirt:open'], ['w-tee', 'w-shirt']]);
+    await slot('Kazak');
+    await pick('Gri kazak');
+    await expect.poll(() => sent.at(-1)).toEqual(['w-tee', 'w-shirt', 'w-knit']);
+  });
+
   test('kalıbı düzeltilen parça yeniden çizilir; aynı parçalara dönmek ücretsizdir', async ({ page }) => {
     await start(page, { wardrobe: closet() });
     const sent = [];

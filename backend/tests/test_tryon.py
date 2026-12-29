@@ -364,6 +364,18 @@ def test_the_outermost_garment_sets_the_sleeves():
     assert "or the longer sleeve of the garment underneath" in short_over_long and "ending at the wrist" not in short_over_long
 
 
+def test_the_paid_trial_asks_only_for_looks_the_server_takes():
+    from evals.tryon_models import shirt_looks
+
+    read = {"photo": "x.jpg", "color_hex": "#FFFFFF"}
+    for tee, shirt, sweater in ((("top", "tshirt"), ("top", "linen_shirt"), ("outer", "cardigan")),
+                                (("top", "polo"), ("top", "blouse"), ("outer", "jacket"))):  # read wrong from the photo
+        looks = shirt_looks(*({**read, "slot": s, "type": t} for s, t in (tee, shirt, sweater)))
+        reqs = [TryOnRequest(pieces=[{**p, "id": str(n), "image_b64": PHOTO} for n, p in enumerate(look)]) for look in looks]
+        assert [[tryon_layer(p.slot, p.type) for p in r.pieces] for r in reqs] == [["base", "shirt"], ["base", "shirt"], ["base", "shirt", "mid"]]
+        assert [any(p.worn_open for p in r.pieces) for r in reqs] == [True, False, False]
+
+
 def test_a_long_note_is_cut_between_words():
     assert llm._short("bordo manşet eklenmiş", 15) == "bordo manşet…" and llm._short("kısa", 15) == "kısa"
 

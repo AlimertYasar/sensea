@@ -103,7 +103,7 @@ export interface Entry {
   anchors?: string[]; // wardrobe pieces the outfit was built around
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
   /** wardrobe pieces tried on a model: an outfit without a feeling (left out of the journal, see `feelingEntries`) */
-  tryon?: { pieces: TryonVerdict[] };
+  tryon?: { pieces: TryonVerdict[]; open?: boolean }; // open: a shirt hanging open over a T-shirt; missing = buttoned
   /**
    * came from Discover: a saved copy, or an outfit they'll wear that day. It has no feeling of the user's
    * (`rec.dominant` is the sharer's).

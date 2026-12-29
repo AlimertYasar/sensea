@@ -6,13 +6,14 @@ import { ApiError, tryOnPieces, type ApiErrorCode } from './api';
 import { wardrobePhoto } from './media';
 import { reportError } from './monitoring';
 import { useStore } from './store';
-import { lookKey, tryonPhoto } from './tryon';
+import { canOpen, layerOf, lookKey, tryonPhoto } from './tryon';
 import type { Fit, Locale, TryonVerdict, WardrobeItem } from './types';
 
 export interface Look {
   pieces: WardrobeItem[];
   image: string | null; // null: the bare model
   verdicts: TryonVerdict[];
+  open?: boolean; // the shirt over a T-shirt hangs open; undefined where that can't be chosen (`canOpen`)
   fit?: Fit; // whose model it is drawn on; unknown for a look opened from "My outfits"
 }
 
@@ -31,11 +32,11 @@ interface TryonState {
 const START: TryonState = { look: BARE, past: [], made: {}, target: null, left: null, error: null, savedId: null };
 export const useTryon = create<TryonState>()(() => START);
 
-const madeKey = (pieces: WardrobeItem[], fit?: Fit) => `${fit}:${lookKey(pieces)}`;
+const madeKey = (pieces: WardrobeItem[], fit?: Fit, open?: boolean) => `${fit}:${lookKey(pieces, open)}`;
 
 /** Nothing to draw: the bare model, or a look drawn before. A profile change brings the other model, so it asks for a new one. */
-export const isDrawn = (to: WardrobeItem[], fit: Fit, { look, made }: Pick<TryonState, 'look' | 'made'>) =>
-  !to.length || !!made[madeKey(to, fit)] || ((look.fit ?? fit) === fit && lookKey(to) === lookKey(look.pieces));
+export const isDrawn = (to: WardrobeItem[], fit: Fit, { look, made }: Pick<TryonState, 'look' | 'made'>, open?: boolean) =>
+  !to.length || !!made[madeKey(to, fit, open)] || ((look.fit ?? fit) === fit && lookKey(to, open) === lookKey(look.pieces, look.open));
 
 let run: AbortController | null = null;
 
@@ -51,7 +52,7 @@ function show(look: Look) {
   useTryon.setState({
     look,
     past: [...s.past, s.look].slice(-30),
-    made: look.image ? { ...s.made, [madeKey(look.pieces, look.fit)]: look } : s.made,
+    made: look.image ? { ...s.made, [madeKey(look.pieces, look.fit, look.open)]: look } : s.made,
     error: null,
     savedId: null,
   });
@@ -67,10 +68,10 @@ export function startOver() {
   if (!useTryon.getState().target) show(BARE);
 }
 
-/** Goes on from a saved look. */
+/** Goes on from a saved look. One saved without `open` has its shirt buttoned. */
 export function openLook(look: Look, savedId: string) {
   if (useTryon.getState().target) return;
-  show(look);
+  show({ ...look, open: canOpen(look.pieces) ? !!look.open : undefined });
   useTryon.setState({ savedId });
 }
 
@@ -81,18 +82,19 @@ export function cancelDress() {
 }
 
 /**
- * Shows the model in exactly `to`. Every look is drawn from the pieces' own photos, never over the last drawing: that spoiled
+ * Shows the model in exactly `to` (`open`: with the shirt hanging open over the T-shirt, where it can). Every look is drawn from the pieces' own photos, never over the last drawing: that spoiled
  * what was already on. One drawn before comes back at once.
  */
-export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale) {
+export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?: boolean) {
   const { look, made, target } = useTryon.getState();
   if (target) return;
-  if (isDrawn(to, fit, { look, made })) {
-    const known = to.length ? made[madeKey(to, fit)] : BARE;
+  if (isDrawn(to, fit, { look, made }, open)) {
+    const known = to.length ? made[madeKey(to, fit, open)] : BARE;
     if (known && known !== look) show(known);
     return;
   }
 
+  const isOpen = canOpen(to) ? !!open : undefined;
   const mine = new AbortController();
   run = mine;
   useTryon.setState({ target: to, error: null });
@@ -101,7 +103,15 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale) {
     if (mine.signal.aborted) return;
     const r = await tryOnPieces(
       {
-        pieces: to.map((w, i) => ({ id: w.id, slot: w.slot, type: w.type, color_hex: w.color_hex, image_b64: photos[i].base64, ...(w.cut ? { cut: w.cut } : {}) })),
+        pieces: to.map((w, i) => ({
+          id: w.id,
+          slot: w.slot,
+          type: w.type,
+          color_hex: w.color_hex,
+          image_b64: photos[i].base64,
+          ...(w.cut ? { cut: w.cut } : {}),
+          ...(isOpen && layerOf(w) === 'shirt' ? { worn_open: true } : {}),
+        })),
         fit,
         locale,
       },
@@ -110,7 +120,7 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale) {
     );
     if (run !== mine) return; // cancelled, or signed out
     useTryon.setState({ target: null, left: r.remaining });
-    show({ pieces: to, image: r.image, verdicts: r.pieces, fit });
+    show({ pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen });
   } catch (e) {
     if (run !== mine) return;
     const code = e instanceof ApiError ? e.code : 'server';

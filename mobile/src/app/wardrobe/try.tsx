@@ -42,7 +42,7 @@ export default function SavedTryOn() {
   };
   const close = () => goBack('/saved');
   const goOn = () => {
-    openLook({ pieces: pieces.flatMap((p) => p ?? []), image: photo!, verdicts }, entry.id);
+    openLook({ pieces: pieces.flatMap((p) => p ?? []), image: photo!, verdicts, open: entry.tryon!.open }, entry.id);
     openTab(`/wardrobe?tab=try&at=${newId()}`);
   };
 

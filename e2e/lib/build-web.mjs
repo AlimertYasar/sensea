@@ -14,6 +14,7 @@ const r = spawnSync('npx', ['expo', 'export', '-p', 'web', '--clear', '--output-
     EXPO_PUBLIC_CONTACT_EMAIL: 'help@example.com',
     EXPO_PUBLIC_FAKE_TRIAL: '1',
     EXPO_PUBLIC_FAKE_PACKS: '1',
+    EXPO_PUBLIC_TRYON_ONE_BY_ONE: process.env.E2E_ONE_BY_ONE ? '1' : '',
     EXPO_PUBLIC_DEV_TIER: '',
     EXPO_PUBLIC_APP_KEY: '',
     EXPO_PUBLIC_SENTRY_DSN: '',

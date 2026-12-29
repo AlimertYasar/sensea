@@ -259,7 +259,7 @@ export const productGarment = (input: ProductInput, installId: string, signal?: 
   callKept<ProductResult>('/v1/wardrobe/product', installId, input, 180000, signal);
 
 export interface TryonInput {
-  pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null }[]; // all the model wears, one per layer
+  pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null; worn_open?: boolean }[]; // all the model wears, one per layer
   fit: Fit;
   locale: Locale;
 }
