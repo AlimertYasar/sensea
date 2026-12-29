@@ -2,18 +2,18 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
-import { Button, Screen, Txt } from '@/components/ui';
+import { Button, Screen, SegmentItem, Txt } from '@/components/ui';
 import { getMe, tryonModelUrl } from '@/lib/api';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { saveJpeg } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { newId, useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
-import { LAYERS, type Layer, layerOf, lookKey, toggle, tryonEntry, tryonPhoto } from '@/lib/tryon';
+import { canOpen, goesUnder, isLayered, type Layer, layerOf, lookKey, MAX_PIECES, slotOf, SLOTS, toggle, tryonEntry, tryonPhoto } from '@/lib/tryon';
 import { cancelDress, dress, isDrawn, startOver, undo, useTryon } from '@/lib/tryonStore';
 import type { WardrobeItem } from '@/lib/types';
 
@@ -36,9 +36,11 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   const { look, past, made, target, left, error, savedId } = useTryon();
   const saved = useStore((s) => !!savedId && s.entries.some((e) => e.id === savedId));
   const items = useMemo(() => wardrobe.filter(tryonPhoto), [wardrobe]);
-  const layers = LAYERS.filter((l) => items.some((w) => layerOf(w) === l));
+  const layers = SLOTS.filter((l) => items.some((w) => slotOf(w) === l));
   const [open, setOpen] = useState<Layer | null>(null);
   const [picked, setPicked] = useState<WardrobeItem[] | null>(null);
+  const [choice, setChoice] = useState<boolean | null>(null); // the shirt over a T-shirt: open or buttoned
+  const [full, setFull] = useState(false); // tapped one piece too many
   const [out, setOut] = useState(false); // asked for a drawing with no credits left
   const [noModel, setNoModel] = useState(false);
 
@@ -51,34 +53,49 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
 
   const busy = !!target;
   const layer = open && layers.includes(open) ? open : layers[0];
-  const list = items.filter((w) => layerOf(w) === layer);
+  const list = items.filter((w) => slotOf(w) === layer);
 
-  const go = (to: WardrobeItem[]) => {
-    const free = isDrawn(to, fit, { look, made });
+  const openFor = (pieces: WardrobeItem[], chosen = choice) => (canOpen(pieces) ? (chosen ?? look.open ?? true) : undefined);
+  const go = (to: WardrobeItem[], chosen = choice) => {
+    setFull(false);
+    const free = isDrawn(to, fit, { look, made }, openFor(to, chosen));
     setOut(left === 0 && !free);
     if (left === 0 && !free) return;
-    void dress(to, fit, locale);
+    void dress(to, fit, locale, openFor(to, chosen));
   };
   // starts from what is worn, so pieces can be added, swapped and taken off before the drawing
   const wanted = picked ?? look.pieces;
-  const changed = lookKey(wanted) !== lookKey(look.pieces);
+  const shirtOpen = openFor(wanted);
+  const changed = lookKey(wanted, shirtOpen) !== lookKey(look.pieces, look.open);
+  const worn = target ?? wanted;
 
   const tapPiece = (w: WardrobeItem) => {
-    if (ONE_BY_ONE) return go(toggle(look.pieces, w));
+    const next = toggle(ONE_BY_ONE ? look.pieces : wanted, w);
+    setFull(next.length > MAX_PIECES);
+    if (next.length > MAX_PIECES) return;
+    if (ONE_BY_ONE) return go(next);
     setOut(false);
-    setPicked(toggle(wanted, w));
+    setPicked(next);
+  };
+
+  const tapOpen = (open: boolean) => {
+    setChoice(open);
+    setOut(false);
+    if (ONE_BY_ONE) go(look.pieces, open);
   };
 
   const back = (action: () => void) => {
     setPicked(null);
+    setChoice(null);
+    setFull(false);
     setOut(false);
     action();
   };
 
   const save = () => {
-    if (!look.image || saved) return;
+    if (!look.image || saved || look.fixing) return;
     const id = newId();
-    const entry = tryonEntry(id, Date.now(), look.pieces, look.verdicts, saveJpeg('renders', `${id}-0`, look.image));
+    const entry = tryonEntry(id, Date.now(), look.pieces, look.verdicts, saveJpeg('renders', `${id}-0`, look.image), look.open);
     useStore.getState().addEntry(entry);
     useTryon.setState({ savedId: id });
     track('tryon_saved');
@@ -92,8 +109,9 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
     })
     .filter(Boolean)
     .join('\n');
-  const problem =
-    out || error === 'quota'
+  const problem = full
+    ? fmt(t.tryonFull, { n: MAX_PIECES })
+    : out || error === 'quota'
       ? t.tryonNone
         : error === 'tryon_daily'
           ? t.tryonDaily
@@ -121,18 +139,36 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
 
   // the model whole (3:4) beside a column of buttons, low enough that the pieces show under it without scrolling
   const column = Math.min(width, 640) - S.gutter * 2 - 56;
-  const photoH = Math.round(Math.min((column * 4) / 3, height * 0.42));
+  // on a short screen it leaves room for the open / buttoned choice, so the pieces don't slip under it when that comes up
+  const canLayer = items.some((w) => layerOf(w) === 'shirt') && items.some((w) => goesUnder(w.type));
+  const photoH = Math.round(Math.min((column * 4) / 3, height * 0.42, canLayer ? Math.max(height - 547, 240) : Infinity));
 
+  const underMid = isLayered(worn) && !canOpen(worn);
   const ready = !changed && !!look.image && !busy;
   const footer = (
     <View style={{ gap: S.sm }}>
+      {canOpen(worn) && (
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={worn.find((p) => layerOf(p) === 'shirt')?.name}
+          pointerEvents={busy ? 'none' : 'auto'}
+          style={[styles.front, busy && { opacity: 0.4 }]}>
+          <SegmentItem role="radio" on={!!shirtOpen} label={t.tryonOpen} onPress={() => tapOpen(true)} />
+          <SegmentItem role="radio" on={!shirtOpen} label={t.tryonButtoned} onPress={() => tapOpen(false)} />
+        </View>
+      )}
+      {underMid && (
+        <Txt v="small" color={C.muted}>
+          {t.tryonUnderMid}
+        </Txt>
+      )}
       {problem && (
         <Txt v="small" color={C.ink2} accessibilityLiveRegion="polite">
           {problem}
         </Txt>
       )}
       {ready ? (
-        <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved} />
+        <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved || look.fixing} />
       ) : (
         <Button label={busy ? t.tryonBusy : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
       )}
@@ -158,6 +194,14 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
               {t.tryonNoModel}
             </Txt>
           )}
+          {!!look.fixing && !busy && (
+            <View style={styles.fixing}>
+              <ActivityIndicator size="small" color={C.accent} />
+              <Txt v="tiny" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+                {t.tryonFixing}
+              </Txt>
+            </View>
+          )}
           {busy && <Dressing pieces={target.filter((p) => !look.pieces.some((x) => x.id === p.id))} />}
         </View>
         <View style={styles.tools}>
@@ -168,7 +212,8 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn}>
         {layers.map((l) => {
-          const chosen = (target ?? wanted).find((p) => layerOf(p) === l);
+          const inSlot = worn.filter((p) => slotOf(p) === l); // a T-shirt and the shirt over it, or one piece
+          const chosen = inSlot.at(-1);
           const isOpen = l === layer;
           return (
             <Pressable
@@ -176,11 +221,14 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
               accessibilityRole="tab"
               accessibilityState={{ selected: isOpen }}
               aria-selected={isOpen}
-              accessibilityLabel={chosen ? `${t.tryonLayer[l]}: ${chosen.name}` : t.tryonLayer[l]}
+              accessibilityLabel={chosen ? `${t.tryonLayer[l]}: ${inSlot.map((p) => p.name).join(', ')}` : t.tryonLayer[l]}
               onPress={() => setOpen(l)}
               style={({ pressed }) => [styles.slot, pressed && { opacity: 0.8 }]}>
               {chosen ? (
-                <PiecePic item={chosen} style={{ ...styles.slotPic, borderColor: isOpen ? C.accent : C.rule }} />
+                <View>
+                  <PiecePic item={chosen} style={{ ...styles.slotPic, borderColor: isOpen ? C.accent : C.rule }} />
+                  {inSlot.length > 1 && <PiecePic item={inSlot[0]} style={{ ...styles.slotUnder, borderColor: C.paper }} />}
+                </View>
               ) : (
                 <View style={[styles.slotPic, styles.slotEmpty, isOpen && { borderColor: C.accent }]}>
                   <Feather name="plus" size={20} color={isOpen ? C.accent : C.muted} />
@@ -195,14 +243,15 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
       </ScrollView>
       <ScrollView key={layer} horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn}>
         {list.map((w) => {
-          const on = (target ?? wanted).some((p) => p.id === w.id);
+          const on = worn.some((p) => p.id === w.id);
+          const over = on && layerOf(w) === 'shirt' && isLayered(worn);
           return (
             <Pressable
               key={w.id}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on, disabled: busy }}
               aria-checked={on}
-              accessibilityLabel={w.name}
+              accessibilityLabel={over ? `${w.name}, ${t.tryonOver}` : w.name}
               disabled={busy}
               onPress={() => tapPiece(w)}
               style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}>
@@ -210,6 +259,11 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
               {on && (
                 <View style={styles.tick}>
                   <Check on />
+                </View>
+              )}
+              {over && (
+                <View style={styles.over}>
+                  <Txt v="tiny">{t.tryonOver}</Txt>
                 </View>
               )}
               <Txt v="tiny" numberOfLines={1} style={{ marginTop: 6 }}>
@@ -220,9 +274,12 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
         })}
       </ScrollView>
 
-      <Txt v="small" color={C.muted} style={{ marginTop: S.md }}>
-        {note || (look.pieces.length ? t.tryonNote : ONE_BY_ONE ? t.tryonStart : t.tryonMultiHint)}
-      </Txt>
+      {/* one explanation at a time: the line above the button says what matters while a sweater covers the shirt */}
+      {(!underMid || !!note || look.pieces.length > 0) && (
+        <Txt v="small" color={C.muted} style={{ marginTop: S.md }}>
+          {(!look.fixing && note) || (look.pieces.length ? t.tryonNote : ONE_BY_ONE ? t.tryonStart : t.tryonMultiHint)}
+        </Txt>
+      )}
       {hint && (
         <Txt v="tiny" color={C.muted} style={{ marginTop: S.xs }}>
           {hint}
@@ -299,12 +356,16 @@ const useStyles = makeStyles((C) =>
     tools: { gap: 10 },
     tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.outline },
     busy: { position: 'absolute', left: 10, right: 10, bottom: 10, padding: 10, borderRadius: 16, backgroundColor: C.paper, gap: 10 },
+    fixing: { position: 'absolute', left: 10, right: 10, bottom: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, backgroundColor: C.paper, flexDirection: 'row', alignItems: 'center', gap: 8 },
     busyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     busyPiece: { width: 36, height: 42, borderRadius: 10 },
     bar: { height: 2, backgroundColor: C.rule },
     slot: { width: 62 },
     slotPic: { width: 62, height: 62, borderWidth: 1.5 },
     slotEmpty: { borderRadius: 16, borderColor: C.rule, backgroundColor: C.paper2, alignItems: 'center', justifyContent: 'center' },
+    slotUnder: { position: 'absolute', left: -2, bottom: -2, width: 28, height: 28, borderWidth: 1.5, borderRadius: 10 },
+    front: { flexDirection: 'row', height: 44, padding: 3, borderRadius: R.pill, borderWidth: 1, borderColor: C.rule, backgroundColor: C.paper2 },
+    over: { position: 'absolute', left: 6, top: 80, paddingHorizontal: 8, paddingVertical: 1, borderRadius: R.pill, backgroundColor: C.paper },
     rail: { marginHorizontal: -S.gutter, flexGrow: 0, marginTop: S.sm },
     railIn: { gap: 8, paddingHorizontal: S.gutter, paddingVertical: 2 },
     tile: { width: 92 },

@@ -293,8 +293,11 @@ class RenderResponse(BaseModel):
 
 # ---- premium plus: try wardrobe pieces on a model ---------------------------------
 MID_LAYER = family({"knit", "hoodie", "cardigan"}) | {"waistcoat"}
-# A list, not `family`, which would call a waistcoat a shirt.
-SHIRTS = {"shirt", "camp_shirt", "denim_shirt", "linen_shirt", "flannel_shirt"}
+# Lists, not `family`: that would call a waistcoat a shirt and a rugby shirt a T-shirt. Twins of OVER / UNDER in the app
+# (src/lib/tryon.ts); both sides are tested against mobile/tests/tryonLayers.json. Any other top takes the shirt's place.
+SHIRTS = {"shirt", "camp_shirt", "denim_shirt", "linen_shirt", "flannel_shirt"}  # worn over a T-shirt, or alone
+UNDER_SHIRT = {"tshirt", "oversize_tee", "crop_tee", "jersey", "tank", "longsleeve", "henley", "layered_tee",
+               "camisole", "lace_cami", "bodysuit", "high_neck_tank"}
 
 
 def tryon_layer(slot: str, type_: str) -> str:
@@ -302,6 +305,8 @@ def tryon_layer(slot: str, type_: str) -> str:
     the app (src/lib/tryon.ts)."""
     if type_ in MID_LAYER:
         return "mid"
+    if type_ in SHIRTS:
+        return "shirt"
     return "base" if slot == "top" else slot
 
 
@@ -312,6 +317,7 @@ class TryOnPiece(BaseModel):
     color_hex: str
     image_b64: str = Field(min_length=100, max_length=700_000)  # the user's own photo, not the product shot
     cut: Optional[Cut] = None  # what the user says about the fit; a photo of folded clothes doesn't show it
+    worn_open: bool = False  # a shirt hanging open over a T-shirt; buttoned otherwise
 
     _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
@@ -321,12 +327,17 @@ class TryOnRequest(BaseModel):
     pieces: list[TryOnPiece] = Field(min_length=1, max_length=6)  # everything the model should wear, one per layer
     fit: Fit = "unisex"
     locale: Locale = "tr"
+    early: bool = False  # the app can show a first drawing while it is being corrected (TryOnResponse.fixing)
 
     @model_validator(mode="after")
     def _one_per_layer(self):
         layers = [tryon_layer(p.slot, p.type) for p in self.pieces]
-        if len(set(layers)) != len(layers) or ("one_piece" in layers and {"base", "bottom"} & set(layers)):
+        if len(set(layers)) != len(layers) or ("one_piece" in layers and {"base", "shirt", "bottom"} & set(layers)):
             raise ValueError("one piece per layer")
+        if "shirt" in layers and any(x == "base" and p.type not in UNDER_SHIRT for x, p in zip(layers, self.pieces)):
+            raise ValueError("a shirt can't go over this top")
+        if any(p.worn_open and (x != "shirt" or "base" not in layers or "mid" in layers) for x, p in zip(layers, self.pieces)):
+            raise ValueError("only a shirt over a T-shirt, with no sweater, is worn open")
         return self
 
 
@@ -341,6 +352,11 @@ class TryOnResponse(BaseModel):
     provider: str
     pieces: list[TryOnVerdict] = []
     remaining: int  # try-ons left this month
+    fixing: Optional[str] = None  # a fault was found and it is being drawn again: ask /v1/wardrobe/tryon/fixed with this
+
+
+class TryOnFixedRequest(BaseModel):
+    fixing: str = Field(min_length=16, max_length=64)
 
 
 # ---- premium plus: wardrobe tagging -----------------------------------------------

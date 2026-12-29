@@ -2,8 +2,11 @@
 import asyncio
 import base64
 import io
+import itertools
 import json
 import logging
+import uuid
+from pathlib import Path
 
 import httpx
 import pytest
@@ -14,7 +17,8 @@ import app.images as images
 import app.llm as llm
 import app.main as m
 import app.tryon as tryon
-from app.schemas import TryOnPiece, tryon_layer
+from app.catalog import GARMENTS
+from app.schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, tryon_layer
 from tests.test_cutout import _photo_b64
 
 client = TestClient(m.app)
@@ -223,6 +227,184 @@ def test_every_kind_of_shirt_follows_the_button_rule(monkeypatch, gtype):
     assert _check(monkeypatch, SHOTS[0], piece, worn_open=True)["broken"] == "closure"
 
 
+OVER = {**SHIRT, "id": "w8"}  # a shirt over TEE
+OPEN = {**OVER, "worn_open": True}
+CARDIGAN = {**HOODIE, "id": "w9", "slot": "outer", "type": "cardigan"}
+HAT = {**SHOES, "id": "w7", "slot": "accessory", "type": "cap"}
+
+
+def test_layers_are_the_same_as_in_the_app():
+    """mobile/tests/tryon.test.mjs holds the app to the same file."""
+    twin = json.loads((Path(__file__).parents[2] / "mobile" / "tests" / "tryonLayers.json").read_text(encoding="utf-8"))
+    assert twin["layers"] == {t: tryon_layer(slot, t) for t, slot in GARMENTS.items()}
+    assert set(twin["underShirt"]) == UNDER_SHIRT
+    assert {t for t, layer in twin["layers"].items() if layer == "shirt"} == SHIRTS
+
+
+def test_a_shirt_goes_between_the_tshirt_and_the_sweater():
+    ps = sorted((TryOnPiece(**p) for p in (COAT, HOODIE, OVER, TEE)), key=tryon._order)
+    assert [p.type for p in ps] == ["tshirt", "shirt", "hoodie", "coat"]
+
+
+def test_an_open_shirt_shows_the_tshirt_and_a_buttoned_one_hides_it(use):
+    white, navy = (tryon._name(TryOnPiece(**p)) for p in (TEE, OVER))
+    fal = Fal(SHOTS[0])
+    _, verdicts, _ = use(fal, _report("", "", ""))([TEE, OPEN, JEANS])
+    body = fal.bodies[0][1]
+    assert len(body["image_urls"]) == 4 and [v.verdict for v in verdicts] == ["ok"] * 3  # the T-shirt is compared too
+    assert f"The {navy} is worn open over the {white}" in body["prompt"] and "done up" not in body["prompt"]
+    fal = Fal(SHOTS[0])
+    _, verdicts, _ = use(fal, _report("missing", "", ""))([TEE, OVER, JEANS])  # no `worn_open`: buttoned
+    body = fal.bodies[0][1]
+    assert len(body["image_urls"]) == 3 and [v.verdict for v in verdicts] == [None, "ok", "ok"]
+    assert f"The {navy} is worn done up" in body["prompt"] and white not in body["prompt"]  # not a word about the hidden T-shirt
+    assert "worn open" not in body["prompt"]
+
+
+@pytest.mark.parametrize("mid", [HOODIE, CARDIGAN, {**HOODIE, "type": "zip_hoodie"}, {**HOODIE, "type": "waistcoat"}, {**CARDIGAN, "type": "kimono"}])
+def test_under_a_sweater_or_cardigan_the_shirt_is_buttoned(mid):
+    ps = [TryOnPiece(**p) for p in (TEE, OVER, mid)]
+    fronts = ["closed", "full_opening", "full_opening"]
+    assert "is worn done up" in tryon._layering(ps, fronts) and tryon._hidden(ps, fronts) == {0}
+    assert _post("try-6", [TEE, OPEN, mid]).status_code == 422
+
+
+@pytest.mark.parametrize("is_open", [True, False])
+def test_every_allowed_choice_fits_in_three_photos_with_no_two_tops_together(is_open):
+    tried = 0
+    for size in range(1, 7):
+        for choice in itertools.combinations((TEE, OPEN if is_open else OVER, HOODIE, COAT, JEANS, SHOES, HAT), size):
+            try:
+                req = TryOnRequest(pieces=choice)
+            except ValueError:
+                continue
+            ps = sorted(req.pieces, key=tryon._order)
+            groups = tryon._groups(ps, tryon._hidden(ps, None))
+            assert len(groups) <= 3
+            assert all(sum(tryon_layer(ps[n].slot, ps[n].type) in tryon.UPPER for n in g) < 2 for g in groups)
+            tried += 1
+    assert tried == (79 if is_open else 126)
+
+
+@pytest.mark.parametrize("pieces", [
+    [OVER, {**TEE, "type": "polo"}], [OVER, {**TEE, "type": "rugby_shirt"}], [OVER, {**TEE, "type": "blouse"}],  # these replace the shirt
+    [OVER, {**TOP, "slot": "one_piece", "type": "dress"}], [OVER, {**SHIRT, "id": "w10"}],
+    [OPEN], [{**TEE, "worn_open": True}, OVER], [TEE, {**COAT, "worn_open": True}],
+    [TEE, OVER, HOODIE, COAT, JEANS, SHOES, HAT]])  # seven
+def test_a_choice_against_the_rules_is_refused_before_anything_is_counted(pieces):
+    assert _post("try-7", pieces).status_code == 422
+    assert [asyncio.run(m.usage().used("try-7", k)) for k in ("tryon_day", "tryon_month", "render_month")] == [0, 0, 0]
+
+
+def test_a_shirt_redrawn_after_a_fault_uses_one_right(use):
+    use(Fal(*SHOTS), _report("", "closure"), _report("", ""))
+    assert _post("try-8", [TEE, OPEN]).json()["remaining"] == 59
+
+
+def _pair(monkeypatch, shirt, inner_sleeve="inside", tee=None, front=None, **drawn):
+    """How the check settles a T-shirt (first) under a shirt (second); also returns what Claude was told."""
+    told = []
+    row = {"front_photo": "full_opening", "front_drawn": "full_opening", "worn_open": True, "drawn_points": [], "problem": "none",
+           "broken": "none", "verdict": "ok", "note": ""}
+
+    async def fake(**kw):
+        if kw["tool"]["name"] == "read_shirt_front":
+            if front is None:
+                raise RuntimeError("no answer")
+            return {"between": "", "front": front}, {}
+        told.append(kw["content"][-1]["text"])
+        return {"sleeves": "normal", "inner_sleeve": inner_sleeve, "body": "none", "pieces": [
+            {**row, "n": 1, "front_photo": "closed", "front_drawn": "closed", "worn_open": False, **(tee or {})}, {**row, "n": 2, **drawn}]}, {}
+    monkeypatch.setattr(llm, "call_tool", fake)
+    image = _plain("#FFFFFF")
+    pieces = asyncio.run(llm.check_tryon([image] * 2, image, [TryOnPiece(**TEE), TryOnPiece(**shirt)], "tr"))["pieces"]
+    return *pieces, told[0]
+
+
+def test_the_check_follows_the_open_or_buttoned_choice(monkeypatch):
+    tee, shirt, told = _pair(monkeypatch, OPEN)
+    assert tee["broken"] == shirt["broken"] == "none" and "Garment 2 is meant to be worn open over garment 1" in told
+    _, shirt, _ = _pair(monkeypatch, OPEN, worn_open=False)
+    assert shirt["broken"] == "closure" and "hang open" in shirt["problem"] and shirt["note"] == "Önü açık olmalıydı, ilikli çizildi"
+    assert _pair(monkeypatch, OPEN, worn_open=False, front_drawn="hidden")[1]["broken"] == "none"  # a closed coat over it
+    _, shirt, told = _pair(monkeypatch, OVER)
+    assert shirt["broken"] == "closure" and shirt["note"] == "Önü açık bırakıldı" and "meant to be worn open" not in told
+    assert _pair(monkeypatch, OVER, worn_open=False)[1]["broken"] == "none"
+
+
+def test_the_shirt_front_is_asked_on_its_own_and_that_answer_counts(monkeypatch):
+    """The first real trial: asked for buttoned, drawn open, and the long comparison said worn_open=false, "ok"."""
+    assert _pair(monkeypatch, OVER, front="open", worn_open=False)[1]["broken"] == "closure"
+    assert _pair(monkeypatch, OVER, front="buttoned", worn_open=True)[1]["broken"] == "none"
+    assert _pair(monkeypatch, OPEN, front="buttoned", worn_open=True)[1]["broken"] == "closure"
+    assert _pair(monkeypatch, OPEN, front="hidden", worn_open=False)[1]["broken"] == "none"
+    # no clear answer: the comparison decides, as before
+    assert _pair(monkeypatch, OVER, front="unclear", worn_open=True)[1]["broken"] == "closure"
+
+
+def test_a_redraw_that_opens_the_shirt_does_not_replace_a_buttoned_one(monkeypatch):
+    fine = {"type": "x", "verdict": "ok", "broken": "none", "problem": "", "note": ""}
+    faults, shots = ["colour", "closure"], ["first", "second"]
+
+    async def draw(*a):
+        return shots.pop(0)
+
+    async def check(*a):
+        return {"pieces": [fine, {**fine, "verdict": "wrong", "broken": faults.pop(0), "problem": "p"}], "body": ""}
+    monkeypatch.setattr(tryon, "_draw", draw)
+    shot, _, drawn = asyncio.run(tryon.try_on([TryOnPiece(**TEE), TryOnPiece(**OVER)], "menswear", "tr", None, check))
+    assert (shot, drawn) == ("first", 2)
+
+
+def test_the_tshirt_under_an_open_shirt_is_checked_for_colour_and_logo(monkeypatch):
+    logo = {"broken": "wrong_logo", "verdict": "wrong", "problem": "another logo", "note": "Logo farklı"}
+    assert _pair(monkeypatch, OPEN, tee=logo)[0]["broken"] == "wrong_logo"
+    shade = {"broken": "colour", "verdict": "wrong", "problem": "blue", "note": "Mavi"}
+    assert _pair(monkeypatch, OPEN, tee=shade)[0]["broken"] == "colour"
+    assert {"wrong_logo", "colour"} <= tryon.SERIOUS
+
+
+def test_a_tshirt_sleeve_outside_the_shirt_is_a_serious_fault(monkeypatch):
+    for shirt, is_open in ((OPEN, True), (OVER, False)):
+        p = _pair(monkeypatch, shirt, inner_sleeve="outside", worn_open=is_open)[1]
+        assert (p["verdict"], p["broken"], p["note"]) == ("wrong", "sleeves", "İçteki parçanın kolu dışarıda çizildi")
+    assert "sleeves" in tryon.SERIOUS and "inner_sleeve" in llm.TRYON_CHECK_TOOL["input_schema"]["required"]
+    assert "are inside the sleeves of" in tryon._layering([TryOnPiece(**TEE), TryOnPiece(**OPEN)])
+    # no shirt over a T-shirt: the answer means nothing
+    assert _check(monkeypatch, SHOTS[0], COAT)["broken"] == "none"
+
+
+@pytest.mark.parametrize("gtype, slot, said", [
+    ("tshirt", "top", "short"), ("polo", "top", "short"), ("camp_shirt", "top", "short"), ("tank", "top", "none"),
+    ("waistcoat", "top", "none"), ("gilet", "outer", "none"), ("dress", "one_piece", "none"),
+    ("shirt", "top", "long"), ("knit", "top", "long"), ("coat", "outer", "long"), ("shirt_dress", "one_piece", "long")])
+def test_sleeves_are_as_long_as_the_garments_own(gtype, slot, said):
+    p = tryon.build_prompt([TryOnPiece(**{**TEE, "slot": slot, "type": gtype})], [[0]])
+    assert ("ending at the wrist" in p, "short sleeve ends above the elbow" in p, "gets no sleeves" in p) == (
+        said == "long", said == "short", said == "none")
+
+
+def test_the_outermost_garment_sets_the_sleeves():
+    def said(*pieces):
+        return tryon._layering([TryOnPiece(**p) for p in pieces])
+
+    assert "ending at the wrist" in said(TEE, COAT) and "above the elbow" not in said(TEE, COAT)
+    short_over_long = said({**TEE, "type": "longsleeve"}, {**OPEN, "type": "camp_shirt"})
+    assert "or the longer sleeve of the garment underneath" in short_over_long and "ending at the wrist" not in short_over_long
+
+
+def test_the_paid_trial_asks_only_for_looks_the_server_takes():
+    from evals.tryon_models import shirt_looks
+
+    read = {"photo": "x.jpg", "color_hex": "#FFFFFF"}
+    for tee, shirt, sweater in ((("top", "tshirt"), ("top", "linen_shirt"), ("outer", "cardigan")),
+                                (("top", "polo"), ("top", "blouse"), ("outer", "jacket"))):  # read wrong from the photo
+        looks = shirt_looks(*({**read, "slot": s, "type": t} for s, t in (tee, shirt, sweater)))
+        reqs = [TryOnRequest(pieces=[{**p, "id": str(n), "image_b64": PHOTO} for n, p in enumerate(look)]) for look in looks]
+        assert [[tryon_layer(p.slot, p.type) for p in r.pieces] for r in reqs] == [["base", "shirt"], ["base", "shirt"], ["base", "shirt", "mid"]]
+        assert [any(p.worn_open for p in r.pieces) for r in reqs] == [True, False, False]
+
+
 def test_a_long_note_is_cut_between_words():
     assert llm._short("bordo manşet eklenmiş", 15) == "bordo manşet…" and llm._short("kısa", 15) == "kısa"
 
@@ -361,3 +543,73 @@ def test_no_image_data_in_logs(use, caplog):
     with caplog.at_level(logging.DEBUG, logger="sensea.tryon"):
         use(Fal(SHOTS[0], 500), _report("colour", "", ""))()
     assert PHOTO[:40] not in caplog.text and "base64" not in caplog.text
+
+
+# ---- the first drawing is shown at once, its correction follows ----------------------
+def _early(use, reports, second=SHOTS[1], ask=True, other=False):
+    """Asks for a try-on as a signed-in Plus user while the second drawing is held back; returns (first answer, was the
+    correction still being drawn then, the corrected answer, try-ons left, drawings made)."""
+    async def go():
+        gate = asyncio.Event()
+        fal = Fal(SHOTS[0], second)
+
+        async def slow(request):
+            if fal.bodies:
+                await gate.wait()
+            return fal(request)
+        use(fal, *reports)
+        tryon._client = lambda: httpx.AsyncClient(transport=httpx.MockTransport(slow))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
+            async def signed():
+                r = await c.post("/v1/auth/register", json={"consent": True, "email": f"{uuid.uuid4().hex}@sensea.app", "password": "correct horse"})
+                return {"Authorization": f"Bearer {r.json()['token']}", "X-Dev-Tier": "plus"}
+            me = await signed()
+            asked = asyncio.create_task(c.post("/v1/wardrobe/tryon", headers=me, json={
+                "pieces": [TOP, JEANS, SHOES], "fit": "menswear", **({"early": True} if ask else {})}))
+            await asyncio.wait({asked}, timeout=0.5)
+            waiting = not asked.done()
+            if waiting:
+                gate.set()
+            first = await asked
+            drawings = len(fal.bodies)
+            gate.set()
+            key = first.json().get("fixing") if first.status_code == 200 else None
+            fixed = key and await c.post("/v1/wardrobe/tryon/fixed", headers=await signed() if other else me, json={"fixing": key})
+            left = (await c.get("/v1/me", headers=me)).json()["tryons_left"]
+            return first, waiting, fixed, left, drawings
+    return asyncio.run(go())
+
+
+@pytest.fixture(autouse=True)
+def _real_client(monkeypatch):
+    monkeypatch.setattr(tryon, "_client", tryon._client)  # put back after a test that swaps it by hand
+
+
+def test_a_faulty_first_drawing_is_shown_at_once_and_its_correction_follows_for_one_right(use):
+    first, waited, fixed, left, _ = _early(use, [_report("colour", "", ""), OK])
+    assert not waited and first.json()["image"] == SHOTS[0] and first.json()["pieces"][0]["verdict"] == "wrong"
+    assert fixed.json()["image"] == SHOTS[1] and fixed.json()["pieces"][0]["verdict"] == "ok" and not fixed.json()["fixing"]
+    assert left == first.json()["remaining"] == fixed.json()["remaining"] == 59
+
+
+def test_the_first_drawing_stays_when_its_correction_fails(use):
+    _, _, fixed, left, _ = _early(use, [_report("colour", "", "")], second=500)
+    assert fixed.json()["image"] == SHOTS[0] and left == 59
+
+
+def test_a_good_drawing_and_an_older_app_get_one_answer(use):
+    first, _, fixed, _, drawings = _early(use, [OK])
+    assert first.json()["fixing"] is None and fixed is None and drawings == 1
+    first, waited, _, _, _ = _early(use, [_report("colour", "", ""), OK], ask=False)
+    assert waited and first.json()["image"] == SHOTS[1] and first.json()["fixing"] is None
+
+
+def test_a_broken_body_is_never_shown_first(use):
+    first, waited, _, _, _ = _early(use, [_report("", "", "", body="three arms"), OK])
+    assert waited and first.json()["image"] == SHOTS[1]
+    first, _, _, left, _ = _early(use, [_report("", "", "", body="three arms")] * 2)
+    assert first.status_code == 502 and left == 60
+
+
+def test_a_correction_is_only_for_the_account_that_asked(use):
+    assert _early(use, [_report("colour", "", ""), OK], other=True)[2].status_code == 404

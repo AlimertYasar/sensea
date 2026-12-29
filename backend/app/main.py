@@ -35,7 +35,7 @@ from .wardrobe_first import owned_item
 from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
                       CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse,
-                      TryOnRequest, TryOnResponse, TryOnVerdict)
+                      TryOnFixedRequest, TryOnRequest, TryOnResponse, TryOnVerdict)
 
 log = logging.getLogger("sensea")
 logging.basicConfig(level=logging.INFO)
@@ -772,26 +772,78 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
             raise HTTPException(status_code=429, detail=code)
         taken.append(kind)
     await u.log(user, "render", ip)
-    drawn = 0
-    try:
-        if images.render_enabled():
-            ai = llm_enabled()
-            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, describe_tryon if ai else None,
-                                                            check_tryon if ai else None)
-        else:
-            image, verdicts = images.demo_piece("try-on", req.pieces[0].color_hex), [TryOnVerdict(id=p.id) for p in req.pieces]
-    except Exception as exc:
-        log.warning("try-on failed: %s", type(exc).__name__)
-        image, verdicts = None, []
-    try:
-        await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > 1 else "tryon_done", tier)
-    except Exception:
-        pass
-    if image is None:
-        await back(k for k in taken if k != "tryon_day")
+    first: asyncio.Future = asyncio.get_running_loop().create_future()
+
+    def early(image, verdicts):
+        if not first.done():
+            first.set_result((image, verdicts))
+
+    async def draw() -> TryOnResponse | None:
+        """The whole job, counting included: it goes on after the first drawing was sent."""
+        drawn = 0
+        try:
+            if images.render_enabled():
+                ai = llm_enabled()
+                image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, describe_tryon if ai else None,
+                                                            check_tryon if ai else None, early if req.early else None)
+            else:
+                image, verdicts = images.demo_piece("try-on", req.pieces[0].color_hex), [TryOnVerdict(id=p.id) for p in req.pieces]
+        except Exception as exc:
+            log.warning("try-on failed: %s", type(exc).__name__)
+            image, verdicts = None, []
+        try:
+            await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > 1 else "tryon_done", tier)
+        except Exception:
+            pass
+        if image is None and not first.done():  # a drawing the user already has is never given back
+            await back(k for k in taken if k != "tryon_day")
+        return image and await answer(image, verdicts)
+
+    async def answer(image, verdicts, fixing=None) -> TryOnResponse:
+        return TryOnResponse(image=image, provider="fal" if images.FAL_KEY else images.provider(), pieces=verdicts,
+                             remaining=await _tryons_left(user, tier), fixing=fixing)
+
+    job = asyncio.create_task(draw())
+    _drawing.add(job)  # asyncio itself keeps only a weak reference
+    job.add_done_callback(_drawing.discard)
+    await asyncio.wait({job, first}, return_when=asyncio.FIRST_COMPLETED)
+    if first.done() and not job.done():
+        key = secrets.token_urlsafe(24)
+        _keep_fix(key, user, job)
+        return await answer(*first.result(), fixing=key)
+    done = await job
+    if done is None:
         raise HTTPException(status_code=502, detail="TRYON_FAILED")
-    return TryOnResponse(image=image, provider="fal" if images.FAL_KEY else images.provider(), pieces=verdicts,
-                         remaining=await _tryons_left(user, tier))
+    return done
+
+
+# Corrections being drawn after their first drawing was sent. In memory, like KeepResults: one server only
+_drawing: set[asyncio.Task] = set()
+_fixes: dict[str, tuple[str, float, asyncio.Task]] = {}
+FIX_KEEP_S, FIX_KEEP_N = 600, 60
+
+
+def _keep_fix(key: str, user: str, job: asyncio.Task) -> None:
+    now = time.monotonic()
+    done = [k for k, (_, at, task) in _fixes.items() if task.done()]  # oldest first
+    for k in done:
+        if now - _fixes[k][1] > FIX_KEEP_S or len(_fixes) >= FIX_KEEP_N:
+            del _fixes[k]
+    _fixes[key] = (user, now, job)
+
+
+@app.post("/v1/wardrobe/tryon/fixed", response_model=TryOnResponse)
+async def tryon_fixed(req: TryOnFixedRequest, request: Request, x_sensea_key: str | None = Header(default=None)):
+    """Waits for the corrected drawing and returns it (or the first one, when that is still the better of the two).
+    Uses no right: the first request paid for both."""
+    who = await _signed_in(request, x_sensea_key, background=True)
+    user, _, job = _fixes.get(req.fixing, (None, 0, None))
+    if user != f"u:{who['id']}":
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    done = await asyncio.shield(job)
+    if done is None:
+        raise HTTPException(status_code=502, detail="TRYON_FAILED")
+    return done
 
 
 EVENTS = {
