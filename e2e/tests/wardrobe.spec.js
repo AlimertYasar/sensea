@@ -423,6 +423,9 @@ test.describe('model üzerinde dene', () => {
       const [cap, label] = [await front(name).boundingBox(), await text(page, name).boundingBox()];
       expect(label.width, `"${name}" is readable whole`).toBeGreaterThan(20);
       expect(cap.width).toBeGreaterThan(label.width);
+      const [card, dress] = [await page.getByRole('checkbox', { name: 'Beyaz tişört', exact: true }).boundingBox(), await btn(page, 'Giydir').boundingBox()];
+      expect(cap.y, 'below the pieces, covering none').toBeGreaterThanOrEqual(card.y + card.height);
+      expect(cap.y + cap.height, 'right above the button').toBeLessThanOrEqual(dress.y);
     }
     await btn(page, 'Giydir').click();
     await expect(btn(page, 'Kombinlerime kaydet')).toBeVisible();
