@@ -91,6 +91,13 @@ test('yardım: sorular açılır, iletişim adresi görünür', async ({ page })
   await expect(text(page, 'help@example.com')).toBeVisible();
 });
 
+test('gizlilik: veri başvurusu ve destek adresleri ayrı görünür', async ({ page }) => {
+  await seed(page, { user: await register() });
+  await open(page, '/privacy');
+  await expect(text(page, 'kvkk@sensea.style')).toBeVisible();
+  await expect(text(page, 'help@example.com')).toBeVisible();
+});
+
 test('KVKK onayı olmayan eski hesaptan onay istenir', async ({ page }) => {
   const u = await register();
   sql('UPDATE users SET consent_at = NULL WHERE id = ?', u.id);

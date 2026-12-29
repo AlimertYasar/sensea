@@ -13,6 +13,8 @@ Kategori: Yaşam Tarzı / Lifestyle. İçerik derecelendirmesi: uygulamada **her
 - App Store (yaş derecelendirmesi): "User-Generated Content" → **Yes**; "Messaging and Chat" → No; "Advertising" → No; olgun içerik soruları → None. Çıkan yaşı olduğu gibi bırak, en az 13+ seç.
 - App Store 1.2 ve Play kullanıcı içeriği kuralları için: yayından önce otomatik kontrol, "Bildir", "Kullanıcıyı engelle", 3 bildirimde otomatik gizleme, admin panelinden kaldırma/men, Kullanım Koşulları'nda "Keşfet kuralları", Yardım ekranında iletişim adresi.
 
+Mağaza formlarındaki iletişim alanları: web sitesi (Play "Web sitesi", App Store "Marketing URL") https://sensea.style, destek e-postası destek@sensea.style. Gizlilik politikası adresi https://sensea-api.onrender.com/privacy olarak kalır.
+
 ---
 
 ## Türkçe
@@ -61,6 +63,7 @@ Günlüğün ve gardırobun hesabında saklanır, tüm cihazlarında görünür.
 
 Sensea bir stil uygulamasıdır. Öneriler yapay zekayla üretilir ve tavsiye niteliğindedir; tıbbi ya da psikolojik destek yerine geçmez.
 
+Web sitesi: https://sensea.style
 Kullanım Koşulları: https://sensea-api.onrender.com/terms
 Gizlilik Politikası: https://sensea-api.onrender.com/privacy
 
@@ -123,6 +126,7 @@ Your journal and wardrobe are kept with your account and appear on all your devi
 
 Sensea is a style app. Suggestions are made by AI and are for guidance only; it is not a substitute for medical or psychological support.
 
+Website: https://sensea.style
 Terms of Use: https://sensea-api.onrender.com/terms
 Privacy Policy: https://sensea-api.onrender.com/privacy
 

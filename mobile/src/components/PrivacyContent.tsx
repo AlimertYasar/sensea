@@ -5,13 +5,15 @@ import { useLocale } from '@/lib/i18n';
 import { S, useColors } from '@/lib/theme';
 
 const CONTACT = process.env.EXPO_PUBLIC_CONTACT_EMAIL;
+const DATA_CONTACT = 'kvkk@sensea.style'; // personal data requests; same as DATA_EMAIL in the API's main.py
 
 const CONTENT = {
   tr: {
     title: 'Gizlilik',
     close: 'Kapat',
     contact: 'İletişim',
-    contactBody: 'Soruların ve veri talebin için: ',
+    dataContact: 'Kişisel veri başvuruları: ',
+    support: 'Genel destek: ',
     blocks: [
       ['Hesabın', 'Sensea’yı kullanmak için hesap oluşturursun. Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin geri çevrilemez bir özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur; şifrenin kendisi hiçbir zaman saklanmaz. Google veya Apple ile girişte bu şirketler yalnızca adını ve e-postanı paylaşır.'],
       ['Senkron ve yedek', 'Duygu günlüğün (yazdıkların ve önerilen kombinler dahil), gardırop parçaların ve bu parçaların küçük fotoğrafları ile tercihlerin, tüm cihazlarında görünsün ve kaybolmasın diye hesabınla birlikte Cloudflare D1 veritabanında saklanır. Oluşturulan gerçekçi görseller (Keşfet’te kendin paylaşmadıkça) ve hatırlatma ayarları yalnızca telefonunda kalır.'],
@@ -34,7 +36,8 @@ const CONTENT = {
     title: 'Privacy',
     close: 'Close',
     contact: 'Contact',
-    contactBody: 'For questions and data requests: ',
+    dataContact: 'Personal data requests: ',
+    support: 'General support: ',
     blocks: [
       ['Your account', 'You create an account to use Sensea. It holds your email address, your name, (if you signed up with email) an irreversible hash of your password, and, if you signed in with Google or Apple, that account’s ID; your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email.'],
       ['Sync and backup', 'Your mood journal (including what you wrote and the suggested outfits), your wardrobe pieces with small copies of their photos, and your preferences are stored with your account in a Cloudflare D1 database, so they appear on all your devices and aren’t lost. Generated realistic images (unless you share one in Discover yourself) and reminder settings stay on your phone only.'],
@@ -55,6 +58,23 @@ const CONTENT = {
   },
 };
 
+function MailLine({ label, address }: { label: string; address: string }) {
+  const C = useColors();
+  return (
+    <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
+      {label}
+      <Txt
+        v="body"
+        color={C.brandSoft}
+        accessibilityRole="link"
+        onPress={() => Linking.openURL(`mailto:${address}`)}
+        style={{ textDecorationLine: 'underline' }}>
+        {address}
+      </Txt>
+    </Txt>
+  );
+}
+
 export function PrivacyContent({ onClose }: { onClose: () => void }) {
   const C = useColors();
   const c = CONTENT[useLocale()];
@@ -74,22 +94,11 @@ export function PrivacyContent({ onClose }: { onClose: () => void }) {
           </Txt>
         </View>
       ))}
-      {!!CONTACT && (
-        <View style={{ marginTop: S.xl }}>
-          <Txt v="h3">{c.contact}</Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
-            {c.contactBody}
-            <Txt
-              v="body"
-              color={C.brandSoft}
-              accessibilityRole="link"
-              onPress={() => Linking.openURL(`mailto:${CONTACT}`)}
-              style={{ textDecorationLine: 'underline' }}>
-              {CONTACT}
-            </Txt>
-          </Txt>
-        </View>
-      )}
+      <View style={{ marginTop: S.xl }}>
+        <Txt v="h3">{c.contact}</Txt>
+        <MailLine label={c.dataContact} address={DATA_CONTACT} />
+        {!!CONTACT && <MailLine label={c.support} address={CONTACT} />}
+      </View>
     </Screen>
   );
 }

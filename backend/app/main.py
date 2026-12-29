@@ -1234,12 +1234,20 @@ async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = H
 
 PUBLIC_API_URL = os.getenv("SENSEA_API_URL", "https://sensea-api.onrender.com").rstrip("/")
 
+# Personal data requests (KVKK) have their own address; everything else goes to SENSEA_CONTACT_EMAIL.
+DATA_EMAIL = "kvkk@sensea.style"  # same as in the app's PrivacyContent.tsx
+
+
+def _with_addresses(html: str) -> str:
+    return html.replace("DATA_EMAIL", DATA_EMAIL).replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+
+
 KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sensea KVKK Aydınlatma Metni</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#141414;background:#F5F2ED}h1{font-size:28px}h2{font-size:18px;margin-top:28px}li{margin:4px 0}</style></head><body>
 <h1>KVKK Aydınlatma Metni</h1>
 <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") madde 10 uyarınca, Sensea uygulamasını kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
-<h2>1. Veri sorumlusu</h2><p>Sensea, Alimert Yaşar tarafından geliştirilen bir uygulamadır. Veri sorumlusu Alimert Yaşar'dır. İletişim: CONTACT_EMAIL</p>
+<h2>1. Veri sorumlusu</h2><p>Sensea, Alimert Yaşar tarafından geliştirilen bir uygulamadır. Veri sorumlusu Alimert Yaşar'dır. Kişisel veri başvuruları: DATA_EMAIL. Genel destek: CONTACT_EMAIL.</p>
 <h2>2. İşlenen veriler</h2><ul>
 <li><b>Kimlik ve iletişim:</b> adın, e-posta adresin, Google/Apple ile girdiysen o hesabın kimlik numarası.</li>
 <li><b>Hesap güvenliği:</b> şifrenin geri çevrilemez özeti, oturum anahtarının özeti, şifre sıfırlama kodları.</li>
@@ -1274,7 +1282,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 </ul><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. Açık rızanı uygulamada kayıt olurken verirsin; rıza vermeden hesap oluşturulamaz, çünkü hizmet bu sağlayıcılar olmadan sunulamaz. Rızanı istediğin zaman hesabını silerek geri alabilirsin.</p>
 <h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, güvenlik kayıtları ve paylaşılan kombinler 30 gün sonra kendiliğinden silinir. Yapay zeka içeriği bildirimleri 90 gün sonra silinir. Keşfet'te paylaştığın kombin, sen kaldırana ya da hesabını silene kadar yayında kalır; kaldırdığında kayıt ve görselleri sunucularımızdan silinir. Kurallara aykırı bulunup kaldırılan paylaşımın görselleri silinir, kısa kaydı aynı içeriğin yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur. Başka kullanıcıların kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz.</p>
 <h2>7. Hakların (KVKK m.11)</h2><p>Verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğradıysan zararın giderilmesini talep etme hakların vardır.</p>
-<p>Başvurularını hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Hesabını ve tüm verilerini uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
+<p>Başvurularını hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Hesabını ve tüm verilerini uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
 <p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>
 </body></html>"""
 
@@ -1300,9 +1308,9 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Abonelikler ve ek paketler</h2><p>Ödemeler (abonelikler ve Premium Plus'taki tek seferlik ek ürün fotoğrafı paketleri) Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu ve paket satın alımlarını doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
 <h2>Kullanım istatistikleri ve hata raporları</h2><p>Uygulamanın nasıl kullanıldığını anlamak için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayılar olarak kaydedilir; kimlik, metin veya içerik kaydedilmez. Uygulama çökerse, teknik hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry'e gönderilir; yazdığın metinler ve fotoğraflar bu rapora eklenmez.</p>
 <h2>Konum</h2><p>Hava durumu özelliği açıksa yaklaşık konumun yalnızca cihazından Open-Meteo'ya hava durumu sorgusu için kullanılır; sunucumuza gönderilmez.</p>
-<h2>Silme</h2><p>Uygulamadaki Profil &gt; Hesabı sil ile hesabını ve hesabında saklanan tüm verileri anında ve kalıcı olarak silebilirsin. Ayrıca aşağıdaki adrese yazarak da silme talep edebilirsin. Kullanım sayaçları en geç iki ay sonra kendiliğinden silinir.</p>
+<h2>Silme</h2><p>Uygulamadaki Profil &gt; Hesabı sil ile hesabını ve hesabında saklanan tüm verileri anında ve kalıcı olarak silebilirsin. Ayrıca DATA_EMAIL adresine yazarak da silme talep edebilirsin. Kullanım sayaçları en geç iki ay sonra kendiliğinden silinir.</p>
 <h2>Çocuklar</h2><p>Sensea 13 yaş altı çocuklara yönelik değildir.</p>
-<h2>İletişim</h2><p>CONTACT_EMAIL</p>
+<h2>İletişim</h2><p>Kişisel veri başvuruları: DATA_EMAIL<br>Genel destek: CONTACT_EMAIL</p>
 <hr><h1>Privacy Policy (English)</h1>
 <p>You create an account to use Sensea.</p>
 <h2>Account</h2><p>Your account holds your email address, your name, (if you signed up with email) an irreversible scrypt hash of your password, and, if you signed in with Google or Apple, that account's ID. Your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email address with us. Your session uses a random key stored on your device; the server keeps only a hash of it. Password reset codes are emailed to you through Resend.</p>
@@ -1320,9 +1328,9 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <h2>Subscriptions and extra packs</h2><p>Payments (subscriptions and the one-time extra product photo packs on Premium Plus) are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and pack purchases and receives only your account's random ID and purchase information.</p>
 <h2>Usage statistics and crash reports</h2><p>To understand how the app is used, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.</p>
 <h2>Location</h2><p>If weather is on, your approximate location is used on your device only to request the weather from Open-Meteo; it is never sent to our server.</p>
-<h2>Deletion</h2><p>Profile &gt; Delete account in the app deletes your account and everything stored in it, immediately and permanently. You can also request deletion by writing to the address below. Usage counters are deleted automatically after at most two months.</p>
+<h2>Deletion</h2><p>Profile &gt; Delete account in the app deletes your account and everything stored in it, immediately and permanently. You can also request deletion by writing to DATA_EMAIL. Usage counters are deleted automatically after at most two months.</p>
 <h2>Children</h2><p>Sensea is not directed at children under 13.</p>
-<h2>Contact</h2><p>CONTACT_EMAIL</p>
+<h2>Contact</h2><p>Personal data requests: DATA_EMAIL<br>General support: CONTACT_EMAIL</p>
 </body></html>"""
 
 
@@ -1336,7 +1344,7 @@ async def give_consent(request: Request, x_sensea_key: str | None = Header(defau
 
 @app.get("/kvkk", response_class=HTMLResponse)
 def kvkk():
-    return KVKK_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+    return _with_addresses(KVKK_HTML)
 
 
 # ================================================================ ask friends (shared outfits)
@@ -1499,12 +1507,12 @@ DELETE_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 
 @app.get("/account-deletion", response_class=HTMLResponse)
 def account_deletion():
-    return DELETE_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+    return _with_addresses(DELETE_HTML)
 
 
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
-    return PRIVACY_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+    return _with_addresses(PRIVACY_HTML)
 
 
 TERMS_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1582,7 +1590,7 @@ TERMS_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 
 @app.get("/terms", response_class=HTMLResponse)
 def terms():
-    return TERMS_HTML.replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+    return _with_addresses(TERMS_HTML)
 
 
 # ================================================================ Discover (its own module; it uses the helpers above)
