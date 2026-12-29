@@ -16,6 +16,9 @@ the shirt (Dec 2026), so the front of every top is read from its photo, and a T-
 described, not shown to the model. The same goes for a jacket with four sleeves (each arm in one, an empty one beside it).
 A shirt with nothing under it is worn buttoned: the model left it open over
 its own tank top. Colours follow the wardrobe's measured colour, not the photo's light: a brown jacket came out olive.
+A shirt can also go over a T-shirt, open or
+buttoned as the user says (`worn_open`); buttoned, it hides the T-shirt like a pullover does. With a sweater, cardigan or
+waistcoat on it is always buttoned, so no more than three tops ever need a photo.
 Smaller differences are told to the user piece by piece instead. Image data is never logged.
 """
 
@@ -34,7 +37,7 @@ from PIL import Image, ImageOps
 from . import images
 from .catalog import family
 from .color_science import name_for
-from .schemas import SHIRTS, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
+from .schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
 log = logging.getLogger("sensea.tryon")
 
@@ -45,7 +48,7 @@ PHOTOS = 3  # reference photos for the pieces; the fourth is the model
 SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves"}
 HIDEABLE = family({"tshirt", "longsleeve", "tank"})  # no collar: a closed top leaves only the neckline to see
 CLOSED = family({"knit", "hoodie"}) - {"half_zip", "zip_hoodie"}  # pulled over the head
-UPPER = ["base", "one_piece", "mid", "outer"]  # inner to outer
+UPPER = ["base", "shirt", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
 ASSETS = Path(__file__).parent / "assets" / "tryon"
 
@@ -99,10 +102,11 @@ def _front(p: TryOnPiece, n: int, fronts: list[str] | None) -> str:
 
 
 def _hidden(pieces: list[TryOnPiece], fronts: list[str] | None) -> set[int]:
-    """T-shirts (by index) that a pullover or half-zip covers."""
+    """T-shirts (by index) that a pullover, a half-zip or a buttoned shirt covers."""
+    buttoned = any(tryon_layer(p.slot, p.type) == "shirt" and not p.worn_open for p in pieces)
     closed = any(tryon_layer(p.slot, p.type) == "mid" and _front(p, n, fronts) in ("closed", "half_zip")
                  for n, p in enumerate(pieces))
-    return {n for n, p in enumerate(pieces) if closed and p.type in HIDEABLE}
+    return {n for n, p in enumerate(pieces) if (closed and p.type in HIDEABLE) or (buttoned and p.type in UNDER_SHIRT)}
 
 
 def _groups(pieces: list[TryOnPiece], hidden: set[int] = frozenset()) -> list[list[int]]:
@@ -144,20 +148,28 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
             out.append(f"The {_name(p)} is a pullover: its front is one closed, unbroken piece of fabric from chest to hem"
                        + (", with only a short zip at the neck" if front == "half_zip" else ", with no zip or buttons")
                        + ". Never draw it as an open or zip-up jacket.")
-    if upper and upper[0][1].type in SHIRTS:
-        # nothing was chosen to go under it: left open, it shows the model's own tank top. Shirts only: a wrap dress, a
-        # V-neck or an off-shoulder top is open by design and must not be closed up
-        out.append(f"The {_name(upper[0][1])} is worn done up: every button, zip or snap it has is fastened from the chest "
+    for _, p in upper:
+        # left open, a shirt with nothing under it shows the model's own tank top. Shirts only: a wrap dress, a V-neck or an
+        # off-shoulder top is open by design and must not be closed up
+        if p.type not in SHIRTS or p.worn_open:
+            continue
+        out.append(f"The {_name(p)} is worn done up: every button, zip or snap it has is fastened from the chest "
                    "down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges "
                    "meet, and no grey tank top or bare chest shows between them.")
     for (a, under), (b, over) in zip(upper, upper[1:]):
         if a in hidden:
             out.append(f"The {_name(under)} is under the {_name(over)}: at most a thin edge of its neckline shows, no print.")
+        elif over.worn_open:
+            out.append(f"The {_name(over)} is worn open over the {_name(under)}, like a light jacket: every button is undone and "
+                       "its two front edges hang apart from collar to hem. Between them the "
+                       f"{_name(under)} is visible from neckline to hem, with its own colour and print.")
         elif _front(over, b, fronts) in ("closed", "half_zip"):
             out.append(f"The {_name(over)} is worn over the {_name(under)}, of which only the collar, cuffs or hem show.")
         else:
             out.append(f"The {_name(over)} is worn over the {_name(under)}, which shows only where it naturally would "
                        "(collar, open front, hem).")
+        if tryon_layer(over.slot, over.type) == "shirt":
+            out.append(f"The sleeves of the {_name(under)} are inside the sleeves of the {_name(over)}, never on top of them.")
     if upper:
         out.append("Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, "
                    "each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing "

@@ -846,11 +846,16 @@ TRYON_CHECK_TOOL = {
             "sleeves": {"type": "string", "enum": ["normal", "doubled"], "description": "Follow each arm of the generated "
                         "model from shoulder to hand. doubled = two sleeves of the same garment on one side, or an empty "
                         "sleeve hanging beside an arm; a cuff of the layer below peeking out is normal"},
+            "inner_sleeve": {"type": "string", "enum": ["inside", "outside", "none"], "description": "Only when a shirt is worn "
+                             "over a T-shirt or another thin top. outside = on at least one arm the sleeve of the top "
+                             "underneath lies over the shirt's sleeve, or sits on the outside of its shoulder. inside = it is "
+                             "under the shirt's sleeve or not visible; a longer sleeve coming out below the end of a "
+                             "short-sleeved shirt is inside too. none = no shirt over another top"},
             "body": {"type": "string", "description": "English, max 120 chars: a clearly broken body (extra or missing "
                                                       "limbs), more than one person, head or feet cut off, or 'none'. Never "
                                                       "about clothes"},
         },
-        "required": ["sleeves", "pieces", "body"],
+        "required": ["sleeves", "inner_sleeve", "pieces", "body"],
     },
 }
 
@@ -887,7 +892,7 @@ def _opened(p: dict) -> bool:
 
 
 def _outermost(pieces) -> int | None:
-    order = ["base", "one_piece", "mid", "outer"]
+    order = ["base", "shirt", "one_piece", "mid", "outer"]
     upper = [(order.index(x), n) for n, p in enumerate(pieces) if (x := tryon_layer(p.slot, p.type)) in order]
     return max(upper)[1] if upper else None
 
@@ -921,6 +926,9 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
     cuts = [images.cut_words(p.slot, p.cut) for p in pieces]
     names = "; ".join(f"{n}) {p.type.replace('_', ' ')}" + (f" (its owner says the fit is {cut})" if cut else "")
                       for n, (p, cut) in enumerate(zip(pieces, cuts), 1))
+    layers = [tryon_layer(p.slot, p.type) for p in pieces]
+    over = "shirt" in layers and "base" in layers  # a shirt on top of a T-shirt
+    is_open = next((n for n, p in enumerate(pieces, 1) if p.worn_open), None)
     text = (
         f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
@@ -932,6 +940,9 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         "wrong_logo = another brand's logo, or one that belongs to another garment: always wrong; "
         "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
+        + (f"Garment {is_open} is meant to be worn open over garment {layers.index('base') + 1}: that is not a fault. Compare the "
+           "colour, print and logo of the one underneath as far as it shows between the front edges; what the open shirt "
+           "covers is not missing.\n" if is_open else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
     content = [*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}]
@@ -960,6 +971,16 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
             verdict, broken = "wrong", "sleeves"
             problem = "it had extra empty sleeves beside the arms; draw one sleeve per arm, two in all"
             note = "Kolları çift çizildi" if tr else "Drawn with extra sleeves"
+        elif over and layers[n - 1] == "shirt" and r.get("inner_sleeve") == "outside":
+            verdict, broken = "wrong", "sleeves"
+            problem = "the sleeve of the top underneath was drawn over the shirt's sleeve; it must be inside it"
+            note = "İçteki parçanın kolu dışarıda çizildi" if tr else "The sleeve underneath was drawn on the outside"
+        elif n == is_open:
+            # hidden: a closed coat may cover the front
+            if p.get("worn_open") is False and p.get("front_drawn") != "hidden":
+                verdict, broken = "wrong", "closure"
+                problem = "the shirt was drawn buttoned up; it must hang open over the top underneath"
+                note = "Önü açık olmalıydı, ilikli çizildi" if tr else "Should be open, was drawn buttoned"
         elif _opened(p):
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
