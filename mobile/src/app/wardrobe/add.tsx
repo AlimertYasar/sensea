@@ -50,6 +50,7 @@ export default function AddPiece() {
   const [cutFailed, setCutFailed] = useState(false);
   const [cutting, setCutting] = useState(false);
   const [batch, setBatch] = useState<string[] | null>(null);
+  const [fetching, setFetching] = useState(false); // the gallery is open, or still handing over the chosen photos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unread, setUnread] = useState(false); // the photo couldn't be read (busy, offline): nothing is known about the piece yet
@@ -114,11 +115,16 @@ export default function AddPiece() {
   // One photo opens the form below; several go one after another on the batch screen. No cropping in either.
   const pickPhotos = async () => {
     setError(null);
+    // The gallery closes at once, but iOS answers only when every photo is there: ones kept in iCloud are downloaded first.
+    // The waiting text is already behind the gallery, so it is what shows when the gallery closes.
+    setFetching(true);
     const res = await ImagePicker.launchImageLibraryAsync({
       // the files are copied as they are: re-encoding opens every photo at full size (see wardrobePhoto)
       quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
       mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
-    });
+    }).catch(() => null);
+    setFetching(false);
+    if (!res) return setError(t.photosNotFetched);
     if (res.canceled || !res.assets?.length) return;
     if (res.assets.length > 1) setBatch(res.assets.map((a) => a.uri));
     else await addOne(res.assets[0].uri);
@@ -422,13 +428,23 @@ export default function AddPiece() {
         <IconButton icon="x" label={t.close} onPress={leave} />
       </View>
 
-      {!shownPhoto ? (
+      {!shownPhoto && (fetching || busy) ? (
+        <View style={styles.fetching} accessibilityLiveRegion="polite" testID="photos-fetching">
+          <ActivityIndicator color={C.text} />
+          <Txt v="h3" style={{ textAlign: 'center' }}>
+            {t.photosFetching}
+          </Txt>
+          <Txt v="small" color={C.muted} style={{ textAlign: 'center' }}>
+            {t.photosFetchingHint}
+          </Txt>
+        </View>
+      ) : !shownPhoto ? (
         <View style={{ gap: S.md, marginTop: S.xl }}>
           <Txt v="body" color={C.textDim}>
             {t.wardrobeHint}
           </Txt>
           {Platform.OS !== 'web' && <Button label={t.takePhoto} icon="camera" onPress={() => void takePhoto()} />}
-          <Button label={t.fromLibrary} icon="image" kind="ghost" onPress={() => void pickPhotos()} loading={busy} testID="pick-photos" />
+          <Button label={t.fromLibrary} icon="image" kind="ghost" onPress={() => void pickPhotos()} testID="pick-photos" />
           <Txt v="small" color={C.muted}>
             {fmt(t.batchPickHint, { n: BATCH_MAX })}
           </Txt>
@@ -722,6 +738,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   compareTile: { aspectRatio: 0.8, borderRadius: R.board - 6, overflow: 'hidden', backgroundColor: C.board },
   compareAfter: { backgroundColor: '#FFFFFF' },
   packRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
+  fetching: { marginTop: S.xl * 2, alignItems: 'center', gap: S.md, paddingHorizontal: S.lg },
   notice: { marginTop: S.md, flexDirection: 'row', alignItems: 'flex-start', gap: S.md },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
   toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
