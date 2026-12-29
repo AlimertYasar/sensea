@@ -14,8 +14,9 @@ broken body) is redrawn once by the
 stronger one. A pullover drawn as an open jacket is one too: with a T-shirt under it the model liked to open it up to show
 the shirt (Dec 2026), so the front of every top is read from its photo, and a T-shirt that a closed top hides is only
 described, not shown to the model. The same goes for a jacket with four sleeves (each arm in one, an empty one beside it).
-Colours follow the wardrobe's measured colour, not the photo's light: a brown jacket came out olive. Smaller differences are
-told to the user piece by piece instead. Image data is never logged.
+A shirt with nothing under it is worn buttoned: the model left it open over
+its own tank top. Colours follow the wardrobe's measured colour, not the photo's light: a brown jacket came out olive.
+Smaller differences are told to the user piece by piece instead. Image data is never logged.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from PIL import Image, ImageOps
 from . import images
 from .catalog import family
 from .color_science import name_for
-from .schemas import TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
+from .schemas import SHIRTS, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
 log = logging.getLogger("sensea.tryon")
 
@@ -143,6 +144,12 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
             out.append(f"The {_name(p)} is a pullover: its front is one closed, unbroken piece of fabric from chest to hem"
                        + (", with only a short zip at the neck" if front == "half_zip" else ", with no zip or buttons")
                        + ". Never draw it as an open or zip-up jacket.")
+    if upper and upper[0][1].type in SHIRTS:
+        # nothing was chosen to go under it: left open, it shows the model's own tank top. Shirts only: a wrap dress, a
+        # V-neck or an off-shoulder top is open by design and must not be closed up
+        out.append(f"The {_name(upper[0][1])} is worn done up: every button, zip or snap it has is fastened from the chest "
+                   "down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges "
+                   "meet, and no grey tank top or bare chest shows between them.")
     for (a, under), (b, over) in zip(upper, upper[1:]):
         if a in hidden:
             out.append(f"The {_name(under)} is under the {_name(over)}: at most a thin edge of its neckline shows, no print.")

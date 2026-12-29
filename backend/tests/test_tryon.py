@@ -178,6 +178,51 @@ def test_another_hue_is_a_fault_even_when_claude_lets_it_through(monkeypatch, wa
     assert _check(monkeypatch, _plain(drawn), {**COAT, "color_hex": wanted})["broken"] == "none"  # patterned: no points
 
 
+SHIRT = {**TEE, "type": "shirt", "color_hex": "#1F2A44"}
+
+
+def test_a_shirt_with_nothing_under_it_is_buttoned_up():
+    def prompt(*pieces, fronts):
+        return tryon.build_prompt([TryOnPiece(**p) for p in pieces], [[n] for n in range(len(pieces))], fronts=fronts)
+
+    shirt = tryon._name(TryOnPiece(**SHIRT))
+    for fronts in (["full_opening", ""], None):  # also when the photo couldn't be described
+        assert f"The {shirt} is worn done up" in prompt(SHIRT, JEANS, fronts=fronts)
+    assert f"The {shirt} is worn done up" in prompt(SHIRT, COAT, fronts=["full_opening", "full_opening"])
+    assert "worn done up" not in prompt(TEE, COAT, fronts=["closed", "full_opening"])  # the coat may stay open
+    assert "worn done up" not in prompt(TEE, JEANS, fronts=None) and "worn done up" not in prompt(JEANS, fronts=None)
+
+
+def test_a_shirt_drawn_open_is_redrawn(monkeypatch):
+    p = _check(monkeypatch, SHOTS[0], SHIRT, worn_open=True)
+    assert (p["verdict"], p["broken"], p["note"]) == ("wrong", "closure", "Önü açık bırakıldı") and "button it up" in p["problem"]
+    assert _check(monkeypatch, SHOTS[0], SHIRT, worn_open=False)["broken"] == "none"
+    assert _check(monkeypatch, SHOTS[0], COAT, worn_open=True)["broken"] == "none"  # a coat may hang open
+
+
+# (piece, front Claude reads): a wrap dress and a V-neck blouse have no type of their own
+OPEN_BY_DESIGN = [("one_piece", "dress", "full_opening"), ("one_piece", "shirt_dress", "full_opening"), ("one_piece", "slip_dress", "none"),
+                  ("top", "blouse", "full_opening"), ("top", "blouse", "closed"), ("top", "off_shoulder", "closed"),
+                  ("top", "camisole", "closed"), ("outer", "cardigan", "full_opening")]
+
+
+@pytest.mark.parametrize("slot, gtype, front", OPEN_BY_DESIGN)
+def test_a_piece_that_is_open_by_design_is_not_closed_up_or_redrawn(monkeypatch, slot, gtype, front):
+    piece = {**TEE, "slot": slot, "type": gtype}
+    for fronts in ([front], None):
+        assert "done up" not in tryon.build_prompt([TryOnPiece(**piece)], [[0]], fronts=fronts)
+    # even when Claude calls the neckline or the wrap "worn open"
+    p = _check(monkeypatch, SHOTS[0], piece, front_photo=front, front_drawn=front, worn_open=True)
+    assert (p["verdict"], p["broken"]) == ("ok", "none")
+
+
+@pytest.mark.parametrize("gtype", ["shirt", "camp_shirt", "denim_shirt", "linen_shirt", "flannel_shirt"])
+def test_every_kind_of_shirt_follows_the_button_rule(monkeypatch, gtype):
+    piece = {**SHIRT, "type": gtype}
+    assert "is worn done up" in tryon.build_prompt([TryOnPiece(**piece)], [[0]])
+    assert _check(monkeypatch, SHOTS[0], piece, worn_open=True)["broken"] == "closure"
+
+
 def test_a_long_note_is_cut_between_words():
     assert llm._short("bordo manşet eklenmiş", 15) == "bordo manşet…" and llm._short("kısa", 15) == "kısa"
 
