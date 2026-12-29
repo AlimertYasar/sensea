@@ -993,11 +993,12 @@ def _waist_crop(uri: str) -> str:
 
 def _tucked(r: dict) -> str:
     """Asked outright, the model called a shirt with its belt in full view "out" (first real trial, Dec 2026). It says what
-    it sees instead, and both answers have to fit."""
-    seen = r.get("waistband"), r.get("hem")
-    if seen in (("visible", "none"), ("partly", "none")):  # fabric may blouse softly over the waistband
+    it sees instead. The waistband settles it: on 7 real drawings it was read right in every answer shown, while "hanging"
+    was also said of tucked shirts."""
+    waistband, hem = r.get("waistband"), r.get("hem")
+    if hem != "partly" and (waistband == "visible" or (waistband, hem) == ("partly", "none")):  # fabric may blouse over it
         return "in"
-    return "out" if seen == ("covered", "hanging") else ""
+    return "out" if (waistband, hem) == ("covered", "hanging") else ""
 
 
 async def _look_at_waist(picture: str, top: str, bottom: str) -> dict:

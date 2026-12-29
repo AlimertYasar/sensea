@@ -719,7 +719,7 @@ WAISTS = {"in": {"waistband": "visible", "hem": "none"}, "out": {"waistband": "c
 
 
 @pytest.mark.parametrize("waistband,hem,read", [
-    ("visible", "none", "in"), ("partly", "none", "in"), ("covered", "hanging", "out"), ("visible", "hanging", ""), ("covered", "none", ""),
+    ("visible", "none", "in"), ("partly", "none", "in"), ("covered", "hanging", "out"), ("visible", "hanging", "in"), ("visible", "partly", ""), ("covered", "none", ""),
     ("partly", "partly", ""), ("partly", "hanging", ""), ("unclear", "hanging", ""), (None, None, "")])
 def test_tuck_both_things_seen_at_the_waist_have_to_fit(waistband, hem, read):
     assert llm._tucked({"waistband": waistband, "hem": hem}) == read
