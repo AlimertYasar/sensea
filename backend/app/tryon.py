@@ -172,6 +172,8 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
                    "down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges "
                    "meet, and no grey tank top or bare chest shows between them.")
     for (a, under), (b, over) in zip(upper, upper[1:]):
+        if a in hidden and tryon_layer(over.slot, over.type) == "shirt":
+            continue  # not a word about it: told of a T-shirt underneath, the model opened the buttoned shirt to show it
         if a in hidden:
             out.append(f"The {_name(under)} is under the {_name(over)}: at most a thin edge of its neckline shows, no print.")
         elif over.worn_open:
@@ -294,6 +296,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                                            for n, r in enumerate(report["pieces"])]}
             faults = _faults(report)
             score = len(faults) + (10 if report["body"] else 0) + 5 * any(p["broken"] == "sleeves" for p in report["pieces"])
+            score += 2 * any(p["broken"] == "closure" for p in report["pieces"])  # open or buttoned is the user's own choice
             if best is None or score < best[0]:
                 best = (score, shot, report)
             if not faults:

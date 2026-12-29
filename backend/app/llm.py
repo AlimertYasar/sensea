@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import logging
@@ -920,7 +921,51 @@ def _by_number(raw, count: int) -> dict[int, dict] | None:
     return dict(enumerate(rows, 1)) if len(rows) == count and sorted(by_n) == list(range(count)) else None
 
 
+SHIRT_FRONT_TOOL = {
+    "name": "read_shirt_front",
+    "description": "Say how the front of the shirt is worn in a picture.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "between": {"type": "string", "description": "English, max 80 chars: what is seen at chest and belly height between the "
+                                                         "shirt's two front edges, or 'the edges meet'"},
+            "front": {"type": "string", "enum": ["buttoned", "open", "hidden", "unclear"],
+                      "description": "buttoned: the two front edges meet from the chest down, whatever the collar and top button do; "
+                                     "open: they hang apart, so a T-shirt, tank top or skin shows between them; hidden: a sweater "
+                                     "or coat covers the front; unclear: can't be seen"},
+        },
+        "required": ["between", "front"],
+    },
+}
+
+
+async def _shirt_front(image: str, pieces) -> str:
+    """How the shirt hangs on the drawn model, asked on its own: in the first real trial (Dec 2026) the long comparison
+    called an open shirt "worn buttoned open-front" and let it pass. "" when there is no shirt or no clear answer."""
+    shirt = next((p for p in pieces if p.type in SHIRTS), None)
+    if not shirt:
+        return ""
+    try:
+        r, _ = await call_tool(
+            model=VISION_MODEL, system=None, tool=SHIRT_FRONT_TOOL, max_tokens=150,
+            content=[_image_block(image), {"type": "text", "text": "Look only at the front of the "
+                                           f"{name_for(shirt.color_hex, 'en').lower()} shirt this person wears, from the collar to the hem."}])
+    except Exception as exc:
+        log.warning("shirt front not read: %s", type(exc).__name__)
+        return ""
+    return r["front"] if r.get("front") in ("buttoned", "open", "hidden") else ""
+
+
 async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
+    """The comparison and the question about the shirt's front, asked at the same time so the user doesn't wait longer."""
+    front = asyncio.create_task(_shirt_front(image, pieces))
+    try:
+        return await _compare_tryon(photos, image, pieces, locale, front)
+    finally:
+        front.cancel()
+
+
+async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shirt_front) -> dict:
     """Claude compares the drawn model with the user's photos: {"pieces": [{type, verdict, broken, problem, note}] in the
     order asked, "body": reason or ""}."""
     cuts = [images.cut_words(p.slot, p.cut) for p in pieces]
@@ -956,6 +1001,11 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
                     stats.get("output_tokens"))
         if last:
             raise RuntimeError("comparison is missing a garment")
+    if front := await shirt_front:
+        for n, p in enumerate(pieces, 1):
+            if p.type in SHIRTS:
+                by_n[n] = {**by_n[n], "worn_open": front == "open", **({"front_drawn": "hidden"} if front == "hidden" else
+                                                                      {"front_drawn": "full_opening"})}
     out, tr = [], locale == "tr"
     outermost = _outermost(pieces) if r.get("sleeves") == "doubled" else None
     for n, piece in enumerate(pieces, 1):

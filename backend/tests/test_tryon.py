@@ -256,7 +256,7 @@ def test_an_open_shirt_shows_the_tshirt_and_a_buttoned_one_hides_it(use):
     _, verdicts, _ = use(fal, _report("missing", "", ""))([TEE, OVER, JEANS])  # no `worn_open`: buttoned
     body = fal.bodies[0][1]
     assert len(body["image_urls"]) == 3 and [v.verdict for v in verdicts] == [None, "ok", "ok"]
-    assert f"The {navy} is worn done up" in body["prompt"] and f"The {white} is under the {navy}: at most" in body["prompt"]
+    assert f"The {navy} is worn done up" in body["prompt"] and white not in body["prompt"]  # not a word about the hidden T-shirt
     assert "worn open" not in body["prompt"]
 
 
@@ -300,13 +300,17 @@ def test_a_shirt_redrawn_after_a_fault_uses_one_right(use):
     assert _post("try-8", [TEE, OPEN]).json()["remaining"] == 59
 
 
-def _pair(monkeypatch, shirt, inner_sleeve="inside", tee=None, **drawn):
+def _pair(monkeypatch, shirt, inner_sleeve="inside", tee=None, front=None, **drawn):
     """How the check settles a T-shirt (first) under a shirt (second); also returns what Claude was told."""
     told = []
     row = {"front_photo": "full_opening", "front_drawn": "full_opening", "worn_open": True, "drawn_points": [], "problem": "none",
            "broken": "none", "verdict": "ok", "note": ""}
 
     async def fake(**kw):
+        if kw["tool"]["name"] == "read_shirt_front":
+            if front is None:
+                raise RuntimeError("no answer")
+            return {"between": "", "front": front}, {}
         told.append(kw["content"][-1]["text"])
         return {"sleeves": "normal", "inner_sleeve": inner_sleeve, "body": "none", "pieces": [
             {**row, "n": 1, "front_photo": "closed", "front_drawn": "closed", "worn_open": False, **(tee or {})}, {**row, "n": 2, **drawn}]}, {}
@@ -325,6 +329,30 @@ def test_the_check_follows_the_open_or_buttoned_choice(monkeypatch):
     _, shirt, told = _pair(monkeypatch, OVER)
     assert shirt["broken"] == "closure" and shirt["note"] == "Önü açık bırakıldı" and "meant to be worn open" not in told
     assert _pair(monkeypatch, OVER, worn_open=False)[1]["broken"] == "none"
+
+
+def test_the_shirt_front_is_asked_on_its_own_and_that_answer_counts(monkeypatch):
+    """The first real trial: asked for buttoned, drawn open, and the long comparison said worn_open=false, "ok"."""
+    assert _pair(monkeypatch, OVER, front="open", worn_open=False)[1]["broken"] == "closure"
+    assert _pair(monkeypatch, OVER, front="buttoned", worn_open=True)[1]["broken"] == "none"
+    assert _pair(monkeypatch, OPEN, front="buttoned", worn_open=True)[1]["broken"] == "closure"
+    assert _pair(monkeypatch, OPEN, front="hidden", worn_open=False)[1]["broken"] == "none"
+    # no clear answer: the comparison decides, as before
+    assert _pair(monkeypatch, OVER, front="unclear", worn_open=True)[1]["broken"] == "closure"
+
+
+def test_a_redraw_that_opens_the_shirt_does_not_replace_a_buttoned_one(monkeypatch):
+    fine = {"type": "x", "verdict": "ok", "broken": "none", "problem": "", "note": ""}
+    faults, shots = ["colour", "closure"], ["first", "second"]
+
+    async def draw(*a):
+        return shots.pop(0)
+
+    async def check(*a):
+        return {"pieces": [fine, {**fine, "verdict": "wrong", "broken": faults.pop(0), "problem": "p"}], "body": ""}
+    monkeypatch.setattr(tryon, "_draw", draw)
+    shot, _, drawn = asyncio.run(tryon.try_on([TryOnPiece(**TEE), TryOnPiece(**OVER)], "menswear", "tr", None, check))
+    assert (shot, drawn) == ("first", 2)
 
 
 def test_the_tshirt_under_an_open_shirt_is_checked_for_colour_and_logo(monkeypatch):
