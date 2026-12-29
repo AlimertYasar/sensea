@@ -2,7 +2,7 @@
 // drawing in progress goes on), and is gone when the app closes. What the user saves goes to "My outfits".
 import { create } from 'zustand';
 
-import { ApiError, tryOnPieces, type ApiErrorCode } from './api';
+import { ApiError, tryOnFixed, tryOnPieces, type ApiErrorCode } from './api';
 import { wardrobePhoto } from './media';
 import { reportError } from './monitoring';
 import { useStore } from './store';
@@ -14,6 +14,7 @@ export interface Look {
   image: string | null; // null: the bare model
   verdicts: TryonVerdict[];
   open?: boolean; // the shirt over a T-shirt hangs open; undefined where that can't be chosen (`canOpen`)
+  fixing?: boolean; // a fault was found: a corrected drawing is on its way and takes this one's place
   fit?: Fit; // whose model it is drawn on; unknown for a look opened from "My outfits"
 }
 
@@ -39,10 +40,13 @@ export const isDrawn = (to: WardrobeItem[], fit: Fit, { look, made }: Pick<Tryon
   !to.length || !!made[madeKey(to, fit, open)] || ((look.fit ?? fit) === fit && lookKey(to, open) === lookKey(look.pieces, look.open));
 
 let run: AbortController | null = null;
+let fixes = new AbortController(); // corrections still being waited for; they outlive a cancelled drawing
 
 export function clearTryon() {
   run?.abort();
   run = null;
+  fixes.abort();
+  fixes = new AbortController();
   useTryon.setState(START);
 }
 
@@ -56,6 +60,26 @@ function show(look: Look) {
     error: null,
     savedId: null,
   });
+}
+
+/** Puts the corrected drawing in the place of the first one, wherever that is kept by now: on screen, or a step back. */
+async function awaitFix(first: Look, key: string, installId: string) {
+  const { signal } = fixes;
+  let next: Look = { ...first, fixing: undefined };
+  try {
+    const r = await tryOnFixed(key, installId, signal);
+    next = { ...next, image: r.image, verdicts: r.pieces };
+    if (!signal.aborted) useTryon.setState({ left: r.remaining });
+  } catch (e) {
+    if (!(e instanceof ApiError)) reportError(e); // the first drawing stays, with its notes
+  }
+  if (signal.aborted) return; // signed out
+  const swap = (l: Look) => (l === first ? next : l);
+  useTryon.setState((s) => ({
+    look: swap(s.look),
+    past: s.past.map(swap),
+    made: Object.fromEntries(Object.entries(s.made).map(([k, l]) => [k, swap(l)])),
+  }));
 }
 
 export function undo() {
@@ -95,6 +119,7 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?:
   }
 
   const isOpen = canOpen(to) ? !!open : undefined;
+  const { installId } = useStore.getState();
   const mine = new AbortController();
   run = mine;
   useTryon.setState({ target: to, error: null });
@@ -115,12 +140,14 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?:
         fit,
         locale,
       },
-      useStore.getState().installId,
+      installId,
       mine.signal,
     );
     if (run !== mine) return; // cancelled, or signed out
     useTryon.setState({ target: null, left: r.remaining });
-    show({ pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen });
+    const drawn: Look = { pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen, ...(r.fixing ? { fixing: true } : {}) };
+    show(drawn);
+    if (r.fixing) void awaitFix(drawn, r.fixing, installId);
   } catch (e) {
     if (run !== mine) return;
     const code = e instanceof ApiError ? e.code : 'server';

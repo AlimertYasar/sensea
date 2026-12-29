@@ -248,12 +248,14 @@ def _faults(report: dict) -> list[str]:
 
 
 async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
-                 check=None) -> tuple[str | None, list[TryOnVerdict], int]:
+                 check=None, early=None) -> tuple[str | None, list[TryOnVerdict], int]:
     """(JPEG data URI, one verdict per piece in the order asked, drawings made). The image is None when every try had a
     broken body; raises when no image could be made at all.
 
     `describe(photos, pieces)` gives English details per piece; `check(photos, image, pieces, locale)` the comparison.
     Without a check (or when it fails) the verdicts are None: the app says the piece wasn't compared.
+    `early(image, verdicts)` gets the first drawing when it is about to be drawn again, so the user can look at it
+    meanwhile; not one with a broken body.
     """
     stock = stock_photo(fit)
     if not stock:
@@ -271,6 +273,12 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
     groups = _groups(pieces, hidden)
     refs = ["data:image/jpeg;base64," + base64.b64encode(stock).decode(),
             *[photos[g[0]] if len(g) == 1 else await images.off_loop(_side_by_side, [photos[n] for n in g]) for g in groups]]
+
+    def told(report: dict) -> list[TryOnVerdict]:
+        by_id = {p.id: TryOnVerdict(id=p.id, verdict=r["verdict"], note=r["note"] or None)
+                 for p, r in zip(pieces, report["pieces"])}
+        return [by_id[p.id] for p in asked]
+
     best: tuple[int, str, dict] | None = None
     fix, drawn, error = "", 0, None
     async with _client() as client:
@@ -303,11 +311,11 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                 break
             fix = "; ".join(faults)[:300]
             log.info("try-on fault: model=%s %s", model, fix)
+            if early and attempt + 1 < MAX_TRIES and not report["body"]:
+                early(shot, told(report))
     if best is None:
         raise error or RuntimeError("no drawing")
     _, shot, report = best
     if report["body"]:
         return None, [], drawn
-    verdicts = {p.id: TryOnVerdict(id=p.id, verdict=r["verdict"], note=r["note"] or None)
-                for p, r in zip(pieces, report["pieces"])}
-    return shot, [verdicts[p.id] for p in asked], drawn
+    return shot, told(report), drawn

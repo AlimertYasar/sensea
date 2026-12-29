@@ -5,6 +5,7 @@ import io
 import itertools
 import json
 import logging
+import uuid
 from pathlib import Path
 
 import httpx
@@ -542,3 +543,73 @@ def test_no_image_data_in_logs(use, caplog):
     with caplog.at_level(logging.DEBUG, logger="sensea.tryon"):
         use(Fal(SHOTS[0], 500), _report("colour", "", ""))()
     assert PHOTO[:40] not in caplog.text and "base64" not in caplog.text
+
+
+# ---- the first drawing is shown at once, its correction follows ----------------------
+def _early(use, reports, second=SHOTS[1], ask=True, other=False):
+    """Asks for a try-on as a signed-in Plus user while the second drawing is held back; returns (first answer, was the
+    correction still being drawn then, the corrected answer, try-ons left, drawings made)."""
+    async def go():
+        gate = asyncio.Event()
+        fal = Fal(SHOTS[0], second)
+
+        async def slow(request):
+            if fal.bodies:
+                await gate.wait()
+            return fal(request)
+        use(fal, *reports)
+        tryon._client = lambda: httpx.AsyncClient(transport=httpx.MockTransport(slow))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
+            async def signed():
+                r = await c.post("/v1/auth/register", json={"consent": True, "email": f"{uuid.uuid4().hex}@sensea.app", "password": "correct horse"})
+                return {"Authorization": f"Bearer {r.json()['token']}", "X-Dev-Tier": "plus"}
+            me = await signed()
+            asked = asyncio.create_task(c.post("/v1/wardrobe/tryon", headers=me, json={
+                "pieces": [TOP, JEANS, SHOES], "fit": "menswear", **({"early": True} if ask else {})}))
+            await asyncio.wait({asked}, timeout=0.5)
+            waiting = not asked.done()
+            if waiting:
+                gate.set()
+            first = await asked
+            drawings = len(fal.bodies)
+            gate.set()
+            key = first.json().get("fixing") if first.status_code == 200 else None
+            fixed = key and await c.post("/v1/wardrobe/tryon/fixed", headers=await signed() if other else me, json={"fixing": key})
+            left = (await c.get("/v1/me", headers=me)).json()["tryons_left"]
+            return first, waiting, fixed, left, drawings
+    return asyncio.run(go())
+
+
+@pytest.fixture(autouse=True)
+def _real_client(monkeypatch):
+    monkeypatch.setattr(tryon, "_client", tryon._client)  # put back after a test that swaps it by hand
+
+
+def test_a_faulty_first_drawing_is_shown_at_once_and_its_correction_follows_for_one_right(use):
+    first, waited, fixed, left, _ = _early(use, [_report("colour", "", ""), OK])
+    assert not waited and first.json()["image"] == SHOTS[0] and first.json()["pieces"][0]["verdict"] == "wrong"
+    assert fixed.json()["image"] == SHOTS[1] and fixed.json()["pieces"][0]["verdict"] == "ok" and not fixed.json()["fixing"]
+    assert left == first.json()["remaining"] == fixed.json()["remaining"] == 59
+
+
+def test_the_first_drawing_stays_when_its_correction_fails(use):
+    _, _, fixed, left, _ = _early(use, [_report("colour", "", "")], second=500)
+    assert fixed.json()["image"] == SHOTS[0] and left == 59
+
+
+def test_a_good_drawing_and_an_older_app_get_one_answer(use):
+    first, _, fixed, _, drawings = _early(use, [OK])
+    assert first.json()["fixing"] is None and fixed is None and drawings == 1
+    first, waited, _, _, _ = _early(use, [_report("colour", "", ""), OK], ask=False)
+    assert waited and first.json()["image"] == SHOTS[1] and first.json()["fixing"] is None
+
+
+def test_a_broken_body_is_never_shown_first(use):
+    first, waited, _, _, _ = _early(use, [_report("", "", "", body="three arms"), OK])
+    assert waited and first.json()["image"] == SHOTS[1]
+    first, _, _, left, _ = _early(use, [_report("", "", "", body="three arms")] * 2)
+    assert first.status_code == 502 and left == 60
+
+
+def test_a_correction_is_only_for_the_account_that_asked(use):
+    assert _early(use, [_report("colour", "", ""), OK], other=True)[2].status_code == 404

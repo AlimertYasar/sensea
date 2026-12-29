@@ -327,6 +327,7 @@ class TryOnRequest(BaseModel):
     pieces: list[TryOnPiece] = Field(min_length=1, max_length=6)  # everything the model should wear, one per layer
     fit: Fit = "unisex"
     locale: Locale = "tr"
+    early: bool = False  # the app can show a first drawing while it is being corrected (TryOnResponse.fixing)
 
     @model_validator(mode="after")
     def _one_per_layer(self):
@@ -351,6 +352,11 @@ class TryOnResponse(BaseModel):
     provider: str
     pieces: list[TryOnVerdict] = []
     remaining: int  # try-ons left this month
+    fixing: Optional[str] = None  # a fault was found and it is being drawn again: ask /v1/wardrobe/tryon/fixed with this
+
+
+class TryOnFixedRequest(BaseModel):
+    fixing: str = Field(min_length=16, max_length=64)
 
 
 # ---- premium plus: wardrobe tagging -----------------------------------------------

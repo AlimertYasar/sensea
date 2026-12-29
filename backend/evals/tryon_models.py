@@ -134,6 +134,7 @@ async def main() -> None:
     a.add_argument("--dress")
     a.add_argument("--shirt-over-tee", nargs=3, metavar=("TEE", "SHIRT", "SWEATER"), help="photo names in --photos")
     a.add_argument("--fit", choices=["menswear", "womenswear", "unisex"], default="menswear")
+    a.add_argument("--only", type=int, choices=[1, 2, 3], help="one look of --shirt-over-tee: 1 open, 2 buttoned, 3 under the sweater")
     a.add_argument("--photos", default="../../deneme-fotolar")
     a.add_argument("--out", default="../../deneme-manken")
     a.add_argument("--name", default="gorunum")
@@ -151,6 +152,7 @@ async def main() -> None:
         if not os.getenv("ANTHROPIC_API_KEY"):
             raise SystemExit("ANTHROPIC_API_KEY missing")
         looks = shirt_looks(*[await read_piece(p) for p in paths])
+        looks = looks[args.only - 1:args.only] if args.only else looks
         return await dress(tryon, {"fit": args.fit, "looks": looks}, Path(args.photos), Path(args.out), args.name)
     await make_models(tryon, images)
     if args.dress:

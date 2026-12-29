@@ -264,12 +264,25 @@ export interface TryonInput {
   locale: Locale;
 }
 
+export interface TryonResult {
+  image: string;
+  provider: string;
+  pieces: TryonVerdict[];
+  remaining: number;
+  /** a fault was found: this image is being corrected, `tryOnFixed` waits for the better one */
+  fixing?: string | null;
+}
+
 /** The model nothing is worn on yet. */
 export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit}`;
 
 /** The model wearing the user's wardrobe pieces, drawn from their own photos (Plus). */
 export const tryOnPieces = (input: TryonInput, installId: string, signal?: AbortSignal) =>
-  callKept<{ image: string; provider: string; pieces: TryonVerdict[]; remaining: number }>('/v1/wardrobe/tryon', installId, input, 240000, signal);
+  callKept<TryonResult>('/v1/wardrobe/tryon', installId, { ...input, early: true }, 240000, signal);
+
+/** The corrected drawing, once it is ready. Uses no right. */
+export const tryOnFixed = (fixing: string, installId: string, signal?: AbortSignal) =>
+  callKept<TryonResult>('/v1/wardrobe/tryon/fixed', installId, { fixing }, 180000, signal);
 
 export interface CreditsResult {
   added: number;

@@ -386,6 +386,36 @@ test.describe('model üzerinde dene', () => {
     expect(sql("SELECT n FROM usage WHERE user = ? AND kind = 'render_month'", `u:${user.id}`)[0].n).toBe(60);
   });
 
+  test('hatalı ilk çizim hemen görünür, düzeltilen hâli yerine geçer', async ({ page }) => {
+    await start(page, { wardrobe: closet() });
+    const BETTER = `${DOT}#b`; // the same dot, told apart by its address
+    let release;
+    const held = new Promise((r) => (release = r));
+    const of = (r, verdict, image, more) => {
+      const b = r.request().postDataJSON();
+      return { image, remaining: 59, pieces: (b.pieces ?? [{ id: 'x' }]).map((p) => ({ id: p.id, verdict, note: verdict === 'ok' ? '' : 'Rengi farklı' })), ...more };
+    };
+    await page.route('**/v1/wardrobe/tryon', (r) => r.fulfill({ json: of(r, 'wrong', DOT, { fixing: 'k'.repeat(24) }) }));
+    await page.route('**/v1/wardrobe/tryon/fixed', async (r) => {
+      expect(r.request().postDataJSON()).toEqual({ fixing: 'k'.repeat(24) });
+      await held;
+      await r.fulfill({ json: of(r, 'ok', BETTER) });
+    });
+    await open(page, '/wardrobe?tab=try');
+    await page.getByRole('checkbox', { name: 'Beyaz tişört' }).click();
+    await btn(page, 'Giydir').click();
+    await expect(text(page, /Bir hata düzeltiliyor/)).toBeVisible();
+    await expect(btn(page, 'Kombinlerime kaydet'), 'not saved with its mistake').toBeDisabled();
+    await expect(btn(page, 'Geri al')).toBeEnabled();
+    await btn(page, 'Geri al').click();
+    await expect(text(page, /Bir hata düzeltiliyor/)).toHaveCount(0);
+    release();
+    await page.getByRole('checkbox', { name: 'Beyaz tişört' }).click();
+    await btn(page, 'Giydir').click(); // drawn before: free, and by now corrected
+    await btn(page, 'Kombinlerime kaydet').click();
+    await expect.poll(async () => (await saved(page)).entries.find((e) => e.tryon)?.renders?.[0]).toContain('#b');
+  });
+
   /** A wardrobe with a shirt to put over the T-shirt; the drawings are faked and what was asked for is kept. */
   const layered = async (page) => {
     const of = (id, slot, type, name, color_hex) => piece({ id, slot, type, name, color_hex });

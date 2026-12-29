@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
@@ -93,7 +93,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   };
 
   const save = () => {
-    if (!look.image || saved) return;
+    if (!look.image || saved || look.fixing) return;
     const id = newId();
     const entry = tryonEntry(id, Date.now(), look.pieces, look.verdicts, saveJpeg('renders', `${id}-0`, look.image), look.open);
     useStore.getState().addEntry(entry);
@@ -168,7 +168,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
         </Txt>
       )}
       {ready ? (
-        <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved} />
+        <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved || look.fixing} />
       ) : (
         <Button label={busy ? t.tryonBusy : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
       )}
@@ -193,6 +193,14 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
             <Txt v="small" color={C.boardInk} style={{ textAlign: 'center', padding: S.lg }}>
               {t.tryonNoModel}
             </Txt>
+          )}
+          {!!look.fixing && !busy && (
+            <View style={styles.fixing}>
+              <ActivityIndicator size="small" color={C.accent} />
+              <Txt v="tiny" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+                {t.tryonFixing}
+              </Txt>
+            </View>
           )}
           {busy && <Dressing pieces={target.filter((p) => !look.pieces.some((x) => x.id === p.id))} />}
         </View>
@@ -269,7 +277,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
       {/* one explanation at a time: the line above the button says what matters while a sweater covers the shirt */}
       {(!underMid || !!note || look.pieces.length > 0) && (
         <Txt v="small" color={C.muted} style={{ marginTop: S.md }}>
-          {note || (look.pieces.length ? t.tryonNote : ONE_BY_ONE ? t.tryonStart : t.tryonMultiHint)}
+          {(!look.fixing && note) || (look.pieces.length ? t.tryonNote : ONE_BY_ONE ? t.tryonStart : t.tryonMultiHint)}
         </Txt>
       )}
       {hint && (
@@ -348,6 +356,7 @@ const useStyles = makeStyles((C) =>
     tools: { gap: 10 },
     tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.outline },
     busy: { position: 'absolute', left: 10, right: 10, bottom: 10, padding: 10, borderRadius: 16, backgroundColor: C.paper, gap: 10 },
+    fixing: { position: 'absolute', left: 10, right: 10, bottom: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, backgroundColor: C.paper, flexDirection: 'row', alignItems: 'center', gap: 8 },
     busyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     busyPiece: { width: 36, height: 42, borderRadius: 10 },
     bar: { height: 2, backgroundColor: C.rule },
