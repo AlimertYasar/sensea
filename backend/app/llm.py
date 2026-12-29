@@ -961,19 +961,22 @@ async def _shirt_front(image: str, pieces) -> str:
 
 WAIST_TOOL = {
     "name": "read_waist",
-    "description": "Say whether a top is tucked into the trousers or skirt in a picture.",
+    "description": "Say what can be seen at the waist of a dressed person.",
     "input_schema": {
         "type": "object",
         "properties": {
-            "waist": {"type": "string", "description": "English, max 100 chars: what is seen where the top ends, such as the "
-                                                       "waistband in full view, or the hem lying over it"},
-            "tuck": {"type": "string", "enum": ["in", "out", "partly", "hidden", "unclear"],
-                     "description": "in: the hem goes into the waistband, which is visible all along the front, even if some "
-                                    "fabric blouses softly over it; out: the hem hangs over the waistband and covers it; partly: "
-                                    "one side or only the front is tucked in; hidden: a coat, arm or hand covers the waist; "
-                                    "unclear: can't be told, for example because both garments have the same colour"},
+            "seen": {"type": "string", "description": "English, max 100 chars: what is there, from the belly down to the hips"},
+            "waistband": {"type": "string", "enum": ["visible", "partly", "covered", "unclear"],
+                          "description": "The waistband of the trousers or skirt, with its button, belt loops or belt. visible: it "
+                                         "runs across the front in plain sight; partly: only a part of it shows; covered: the "
+                                         "top's fabric hangs over it, so none of it shows; unclear: a coat, arm or hand is in "
+                                         "front, or the two garments can't be told apart"},
+            "hem": {"type": "string", "enum": ["hanging", "partly", "none", "unclear"],
+                    "description": "The bottom edge of the top. hanging: it can be seen lying loose over the hips, below the waist, "
+                                   "all along the front; partly: one side or the back hangs out, the rest is tucked in; none: no "
+                                   "such edge, the top ends at the waistband; unclear: can't be told"},
         },
-        "required": ["waist", "tuck"],
+        "required": ["seen", "waistband", "hem"],
     },
 }
 WAIST = (0.2, 0.25, 0.8, 0.65)  # where our models' waist is, as parts of the picture's width and height
@@ -988,6 +991,23 @@ def _waist_crop(uri: str) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def _tucked(r: dict) -> str:
+    """Asked outright, the model called a shirt with its belt in full view "out" (first real trial, Dec 2026). It says what
+    it sees instead, and both answers have to fit."""
+    seen = r.get("waistband"), r.get("hem")
+    if seen in (("visible", "none"), ("partly", "none")):  # fabric may blouse softly over the waistband
+        return "in"
+    return "out" if seen == ("covered", "hanging") else ""
+
+
+async def _look_at_waist(picture: str, top: str, bottom: str) -> dict:
+    text = (f"Look only at the waist of this person, who wears a {top.replace('_', ' ')} (the top) and {bottom.replace('_', ' ')}. "
+            "An open shirt or jacket over them doesn't count.")
+    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=WAIST_TOOL, max_tokens=150,
+                           content=[_image_block(picture), {"type": "text", "text": text}])
+    return r
+
+
 async def _read_waist(image: str, pieces) -> str:
     """"in" or "out" as the drawing shows it, "" when it isn't clear. An answer against the user's choice costs a redraw, so it
     counts only when a second look, at the whole picture instead of the enlarged waist, says the same."""
@@ -995,14 +1015,9 @@ async def _read_waist(image: str, pieces) -> str:
     if not top:
         return ""
     bottom = next(p for p in pieces if tryon_layer(p.slot, p.type) == "bottom")
-    name = [f"{name_for(p.color_hex, 'en').lower()} {p.type.replace('_', ' ')}" for p in (top, bottom)]
-    question = (f"Look only at the waist of this person. Is the {name[0]} inside or outside the waistband of the {name[1]}? An open "
-                "shirt or jacket over it doesn't count.")
 
     async def look(picture: str) -> str:
-        r, _ = await call_tool(model=VISION_MODEL, system=None, tool=WAIST_TOOL, max_tokens=150,
-                               content=[_image_block(picture), {"type": "text", "text": question}])
-        return r["tuck"] if r.get("tuck") in ("in", "out") else ""
+        return _tucked(await _look_at_waist(picture, top.type, bottom.type))
 
     try:
         first = await look(await images.off_loop(_waist_crop, image))
@@ -1036,7 +1051,7 @@ async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dic
         problem = f"the {row['type']} was left hanging out; tuck its whole hem into the waistband"
         note = "İçeride olmalıydı, dışarıda çizildi" if tr else "Should be tucked in, was drawn untucked"
     else:
-        problem = f"the {row['type']} was tucked in; its hem must hang loose over the waistband"
+        problem = f"the {row['type']} was tucked in and the waistband showed; its hem must hang loose at hip level and cover the waistband"
         note = "Dışarıda olmalıydı, içeride çizildi" if tr else "Should be untucked, was drawn tucked in"
     row.update(verdict="wrong", note=note)  # `broken` keeps any other fault, so the better of two drawings can be told
     return {**report, "tuck": problem, "waist": drawn}
@@ -1069,6 +1084,7 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
            "covers is not missing.\n" if is_open else "") +
         (f"Garment {tucked} is tucked in on purpose: a hem that can't be seen, or looking shorter than in its photo, is not a "
          "fault.\n" if tucked else "") +
+        ("The top hangs over the waist on purpose: a waistband, belt or fly that can't be seen is not a fault.\n" if untucked else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
     content = [*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}]
@@ -1114,7 +1130,7 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
                 verdict, broken = "wrong", "closure"
                 problem = "the shirt was drawn buttoned up; it must hang open over the top underneath"
                 note = "Önü açık olmalıydı, ilikli çizildi" if tr else "Should be open, was drawn buttoned"
-        elif _opened(p):
+        elif piece.type not in SHIRTS and _opened(p):  # a shirt's front is asked on its own
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
             note = note or ("Önü açık ceket gibi çizildi" if tr else "Drawn like an open jacket")

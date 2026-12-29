@@ -714,7 +714,28 @@ def test_tuck_16_the_second_drawing_wins_only_when_it_mended_something_else(use,
     assert use(Fal(*SHOTS), _report("colour", ""), _tucked(_report("", "")))(pieces)[0] == SHOTS[0]
 
 
-def _waist(monkeypatch, tuck, *looks, pieces=(TEE, JEANS), **drawn):
+WAISTS = {"in": {"waistband": "visible", "hem": "none"}, "out": {"waistband": "covered", "hem": "hanging"},
+          "partly": {"waistband": "partly", "hem": "partly"}, "hidden": {"waistband": "unclear", "hem": "unclear"}}
+
+
+@pytest.mark.parametrize("waistband,hem,read", [
+    ("visible", "none", "in"), ("partly", "none", "in"), ("covered", "hanging", "out"), ("visible", "hanging", ""), ("covered", "none", ""),
+    ("partly", "partly", ""), ("partly", "hanging", ""), ("unclear", "hanging", ""), (None, None, "")])
+def test_tuck_both_things_seen_at_the_waist_have_to_fit(waistband, hem, read):
+    assert llm._tucked({"waistband": waistband, "hem": hem}) == read
+
+
+def test_tuck_a_loose_top_is_named_first_and_what_it_covers_is_not_told():
+    ps = _asked([TEE, JEANS], "out")
+    said = tryon.build_prompt(ps, tryon._groups(ps), ["crew neck", "black, belt with metal buckle, high waistband, straight leg"])
+    assert said.index("hangs loose over the hips, untucked") < said.index("Image 2") and "grey tank top hangs over the shorts" in said
+    assert "(black, straight leg)" in said and "buckle" not in said
+    ps = _asked([TEE, JEANS], "in")
+    assert "belt with metal buckle, high waistband" in tryon.build_prompt(
+        ps, tryon._groups(ps), ["crew neck", "black, belt with metal buckle, high waistband, straight leg"])
+
+
+def _waist(monkeypatch, tuck, *looks, pieces=(TEE, JEANS), front="unclear", **drawn):
     """The report of a drawing whose waist reads as `looks`, one after the other; and how often it was looked at."""
     row = {"front_photo": "closed", "front_drawn": "closed", "worn_open": False, "drawn_points": [], "problem": "none",
            "broken": "none", "verdict": "ok", "note": ""}
@@ -725,9 +746,9 @@ def _waist(monkeypatch, tuck, *looks, pieces=(TEE, JEANS), **drawn):
             a = left.pop(0)
             if isinstance(a, Exception):
                 raise a
-            return {"waist": "", "tuck": a}, {}
+            return {"seen": "", **WAISTS.get(a, {"waistband": a, "hem": a})}, {}
         if kw["tool"]["name"] == "read_shirt_front":
-            return {"between": "", "front": "unclear"}, {}
+            return {"between": "", "front": front}, {}
         told.append(kw["content"][-1]["text"])
         return {"sleeves": "normal", "inner_sleeve": "none", "body": "none",
                 "pieces": [{**row, "n": n, **drawn.get(p["type"], {})} for n, p in enumerate(pieces, 1)]}, {}
@@ -745,7 +766,7 @@ def test_tuck_16_the_code_decides_from_what_is_seen_at_the_waist(monkeypatch):
     assert looked == 2 and "tuck its whole hem" in r["tuck"] and r["pieces"][0]["note"] == "İçeride olmalıydı, dışarıda çizildi"
     assert r["pieces"][0]["verdict"] == "wrong" and tryon._faults(r) == [r["tuck"]]
     r, _, told = _waist(monkeypatch, "out", "in", "in")
-    assert "must hang loose" in r["tuck"] and r["pieces"][0]["note"] == "Dışarıda olmalıydı, içeride çizildi" and "on purpose" not in told
+    assert "must hang loose" in r["tuck"] and r["pieces"][0]["note"] == "Dışarıda olmalıydı, içeride çizildi" and "tucked in on purpose" not in told and "hangs over the waist on purpose" in told
     assert _waist(monkeypatch, None)[1] == 0  # no choice: not asked at all
 
 
@@ -790,6 +811,14 @@ def test_tuck_19_the_other_checks_say_the_same(monkeypatch, tuck):
         other = "out" if tuck == "in" else "in"
         r, _, _ = _waist(monkeypatch, tuck, other, other, tshirt={"broken": "colour", "verdict": "wrong"})
         assert len(tryon._faults(r)) == 2
+
+
+def test_a_buttoned_shirt_is_not_called_a_pullover_drawn_open(monkeypatch):
+    """First real trial of the tuck: the shirt was right, its photo had been read as closed."""
+    r, _, _ = _waist(monkeypatch, None, pieces=(SHIRT, JEANS), front="buttoned", shirt={"front_photo": "closed"})
+    assert r["pieces"][0]["broken"] == "none"
+    r, _, _ = _waist(monkeypatch, None, pieces=(SHIRT, JEANS), front="open", shirt={"front_photo": "closed"})
+    assert r["pieces"][0]["broken"] == "closure" and "button it up" in r["pieces"][0]["problem"]
 
 
 def test_tuck_a_wide_belt_the_top_hangs_over_is_not_missing(monkeypatch):

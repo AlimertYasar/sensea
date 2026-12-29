@@ -29,6 +29,7 @@ import base64
 import io
 import logging
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -52,6 +53,7 @@ HIDEABLE = family({"tshirt", "longsleeve", "tank"})  # no collar: a closed top l
 CLOSED = family({"knit", "hoodie"}) - {"half_zip", "zip_hoodie"}  # pulled over the head
 UPPER = ["base", "shirt", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
+_AT_WAIST = re.compile(r"\b(belts?|buckles?|waist\w*|high-rise|mid-rise|low-rise|drawstrings?|fly|buttons?)\b", re.I)
 ASSETS = Path(__file__).parent / "assets" / "tryon"
 
 STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque light-grey mid-thigh shorts, barefoot"
@@ -170,8 +172,9 @@ def _waist(pieces: list[TryOnPiece]) -> str:
         if any(p.type in ("belt", "wide_belt") for p in pieces):
             out += " The belt is worn at that waistband, in full view."
     else:
-        out = (f"The {_name(top)} is worn untucked: its whole hem hangs loose outside the {_name(bottom)} and covers the "
-               "waistband. No part of it is tucked in.")
+        out = (f"The {_name(top)} is worn untucked: its whole hem hangs loose outside the {_name(bottom)} at hip level, the way the "
+               "grey tank top hangs over the shorts in image 1, and covers the waistband, the button and any belt. The "
+               f"{_name(bottom)} can be seen only from below that hem. No part of the {_name(top)} is tucked in.")
     over = next((p for p in pieces if p.worn_open), None)
     return out + (f" The open {_name(over)} always hangs loose outside, never tucked in." if over else "")
 
@@ -217,19 +220,28 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
     return " ".join(out)
 
 
+def _below_waist(details: str) -> str:
+    """Notes on trousers or a skirt without what the top hanging over them covers."""
+    return ", ".join(p for x in re.split(r"[,;.]", details) if (p := x.strip()) and not _AT_WAIST.search(p))
+
+
 def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: list[str] | None = None, fix: str = "",
                  fronts: list[str] | None = None) -> str:
     """The model is image 1; `groups` says which pieces are in image 2, 3 and 4."""
     lines = []
+    loose = next((p for p in pieces if p.tuck == "out"), None)  # said first too: at the end alone it was drawn tucked in
     for image, group in enumerate(groups, 2):
         for side, n in zip(("Left half of image", "Right half of image") if len(group) > 1 else ("Image",), group):
             d = (details[n] if details else "").strip().rstrip(".")
+            if loose and tryon_layer(pieces[n].slot, pieces[n].type) == "bottom":  # a belt or waistband named here gets drawn
+                d = _below_waist(d)
             cut = images.cut_words(pieces[n].slot, pieces[n].cut)
             lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}" + (f" ({d})" if d else "") + "."
                          + (f" Its owner says how it fits when worn, whatever the photo suggests: {cut}." if cut else ""))
     layering = _layering(pieces, fronts)
     return (
-        "Dress the person in image 1 in the garments shown in the other images, all of them at once. " + " ".join(lines)
+        "Dress the person in image 1 in the garments shown in the other images, all of them at once. "
+        + (f"The {_name(loose)} hangs loose over the hips, untucked. " if loose else "") + " ".join(lines)
         + " Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1."
         + (f" {layering}" if layering else "")
         + " The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show "

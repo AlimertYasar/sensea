@@ -13,6 +13,7 @@ ones too (<name>-cizim-<n>.jpg), with the check's reports in <name>.json; --name
 --shirt-over-tee draws three looks: the shirt open over the T-shirt, buttoned over it, and buttoned under the sweater.
 --tuck draws six: shirt and trousers (inside, outside), T-shirt and jeans (inside, outside), the T-shirt inside under the open
 shirt with the trousers, and on the woman model the blouse inside the skirt (left out without those two photos).
+--waist reads drawings you already have with the waist check, for less than 1 cent each.
 Claude reads each piece's colour and type from its photo, as when it is added in the app. --only draws some of the looks.
 """
 
@@ -87,7 +88,7 @@ async def read_piece(path: Path) -> dict:
     if tag is None:
         raise SystemExit(f"{path.name}: no garment seen in this photo")
     print(f"{path.name}: {tag.name} ({tag.type}, {tag.color_hex})")
-    return {"photo": path.name, "slot": tag.slot, "type": tag.type, "color_hex": tag.color_hex}
+    return {"photo": str(path.resolve()), "slot": tag.slot, "type": tag.type, "color_hex": tag.color_hex}
 
 
 def photo_b64(path: Path) -> str:
@@ -101,6 +102,18 @@ def photo_b64(path: Path) -> str:
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=82)
     return base64.b64encode(buf.getvalue()).decode()
+
+
+async def read_waists(top: str, bottom: str, pictures: list[str]) -> None:
+    """How the waist check reads pictures drawn earlier, three times each: the enlarged waist, then the whole picture."""
+    from app import llm
+
+    for name in pictures:
+        uri = "data:image/jpeg;base64," + base64.b64encode(Path(name).read_bytes()).decode()
+        looks = await asyncio.gather(*[llm._look_at_waist(u, top, bottom) for u in (llm._waist_crop(uri), uri) for _ in range(3)])
+        print(Path(name).name, "waist:", [llm._tucked(r) or "?" for r in looks[:3]], "whole:", [llm._tucked(r) or "?" for r in looks[3:]])
+        for r in (looks[0], looks[3]):
+            print("   ", json.dumps(r, ensure_ascii=False))
 
 
 async def dress(tryon, plan: dict, photos: Path, out: Path, name: str) -> None:
@@ -159,6 +172,7 @@ async def main() -> None:
     a.add_argument("--shirt-over-tee", nargs=3, metavar=("TEE", "SHIRT", "SWEATER"), help="photo names in --photos")
     a.add_argument("--fit", choices=["menswear", "womenswear", "unisex"], default="menswear")
     a.add_argument("--tuck", nargs="+", metavar="PHOTO", help="SHIRT TROUSERS TEE JEANS [BLOUSE SKIRT], photo names in --photos")
+    a.add_argument("--waist", nargs="+", metavar="X", help="TOP-TYPE BOTTOM-TYPE PICTURE...: only reads the waist, draws nothing")
     a.add_argument("--only", type=int, nargs="+", help="some looks of --shirt-over-tee (1 open, 2 buttoned, 3 under the sweater) or --tuck")
     a.add_argument("--photos", default="../../deneme-fotolar")
     a.add_argument("--out", default="../../deneme-manken")
@@ -167,6 +181,8 @@ async def main() -> None:
     load_env(args.env)
     from app import images, tryon
 
+    if args.waist:
+        return await read_waists(args.waist[0], args.waist[1], args.waist[2:])
     if not images.FAL_KEY:
         raise SystemExit("FAL_KEY missing")
     if args.tuck and len(args.tuck) not in (4, 6):
