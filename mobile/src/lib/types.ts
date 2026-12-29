@@ -76,6 +76,9 @@ export interface Recommendation {
 export type OutfitMode = 'drawing' | 'real' | 'wardrobe';
 
 /** How faithful a piece came out on the model; verdict null = it could not be compared. */
+/** A top worn inside or outside the trousers or skirt. */
+export type Tuck = 'in' | 'out';
+
 export interface TryonVerdict {
   id: string; // wardrobe id
   verdict: 'ok' | 'minor' | 'wrong' | null;
@@ -103,7 +106,11 @@ export interface Entry {
   anchors?: string[]; // wardrobe pieces the outfit was built around
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
   /** wardrobe pieces tried on a model: an outfit without a feeling (left out of the journal, see `feelingEntries`) */
-  tryon?: { pieces: TryonVerdict[]; open?: boolean }; // open: a shirt hanging open over a T-shirt; missing = buttoned
+  tryon?: {
+    pieces: TryonVerdict[];
+    open?: boolean; // a shirt hanging open over a T-shirt; missing = buttoned
+    tuck?: Tuck; // missing: can't be chosen for these pieces, or saved before it could be
+  };
   /**
    * came from Discover: a saved copy, or an outfit they'll wear that day. It has no feeling of the user's
    * (`rec.dominant` is the sharer's).

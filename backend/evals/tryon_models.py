@@ -3,6 +3,7 @@
     python -m evals.tryon_models --env .env                          # makes the missing app/assets/tryon/<fit>.jpg
     python -m evals.tryon_models --env .env --dress pieces.json --out ../../deneme-manken
     python -m evals.tryon_models --env .env --fit menswear --shirt-over-tee tee.jpg shirt.jpg sweater.jpg --out ../../deneme-gomlek
+    python -m evals.tryon_models --env .env --tuck shirt.jpg trousers.jpg tee.jpg jeans.jpg blouse.jpg skirt.jpg --out ../../deneme-icinde
 
 Needs FAL_KEY (and ANTHROPIC_API_KEY for --dress). Costs real money: about $0.03 a model photo and $0.03-0.08 a look. An
 existing model photo is never made again. pieces.json: {"fit": "menswear", "looks": [[{"photo", "slot", "type",
@@ -10,7 +11,9 @@ existing model photo is never made again. pieces.json: {"fit": "menswear", "look
 ones too (<name>-cizim-<n>.jpg), with the check's reports in <name>.json; --name keeps runs apart.
 
 --shirt-over-tee draws three looks: the shirt open over the T-shirt, buttoned over it, and buttoned under the sweater.
-Claude reads each piece's colour and type from its photo, as when it is added in the app.
+--tuck draws six: shirt and trousers (inside, outside), T-shirt and jeans (inside, outside), the T-shirt inside under the open
+shirt with the trousers, and on the woman model the blouse inside the skirt (left out without those two photos).
+Claude reads each piece's colour and type from its photo, as when it is added in the app. --only draws some of the looks.
 """
 
 from __future__ import annotations
@@ -54,6 +57,26 @@ def shirt_looks(tee: dict, shirt: dict, sweater: dict) -> list[list[dict]]:
     if tryon_layer(sweater["slot"], sweater["type"]) != "mid":
         sweater = {**sweater, "slot": "top", "type": "knit"}
     return [[tee, {**shirt, "worn_open": True}], [tee, shirt], [tee, shirt, sweater]]
+
+
+def tuck_looks(shirt: dict, trousers: dict, tee: dict, jeans: dict, blouse: dict | None = None,
+               skirt: dict | None = None) -> list[dict]:
+    """The looks of --tuck, each with its model and choice. A type read wrong doesn't stop the trial."""
+    from app.schemas import SHIRTS, TUCK_BOTTOMS, UNDER_SHIRT
+
+    def as_type(p: dict, slot: str, allowed: set[str], otherwise: str) -> dict:
+        return {**p, "slot": slot, "type": p["type"] if p["type"] in allowed else otherwise}
+
+    shirt = as_type(shirt, "top", SHIRTS, "shirt")
+    trousers = as_type(trousers, "bottom", TUCK_BOTTOMS, "trousers")
+    tee = as_type(tee, "top", UNDER_SHIRT - {"crop_tee", "bodysuit"}, "tshirt")
+    jeans = as_type(jeans, "bottom", {"jeans", "slim_jeans", "baggy_jeans", "flared_jeans"}, "jeans")
+    looks = [{"pieces": pieces, "tuck": tuck} for pieces in ([shirt, trousers], [tee, jeans]) for tuck in ("in", "out")]
+    looks.append({"pieces": [tee, {**shirt, "worn_open": True}, trousers], "tuck": "in"})
+    if blouse and skirt:
+        blouse = as_type(blouse, "top", {"blouse", "ruffle_blouse", "camisole"}, "blouse")
+        looks.append({"pieces": [blouse, as_type(skirt, "bottom", TUCK_BOTTOMS, "skirt")], "tuck": "in", "fit": "womenswear"})
+    return looks
 
 
 async def read_piece(path: Path) -> dict:
@@ -106,20 +129,21 @@ async def dress(tryon, plan: dict, photos: Path, out: Path, name: str) -> None:
         return reports[-1]
 
     for n, look in enumerate(plan["looks"], 1):
-        pieces = []
+        more = look if isinstance(look, dict) else {"pieces": look}  # with its own model and "tuck"
+        look, fit, pieces = more["pieces"], more.get("fit", plan["fit"]), []
         for i, p in enumerate(look):
             pieces.append({"id": f"{i}", "slot": p["slot"], "type": p["type"], "color_hex": p["color_hex"],
                            "worn_open": p.get("worn_open", False), "image_b64": photo_b64(photos / p["photo"])})
         reports.clear()
         steps.clear()
         t = time.monotonic()
-        req = TryOnRequest(pieces=pieces, fit=plan["fit"], locale="tr")
+        req = TryOnRequest(pieces=pieces, fit=fit, locale="tr", tuck=more.get("tuck"))
         try:
             image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, timed("describe", llm.describe_tryon), check)
         except Exception as exc:
             print(f"look {n}: FAILED {type(exc).__name__}")
             continue
-        row = {"look": n, "seconds": round(time.monotonic() - t, 1), "steps": list(steps), "drawings": drawn, "checks": list(reports),
+        row = {"look": n, "tuck": req.tuck, "seconds": round(time.monotonic() - t, 1), "steps": list(steps), "drawings": drawn, "checks": list(reports),
                "verdicts": [[p["type"], v.verdict, v.note] for p, v in zip(look, verdicts)]}
         log.append(row)
         print(json.dumps(row, ensure_ascii=False))
@@ -134,7 +158,8 @@ async def main() -> None:
     a.add_argument("--dress")
     a.add_argument("--shirt-over-tee", nargs=3, metavar=("TEE", "SHIRT", "SWEATER"), help="photo names in --photos")
     a.add_argument("--fit", choices=["menswear", "womenswear", "unisex"], default="menswear")
-    a.add_argument("--only", type=int, choices=[1, 2, 3], help="one look of --shirt-over-tee: 1 open, 2 buttoned, 3 under the sweater")
+    a.add_argument("--tuck", nargs="+", metavar="PHOTO", help="SHIRT TROUSERS TEE JEANS [BLOUSE SKIRT], photo names in --photos")
+    a.add_argument("--only", type=int, nargs="+", help="some looks of --shirt-over-tee (1 open, 2 buttoned, 3 under the sweater) or --tuck")
     a.add_argument("--photos", default="../../deneme-fotolar")
     a.add_argument("--out", default="../../deneme-manken")
     a.add_argument("--name", default="gorunum")
@@ -144,15 +169,17 @@ async def main() -> None:
 
     if not images.FAL_KEY:
         raise SystemExit("FAL_KEY missing")
-    if args.shirt_over_tee:
+    if args.tuck and len(args.tuck) not in (4, 6):
+        raise SystemExit("--tuck takes 4 photos, or 6 with the blouse and the skirt")
+    if names := args.shirt_over_tee or args.tuck:
         import os
-        paths = [Path(args.photos) / name for name in args.shirt_over_tee]
+        paths = [Path(args.photos) / name for name in names]
         if gone := [str(p.resolve()) for p in paths if not p.exists()]:
             raise SystemExit("photo missing: " + ", ".join(gone))
         if not os.getenv("ANTHROPIC_API_KEY"):
             raise SystemExit("ANTHROPIC_API_KEY missing")
-        looks = shirt_looks(*[await read_piece(p) for p in paths])
-        looks = looks[args.only - 1:args.only] if args.only else looks
+        looks = (tuck_looks if args.tuck else shirt_looks)(*[await read_piece(p) for p in paths])
+        looks = [look for n, look in enumerate(looks, 1) if not args.only or n in args.only]
         return await dress(tryon, {"fit": args.fit, "looks": looks}, Path(args.photos), Path(args.out), args.name)
     await make_models(tryon, images)
     if args.dress:

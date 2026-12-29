@@ -854,7 +854,7 @@ EVENTS = {
     "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
     "taste_start", "taste_fit_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
-    "tryon_view", "tryon_saved",  # done / redrawn / failed are counted by the server itself
+    "tryon_view", "tryon_saved", "tryon_tuck_change",  # done / redrawn / failed are counted by the server itself
     # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
     "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
     "trial_purchase_fail", "trial_converted", "trial_expired",

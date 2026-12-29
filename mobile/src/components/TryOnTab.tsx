@@ -6,19 +6,21 @@ import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet,
 
 import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
-import { Button, Screen, SegmentItem, Txt } from '@/components/ui';
+import { Button, Screen, SegmentItem, Txt, useTextScale } from '@/components/ui';
 import { getMe, tryonModelUrl } from '@/lib/api';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { saveJpeg } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { newId, useStore } from '@/lib/store';
-import { R, S, makeStyles, useColors } from '@/lib/theme';
-import { canOpen, goesUnder, isLayered, type Layer, layerOf, lookKey, MAX_PIECES, slotOf, SLOTS, toggle, tryonEntry, tryonPhoto } from '@/lib/tryon';
+import { MAX_SCALE, R, S, makeStyles, useColors } from '@/lib/theme';
+import { canOpen, goesUnder, isLayered, type Layer, layerOf, lookKey, MAX_PIECES, slotOf, SLOTS, toggle, tryonEntry, tryonPhoto, tuckFor, type Tucks, waistTop } from '@/lib/tryon';
 import { cancelDress, dress, isDrawn, startOver, undo, useTryon } from '@/lib/tryonStore';
-import type { WardrobeItem } from '@/lib/types';
+import type { Tuck, WardrobeItem } from '@/lib/types';
 
 // Demo, off for users (the owner put it aside for now): every tap dresses the model at once, without the "dress" button
 const ONE_BY_ONE = process.env.EXPO_PUBLIC_TRYON_ONE_BY_ONE === '1';
+const LONGEST_LABEL = 62; // "Untucked", the widest word of the choices, at the normal text size
+const BOTTOM = { slot: 'bottom', type: 'jeans' } as const; // any trousers, to ask whether a top can be tucked in at all
 
 /**
  * The try-on tab of the wardrobe page: the model, a slot for each kind of piece the user owns, the pieces of the open slot,
@@ -33,7 +35,8 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   const wardrobe = useStore((s) => s.wardrobe);
   const fit = useStore((s) => s.profile.fit);
   const installId = useStore((s) => s.installId);
-  const { look, past, made, target, left, error, savedId } = useTryon();
+  const { look, past, made, target, left, error, tucks, savedId } = useTryon();
+  const textScale = useTextScale();
   const saved = useStore((s) => !!savedId && s.entries.some((e) => e.id === savedId));
   const items = useMemo(() => wardrobe.filter(tryonPhoto), [wardrobe]);
   const layers = SLOTS.filter((l) => items.some((w) => slotOf(w) === l));
@@ -56,17 +59,22 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   const list = items.filter((w) => slotOf(w) === layer);
 
   const openFor = (pieces: WardrobeItem[], chosen = choice) => (canOpen(pieces) ? (chosen ?? look.open ?? true) : undefined);
-  const go = (to: WardrobeItem[], chosen = choice) => {
+  const drawnBefore = (to: WardrobeItem[], open?: boolean, tuck?: Tuck) => isDrawn(to, fit, { look, made }, open, tuck);
+  const go = (to: WardrobeItem[], chosen = choice, tucked: Tucks = tucks) => {
     setFull(false);
-    const free = isDrawn(to, fit, { look, made }, openFor(to, chosen));
+    const isOpen = openFor(to, chosen);
+    const tuck = tuckFor(to, isOpen, tucked, look);
+    const free = drawnBefore(to, isOpen, tuck);
     setOut(left === 0 && !free);
     if (left === 0 && !free) return;
-    void dress(to, fit, locale, openFor(to, chosen));
+    void dress(to, fit, locale, isOpen, tuck);
   };
   // starts from what is worn, so pieces can be added, swapped and taken off before the drawing
   const wanted = picked ?? look.pieces;
   const shirtOpen = openFor(wanted);
-  const changed = lookKey(wanted, shirtOpen) !== lookKey(look.pieces, look.open);
+  const tuck = tuckFor(wanted, shirtOpen, tucks, look);
+  const changed = lookKey(wanted, shirtOpen, tuck) !== lookKey(look.pieces, look.open, look.tuck);
+  const samePieces = !!look.image && lookKey(wanted) === lookKey(look.pieces);
   const worn = target ?? wanted;
 
   const tapPiece = (w: WardrobeItem) => {
@@ -80,8 +88,23 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
 
   const tapOpen = (open: boolean) => {
     setChoice(open);
+    chosen(open, tucks);
+  };
+
+  const tapTuck = (top: WardrobeItem, to: Tuck) => {
+    if (to === tuck) return;
+    const next = { ...tucks, [top.id]: to };
+    useTryon.setState({ tucks: next });
+    track('tryon_tuck_change');
+    chosen(choice, next);
+  };
+
+  /** A choice never draws by itself (except in the demo); how these pieces were already drawn comes back at once, for free. */
+  const chosen = (open: boolean | null, tucked: Tucks) => {
     setOut(false);
-    if (ONE_BY_ONE) go(look.pieces, open);
+    const isOpen = openFor(wanted, open);
+    if (ONE_BY_ONE) go(look.pieces, open, tucked);
+    else if (samePieces && !busy && drawnBefore(wanted, isOpen, tuckFor(wanted, isOpen, tucked, look))) go(wanted, open, tucked);
   };
 
   const back = (action: () => void) => {
@@ -95,7 +118,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   const save = () => {
     if (!look.image || saved || look.fixing) return;
     const id = newId();
-    const entry = tryonEntry(id, Date.now(), look.pieces, look.verdicts, saveJpeg('renders', `${id}-0`, look.image), look.open);
+    const entry = tryonEntry(id, Date.now(), look.pieces, look.verdicts, saveJpeg('renders', `${id}-0`, look.image), look.open, look.tuck);
     useStore.getState().addEntry(entry);
     useTryon.setState({ savedId: id });
     track('tryon_saved');
@@ -139,22 +162,60 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
 
   // the model whole (3:4) beside a column of buttons, low enough that the pieces show under it without scrolling
   const column = Math.min(width, 640) - S.gutter * 2 - 56;
-  // on a short screen it leaves room for the open / buttoned choice, so the pieces don't slip under it when that comes up
+
+  // The choices right above the button, each with the piece it is about. Two of them share a row while their words fit in it;
+  // with large text or on a narrow phone they stack, and a caption goes above its choice.
   const canLayer = items.some((w) => layerOf(w) === 'shirt') && items.some((w) => goesUnder(w.type));
-  const photoH = Math.round(Math.min((column * 4) / 3, height * 0.42, canLayer ? Math.max(height - 547, 240) : Infinity));
+  const scale = Math.min(textScale, MAX_SCALE.smallSemi);
+  const halfCell = ((Math.min(width, 640) - S.gutter * 2 - S.sm) / 2 - 8) / 2 - 8;
+  const roomy = halfCell >= LONGEST_LABEL * scale;
+  const top = waistTop(worn, shirtOpen);
+  const nameOf = (p?: WardrobeItem) => (p && t.garment[p.type]) || p?.name || '';
+  const choices = [
+    canOpen(worn) && {
+      key: 'front',
+      name: nameOf(worn.find((p) => layerOf(p) === 'shirt')),
+      options: [
+        { label: t.tryonOpen, on: !!shirtOpen, tap: () => tapOpen(true) },
+        { label: t.tryonButtoned, on: !shirtOpen, tap: () => tapOpen(false) },
+      ],
+    },
+    top && {
+      key: 'tuck',
+      name: nameOf(top),
+      options: [
+        { label: t.tryonTuckIn, on: tuck === 'in', tap: () => tapTuck(top, 'in') },
+        { label: t.tryonTuckOut, on: tuck === 'out', tap: () => tapTuck(top, 'out') },
+      ],
+    },
+  ].filter((c) => !!c);
+  const beside = roomy && choices.length === 1; // caption and choice on one line
+
+  // on a short screen the photo leaves room for the choices, so the pieces don't slip under them when those come up
+  const canTuck = layers.includes('bottom') && items.some((w) => slotOf(w) === 'base' && waistTop([w, BOTTOM]));
+  const caption = 4 + 17 * Math.min(textScale, MAX_SCALE.tiny);
+  const rows = roomy ? (canLayer ? 52 + caption : 52) : (canLayer && canTuck ? 2 : 1) * (52 + caption);
+  const photoH = Math.round(Math.min((column * 4) / 3, height * 0.42, canLayer || canTuck ? Math.max(height - 495 - rows, 200) : Infinity));
 
   const underMid = isLayered(worn) && !canOpen(worn);
+  const again = samePieces && changed && !drawnBefore(wanted, shirtOpen, tuck); // only a choice changed: a new drawing, one credit
   const ready = !changed && !!look.image && !busy;
   const footer = (
     <View style={{ gap: S.sm }}>
-      {canOpen(worn) && (
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={worn.find((p) => layerOf(p) === 'shirt')?.name}
-          pointerEvents={busy ? 'none' : 'auto'}
-          style={[styles.front, busy && { opacity: 0.4 }]}>
-          <SegmentItem role="radio" on={!!shirtOpen} label={t.tryonOpen} onPress={() => tapOpen(true)} />
-          <SegmentItem role="radio" on={!shirtOpen} label={t.tryonButtoned} onPress={() => tapOpen(false)} />
+      {!!choices.length && (
+        <View pointerEvents={busy ? 'none' : 'auto'} style={[{ gap: S.sm, flexDirection: roomy ? 'row' : 'column' }, busy && { opacity: 0.4 }]}>
+          {choices.map((c) => (
+            <View key={c.key} style={[roomy && { flex: 1 }, beside && styles.beside]}>
+              <Txt v="tiny" color={C.muted} numberOfLines={beside ? 2 : 1} style={beside ? { flex: 1 } : styles.caption}>
+                {c.name}
+              </Txt>
+              <View testID={`choice-${c.key}`} accessibilityRole="radiogroup" accessibilityLabel={c.name} style={[styles.choice, beside && { flex: 2 }]}>
+                {c.options.map((o) => (
+                  <SegmentItem key={o.label} role="radio" on={o.on} label={o.label} onPress={o.tap} style={styles.option} />
+                ))}
+              </View>
+            </View>
+          ))}
         </View>
       )}
       {underMid && (
@@ -170,7 +231,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
       {ready ? (
         <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved || look.fixing} />
       ) : (
-        <Button label={busy ? t.tryonBusy : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
+        <Button label={busy ? t.tryonBusy : again ? t.tryonAgain : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
       )}
     </View>
   );
@@ -364,7 +425,10 @@ const useStyles = makeStyles((C) =>
     slotPic: { width: 62, height: 62, borderWidth: 1.5 },
     slotEmpty: { borderRadius: 16, borderColor: C.rule, backgroundColor: C.paper2, alignItems: 'center', justifyContent: 'center' },
     slotUnder: { position: 'absolute', left: -2, bottom: -2, width: 28, height: 28, borderWidth: 1.5, borderRadius: 10 },
-    front: { flexDirection: 'row', height: 44, padding: 3, borderRadius: R.pill, borderWidth: 1, borderColor: C.rule, backgroundColor: C.paper2 },
+    beside: { flexDirection: 'row', alignItems: 'center', gap: S.md },
+    caption: { marginLeft: 4, marginBottom: 4 },
+    option: { paddingHorizontal: 4 },
+    choice: { flexDirection: 'row', minHeight: 44, padding: 3, borderRadius: R.pill, borderWidth: 1, borderColor: C.rule, backgroundColor: C.paper2 },
     over: { position: 'absolute', left: 6, top: 80, paddingHorizontal: 8, paddingVertical: 1, borderRadius: R.pill, backgroundColor: C.paper },
     rail: { marginHorizontal: -S.gutter, flexGrow: 0, marginTop: S.sm },
     railIn: { gap: 8, paddingHorizontal: S.gutter, paddingVertical: 2 },

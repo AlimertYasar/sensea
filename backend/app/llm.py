@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
+import io
 import json
 import logging
 import time
@@ -12,6 +14,7 @@ import uuid
 from functools import lru_cache
 
 from anthropic import AsyncAnthropic
+from PIL import Image
 
 from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, MENSWEAR_BLOCK, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for, photo_level
 from .color_science import PAD, in_tune_palette, lift_palette
@@ -956,13 +959,87 @@ async def _shirt_front(image: str, pieces) -> str:
     return r["front"] if r.get("front") in ("buttoned", "open", "hidden") else ""
 
 
-async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
-    """The comparison and the question about the shirt's front, asked at the same time so the user doesn't wait longer."""
-    front = asyncio.create_task(_shirt_front(image, pieces))
+WAIST_TOOL = {
+    "name": "read_waist",
+    "description": "Say whether a top is tucked into the trousers or skirt in a picture.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "waist": {"type": "string", "description": "English, max 100 chars: what is seen where the top ends, such as the "
+                                                       "waistband in full view, or the hem lying over it"},
+            "tuck": {"type": "string", "enum": ["in", "out", "partly", "hidden", "unclear"],
+                     "description": "in: the hem goes into the waistband, which is visible all along the front, even if some "
+                                    "fabric blouses softly over it; out: the hem hangs over the waistband and covers it; partly: "
+                                    "one side or only the front is tucked in; hidden: a coat, arm or hand covers the waist; "
+                                    "unclear: can't be told, for example because both garments have the same colour"},
+        },
+        "required": ["waist", "tuck"],
+    },
+}
+WAIST = (0.2, 0.25, 0.8, 0.65)  # where our models' waist is, as parts of the picture's width and height
+
+
+def _waist_crop(uri: str) -> str:
+    im = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1]))).convert("RGB")
+    im = im.crop([round(part * side) for part, side in zip(WAIST, im.size * 2)])
+    im = im.resize((im.width * 2, im.height * 2), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+async def _read_waist(image: str, pieces) -> str:
+    """"in" or "out" as the drawing shows it, "" when it isn't clear. An answer against the user's choice costs a redraw, so it
+    counts only when a second look, at the whole picture instead of the enlarged waist, says the same."""
+    top = next((p for p in pieces if p.tuck), None)
+    if not top:
+        return ""
+    bottom = next(p for p in pieces if tryon_layer(p.slot, p.type) == "bottom")
+    name = [f"{name_for(p.color_hex, 'en').lower()} {p.type.replace('_', ' ')}" for p in (top, bottom)]
+    question = (f"Look only at the waist of this person. Is the {name[0]} inside or outside the waistband of the {name[1]}? An open "
+                "shirt or jacket over it doesn't count.")
+
+    async def look(picture: str) -> str:
+        r, _ = await call_tool(model=VISION_MODEL, system=None, tool=WAIST_TOOL, max_tokens=150,
+                               content=[_image_block(picture), {"type": "text", "text": question}])
+        return r["tuck"] if r.get("tuck") in ("in", "out") else ""
+
     try:
-        return await _compare_tryon(photos, image, pieces, locale, front)
+        first = await look(await images.off_loop(_waist_crop, image))
+        if first in ("", top.tuck):
+            return first
+        second = await look(image)
+    except Exception as exc:
+        log.warning("waist not read: %s", type(exc).__name__)
+        return ""
+    if second != first:
+        log.info("waist read two ways: %s, then %s", first, second or "unclear")
+    return first if second == first else ""
+
+
+async def check_tryon(photos: list[str], image: str, pieces, locale: str) -> dict:
+    """The comparison and the questions about the shirt's front and the waist, asked at the same time so the user doesn't
+    wait longer. "tuck" in the report: what is wrong at the waist, or ""."""
+    front, waist = asyncio.create_task(_shirt_front(image, pieces)), asyncio.create_task(_read_waist(image, pieces))
+    try:
+        report = await _compare_tryon(photos, image, pieces, locale, front)
+        drawn = await waist
     finally:
         front.cancel()
+        waist.cancel()
+    n = next((n for n, p in enumerate(pieces) if p.tuck), None)
+    if n is None or drawn in ("", pieces[n].tuck):
+        return {**report, "tuck": "", "waist": drawn}
+    want_in, tr = pieces[n].tuck == "in", locale == "tr"
+    row = report["pieces"][n]
+    if want_in:
+        problem = f"the {row['type']} was left hanging out; tuck its whole hem into the waistband"
+        note = "İçeride olmalıydı, dışarıda çizildi" if tr else "Should be tucked in, was drawn untucked"
+    else:
+        problem = f"the {row['type']} was tucked in; its hem must hang loose over the waistband"
+        note = "Dışarıda olmalıydı, içeride çizildi" if tr else "Should be untucked, was drawn tucked in"
+    row.update(verdict="wrong", note=note)  # `broken` keeps any other fault, so the better of two drawings can be told
+    return {**report, "tuck": problem, "waist": drawn}
 
 
 async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shirt_front) -> dict:
@@ -974,6 +1051,8 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
     layers = [tryon_layer(p.slot, p.type) for p in pieces]
     over = "shirt" in layers and "base" in layers  # a shirt on top of a T-shirt
     is_open = next((n for n, p in enumerate(pieces, 1) if p.worn_open), None)
+    tucked = next((n for n, p in enumerate(pieces, 1) if p.tuck == "in"), None)
+    untucked = any(p.tuck == "out" for p in pieces)
     text = (
         f"Images 1-{len(pieces)} are a user's photos of their own garments. The last image is a generated model wearing "
         "them. Compare garment n in image n with the last image: kind, colour, cut and looseness, pattern, logo and text.\n"
@@ -988,6 +1067,8 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
         + (f"Garment {is_open} is meant to be worn open over garment {layers.index('base') + 1}: that is not a fault. Compare the "
            "colour, print and logo of the one underneath as far as it shows between the front edges; what the open shirt "
            "covers is not missing.\n" if is_open else "") +
+        (f"Garment {tucked} is tucked in on purpose: a hem that can't be seen, or looking shorter than in its photo, is not a "
+         "fault.\n" if tucked else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
     content = [*map(_image_block, photos), _image_block(image), {"type": "text", "text": text}]
@@ -1015,7 +1096,9 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
         broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
         note, problem = p.get("note"), p.get("problem")
         # what can be settled from single answers and pixels doesn't wait for the verdict
-        if broken in ("missing", "other_garment"):
+        if broken == "missing" and untucked and piece.type in ("belt", "wide_belt"):
+            verdict, broken, problem, note = None, "none", "", ""  # under the top that hangs over it: nothing to compare
+        elif broken in ("missing", "other_garment"):
             pass
         elif n - 1 == outermost:
             verdict, broken = "wrong", "sleeves"

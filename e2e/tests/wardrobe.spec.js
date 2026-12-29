@@ -460,12 +460,11 @@ test.describe('model üzerinde dene', () => {
     await btn(page, 'Giydir').click();
     await expect(btn(page, 'Kombinlerime kaydet')).toBeVisible();
     await front('İlikli').click();
-    await btn(page, 'Giydir').click();
+    await btn(page, 'Yeniden giydir (1 hak)').click();
     await expect.poll(() => sent).toEqual([['w-tee', 'w-shirt:open'], ['w-tee', 'w-shirt']]);
     await expect(btn(page, 'Kombinlerime kaydet')).toBeVisible();
     await front('Önü açık').click();
-    await btn(page, 'Giydir').click();
-    await expect(btn(page, 'Kombinlerime kaydet'), 'drawn before: free').toBeVisible();
+    await expect(btn(page, 'Kombinlerime kaydet'), 'drawn before: free and at once').toBeVisible();
     expect(sent).toHaveLength(2);
     await pick('Siyah atlet');
     await expect(page.getByRole('tab', { name: 'Üst: Siyah atlet, Oduncu gömleği' })).toBeVisible();

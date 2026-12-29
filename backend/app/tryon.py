@@ -19,6 +19,7 @@ its own tank top. Colours follow the wardrobe's measured colour, not the photo's
 A shirt can also go over a T-shirt, open or
 buttoned as the user says (`worn_open`); buttoned, it hides the T-shirt like a pullover does. With a sweater, cardigan or
 waistcoat on it is always buttoned, so no more than three tops ever need a photo.
+The top seen at the waist is tucked in or left out as the user says (`TryOnPiece.tuck`); left out, it covers a belt.
 Smaller differences are told to the user piece by piece instead. Image data is never logged.
 """
 
@@ -103,11 +104,14 @@ def _front(p: TryOnPiece, n: int, fronts: list[str] | None) -> str:
 
 
 def _hidden(pieces: list[TryOnPiece], fronts: list[str] | None) -> set[int]:
-    """T-shirts (by index) that a pullover, a half-zip or a buttoned shirt covers."""
+    """Pieces (by index) that can't be seen: a T-shirt that a pullover, a half-zip or a buttoned shirt covers, and a belt
+    under a top that is left out."""
+    untucked = any(p.tuck == "out" for p in pieces)
     buttoned = any(tryon_layer(p.slot, p.type) == "shirt" and not p.worn_open for p in pieces)
     closed = any(tryon_layer(p.slot, p.type) == "mid" and _front(p, n, fronts) in ("closed", "half_zip")
                  for n, p in enumerate(pieces))
-    return {n for n, p in enumerate(pieces) if (closed and p.type in HIDEABLE) or (buttoned and p.type in UNDER_SHIRT)}
+    return {n for n, p in enumerate(pieces) if (closed and p.type in HIDEABLE) or (buttoned and p.type in UNDER_SHIRT)
+            or (untucked and p.type == "belt")}
 
 
 def _groups(pieces: list[TryOnPiece], hidden: set[int] = frozenset()) -> list[list[int]]:
@@ -153,6 +157,24 @@ def _arms(top: TryOnPiece) -> str:
             f"{end}. No second, empty or hanging sleeve, and nothing draped over the shoulders.")
 
 
+def _waist(pieces: list[TryOnPiece]) -> str:
+    """Whether the top is inside or outside the trousers or skirt; nothing when the user wasn't asked."""
+    top = next((p for p in pieces if p.tuck), None)
+    if not top:
+        return ""
+    bottom = next(p for p in pieces if tryon_layer(p.slot, p.type) == "bottom")
+    if top.tuck == "in":
+        out = (f"The {_name(top)} is tucked in: its hem is inside the waistband of the {_name(bottom)} all the way round, with a "
+               "clean line at the waist. The whole waistband is visible and no part of the hem hangs over it.")
+        if any(p.type in ("belt", "wide_belt") for p in pieces):
+            out += " The belt is worn at that waistband, in full view."
+    else:
+        out = (f"The {_name(top)} is worn untucked: its whole hem hangs loose outside the {_name(bottom)} and covers the "
+               "waistband. No part of it is tucked in.")
+    over = next((p for p in pieces if p.worn_open), None)
+    return out + (f" The open {_name(over)} always hangs loose outside, never tucked in." if over else "")
+
+
 def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
     """Which upper-body piece goes over which, and how each one closes in its photo."""
     upper = [(n, p) for n, p in enumerate(pieces) if tryon_layer(p.slot, p.type) in UPPER]
@@ -169,7 +191,7 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
         if p.type not in SHIRTS or p.worn_open:
             continue
         out.append(f"The {_name(p)} is worn done up: every button, zip or snap it has is fastened from the chest "
-                   "down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges "
+                   f"down to the {'waistband' if p.tuck == 'in' else 'hem'}, even if it is open in its photo; at most the top button is undone. Its two front edges "
                    "meet, and no grey tank top or bare chest shows between them.")
     for (a, under), (b, over) in zip(upper, upper[1:]):
         if a in hidden and tryon_layer(over.slot, over.type) == "shirt":
@@ -179,16 +201,18 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
         elif over.worn_open:
             out.append(f"The {_name(over)} is worn open over the {_name(under)}, like a light jacket: every button is undone and "
                        "its two front edges hang apart from collar to hem. Between them the "
-                       f"{_name(under)} is visible from neckline to hem, with its own colour and print.")
+                       f"{_name(under)} is visible from neckline to {'waistband' if under.tuck == 'in' else 'hem'}, with its own colour and print.")
         elif _front(over, b, fronts) in ("closed", "half_zip"):
             out.append(f"The {_name(over)} is worn over the {_name(under)}, of which only the collar, cuffs or hem show.")
         else:
             out.append(f"The {_name(over)} is worn over the {_name(under)}, which shows only where it naturally would "
-                       "(collar, open front, hem).")
+                       f"(collar, open front{'' if under.tuck == 'in' else ', hem'}).")
         if tryon_layer(over.slot, over.type) == "shirt":
             out.append(f"The sleeves of the {_name(under)} are inside the sleeves of the {_name(over)}, never on top of them.")
     if upper:
         out.append(_arms(upper[-1][1]))
+    if waist := _waist(pieces):
+        out.append(waist)
     return " ".join(out)
 
 
@@ -244,7 +268,7 @@ async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[s
 
 def _faults(report: dict) -> list[str]:
     out = [f"{p['type']}: {p['problem'] or p['broken']}" for p in report["pieces"] if p["broken"] in SERIOUS]
-    return out + ([report["body"]] if report["body"] else [])
+    return out + [x for x in (report.get("tuck"), report["body"]) if x]
 
 
 async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
@@ -305,6 +329,9 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
             faults = _faults(report)
             score = len(faults) + (10 if report["body"] else 0) + 5 * any(p["broken"] == "sleeves" for p in report["pieces"])
             score += 2 * any(p["broken"] == "closure" for p in report["pieces"])  # open or buttoned is the user's own choice
+            score += 2 * bool(report.get("tuck"))  # so is inside or outside; wrong both times, the first drawing stays
+            if attempt and report.get("tuck"):
+                log.warning("try-on still has the top %s after a redraw", "outside" if any(p.tuck == "in" for p in pieces) else "inside")
             if best is None or score < best[0]:
                 best = (score, shot, report)
             if not faults:

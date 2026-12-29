@@ -18,7 +18,7 @@ import app.llm as llm
 import app.main as m
 import app.tryon as tryon
 from app.catalog import GARMENTS
-from app.schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, tryon_layer
+from app.schemas import (NO_TUCK, SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, tryon_layer, tuck_default)
 from tests.test_cutout import _photo_b64
 
 client = TestClient(m.app)
@@ -613,3 +613,210 @@ def test_a_broken_body_is_never_shown_first(use):
 
 def test_a_correction_is_only_for_the_account_that_asked(use):
     assert _early(use, [_report("colour", "", ""), OK], other=True)[2].status_code == 404
+
+
+# ---- the top inside or outside the trousers (the numbers are the owner's scenarios) ----------------------
+BLOUSE = {**TEE, "type": "blouse"}
+TROUSERS = {**JEANS, "type": "trousers"}
+BELT = {**SHOES, "id": "w10", "slot": "accessory", "type": "belt", "color_hex": "#3B2A20"}
+DRESS = {**TOP, "slot": "one_piece", "type": "dress"}
+
+
+def _asked(pieces, tuck=None):
+    """The pieces as the endpoint hands them on, inner to outer."""
+    req = TryOnRequest(pieces=pieces, **({"tuck": tuck} if tuck is not None else {}))
+    return sorted(req.pieces, key=tryon._order)
+
+
+def _said(pieces, tuck=None):
+    ps = _asked(pieces, tuck)
+    return tryon.build_prompt(ps, tryon._groups(ps, tryon._hidden(ps, None)), ["plain"] * len(ps))
+
+
+SNAPSHOT = json.loads((Path(__file__).parent / "tryon_prompts.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("look", SNAPSHOT)
+def test_tuck_12_without_a_choice_the_prompt_is_the_one_from_before(look):
+    pieces = [{**p, "image_b64": PHOTO} for p in SNAPSHOT[look]["pieces"]]
+    assert _said(pieces) == SNAPSHOT[look]["prompt"]
+
+
+def test_tuck_13_the_prompt_says_inside_or_outside():
+    white = tryon._name(TryOnPiece(**TEE))
+    inside, outside = _said([TEE, JEANS], "in"), _said([TEE, JEANS], "out")
+    assert f"The {white} is tucked in: its hem is inside the waistband" in inside and "untucked" not in inside
+    assert f"The {white} is worn untucked: its whole hem hangs loose" in outside and "is tucked in:" not in outside
+    p = _said([TEE, OPEN, JEANS], "in")  # the T-shirt inside, the open shirt always outside
+    assert f"The {white} is tucked in" in p and "always hangs loose outside, never tucked in" in p and "from neckline to waistband" in p
+    navy = tryon._name(TryOnPiece(**OVER))
+    p = _said([TEE, OVER, JEANS], "in")  # buttoned: the shirt, and still not a word about the T-shirt
+    assert f"The {navy} is tucked in" in p and "down to the waistband" in p and white not in p
+
+
+def test_tuck_a_belt_shows_when_the_top_is_inside_and_is_left_out_when_it_hangs_over(use):
+    assert "The belt is worn at that waistband" in _said([TEE, JEANS, BELT], "in")
+    fal = Fal(SHOTS[0])
+    use(fal, OK)
+    r = client.post("/v1/wardrobe/tryon", json={"pieces": [TEE, JEANS, BELT], "fit": "menswear", "tuck": "out"},
+                    headers={"X-Dev-Tier": "plus", "X-Install-Id": "tuck-belt"}).json()
+    assert len(fal.bodies[0][1]["image_urls"]) == 3 and "belt (" not in fal.bodies[0][1]["prompt"]
+    assert [p["verdict"] for p in r["pieces"]] == ["ok", "ok", None]
+
+
+@pytest.mark.parametrize("pieces", [[DRESS, SHOES], [TEE, HOODIE, JEANS], [TEE, OVER, CARDIGAN, JEANS], [TEE, SHOES],
+                                    [{**TEE, "type": "crop_tee"}, JEANS], [{**TEE, "type": "bodysuit"}, OPEN, JEANS]])
+def test_tuck_14_a_choice_that_does_not_apply_is_dropped(use, pieces):
+    assert _said(pieces, "in") == _said(pieces) and not any(p.tuck for p in _asked(pieces, "in"))
+    use(Fal(SHOTS[0]), _report(*[""] * 4))
+    assert client.post("/v1/wardrobe/tryon", json={"pieces": pieces, "fit": "menswear", "tuck": "in"},
+                       headers={"X-Dev-Tier": "plus", "X-Install-Id": f"tuck-14-{uuid.uuid4().hex}"}).status_code == 200
+
+
+@pytest.mark.parametrize("value", ["half", "", 5, None, ["in"], {"a": 1}])
+def test_tuck_15_an_unknown_choice_is_dropped(value):
+    r = client.post("/v1/wardrobe/tryon", json={"pieces": [TEE, JEANS], "tuck": value},
+                    headers={"X-Dev-Tier": "plus", "X-Install-Id": f"tuck-15-{uuid.uuid4().hex}"})
+    assert r.status_code == 200 and _said([TEE, JEANS], value) == _said([TEE, JEANS])
+    # nor can it be slipped in on a piece
+    assert not any(p.tuck for p in TryOnRequest(pieces=[{**TEE, "tuck": "in"}, JEANS]).pieces)
+
+
+def _tucked(report, wrong=True):
+    return {**report, "tuck": "the top was left hanging out" if wrong else ""}
+
+
+def test_tuck_16_a_wrong_waist_is_redrawn_once_for_one_right(use):
+    ask = {"json": {"pieces": [TEE, JEANS], "fit": "menswear", "tuck": "in"}, "headers": {"X-Dev-Tier": "plus", "X-Install-Id": "tuck-16"}}
+    fal = Fal(*SHOTS)
+    use(fal, _tucked(_report("", "")), _tucked(_report("", ""), False))
+    r = client.post("/v1/wardrobe/tryon", **ask).json()
+    assert r["image"] == SHOTS[1] and r["remaining"] == 59 and "left hanging out" in fal.bodies[1][1]["prompt"]
+    assert fal.bodies[1][0].endswith("fal-ai/flux-2/edit")
+    use(Fal(*SHOTS), _tucked(_report("", "")), _tucked(_report("", "")))  # wrong again: the first one stays
+    r = client.post("/v1/wardrobe/tryon", **ask).json()
+    assert r["image"] == SHOTS[0] and r["remaining"] == 58
+
+
+def test_tuck_16_the_second_drawing_wins_only_when_it_mended_something_else(use, caplog):
+    pieces = [{**TEE, "tuck": "in"}, JEANS]
+    with caplog.at_level(logging.WARNING, logger="sensea.tryon"):
+        assert use(Fal(*SHOTS), _tucked(_report("colour", "")), _tucked(_report("", "")))(pieces)[0] == SHOTS[1]
+    assert "still has the top outside after a redraw" in caplog.text
+    # a right waist isn't given up for a better colour
+    assert use(Fal(*SHOTS), _report("colour", ""), _tucked(_report("", "")))(pieces)[0] == SHOTS[0]
+
+
+def _waist(monkeypatch, tuck, *looks, pieces=(TEE, JEANS), **drawn):
+    """The report of a drawing whose waist reads as `looks`, one after the other; and how often it was looked at."""
+    row = {"front_photo": "closed", "front_drawn": "closed", "worn_open": False, "drawn_points": [], "problem": "none",
+           "broken": "none", "verdict": "ok", "note": ""}
+    left, told = list(looks), []
+
+    async def fake(**kw):
+        if kw["tool"]["name"] == "read_waist":
+            a = left.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return {"waist": "", "tuck": a}, {}
+        if kw["tool"]["name"] == "read_shirt_front":
+            return {"between": "", "front": "unclear"}, {}
+        told.append(kw["content"][-1]["text"])
+        return {"sleeves": "normal", "inner_sleeve": "none", "body": "none",
+                "pieces": [{**row, "n": n, **drawn.get(p["type"], {})} for n, p in enumerate(pieces, 1)]}, {}
+    monkeypatch.setattr(llm, "call_tool", fake)
+    image = _plain("#FFFFFF")
+    ps = _asked(pieces, tuck)
+    r = asyncio.run(llm.check_tryon([image] * len(ps), image, ps, "tr"))
+    return r, len(looks) - len(left), told[0]
+
+
+def test_tuck_16_the_code_decides_from_what_is_seen_at_the_waist(monkeypatch):
+    r, looked, told = _waist(monkeypatch, "in", "in")
+    assert r["tuck"] == "" and looked == 1 and "tucked in on purpose" in told and tryon._faults(r) == []
+    r, looked, _ = _waist(monkeypatch, "in", "out", "out")
+    assert looked == 2 and "tuck its whole hem" in r["tuck"] and r["pieces"][0]["note"] == "İçeride olmalıydı, dışarıda çizildi"
+    assert r["pieces"][0]["verdict"] == "wrong" and tryon._faults(r) == [r["tuck"]]
+    r, _, told = _waist(monkeypatch, "out", "in", "in")
+    assert "must hang loose" in r["tuck"] and r["pieces"][0]["note"] == "Dışarıda olmalıydı, içeride çizildi" and "on purpose" not in told
+    assert _waist(monkeypatch, None)[1] == 0  # no choice: not asked at all
+
+
+@pytest.mark.parametrize("second", ["in", "partly", "hidden", "unclear", RuntimeError("down")])
+def test_tuck_two_looks_that_disagree_never_cause_a_redraw(monkeypatch, second):
+    r, looked, _ = _waist(monkeypatch, "in", "out", second)
+    assert looked == 2 and r["tuck"] == "" and tryon._faults(r) == [] and r["pieces"][0]["verdict"] == "ok"
+
+
+@pytest.mark.parametrize("seen", ["hidden", "partly", "unclear", "something else", RuntimeError("down")])
+def test_tuck_17_a_waist_that_is_not_seen_is_no_fault(monkeypatch, seen):
+    r, looked, _ = _waist(monkeypatch, "in", seen, pieces=(TEE, JEANS, COAT))
+    assert looked == 1 and r["tuck"] == "" and tryon._faults(r) == []
+
+
+def test_tuck_17_no_redraw_without_a_fault(use):
+    assert use(Fal(SHOTS[0]), _tucked(_report("", ""), False))([{**TEE, "tuck": "in"}, JEANS])[2] == 1
+
+
+def test_tuck_18_a_failed_drawing_gives_the_month_back_but_not_the_attempt(use):
+    use(Fal(500, 500))
+    r = client.post("/v1/wardrobe/tryon", json={"pieces": [TEE, JEANS], "fit": "menswear", "tuck": "in"},
+                    headers={"X-Dev-Tier": "plus", "X-Install-Id": "tuck-18"})
+    assert r.status_code == 502
+    assert [asyncio.run(m.usage().used("tuck-18", k)) for k in ("tryon_day", "tryon_month", "render_month")] == [1, 0, 0]
+
+
+@pytest.mark.parametrize("tuck", [None, "in", "out"])
+def test_tuck_19_the_other_checks_say_the_same(monkeypatch, tuck):
+    def broken(pieces=(TEE, JEANS), **drawn):
+        r, _, _ = _waist(monkeypatch, tuck, tuck or "in", pieces=pieces, **drawn)
+        return [p["broken"] for p in r["pieces"]]
+
+    assert broken() == ["none", "none"]
+    assert broken(jeans={"broken": "colour", "verdict": "wrong"}) == ["none", "colour"]
+    assert broken((TEE, {**JEANS, "color_hex": "#B02020"}), jeans={"drawn_points": [{"x": 200 + 100 * i, "y": 500} for i in range(5)]})[0] == "none"
+    assert broken((OVER, JEANS), shirt={"front_photo": "full_opening", "front_drawn": "full_opening", "worn_open": True}) == ["closure", "none"]
+    assert broken((TEE, OPEN, JEANS), shirt={"front_photo": "full_opening", "front_drawn": "full_opening"}) == ["none", "closure", "none"]
+    assert broken(tshirt={"broken": "wrong_logo", "verdict": "wrong"}) == ["wrong_logo", "none"]
+    # a fault of the waist doesn't cover up another one
+    if tuck:
+        other = "out" if tuck == "in" else "in"
+        r, _, _ = _waist(monkeypatch, tuck, other, other, tshirt={"broken": "colour", "verdict": "wrong"})
+        assert len(tryon._faults(r)) == 2
+
+
+def test_tuck_a_wide_belt_the_top_hangs_over_is_not_missing(monkeypatch):
+    belt = {**BELT, "type": "wide_belt"}
+    gone = {"broken": "missing", "verdict": "wrong", "note": "Kemer yok"}
+    p = _waist(monkeypatch, "out", "out", pieces=(TEE, JEANS, belt), wide_belt=gone)[0]["pieces"][2]
+    assert (p["verdict"], p["broken"], p["note"]) == (None, "none", "")
+    assert _waist(monkeypatch, "in", "in", pieces=(TEE, JEANS, belt), wide_belt=gone)[0]["pieces"][2]["broken"] == "missing"
+
+
+def test_tuck_11_lists_and_default_are_the_same_as_in_the_app():
+    twin = json.loads((Path(__file__).parents[2] / "mobile" / "tests" / "tryonLayers.json").read_text(encoding="utf-8"))
+    assert set(twin["noTuck"]) == NO_TUCK
+    tops, bottoms = ([t for t, x in twin["layers"].items() if x in layers] for layers in (("base", "shirt"), ("bottom",)))
+    inside = {(t, b) for t in tops for b in bottoms if tuck_default(t, b) == "in"}
+    assert inside == set(itertools.product(twin["tuckIn"]["tops"], twin["tuckIn"]["bottoms"]))
+
+
+def test_tuck_the_enlarged_waist_is_cut_from_the_middle_of_the_picture():
+    im = Image.open(io.BytesIO(base64.b64decode(llm._waist_crop(_plain("#336699")).split(",", 1)[1])))
+    assert im.size == (360, 320)  # 60% x 40% of 300 x 400, twice as large
+
+
+def test_tuck_the_choice_is_counted_by_name_only():
+    assert "tryon_tuck_change" in m.EVENTS
+
+
+def test_tuck_the_paid_trial_asks_only_for_looks_the_server_takes():
+    from evals.tryon_models import tuck_looks
+
+    read = {"photo": "x.jpg", "color_hex": "#FFFFFF"}
+    for types in (("shirt", "chinos", "tshirt", "jeans", "blouse", "skirt"), ("jacket", "jeans", "polo", "trousers", "tshirt", "dress")):
+        looks = tuck_looks(*({**read, "slot": "top", "type": t} for t in types))
+        reqs = [TryOnRequest(pieces=[{**p, "id": str(n), "image_b64": PHOTO} for n, p in enumerate(x["pieces"])], tuck=x["tuck"]) for x in looks]
+        assert [r.tuck for r in reqs] == ["in", "out", "in", "out", "in", "in"]
+        assert [next(p.type for p in r.pieces if p.tuck) for r in reqs[2:5]] == ["tshirt"] * 3 and looks[-1]["fit"] == "womenswear"
+    assert len(tuck_looks(*({**read, "slot": "top", "type": t} for t in types[:4]))) == 5

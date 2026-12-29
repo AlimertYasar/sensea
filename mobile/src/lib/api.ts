@@ -15,6 +15,7 @@ import type {
   Style,
   Tier,
   TryonVerdict,
+  Tuck,
   Warmth,
   Season,
   Weather,
@@ -262,6 +263,7 @@ export interface TryonInput {
   pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null; worn_open?: boolean }[]; // all the model wears, one per layer
   fit: Fit;
   locale: Locale;
+  tuck?: Tuck; // the top seen at the waist, inside or outside the trousers
 }
 
 export interface TryonResult {
