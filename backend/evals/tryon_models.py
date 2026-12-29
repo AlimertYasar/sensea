@@ -85,13 +85,24 @@ async def dress(tryon, plan: dict, photos: Path, out: Path, name: str) -> None:
     from app.schemas import TryOnRequest
 
     out.mkdir(parents=True, exist_ok=True)
-    log, drawn_files, reports = [], 0, []
+    log, drawn_files, reports, steps = [], 0, [], []
+
+    def timed(step: str, call):
+        async def run(*args):
+            t = time.monotonic()
+            try:
+                return await call(*args)
+            finally:
+                steps.append([step, round(time.monotonic() - t, 1)])
+        return run
+
+    tryon._draw = timed("draw", tryon._draw)
 
     async def check(photo_uris, image, *rest):
         nonlocal drawn_files
         drawn_files += 1
         (out / f"{name}-cizim-{drawn_files}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
-        reports.append(await llm.check_tryon(photo_uris, image, *rest))
+        reports.append(await timed("check", llm.check_tryon)(photo_uris, image, *rest))
         return reports[-1]
 
     for n, look in enumerate(plan["looks"], 1):
@@ -100,14 +111,15 @@ async def dress(tryon, plan: dict, photos: Path, out: Path, name: str) -> None:
             pieces.append({"id": f"{i}", "slot": p["slot"], "type": p["type"], "color_hex": p["color_hex"],
                            "worn_open": p.get("worn_open", False), "image_b64": photo_b64(photos / p["photo"])})
         reports.clear()
+        steps.clear()
         t = time.monotonic()
         req = TryOnRequest(pieces=pieces, fit=plan["fit"], locale="tr")
         try:
-            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, llm.describe_tryon, check)
+            image, verdicts, drawn = await tryon.try_on(req.pieces, req.fit, req.locale, timed("describe", llm.describe_tryon), check)
         except Exception as exc:
             print(f"look {n}: FAILED {type(exc).__name__}")
             continue
-        row = {"look": n, "seconds": round(time.monotonic() - t, 1), "drawings": drawn, "checks": list(reports),
+        row = {"look": n, "seconds": round(time.monotonic() - t, 1), "steps": list(steps), "drawings": drawn, "checks": list(reports),
                "verdicts": [[p["type"], v.verdict, v.note] for p, v in zip(look, verdicts)]}
         log.append(row)
         print(json.dumps(row, ensure_ascii=False))
