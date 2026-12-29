@@ -28,6 +28,25 @@ test('duygu yazılır, kombin çıkar, günlüğe düşer', async ({ page }) => 
   await expect(btn(page, /Mutlu, 1 kayıt/)).toBeVisible();
 });
 
+test('duygu kutusuna dokununca etrafında çizgi çıkmaz', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page);
+  // the field and everything around it: borders and outlines stay as they were
+  const edges = () => field(page).evaluate((el) => {
+    const all = [];
+    for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) {
+      const c = getComputedStyle(e);
+      all.push([c.borderColor, c.borderWidth, c.outlineStyle === 'none' ? 'none' : `${c.outlineStyle} ${c.outlineWidth}`, c.boxShadow]);
+    }
+    return all;
+  });
+  const before = await edges();
+  await field(page).click();
+  await expect(field(page)).toBeFocused();
+  expect(await edges()).toEqual(before);
+});
+
 test('etkinlik ve bugünkü stil isteğe geçer', async ({ page }) => {
   const u = await register();
   await seed(page, { user: u });
