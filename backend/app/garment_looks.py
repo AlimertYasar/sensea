@@ -34,6 +34,10 @@ LOOKS: dict[str, str] = {
     "dress": "simple sleeveless midi dress, round neckline, defined waist",
     "sneakers": "low-top matte leather sneaker with laces and a white rubber sole",
     "boots": "matte leather lace-up ankle boot, leather upper, dark brown rubber sole",
+    "shawl_cardigan": "collarless open-front cardigan jacket in dense smooth wool, wide plain band around the neck and down both front edges, two low buttons",
+    "wide_pleated": "tailored wool trousers with two deep front pleats on each side, high waist, wide straight legs from thigh to hem, pressed crease",
+    "suede_loafers": "soft suede slip-on loafer with a plain apron toe, no strap or metal, thin flat cream-white rubber sole",
+    "steel_watch": "sports wristwatch with a brushed stainless-steel link bracelet, octagonal steel case and slim steel hour markers",
     "loafers": "matte leather penny loafer, leather upper, thin dark brown sole",
     "heels": "pointed-toe pump with a mid stiletto heel, all matte leather",
     "sandals": "flat leather sandal with two straps and a tan leather sole",
@@ -220,7 +224,7 @@ _PROMISES: list[tuple[str, set[str], set[str]]] = [  # (words, types that show i
     (r"mini", {"mini_skirt", "ruffle_mini", "wrap_skort", "denim_mini", "mini_dress"},
      {"skirt", "pleated_skirt", "pencil_skirt", "denim_skirt", "maxi_skirt", "ruffle_skirt", "dress", "maxi_dress", "shirt_dress", "knit_dress", "slip_dress"}),
     (r"maksi|maxi", {"maxi_skirt", "maxi_dress"}, {"skirt", "mini_skirt", "pleated_skirt", "pencil_skirt", "dress", "mini_dress", "shirt_dress", "knit_dress", "slip_dress"}),
-    (r"bol paça|geniş paça|wide[- ]leg", {"wide_trousers", "wide_joggers", "baggy_jeans", "jumpsuit", "linen_pants"}, {"trousers", "jeans", "joggers", "pleated_trousers", "chinos", "slim_jeans"}),
+    (r"bol paça|geniş paça|wide[- ]leg", {"wide_trousers", "wide_pleated", "wide_joggers", "baggy_jeans", "jumpsuit", "linen_pants"}, {"trousers", "jeans", "joggers", "pleated_trousers", "chinos", "slim_jeans"}),
 ]
 
 

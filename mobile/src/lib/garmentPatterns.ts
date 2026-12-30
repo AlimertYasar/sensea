@@ -38,4 +38,11 @@ export const GARMENT_PATTERNS: Record<string, number> = {
   'silk_scarf-leopard': require('../../assets/garments/silk_scarf-leopard.webp'),
   'skirt-leopard': require('../../assets/garments/skirt-leopard.webp'),
   'slip_dress-leopard': require('../../assets/garments/slip_dress-leopard.webp'),
+  'cardigan-argyle': require('../../assets/garments/cardigan-argyle.webp'),
+  'knit-argyle': require('../../assets/garments/knit-argyle.webp'),
+  'sweater_vest-argyle': require('../../assets/garments/sweater_vest-argyle.webp'),
+  'vneck_knit-argyle': require('../../assets/garments/vneck_knit-argyle.webp'),
+  'knit-breton': require('../../assets/garments/knit-breton.webp'),
+  'longsleeve-breton': require('../../assets/garments/longsleeve-breton.webp'),
+  'tshirt-breton': require('../../assets/garments/tshirt-breton.webp'),
 };

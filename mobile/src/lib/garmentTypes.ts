@@ -53,6 +53,7 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   windbreaker: ['jacket', 'outer'],
   overshirt: ['jacket', 'outer'],
   kimono: ['cardigan', 'outer'],
+  shawl_cardigan: ['cardigan', 'outer'],
   // ---- bottom
   wide_trousers: ['trousers', 'bottom'],
   pleated_trousers: ['trousers', 'bottom'],
@@ -78,6 +79,7 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   ruffle_mini: ['skirt', 'bottom'],
   wrap_skort: ['skirt', 'bottom'],
   denim_mini: ['skirt', 'bottom'],
+  wide_pleated: ['trousers', 'bottom'],
   // ---- one_piece
   mini_dress: ['dress', 'one_piece'],
   maxi_dress: ['dress', 'one_piece'],
@@ -112,6 +114,7 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   platform_shearling: ['boots', 'shoes'],
   shearling_slippers: ['loafers', 'shoes'],
   skate_shoes: ['sneakers', 'shoes'],
+  suede_loafers: ['loafers', 'shoes'],
   // ---- accessory
   tote: ['bag', 'accessory'],
   crossbody: ['bag', 'accessory'],
@@ -133,10 +136,11 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   eyeglasses: ['sunglasses', 'accessory'],
   duffel: ['bag', 'accessory'],
   straw_bag: ['bag', 'accessory'],
+  steel_watch: ['watch', 'accessory'],
 };
 
 /** Which detailed types this app has photos of; the server never sends newer ones. Raise it with every new batch (backend garment_types.BATCHES). */
-export const TYPES_VERSION = 3;
+export const TYPES_VERSION = 4;
 
 /** Women's section only, although their basic type is worn by everyone. */
 export const WOMENSWEAR_EXTRA = [

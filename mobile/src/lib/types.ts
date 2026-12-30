@@ -26,7 +26,7 @@ export interface Weather {
 }
 
 /** Prints the app can lay over a garment photo (twin of the server's patterns.py). */
-export type Pattern = 'pinstripe' | 'tartan' | 'dots' | 'leopard';
+export type Pattern = 'pinstripe' | 'tartan' | 'dots' | 'leopard' | 'argyle' | 'breton';
 
 export interface OutfitItem {
   slot: Slot;

@@ -59,6 +59,7 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "windbreaker": ("jacket", "outer", "Rüzgârlık", "Windbreaker"),
     "overshirt": ("jacket", "outer", "Gömlek ceket", "Overshirt"),
     "kimono": ("cardigan", "outer", "Kimono", "Kimono"),
+    "shawl_cardigan": ("cardigan", "outer", "Yakasız hırka", "Collarless cardigan"),
     # ---- bottoms
     "wide_trousers": ("trousers", "bottom", "Bol paça pantolon", "Wide-leg trousers"),
     "pleated_trousers": ("trousers", "bottom", "Pileli pantolon", "Pleated trousers"),
@@ -84,6 +85,7 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "ruffle_mini": ("skirt", "bottom", "Fırfırlı mini etek", "Ruffled mini skirt"),
     "wrap_skort": ("skirt", "bottom", "Şort etek", "Wrap skort"),
     "denim_mini": ("skirt", "bottom", "Kot mini etek", "Denim mini skirt"),
+    "wide_pleated": ("trousers", "bottom", "Bol pileli pantolon", "Wide pleated trousers"),
     # ---- one piece
     "mini_dress": ("dress", "one_piece", "Mini elbise", "Mini dress"),
     "maxi_dress": ("dress", "one_piece", "Uzun elbise", "Maxi dress"),
@@ -118,6 +120,7 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "platform_shearling": ("boots", "shoes", "Platform kürklü bot", "Platform shearling boots"),
     "shearling_slippers": ("loafers", "shoes", "Kürklü terlik", "Shearling slippers"),
     "skate_shoes": ("sneakers", "shoes", "Kaykay ayakkabısı", "Skate shoes"),
+    "suede_loafers": ("loafers", "shoes", "Süet loafer", "Suede loafers"),
     # ---- accessories
     "tote": ("bag", "accessory", "Büyük çanta", "Tote bag"),
     "crossbody": ("bag", "accessory", "Çapraz çanta", "Crossbody bag"),
@@ -139,6 +142,7 @@ MORE: dict[str, tuple[str, str, str, str]] = {
     "eyeglasses": ("sunglasses", "accessory", "Gözlük", "Eyeglasses"),
     "duffel": ("bag", "accessory", "Spor çantası", "Gym duffel"),
     "straw_bag": ("bag", "accessory", "Hasır çanta", "Straw bag"),
+    "steel_watch": ("watch", "accessory", "Çelik saat", "Steel watch"),
 }
 
 # Photographed after the first version that knew the detailed types, by the version of the app that brought them: an app
@@ -148,6 +152,7 @@ BATCHES: dict[int, set[str]] = {
         "ruffle_mini", "wrap_skort", "denim_mini", "court_sneakers", "clogs", "heeled_boots", "duffel", "straw_bag",
         "layered_tee", "rugby_shirt", "flannel_shirt", "striped_polo", "kimono", "lined_boots", "skate_shoes"},
     3: {"shearling_boots", "platform_shearling", "shearling_slippers"},
+    4: {"shawl_cardigan", "wide_pleated", "suede_loafers", "steel_watch"},
 }
 SINCE = {t: version for version, types in BATCHES.items() for t in types}
 

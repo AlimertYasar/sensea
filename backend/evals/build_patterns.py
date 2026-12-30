@@ -1,4 +1,4 @@
-"""Draw the four patterns over the garment photos: one see-through layer per garment and pattern, laid between the
+"""Draw the patterns over the garment photos: one see-through layer per garment and pattern, laid between the
 cloth and its folds by the app. Free: everything is drawn here, no model is asked.
 
     python -m evals.build_patterns [--sheet preview.jpg] [--only shirt-tartan,coat-leopard]     (needs numpy)
@@ -6,6 +6,8 @@ cloth and its folds by the app. Free: everything is drawn here, no model is aske
 mobile/assets/garments/<type>-<pattern>.webp
   pinstripe, dots   white shapes; the app tints them (light on dark cloth, dark on light cloth)
   tartan            dark bands and pale lines that work on any cloth colour
+  argyle            dark and pale diamonds crossed by a thin line, any cloth colour
+  breton            white horizontal stripes, tinted like the pinstripes
   leopard           the whole print in its own colours
 The print follows the folds (it is shifted by the light layer's slope), and stripes and checks turn with the sleeves.
 """
@@ -68,6 +70,28 @@ def tartan(u, v, s):
     a = pale + dark * (1 - pale)
     colour = (pale[..., None] * rgb("#F0E2C0") + (dark * (1 - pale))[..., None] * rgb("#14181A")) / np.maximum(a, 1e-4)[..., None]
     return colour, np.clip(a + twill * (1 - a), 0, 1)
+
+
+def argyle(u, v, s):
+    """Knitted diamonds, one row dark and the next one pale, with a thin line crossing them."""
+    w, h = 118 * s, 168 * s
+    a_, b_ = u / w + v / h, u / w - v / h
+    i, j = np.floor(a_), np.floor(b_)
+    inside = lambda x: step(0, 0.03, x % 1) * step(1, 0.97, x % 1)
+    solid = ((i + j) % 2 == 0) * inside(a_) * inside(b_)
+    row = (i - j) % 4 < 2
+    line = np.maximum(band(a_ * 100 + 50, 100, 48.9, 51.1), band(b_ * 100 + 50, 100, 48.9, 51.1))
+    knit = 0.9 + 0.1 * ((v % 4) < 2)
+    dark, pale = solid * row * 0.62 * knit, solid * ~row * 0.5 * knit
+    a = np.maximum(dark + pale, line * 0.75)
+    white = pale * (1 - line)
+    colour = np.where((white > 0.02)[..., None], rgb("#F0E2C0"), rgb("#14181A"))
+    return colour, a
+
+
+def breton(u, v, s):
+    """Even horizontal sailor stripes."""
+    return np.ones((*u.shape, 3)), band(v, 34 * s, 10, 21) * 0.92
 
 
 def leopard_print(s: float) -> np.ndarray:
@@ -190,7 +214,15 @@ def layer(kind: str, pattern: str) -> Image.Image:
                 c, sn = math.cos(lean), math.sin(lean)
                 turned = (u * c - v * sn, u * sn + v * c)
                 u, v = np.where(part, turned[0], u), np.where(part, turned[1], v)
-        colour, a = {"pinstripe": pinstripe, "dots": dots, "tartan": tartan}[pattern](u, v, s)
+        colour, a = {"pinstripe": pinstripe, "dots": dots, "tartan": tartan, "argyle": argyle, "breton": breton}[pattern](u, v, s)
+    if pattern == "argyle":  # the ribbed hem and cuffs of a knit stay plain
+        solid = alpha > 0.5
+        rows = np.flatnonzero(solid[:, N // 2])
+        plain = yy > rows[-1] - 0.085 * (rows[-1] - rows[0])
+        for part, lean in sleeves(solid):
+            along = -xx * math.sin(lean) + yy * math.cos(lean)
+            plain = np.where(part, along > along[part].max() - 0.1 * np.ptp(along[part]), plain)
+        a = a * ~plain.astype(bool)
     px = np.dstack([colour, a * alpha])
     im = Image.fromarray((px.clip(0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
     return im.resize((N // 2, N // 2), Image.LANCZOS)
@@ -201,12 +233,12 @@ def ink(pattern: str, colour: str) -> str:
     r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb(colour))
     if 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.35:
         return "#F3EEE3"
-    return "#4A6284" if pattern == "pinstripe" else "#26262B"
+    return {"pinstripe": "#4A6284", "breton": "#1F2C4A"}.get(pattern, "#26262B")
 
 
 def shown(kind: str, pattern: str, over: Image.Image, colour: str) -> Image.Image:
     cloth, light = (Image.open(OUT / f"{kind}-{x}.webp").convert("RGBA") for x in ("cloth", "light"))
-    if pattern in ("pinstripe", "dots"):
+    if pattern in ("pinstripe", "dots", "breton"):
         over = Image.merge("RGBA", (*Image.new("RGB", over.size, ink(pattern, colour)).split(), over.getchannel("A")))
     over = over.copy()
     over.alpha_composite(light)

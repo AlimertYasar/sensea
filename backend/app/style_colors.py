@@ -131,6 +131,7 @@ WAYS: dict[str, list[Way]] = {
 # Jewellery stays gold or silver whatever the feeling's colour is
 METAL_TYPES = family({"necklace", "watch"}) | {"eyeglasses"}
 METALS = (GOLD, SILVER)
+STEEL_TYPES = {"steel_watch"}  # steel is never gold
 METAL_NAMES = {"tr": ("Altın", "Gümüş"), "en": ("Gold", "Silver")}
 # Where the feeling's colour looks best, first to last: near the face or as a small accent, never on denim
 ACCENT_ORDER = (["top", "one_piece", "outer", "accessory", "bottom", "shoes"],
@@ -143,7 +144,7 @@ DENIMS = (LIGHT_DENIM, DENIM, GREY_DENIM, DIRTY_DENIM, INDIGO, NAVY, BLACK, CHAR
 CLOTH_OF = {LIGHT_DENIM: CREAM, DENIM: NAVY, GREY_DENIM: CHARCOAL, DIRTY_DENIM: STONE}
 SUEDES = (CAMEL, SAND, BROWN, CHOCOLATE, TAUPE)
 # Materials that look wrong in a strong colour: the feeling's colour goes on another piece
-NATURAL_TYPES = {"leather_jacket", "suede_fringe", "fur_coat", "belt", "wide_belt", "tights", "sunglasses"}
+NATURAL_TYPES = {"leather_jacket", "suede_fringe", "fur_coat", "belt", "wide_belt", "tights", "sunglasses", "suede_loafers"}
 EYEWEAR = (BLACK, CHOCOLATE)
 EYEWEAR_TYPES = family({"sunglasses"}) - METAL_TYPES
 LEATHER_TYPES = family({"bag", "belt"})  # worn in the leather of the shoes
@@ -302,6 +303,8 @@ def nearest_way(styles: list[str], items: list[OutfitItem], fit: str = "") -> Wa
 def base_colour(way: Way, slot: str, gtype: str) -> str:
     """The way's colour for this piece; denim and suede only come in colours that material has."""
     want = way.of(slot)
+    if gtype in STEEL_TYPES:
+        return SILVER
     if gtype in METAL_TYPES:
         return min(METALS, key=lambda m: min(color_distance(m, c) for c in way.colours))
     if gtype in EYEWEAR_TYPES:
