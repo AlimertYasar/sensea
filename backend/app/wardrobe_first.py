@@ -127,6 +127,11 @@ def colour_fits(items: list[OutfitItem], n: int, palette: list[str]) -> bool:
     return True
 
 
+def _mood(req, palette: list[str]) -> list[str]:
+    """The colours owned pieces are measured against: the feeling's, so none when no feeling was written."""
+    return [] if getattr(req, "plain", False) else palette
+
+
 def _cut_cost(w: WardrobeItem, items: list[OutfitItem], req) -> float:
     """A soft nudge by cut: the user's preferred one first, and not loose on loose outside sporty and streetwear."""
     if not w.cut:
@@ -157,6 +162,7 @@ def best_owned(slot: str, items: list[OutfitItem], n: int | None, req, wardrobe:
                target: str | None = None) -> WardrobeItem | None:
     """The best owned piece for `slot` (placed at items[n], or added when n is None) that fits, or None."""
     in_use = {x.wardrobe_id for k, x in enumerate(items) if x.wardrobe_id and k != n}
+    palette = _mood(req, palette)
     cands = []
     for w in wardrobe.values():
         if w.slot != slot or w.id in in_use or (n is not None and items[n].wardrobe_id == w.id):
@@ -249,7 +255,7 @@ def arrange(items: list[OutfitItem], req, wardrobe: dict[str, WardrobeItem], pal
         if not it.wardrobe_id or it.wardrobe_id in anchors:
             continue
         w = wardrobe.get(it.wardrobe_id)
-        fits = w is not None and piece_fits(w, req) and colour_fits(items, k, palette)
+        fits = w is not None and piece_fits(w, req) and colour_fits(items, k, _mood(req, palette))
         repeat = it.wardrobe_id in taken
         if fits and not repeat:
             continue

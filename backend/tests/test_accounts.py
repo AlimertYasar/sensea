@@ -582,3 +582,12 @@ def test_a_failed_free_render_costs_nobody_anything(monkeypatch):
     assert asyncio.run(main.usage().used("all", "free_render_day")) == before
     assert asyncio.run(main.usage().used("ip:net-render", "free_render_week")) == 0
     assert asyncio.run(main.usage().used(f"u:{reg['user']['id']}", "render_week")) == 0
+
+
+def test_an_outfit_without_a_feeling_is_asked_about_without_a_mood():
+    t = _register()[1]["token"]
+    for locale, name, line in (("tr", "Ayşe", "Ayşe bu kombini düşünüyor"), ("tr", "", "Bu kombin sence nasıl"), ("en", "Ayşe", "Ayşe is thinking about this outfit")):
+        body = {"title": "Gününe uygun", "emotion": "", "color": "#1F2A44", "name": name, "locale": locale,
+                "items": [{"name": "Lacivert kazak", "color_hex": "#1F2A44"}]}
+        page = client.get(f"/s/{client.post('/v1/share', json=body, headers=_auth(t)).json()['id']}").text
+        assert line in page and 'class="mood"' not in page and "ruh hali" not in page and "mood:" not in page and "hissediyor" not in page

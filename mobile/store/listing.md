@@ -165,7 +165,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
 | Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
 | Fotoğraflar ve videolar > Fotoğraflar | Kombinlerin yapay zeka ile üretilmiş gerçekçi görselleri; hesapta gizli | Uygulama işlevi (yedek ve senkron) | İsteğe bağlı | Evet; favori değilse ~1 hafta sonra kendiliğinden, yoksa kombin ya da hesap silinince |
-| Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | İsteğe bağlı (yapay zeka izni olmadan kombin oluşturulmaz) | Evet |
+| Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | İsteğe bağlı (his metni yazmadan da gardıroptan kombin oluşturulabilir) | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
 | Uygulama etkinliği > Uygulama etkileşimleri | Hesabın uygulamayı en son kullandığı gün | Analiz | Zorunlu | Evet, hesap silinince |
 | Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Kısmen: ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki kayıtlar kalır |
@@ -179,7 +179,7 @@ Notlar:
 - Aşağıdaki cümleler dört gizlilik metniyle aynıdır (`backend/app/legal.py`, test eder):
   - Anthropic, gönderilen metin ve fotoğrafları en fazla 30 gün içinde siler. Kullanım kurallarının ihlali olarak işaretlenen içeriği 2 yıla, buna ait güvenlik puanlarını 7 yıla kadar saklayabilir; yasal zorunluluklar bu süreleri değiştirebilir. Verilerini modellerini eğitmek için kullanamaz.
   - fal.ai’ye gönderdiğimiz istekleri geçmişinde saklamamasını, yüklenen fotoğrafları da bir saat sonra silmesini isteriz.
-  - Yapay zeka için açık rıza vermeden de hesap açabilirsin, ama kombin oluşturamazsın. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.
+  - Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rıza vermezsen yalnızca gardırobundan, duygu yazmadan kombin oluşturabilirsin (Premium Plus). Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.
   - Gerçekçi görsellerin hesabınla birlikte, yalnızca senin açabildiğin gizli bir alanda (Cloudflare R2) saklanır. Favori olmayanlar yaklaşık bir hafta sonra silinir.
   - Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir.
   - Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.

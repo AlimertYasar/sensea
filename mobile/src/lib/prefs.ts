@@ -65,15 +65,18 @@ export function styleRequest(profile: Profile, today?: Style | null) {
 
 const RECENT = 10;
 
-/** The last outfits suggested, newest first, as types and colours only; the server doesn't suggest them again. */
-export function recentOutfits(entries: Entry[]) {
+/** The last outfits suggested, newest first: types, colours, which own piece, and days since worn. The server doesn't suggest them again. */
+export function recentOutfits(entries: Entry[], now = Date.now()) {
   return entries
     .filter((e) => !e.tryon && !e.discover)
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, RECENT)
-    .flatMap((e) => e.rec.outfits)
+    .flatMap((e) => e.rec.outfits.map((o, i) => ({ o, wornAt: e.worn === i ? (e.wornAt ?? e.createdAt) : null })))
     .slice(0, RECENT)
-    .map((o) => ({ pieces: o.items.slice(0, 8).map((i) => ({ type: i.type, color_hex: i.color_hex })) }));
+    .map(({ o, wornAt }) => ({
+      pieces: o.items.slice(0, 8).map((i) => ({ type: i.type, color_hex: i.color_hex, ...(i.wardrobe_id ? { id: i.wardrobe_id } : {}) })),
+      ...(wornAt === null ? {} : { worn_days: Math.min(3650, Math.max(0, Math.floor((now - wornAt) / 86_400_000))) }),
+    }));
 }
 
 /** Hard constraints from the profile + soft taste learned from likes, dislikes and worn outfits. */

@@ -7,17 +7,18 @@ import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandBar } from '@/components/BrandBar';
+import { ClosetWarning } from '@/components/ClosetWarning';
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodLight } from '@/components/MoodLight';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodayStylePicker } from '@/components/OutfitOptions';
 import { OutfitCard } from '@/components/OutfitCard';
-import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
-import { needAi } from '@/lib/askAi';
+import { Button, Chip, Panel, Screen, Sheet, Toggle, Txt } from '@/components/ui';
+import { mayMake } from '@/lib/askAi';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { allOutfits, hasFeeling, outfitHref } from '@/lib/journal';
+import { allOutfits, hasFeeling, isMade, outfitHref } from '@/lib/journal';
 import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
@@ -33,6 +34,8 @@ import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { getWeather, startWeather } from '@/lib/weather';
 
 const MAX = 600;
+/** Own pieces only, and also when they don't suit the day (useGenerate). */
+type Own = { only?: boolean; anyway?: boolean };
 
 export default function Home() {
   const C = useColors();
@@ -43,7 +46,9 @@ export default function Home() {
   const discoverOpen = useDiscoverOpen();
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
-  const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
+  const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons, Discover outfits and those made without a word have none
+  const lastMade = useStore((s) => s.entries.find(isMade));
+  const ownOnly = useStore((s) => s.profile.ownOnly);
   const [text, setText] = useState('');
   const [opened, setSheet] = useState<'occasion' | 'style' | 'season' | null>(null);
   const insets = useSafeAreaInsets();
@@ -53,7 +58,8 @@ export default function Home() {
   const myStyles = useStore((s) => s.profile.styles);
   const [weather, setWeather] = useState<Weather | null>(null);
   const [pickedSeason, setPickedSeason] = useState<Season | null>(null); // null = the one that suits today
-  const { generate, loading, error, errorCode, setError } = useGenerate();
+  const { generate, loading, error, errorCode, setError, warning, setWarning } = useGenerate();
+  const [making, setMaking] = useState<'plan' | 'plain' | null>(null); // what the outfit being made comes from, when not from the text field
   // no bottom menu behind the "reading your mood" screen
   const navigation = useNavigation();
   useEffect(() => {
@@ -144,21 +150,26 @@ export default function Home() {
   };
 
   // The plan's outfit is made only when they press the button (never on open or from a notification).
-  const makePlanOutfit = async () => {
+  const makePlanOutfit = async (own: Own = { only: ownOnly }) => {
     if (!todayPlan) return;
     if (planOutfit) return router.push({ pathname: '/result/[id]', params: { id: planOutfit } });
     const text = planText(todayPlan, { activity: t.planActivity, moodWord: t.emotionWord, today: t.planText });
-    if (!(await needAi('outfit'))) return;
-    const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, mode);
+    if (!(await mayMake(true))) return;
+    setMaking('plan');
+    const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, mode, null, false, own);
     if (id) {
       markPlanUsed(todayPlan.date, id);
       router.push({ pathname: '/result/[id]', params: { id, ...(mode !== 'drawing' ? { auto: '1' } : {}) } });
     }
   };
 
-  const submit = async () => {
-    if (!(await needAi('outfit'))) return; // no permission, no outfit; what they wrote stays for the next press
-    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode, pickedSeason);
+  // from the wardrobe an outfit can be made without a feeling
+  const feelingOptional = mode === 'wardrobe' || !!anchorItem;
+  const submit = async (own: Own = { only: mode === 'wardrobe' && ownOnly }) => {
+    const felt = !!text.trim();
+    if (!(await mayMake(felt))) return; // a feeling needs the permission; what they wrote stays for the next press
+    setMaking(felt ? null : 'plain');
+    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode, pickedSeason, !!pickedSeason, own);
     if (id) {
       setText('');
       if (anchorItem) clearAnchor();
@@ -172,10 +183,10 @@ export default function Home() {
   const today = `${weekday.charAt(0).toLocaleUpperCase(locale)}${weekday.slice(1)}, ${now.toLocaleDateString(lc, { day: 'numeric', month: 'long' })}`;
 
   // Evening question: today's outfit, after 17:00 (or when opened from the evening reminder)
-  const isToday = !!last && new Date(last.createdAt).toDateString() === now.toDateString();
+  const isToday = !!lastMade && new Date(lastMade.createdAt).toDateString() === now.toDateString();
   const askEntry =
-    isToday && last && !last.asked && last.worn == null && !last.feedback?.[last.favorite ?? 0] && (now.getHours() >= 17 || ask === '1')
-      ? last
+    isToday && lastMade && !lastMade.asked && lastMade.worn == null && !lastMade.feedback?.[lastMade.favorite ?? 0] && (now.getHours() >= 17 || ask === '1')
+      ? lastMade
       : null;
   const answer = (v: 'good' | 'ok' | 'bad' | 'skip') => {
     if (!askEntry) return;
@@ -200,8 +211,15 @@ export default function Home() {
       edges={[]}
       nightHeight={heroH}
       fieldRoom={84} // the feelings under the text
-      overlay={loading ? <DyeLoader /> : null}
-      footer={<Button label={loading ? t.reading : t.create} onPress={submit} loading={loading} disabled={!text.trim()} />}>
+      overlay={loading ? <DyeLoader plain={making === 'plain'} /> : null}
+      footer={
+        <Button
+          label={!loading ? t.create : making === 'plain' ? t.readingPlain : t.reading}
+          onPress={() => void submit()}
+          loading={loading}
+          disabled={!text.trim() && !feelingOptional}
+        />
+      }>
       {/* the night, with the latest feelings drawn as light under the question */}
       <View style={[styles.hero, { height: heroH }]}>
         <MoodLight
@@ -234,7 +252,7 @@ export default function Home() {
             setText(v.slice(0, MAX));
             if (error) setError(null);
           }}
-          placeholder={t.placeholder}
+          placeholder={feelingOptional ? t.placeholderPlain : t.placeholder}
           placeholderTextColor={C.muted}
           multiline
           maxLength={MAX}
@@ -329,7 +347,7 @@ export default function Home() {
           )}
           <Button
             label={planOutfit ? t.planSee : t.create}
-            onPress={makePlanOutfit}
+            onPress={() => void makePlanOutfit()}
             loading={loading}
             kind={planOutfit ? 'ghost' : 'primary'}
             style={{ marginTop: S.md }}
@@ -343,6 +361,19 @@ export default function Home() {
           value={mode}
           locks={{ real: tier === 'free' ? t.freeWeekly : undefined, wardrobe: tier !== 'plus' ? t.modeLockedPlus : undefined }}
           onPick={pickMode}
+          below={
+            mode === 'wardrobe' ? (
+              <View style={styles.own}>
+                <View style={{ flex: 1 }}>
+                  <Txt v="title">{t.ownOnly}</Txt>
+                  <Txt v="small" color={C.muted}>
+                    {ownOnly ? t.ownOnlyOn : t.ownOnlyOff}
+                  </Txt>
+                </View>
+                <Toggle value={ownOnly} onChange={(v) => setProfile({ ownOnly: v })} label={t.ownOnly} />
+              </View>
+            ) : undefined
+          }
         />
         <View style={{ marginTop: S.lg }}>
           <OptionRow label={t.occasionLabel} value={t.occasion[occasion]} onPress={() => setSheet('occasion')} />
@@ -389,6 +420,13 @@ export default function Home() {
           }}
         />
       </Sheet>
+      <ClosetWarning
+        notice={warning}
+        onClose={() => setWarning(null)}
+        onFill={() => void (making === 'plan' ? makePlanOutfit({}) : submit({}))}
+        onAnyway={() => void (making === 'plan' ? makePlanOutfit({ only: true, anyway: true }) : submit({ only: true, anyway: true }))}
+        onChange={setSheet}
+      />
       <Sheet visible={sheet === 'occasion'} onClose={closeSheet} title={t.chooseOccasion}>
         <OccasionPicker
           value={occasion}
@@ -546,6 +584,7 @@ function ChallengesRow() {
 }
 
 const useStyles = makeStyles((C) => StyleSheet.create({
+  own: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md, minHeight: 44 },
   hero: { marginHorizontal: -S.gutter, paddingHorizontal: S.gutter, overflow: 'hidden' },
   date: { marginTop: S.lg },
   title: { marginTop: S.sm, maxWidth: 330 },

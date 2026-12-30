@@ -43,7 +43,7 @@ export function sql(query, ...args) {
 export const newEmail = () => `e2e-${randomUUID().slice(0, 12)}@example.com`;
 
 /** Same values as the app's consent.ts. */
-export const TEXTS = '2027-01-01';
+export const TEXTS = '2027-01-02';
 export const AI = '2026-12-30';
 /** What the sign-up form sends; `ai: false` is an account that didn't allow AI (and was not asked yet). */
 export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: AI } : {}) });
@@ -66,7 +66,7 @@ export const PROFILE = {
   name: 'Deniz', style: 'casual', styles: ['casual'], fit: 'unisex', locale: 'tr',
   useWeather: false, locationAsked: true, outerwear: true, trialDone: true, onboarded: true, appearance: 'system',
   plannerOn: false, plannerHour: 21, plannerMinute: 0, trialOfferWeek: null, inTrial: false, useWardrobe: true,
-  outfitMode: 'drawing', avoidColors: [], avoidTypes: [], reminderOn: false, reminderHour: 8, reminderMinute: 0,
+  outfitMode: 'drawing', ownOnly: false, avoidColors: [], avoidTypes: [], reminderOn: false, reminderHour: 8, reminderMinute: 0,
   weeklyOn: false, eveningOn: false, badges: [], challenge: null, didAt: {}, styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, age: null, tasteDone: null, guestAi: null,
 };
 
@@ -161,7 +161,7 @@ export const test = base.extend({
 });
 
 /** What the app writes today (store.ts, `version`); an older number runs its migrations over the seeded data. */
-const VERSION = 20;
+const VERSION = 21;
 
 /** Starts the app with this data on the device; signed in when `user` is given. Reloads keep what the app saved itself. */
 export async function seed(page, { user, profile = {}, entries = [], wardrobe = [], plans = [], tier, version = VERSION } = {}) {

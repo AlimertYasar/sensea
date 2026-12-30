@@ -55,6 +55,11 @@ def _bare(types, req) -> int:
     return sum(t in counted for t in types)
 
 
+def shows(types, req) -> int:
+    """How many open pieces these are, by the same count as the limit."""
+    return _bare(types, req) if _applies(req) else 0
+
+
 def barred(others: list[str], req, dominant: str) -> set[str]:
     """Types that would show too much beside these pieces."""
     if not _applies(req):

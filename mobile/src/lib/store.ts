@@ -51,6 +51,7 @@ export interface Profile {
   useWardrobe: boolean; // Premium Plus: build outfits from my clothes
   /** how outfits are shown: illustrated pieces, a realistic AI photo, or a photo made from my own clothes */
   outfitMode: OutfitMode;
+  ownOnly: boolean; // wardrobe mode: only my own pieces, no suggested one
   appearance: 'dark' | 'light' | 'system';
   avoidColors: string[]; // colour families never to suggest
   avoidTypes: string[]; // garment types never to suggest
@@ -160,6 +161,7 @@ export const DEFAULT_PROFILE: Profile = {
   inTrial: false,
   useWardrobe: true,
   outfitMode: 'drawing',
+  ownOnly: false,
   appearance: 'dark',
   avoidColors: [],
   avoidTypes: [],
@@ -318,7 +320,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 20,
+      version: 21,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -331,6 +333,7 @@ export const useStore = create<State>()(
         profile: {
           useWardrobe: true,
           outfitMode: 'drawing',
+          ownOnly: false, // v21
           appearance: 'dark',
           avoidColors: [],
           avoidTypes: [],

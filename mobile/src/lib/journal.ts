@@ -1,5 +1,5 @@
 // Journal calendar and "Saved" list: pure logic (no React Native imports) so it can be tested with `node --test`.
-import type { EmotionKey, Entry, Occasion, OutfitItem, OutfitMode, Slot, WardrobeItem } from './types';
+import type { ClosetGap, EmotionKey, Entry, Occasion, OutfitItem, OutfitMode, Recommendation, Slot, WardrobeItem } from './types';
 
 /** Local calendar day of a timestamp, e.g. "2026-11-9" (month is 0-based, only used as a map key). */
 export const dayKey = (ts: number) => {
@@ -7,9 +7,13 @@ export const dayKey = (ts: number) => {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
 
-/** Does this entry record the user's own feeling? Not a wardrobe try-on, nor an outfit from Discover (unless they said how they feel). */
-export const hasFeeling = (e: Pick<Entry, 'tryon' | 'discover'>) => !e.tryon && !e.discover;
-export const feelingEntries = <E extends Pick<Entry, 'tryon' | 'discover'>>(entries: E[]): E[] => entries.filter(hasFeeling);
+type Kind = Pick<Entry, 'tryon' | 'discover'> & { rec?: { plain?: boolean } };
+
+/** An outfit Sensea made for them, with or without a feeling. */
+export const isMade = (e: Kind) => !e.tryon && !e.discover;
+/** Does this entry record the user's own feeling? Not a try-on, an outfit from Discover, nor one made from the wardrobe without a word. */
+export const hasFeeling = (e: Kind) => isMade(e) && !e.rec?.plain;
+export const feelingEntries = <E extends Kind>(entries: E[]): E[] => entries.filter(hasFeeling);
 
 /** What the calendar shows: every feeling, and the Discover outfits they said they'd wear that day. */
 const inJournal = (e: Entry) => hasFeeling(e) || e.discover?.kind === 'wear';
@@ -255,6 +259,13 @@ export function wardrobeGap(
   const owned = new Set(wardrobe.map((w) => w.slot));
   const gap = items.find((it) => !isOwnPiece(it) && GAP_SLOTS.includes(it.slot) && !owned.has(it.slot));
   return gap ? gap.slot : null;
+}
+
+/** The notes under an outfit of own pieces only: what it goes without, unless a piece for it was added since. */
+export function closetGaps(rec: Pick<Recommendation, 'gaps'>, items: Pick<OutfitItem, 'slot'>[], wardrobe: Pick<WardrobeItem, 'slot'>[]): ClosetGap[] {
+  return (rec.gaps ?? []).filter(
+    (g) => !items.some((i) => i.slot === g.slot) && !(g.why === 'none' && wardrobe.some((w) => w.slot === g.slot)),
+  );
 }
 
 /** What the wardrobe still needs before a whole outfit can come from it. Empty = head to toe is there. */

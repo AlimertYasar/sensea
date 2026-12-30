@@ -1,6 +1,6 @@
 // Keşfet (Discover): pure logic (no React Native imports), so it can be tested with `node --test`.
 // What may be shared, what is sent, the feed's pages and filters, and the copies kept in the user's own outfits.
-import { isOwnPiece, isSaved, withFeedback } from './journal.ts'; // with its ending: `node --test` needs it
+import { hasFeeling, isOwnPiece, isSaved, withFeedback } from './journal.ts'; // with its ending: `node --test` needs it
 import type { EmotionKey, Entry, Fit, Locale, Occasion, Outfit, OutfitItem, Pattern, Season, Slot, Style, Weather } from './types';
 
 export interface SharedItem {
@@ -48,9 +48,10 @@ const own = (i: OutfitItem) => isOwnPiece(i) || !!i.wardrobe_id;
 
 /**
  * May this outfit be shared at all? Try-ons are drawn from the user's own photos, and a copy that came from Discover
- * is someone else's: neither gets the button (the server refuses try-ons as well).
+ * is someone else's: neither gets the button (the server refuses try-ons as well). A share shows a feeling, so an outfit
+ * made without one can't be shared either.
  */
-export const canShare = (e: Pick<Entry, 'tryon' | 'discover'>) => !e.tryon && !e.discover;
+export const canShare = (e: Parameters<typeof hasFeeling>[0]) => hasFeeling(e);
 
 /** The model photo may go only when no piece is the user's own: with own pieces it was drawn from their photos. */
 export const sharedPhoto = (e: Entry, index: number): string | null =>

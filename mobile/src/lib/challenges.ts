@@ -3,7 +3,7 @@
 //
 // The list is chosen once, at the start of the week, and kept in the profile: a changed wardrobe or plan doesn't change it,
 // and every device of the account shows the same three. A feeling is never a goal.
-import { hasFeeling, isSaved } from './journal.ts';
+import { isMade, isSaved } from './journal.ts';
 import { addDays, dateKey, weekStart } from './planner.ts';
 import { FAMILIES, familyOf, type Family } from './prefs.ts';
 import type { Entry, Tier, WardrobeItem } from './types';
@@ -140,7 +140,7 @@ function wornPieces(entries: Entry[], when: (at: number) => boolean): Set<string
 const days = (list: Entry[]) => new Set(list.map((e) => dateKey(new Date(e.createdAt))));
 
 function progress(key: ChallengeKey, all: Entry[], wardrobe: World['wardrobe'], didAt: DidAt, start: number): number {
-  const own = all.filter(hasFeeling);
+  const own = all.filter(isMade);
   const week = own.filter((e) => e.createdAt >= start);
   const since = (at: number) => at >= start;
   const before = (at: number) => at < start;
@@ -200,7 +200,7 @@ export function freshBadges(list: WeekList, done: Challenge[], badges: string[])
 /** Can it still be done this week, by this person? */
 function possible(key: ChallengeKey, w: World): boolean {
   if (PLUS_ONLY.includes(key) && w.tier !== 'plus') return false;
-  const own = w.entries.filter(hasFeeling);
+  const own = w.entries.filter(isMade);
   const daysLeft = 7 - ((w.now.getDay() + 6) % 7); // today included
   const today = dateKey(w.now);
   const enoughDays = (done: Set<string>) => done.size + daysLeft - (done.has(today) ? 1 : 0) >= GOAL[key];
@@ -329,7 +329,7 @@ export function addsTo(s: ChallengeState, theirs: Loose): boolean {
 // ---------------------------------------------------------------- where each is done
 /** The outfit to open: the newest one still without the mark (of the last few), else the newest. */
 function outfitFor(entries: Entry[], open: (e: Entry) => boolean): string {
-  const last = entries.filter(hasFeeling).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+  const last = entries.filter(isMade).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
   const e = last.find(open) ?? last[0];
   return e ? `/result/${e.id}` : '/?focus=1';
 }
@@ -350,7 +350,7 @@ export function placeOf(key: ChallengeKey, entries: Entry[], now: Date): string 
     case 'planAhead':
       return '/?plan=1';
     case 'evening3':
-      return entries.some((e) => hasFeeling(e) && dateKey(new Date(e.createdAt)) === dateKey(now)) ? '/?ask=1' : '/?focus=1';
+      return entries.some((e) => isMade(e) && dateKey(new Date(e.createdAt)) === dateKey(now)) ? '/?ask=1' : '/?focus=1';
     case 'wardrobe2':
       return '/?look=wardrobe';
     case 'tryon':

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Platform } from 'react-native';
 
 import { ApiError, type ApiErrorCode, recommend } from './api';
+import type { ClosetNotice } from './closet';
 import { useLocale, useT } from './i18n';
 import { useStore } from './store';
 import type { Entry, Occasion, OutfitMode, Season, Style } from './types';
@@ -19,6 +20,7 @@ export function useGenerate() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<ApiErrorCode | null>(null);
+  const [warning, setWarning] = useState<ClosetNotice | null>(null);
 
   async function generate(
     text: string,
@@ -30,22 +32,28 @@ export function useGenerate() {
     season?: Season | null,
     /** they chose another season than the one that suits today ("make again" repeats what the first one was) */
     seasonPicked = !!season,
+    /** wardrobe mode: no suggested piece (`only`), and wear what doesn't suit the day too (`anyway`) */
+    own: { only?: boolean; anyway?: boolean } = {},
   ): Promise<string | null> {
     const { profile, installId, addEntry, tier, wardrobe, entries } = useStore.getState();
     const clean = text.trim();
-    if (!clean) {
+    const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
+    // wardrobe mode: always send the wardrobe (even an empty one); the server uses what fits and suggests the rest
+    const sendWardrobe = tier === 'plus' && (anchors.length > 0 || mode === 'wardrobe');
+    const ownOnly = sendWardrobe && !!own.only;
+    // the feeling is optional only when the outfit comes from the wardrobe
+    if (!clean && !sendWardrobe) {
       setError(t.emptyText);
       return null;
     }
     setLoading(true);
     setError(null);
     setErrorCode(null);
+    setWarning(null);
+    let day: ReturnType<typeof dayFor> = {};
     try {
       // location is asked on the first outfit; a refusal never blocks it
-      const day = dayFor(season, season ? null : await outfitWeather(), new Date());
-      const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
-      // wardrobe mode: always send the wardrobe (even an empty one); the server uses what fits and suggests the rest
-      const sendWardrobe = tier === 'plus' && (anchors.length > 0 || mode === 'wardrobe');
+      day = dayFor(season, season ? null : await outfitWeather(), new Date());
       const rec = await recommend(
         {
           text: clean,
@@ -58,6 +66,7 @@ export function useGenerate() {
           recent: recentOutfits(entries),
           ...(sendWardrobe ? { wardrobe: wardrobePayload(wardrobe, entries, anchors) } : {}),
           ...(anchors.length ? { anchor_ids: anchors } : {}),
+          ...(ownOnly ? { own_only: true, ...(own.anyway ? { anyway: true } : {}) } : {}),
         },
         installId,
       );
@@ -74,6 +83,7 @@ export function useGenerate() {
         mode,
         ...(styleOverride ? { todayStyle: styleOverride } : {}),
         ...(anchors.length ? { anchors } : {}),
+        ...(ownOnly && own.anyway ? { anyway: true } : {}),
       };
       addEntry(entry);
       track(anchors.length ? 'anchor_outfit' : 'recommend');
@@ -81,6 +91,10 @@ export function useGenerate() {
       return entry.id;
     } catch (e) {
       const code: ApiErrorCode = e instanceof ApiError ? e.code : 'server';
+      if (e instanceof ApiError && e.closet) {
+        setWarning({ why: e.closet, season: day.season, occasion, fit: profile.fit });
+        return null;
+      }
       setErrorCode(code);
       if (code === 'server') reportError(e);
       setError(
@@ -96,5 +110,5 @@ export function useGenerate() {
     }
   }
 
-  return { generate, loading, error, errorCode, setError };
+  return { generate, loading, error, errorCode, setError, warning, setWarning };
 }

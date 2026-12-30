@@ -27,8 +27,11 @@ export function ModePicker({
   value,
   locks,
   onPick,
+  below,
 }: {
   value: OutfitMode;
+  /** shown instead of the mode's hint */
+  below?: React.ReactNode;
   /** a short badge ("Premium Plus") for modes this account can't use yet */
   locks: Partial<Record<OutfitMode, string>>;
   onPick: (m: OutfitMode) => void;
@@ -62,10 +65,12 @@ export function ModePicker({
           );
         })}
       </View>
-      <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
-        {t.modeHint[value]}
-        {locks[value] ? ` · ${locks[value]}` : ''}
-      </Txt>
+      {below ?? (
+        <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
+          {t.modeHint[value]}
+          {locks[value] ? ` · ${locks[value]}` : ''}
+        </Txt>
+      )}
     </View>
   );
 }

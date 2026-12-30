@@ -55,13 +55,14 @@ function Pool({ color, x, y, size, delay, still }: (typeof POOLS)[number] & { st
   );
 }
 
-export function DyeLoader() {
+/** `plain`: no feeling was written, so the steps don't speak of one. */
+export function DyeLoader({ plain }: { plain?: boolean }) {
   const t = useT();
   const C = useColors();
   // the button works while the keyboard is open (keyboardShouldPersistTaps), so nothing else closes it
   useEffect(() => Keyboard.dismiss(), []);
   const still = useReducedMotion();
-  const steps = [t.loadStep1, t.loadStep2, t.loadStep3];
+  const steps = plain ? [t.readingPlain] : [t.loadStep1, t.loadStep2, t.loadStep3];
   const [step, setStep] = useState(0);
   const [slow, setSlow] = useState(false);
 
@@ -90,7 +91,7 @@ export function DyeLoader() {
         {steps[step]}
       </Txt>
       <View style={styles.dots}>
-        {steps.map((_, i) => (
+        {steps.length > 1 && steps.map((_, i) => (
           <View key={i} style={[styles.dot, { backgroundColor: i <= step ? C.brandSoft : C.line }]} />
         ))}
       </View>
