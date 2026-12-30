@@ -15,9 +15,9 @@ const WORDS: Record<string, string> = {
   wide_joggers: 'pantolon', leggings: 'legging', cargo: 'kargo', denim_shorts: 'jean', long_denim_shorts: 'jean', jersey_shorts: 'sort', athletic_shorts: 'spor',
   denim_skirt: 'jean', denim_mini: 'jean', overalls: 'tulum bahcivan jean', jumpsuit: 'salopet',
   sneakers: 'spor ayakkabi', high_tops: 'spor ayakkabi', chunky_sneakers: 'spor ayakkabi', runners: 'spor sneaker', court_sneakers: 'spor ayakkabi', skate_shoes: 'spor sneaker',
-  loafers: 'makosen', oxfords: 'klasik', heels: 'stiletto', chelsea: 'bot', work_boots: 'bot', ballet_flats: 'duz', slides: 'sandalet', mules: 'terlik sabo', shearling_slippers: 'pandufla',
+  loafers: 'makosen', suede_loafers: 'makosen', wide_pleated: 'kumas', shawl_cardigan: 'orgu triko sal', oxfords: 'klasik', heels: 'stiletto', chelsea: 'bot', work_boots: 'bot', ballet_flats: 'duz', slides: 'sandalet', mules: 'terlik sabo', shearling_slippers: 'pandufla',
   cap: 'kep', beanie: 'sapka', beret: 'sapka', headband: 'tac', scarf: 'kaskol sal', silk_scarf: 'esarp bandana', watch: 'kol saati', bracelet: 'taki', ring: 'taki', earrings: 'taki',
-  necklace: 'taki zincir', sunglasses: 'gunes', tights: 'corap', duffel: 'valiz',
+  necklace: 'taki zincir', sunglasses: 'gunes', steel_watch: 'kol saati metal', tights: 'corap', duffel: 'valiz',
 };
 
 /** The types whose name, place or everyday words start with every word of the query; those named so come first. */

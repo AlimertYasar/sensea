@@ -197,6 +197,12 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "shearling_boots": ("classic pull-on sheepskin boot reaching mid-calf, straight wide shaft standing upright, green suede outside, no folded cuff, only a narrow edge of cream-white shearling visible around the top opening, rounded toe, visible seams, thin flat light beige rubber sole", SHOE, GREEN),
     "platform_shearling": ("women's very low ankle-height sheepskin boot on a thick chunky flat platform sole about 5 cm high, green suede upper, no folded cuff, a narrow edge of cream-white shearling at the ankle opening, rounded toe, light beige foam platform", SHOE, GREEN),
     "shearling_slippers": ("backless slip-on slipper with a closed rounded toe and an open heel, green suede upper, thick fluffy cream-white shearling lining showing around the opening and on the footbed, flat light beige rubber sole", SHOE, GREEN),
+    # ---- old money menswear (31 December 2026)
+    "steel_watch": ("men's sports wristwatch with a brushed stainless-steel integrated link bracelet and an octagonal steel case, matte green dial with slim steel hour markers and hands, no text on the dial; the bracelet is closed and seen from the front, only its upper and lower links showing",
+                    "standing upright, exactly front view, large in frame", GREEN),
+    "suede_loafers": ("men's soft suede slip-on summer loafer, plain apron toe without any strap or metal, green suede upper, thin flat cream-white rubber sole", SHOE, GREEN),
+    "wide_pleated": ("men's tailored wool trousers, two deep front pleats on each side, high waist with belt loops, wide straight legs of the same width from thigh to hem, pressed crease", LEGS, GREY),
+    "shawl_cardigan": ("men's collarless open-front cardigan jacket in dense smooth milled wool, wide plain band running around the neck and down both front edges, two tone-on-tone buttons low on the front, hanging slightly open and showing nothing underneath", TOP, GREY),
 }
 PATTERNED = {"rugby_shirt", "flannel_shirt", "striped_polo"}  # stripes and checks that belong to the piece itself
 

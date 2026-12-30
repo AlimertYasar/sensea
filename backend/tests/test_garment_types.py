@@ -135,5 +135,5 @@ def test_an_app_never_gets_a_type_it_has_no_photo_of():
 
 def test_the_app_says_which_types_it_has():
     lib = Path(__file__).resolve().parents[2] / "mobile/src/lib"
-    assert "TYPES_VERSION = 3" in (lib / "garmentTypes.ts").read_text()
+    assert "TYPES_VERSION = 4" in (lib / "garmentTypes.ts").read_text()
     assert "types_version: TYPES_VERSION" in (lib / "prefs.ts").read_text() and "types_version: TYPES_VERSION" in (lib / "api.ts").read_text()

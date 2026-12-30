@@ -80,8 +80,10 @@
   "windbreaker": "outer",
   "overshirt": "outer",
   "kimono": "mid",
+  "shawl_cardigan": "mid",
   "wide_trousers": "bottom",
   "pleated_trousers": "bottom",
+  "wide_pleated": "bottom",
   "chinos": "bottom",
   "linen_pants": "bottom",
   "cargo": "bottom",
@@ -135,6 +137,7 @@
   "shearling_boots": "shoes",
   "platform_shearling": "shoes",
   "shearling_slippers": "shoes",
+  "suede_loafers": "shoes",
   "skate_shoes": "shoes",
   "tote": "accessory",
   "crossbody": "accessory",
@@ -155,7 +158,8 @@
   "earrings": "accessory",
   "eyeglasses": "accessory",
   "duffel": "accessory",
-  "straw_bag": "accessory"
+  "straw_bag": "accessory",
+  "steel_watch": "accessory"
  },
  "underShirt": [
   "bodysuit",
@@ -200,6 +204,7 @@
    "ruffle_skirt",
    "skirt",
    "trousers",
+   "wide_pleated",
    "wide_trousers",
    "wrap_skort"
   ]

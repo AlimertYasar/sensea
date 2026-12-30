@@ -1,4 +1,4 @@
-"""Patterns a suggested piece can have: pinstripe, tartan, polka dots and leopard.
+"""Patterns a suggested piece can have: pinstripe, tartan, polka dots, leopard, argyle and sailor stripes (breton).
 
 The model may propose one; the code decides. A pattern needs an app that can draw it (`patterns` in the request), a
 garment with an overlay of it (TYPES, twin of the app's garmentPatterns.ts), a style and an occasion it belongs to, and
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .catalog import drawn
+from .catalog import drawn, photo_level
 from .color_science import family_of
 from .schemas import OutfitItem
 from .weather_rules import NAMES
@@ -21,19 +21,24 @@ TYPES: dict[str, set[str]] = {
     "tartan": {"shirt", "scarf", "skirt", "coat", "blazer", "trousers", "mini_skirt", "pleated_skirt"},
     "dots": {"blouse", "dress", "skirt", "scarf", "camisole", "silk_scarf", "ruffle_blouse", "maxi_skirt", "mini_dress", "slip_dress"},
     "leopard": {"scarf", "skirt", "blouse", "coat", "dress", "silk_scarf", "mini_skirt", "maxi_skirt", "slip_dress", "camisole"},
+    "argyle": {"sweater_vest", "vneck_knit", "knit", "cardigan"},
+    "breton": {"tshirt", "longsleeve", "knit"},
 }
+LATER = {"argyle": 4, "breton": 4}  # the app's types_version that brought the overlay; an older app would show a plain piece
 BUILT_IN = {"rugby_shirt", "flannel_shirt", "striped_polo"}  # striped or checked in their own photo: they count as the patterned piece
 STYLES: dict[str, set[str]] = {
-    "casual": {"tartan", "dots", "pinstripe"}, "sporty": set(), "old_money": {"pinstripe", "tartan"}, "classic": {"pinstripe", "tartan", "dots"},
-    "minimal": {"pinstripe"}, "streetwear": {"tartan"}, "clean": {"pinstripe"}, "stockholm": {"pinstripe", "leopard"},
-    "downtown": {"tartan", "leopard"}, "vintage": {"tartan", "pinstripe"}, "starboy": {"pinstripe"}, "techwear": set(), "y2k": {"tartan"},
-    "elegant": {"pinstripe"}, "coastal": {"pinstripe", "dots"}, "tomboy_chic": {"pinstripe", "tartan"}, "boho_chic": {"dots"},
-    "chic": {"dots", "leopard", "pinstripe"}, "mob_wife": {"leopard", "dots"}, "frugal_chic": {"dots", "pinstripe"}, "romantic": {"dots"},
-    "dark_academia": {"tartan", "pinstripe"},
+    "casual": {"tartan", "dots", "pinstripe", "breton"}, "sporty": set(), "old_money": {"pinstripe", "tartan", "argyle"}, "classic": {"pinstripe", "tartan", "dots", "argyle", "breton"},
+    "minimal": {"pinstripe"}, "streetwear": {"tartan"}, "clean": {"pinstripe"}, "stockholm": {"pinstripe", "leopard", "breton"},
+    "downtown": {"tartan", "leopard", "breton"}, "vintage": {"tartan", "pinstripe", "argyle", "breton"}, "starboy": {"pinstripe"}, "techwear": set(), "y2k": {"tartan"},
+    "elegant": {"pinstripe"}, "coastal": {"pinstripe", "dots", "breton"}, "tomboy_chic": {"pinstripe", "tartan"}, "boho_chic": {"dots"},
+    "chic": {"dots", "leopard", "pinstripe", "breton"}, "mob_wife": {"leopard", "dots"}, "frugal_chic": {"dots", "pinstripe", "breton"}, "romantic": {"dots"},
+    "dark_academia": {"tartan", "pinstripe", "argyle"},
 }
 LEOPARD_HEX = "#C99C61"  # leopard comes in its own colours only
 LEOPARD_NAME = {"tr": "Leopar tonları", "en": "Leopard tones"}
 WORDS = {  # how a name says it; the first one is added when the name doesn't
+    "breton": ("Denizci çizgili", "Breton-stripe", r"denizci\s+çizgili|breton(?:[\s-]?strip(?:e|ed))?|sailor[\s-]?strip(?:e|ed)"),
+    "argyle": ("Baklava desenli", "Argyle", r"baklava(?:\s+desenli)?|argyle"),
     "pinstripe": ("İnce çizgili", "Pinstripe", r"ince\s+çizgili|çizgili|pin-?\s?strip(?:e|ed)|striped"),
     "tartan": ("Ekose", "Tartan", r"ekose(?:li)?|kareli|tartan|plaid|check(?:ed)?"),
     "dots": ("Puantiyeli", "Polka-dot", r"puantiye(?:li)?|benekli|polka[\s-]?dot(?:s|ted)?|dotted"),
@@ -50,6 +55,8 @@ def allowed(pattern: str | None, gtype: str, req) -> bool:
     if not pattern or pattern not in TYPES or not getattr(req, "patterns", False):
         return False
     if drawn(gtype, req) not in TYPES[pattern] or not any(pattern in STYLES[s] for s in req.style_mix) or req.occasion == "sport":
+        return False
+    if photo_level(req) < LATER.get(pattern, 0):
         return False
     if pattern == "leopard":
         avoid = set(req.prefs.avoid_colors) if req.prefs else set()
@@ -99,6 +106,8 @@ def settle(items: list[OutfitItem], req) -> list[OutfitItem]:
             out.append(it.model_copy(update={"pattern": None}))
             continue
         want = it.pattern or said(it.name)
+        if want == "pinstripe" and drawn(it.type, req) in TYPES["breton"]:  # a "striped tee" has sailor stripes
+            want = "breton"
         ok = not used and allowed(want, it.type, req)
         used = used or ok
         out.append(_named(it, want if ok else None, req.locale))
@@ -119,7 +128,8 @@ def prompt_line(req) -> str:
 
 
 # how the image models are told
-IMAGE_WORDS = {"pinstripe": "fine vertical pinstripes", "tartan": "a tartan check", "dots": "small polka dots", "leopard": "a leopard print"}
+IMAGE_WORDS = {"pinstripe": "fine vertical pinstripes", "tartan": "a tartan check", "dots": "small polka dots", "leopard": "a leopard print",
+               "argyle": "a classic argyle diamond knit pattern", "breton": "even horizontal sailor stripes"}
 
 
 def described(items, descs: list[str]) -> list[str]:
