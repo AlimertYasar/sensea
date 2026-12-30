@@ -20,6 +20,7 @@ A shirt can also go over a T-shirt, open or
 buttoned as the user says (`worn_open`); buttoned, it hides the T-shirt like a pullover does. With a sweater, cardigan or
 waistcoat on it is always buttoned, so no more than three tops ever need a photo.
 The top seen at the waist is tucked in or left out as the user says (`TryOnPiece.tuck`); left out, it covers a belt.
+A black piece that came out charcoal, a white one that came out cream and a label the photo doesn't have are small ones.
 Smaller differences are told to the user piece by piece instead. Image data is never logged.
 """
 
@@ -38,7 +39,7 @@ from PIL import Image, ImageOps
 
 from . import images
 from .catalog import family
-from .color_science import name_for
+from .garment_color import black_or_white, colour_name
 from .garment_looks import sleeves
 from .schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
@@ -54,6 +55,7 @@ CLOSED = family({"knit", "hoodie"}) - {"half_zip", "zip_hoodie"}  # pulled over 
 UPPER = ["base", "shirt", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
 _AT_WAIST = re.compile(r"\b(belts?|buckles?|waist\w*|high-rise|mid-rise|low-rise|drawstrings?|fly|buttons?)\b", re.I)
+_EXACT = {"black": ", deep black, not charcoal or grey", "white": ", clean white, not cream or off-white"}
 ASSETS = Path(__file__).parent / "assets" / "tryon"
 
 STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque light-grey mid-thigh shorts, barefoot"
@@ -91,7 +93,7 @@ def _order(p: TryOnPiece) -> int:
 
 
 def _name(p: TryOnPiece) -> str:
-    return f"{name_for(p.color_hex, 'en').lower()} {images._garment(p.type)}"
+    return f"{colour_name(p.color_hex)} {images._garment(p.type)}"
 
 
 def _covered(p: TryOnPiece, pieces: list[TryOnPiece]) -> bool:
@@ -236,7 +238,8 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
             if loose and tryon_layer(pieces[n].slot, pieces[n].type) == "bottom":  # a belt or waistband named here gets drawn
                 d = _below_waist(d)
             cut = images.cut_words(pieces[n].slot, pieces[n].cut)
-            lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}" + (f" ({d})" if d else "") + "."
+            lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}{_EXACT.get(black_or_white(pieces[n].color_hex), '')}"
+                         + (f" ({d})" if d else "") + "."
                          + (f" Its owner says how it fits when worn, whatever the photo suggests: {cut}." if cut else ""))
     layering = _layering(pieces, fronts)
     return (
@@ -249,7 +252,8 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
         " Reproduce each garment faithfully: the main colour given by its hex code (the light in "
         "the photo may tint it), "
         "same cut, closure, looseness, leg width, length, fabric, pattern, and "
-        "the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, "
+        "the same logos and lettering in the same place and size, each only on its own garment. Do not add any label, "
+        "tag, logo or lettering that its photo does not show: a plain hem, pocket or chest stays plain. Do not add any "
         "zip, lining, belt, garment or accessory that is not listed. Take only the garments "
         "from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body "
         "stays in frame, head to toe. Photorealistic fabric and skin. No watermark."

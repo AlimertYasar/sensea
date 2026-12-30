@@ -95,7 +95,7 @@ def test_layers():
 
 def test_prompt_keeps_the_person_and_maps_each_photo():
     p = tryon.build_prompt(PIECES, [[0], [1], [2]], ["white logo", "loose cut.", ""])
-    assert "Image 2: the navy longsleeve, main colour #1F2A44 (white logo)." in p and "#111111 (loose cut)." in p and "Image 4:" in p
+    assert "Image 2: the navy longsleeve, main colour #1F2A44 (white logo)." in p and "#111111, deep black, not charcoal or grey (loose cut)." in p and "Image 4:" in p
     assert "Keep the same person" in p and "same logos and lettering" in p
 
 
@@ -723,6 +723,75 @@ WAISTS = {"in": {"waistband": "visible", "hem": "none"}, "out": {"waistband": "c
     ("partly", "partly", ""), ("partly", "hanging", ""), ("unclear", "hanging", ""), (None, None, "")])
 def test_tuck_both_things_seen_at_the_waist_have_to_fit(waistband, hem, read):
     assert llm._tucked({"waistband": waistband, "hem": hem}) == read
+
+
+def _dots():
+    return [{"x": 200 + 100 * i, "y": 500} for i in range(5)]
+
+
+@pytest.mark.parametrize("waistband", ["visible", "partly", "covered", "unclear"])
+@pytest.mark.parametrize("hem", ["blousing", "partly"])
+def test_tuck_a_blousing_or_partly_tucked_top_is_not_wrong_inside(monkeypatch, waistband, hem):
+    """A full blouse in a skirt was read as hanging outside and redrawn for nothing (first real trials, Dec 2026)."""
+    look = {"waistband": waistband, "hem": hem}
+    monkeypatch.setitem(WAISTS, "puffed", look)
+    blouse, skirt = {**TEE, "type": "blouse"}, {**JEANS, "type": "skirt"}
+    r, _, told = _waist(monkeypatch, "in", "puffed", "puffed", pieces=(blouse, skirt))
+    assert r["tuck"] == "" and tryon._faults(r) == [] and r["pieces"][0]["verdict"] == "ok"
+    assert "puffing over the waistband" in told
+    # only one that clearly falls free over the skirt is wrong
+    r, _, _ = _waist(monkeypatch, "in", "out", "out", pieces=(blouse, skirt))
+    assert "tuck its whole hem" in r["tuck"]
+
+
+@pytest.mark.parametrize("wanted, drawn, note", [
+    ("#1A1A1A", "#3A3A3C", "Siyahı antrasit gibi çıktı"), ("#1A1A1A", "#222224", ""), ("#1A1A1A", "#2C2C2E", ""),
+    ("#FFFFFF", "#F2E8D0", "Beyazı tam beyaz çıkmadı"), ("#FFFFFF", "#C8C8C8", "Beyazı tam beyaz çıkmadı"),
+    ("#FFFFFF", "#E4E4E6", ""), ("#363636", "#4A4A4C", ""), ("#F2E8D0", "#E6DABC", "")])
+@pytest.mark.parametrize("claude", [{}, {"verdict": "wrong", "broken": "colour", "note": "Rengi farklı"}])
+def test_a_faded_black_or_white_is_told_but_never_redrawn(monkeypatch, wanted, drawn, note, claude):
+    p = _check(monkeypatch, _plain(drawn), {**JEANS, "color_hex": wanted}, drawn_points=_dots(), **claude)
+    if note:
+        assert (p["verdict"], p["broken"]) == ("minor", "none")
+        assert p["note"] == claude.get("note", note)
+    elif claude:  # nearly black is never redrawn either, whatever the comparison says; other colours are
+        assert p["broken"] == ("none" if wanted in ("#1A1A1A", "#FFFFFF") else "colour")
+    else:
+        assert (p["verdict"], p["note"]) == ("ok", "")
+
+
+def test_a_black_piece_in_another_colour_is_still_a_serious_fault(monkeypatch):
+    claude = {"verdict": "wrong", "broken": "colour", "note": "Mavi çıktı", "drawn_points": _dots()}
+    for drawn in ("#2A4080", "#909090", "#7A3020"):
+        assert _check(monkeypatch, _plain(drawn), JEANS, **claude)["broken"] == "colour"
+    faded = {**claude, "broken": "missing"}
+    assert _check(monkeypatch, _plain("#3A3A3C"), JEANS, **faded)["broken"] == "missing"
+
+
+def test_a_faded_colour_joins_another_small_difference(monkeypatch):
+    p = _check(monkeypatch, _plain("#3A3A3C"), JEANS, drawn_points=_dots(), verdict="minor", broken="cut", note="Paça daha dar")
+    assert (p["verdict"], p["note"]) == ("minor", "Siyahı antrasit gibi çıktı. Paça daha dar")
+
+
+@pytest.mark.parametrize("verdict", ["wrong", "minor", "ok"])
+def test_an_invented_label_is_told_but_never_redrawn(use, monkeypatch, verdict):
+    p = _check(monkeypatch, SHOTS[0], TEE, verdict=verdict, broken="added_label")
+    assert p["broken"] == "none" and p["verdict"] == "minor"
+    assert p["note"] == "Fotoğrafta olmayan bir etiket eklendi"
+    assert _check(monkeypatch, SHOTS[0], TEE, verdict="wrong", broken="wrong_logo")["broken"] == "wrong_logo"
+    assert "added_label" not in tryon.SERIOUS
+    # it hides nothing else: a jacket in another hue is still redrawn
+    p = _check(monkeypatch, _plain("#655135"), {**COAT, "color_hex": "#533C2C"}, drawn_points=_dots(), verdict=verdict, broken="added_label")
+    assert p["broken"] == "colour"
+
+
+def test_the_prompt_names_black_and_white_plainly_and_forbids_labels():
+    said = _said([{**TEE, "color_hex": "#FFFFFF"}, {**JEANS, "color_hex": "#1E1E1E"}])
+    assert "the black jeans, main colour #1E1E1E, deep black, not charcoal or grey" in said
+    assert "the white tshirt, main colour #FFFFFF, clean white, not cream" in said
+    assert "Do not add any label, tag, logo or lettering that its photo does not show" in said
+    grey = _said([{**TEE, "color_hex": "#F2E8D0"}, {**JEANS, "color_hex": "#363636"}])
+    assert "deep black" not in grey and "clean white" not in grey
 
 
 def test_tuck_a_loose_top_is_named_first_and_what_it_covers_is_not_told():

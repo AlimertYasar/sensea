@@ -13,6 +13,7 @@ import math
 
 from PIL import Image
 
+from .color_science import name_for
 from .color_validation.harmony import delta_e, hue_distance, oklab, oklch
 
 POINT_AGREE = 0.10   # OKLab distance within which two measured points are the same fabric colour
@@ -25,6 +26,8 @@ LIGHT = 0.90
 SHOT_DRIFT = 0.035   # a product shot closer than this to the wanted colour is left alone
 HUE_CHROMA = 0.03    # below this a hue is too weak to compare
 HUE_DRIFT = 15       # degrees; right drawings were within 9 of the wardrobe colour, a brown jacket drawn olive 19-22
+BLACK, WHITE = 0.27, 0.95  # OKLab lightness of a black piece (about #262626 and darker) and of a white one
+WHITE_CHROMA = 0.012  # more than this is cream or ivory
 PLAIN_SHARE = 0.6    # share of the garment near its main colour for it to count as plain
 
 
@@ -93,6 +96,34 @@ def other_hue(wanted: str, drawn: str | None) -> bool:
         return False
     (_, wc, wh), (_, dc, dh) = oklch(wanted), oklch(drawn)
     return min(wc, dc) >= HUE_CHROMA and hue_distance(wh, dh) > HUE_DRIFT
+
+
+def black_or_white(hx: str) -> str:
+    """"black", "white" or "". Shop names call #1E1E1E charcoal and #FFFFFF off-white, and the image model draws just that."""
+    L, c, _ = oklch(hx)
+    return "black" if L <= BLACK and c < NEUTRAL else "white" if L >= WHITE and c < WHITE_CHROMA else ""
+
+
+def colour_name(hx: str) -> str:
+    """The English word for the image model and the checks."""
+    return black_or_white(hx) or name_for(hx, "en").lower()
+
+
+def nearly(wanted: str, drawn: str | None) -> bool:
+    """A black piece drawn black or charcoal, a white one drawn white, cream or light grey: at most a small fault. False for
+    every other wanted colour, and when it became another colour altogether or a middle grey."""
+    if drawn is None or not (kind := black_or_white(wanted)):
+        return False
+    L, c, h = oklch(drawn)
+    return L <= 0.45 and c < 0.03 if kind == "black" else L >= 0.75 and (c < NEUTRAL or (c < 0.07 and 50 <= h <= 115))
+
+
+def faded(wanted: str, drawn: str | None) -> bool:
+    """`nearly`, but far enough off to tell. The limits leave room for studio light on black cloth and shade on white cloth."""
+    if not nearly(wanted, drawn):
+        return False
+    L, c, _ = oklch(drawn)
+    return L > 0.32 if black_or_white(wanted) == "black" else L < 0.86 or c >= NEUTRAL
 
 
 def true_colour(named: str, measured: str | None) -> str:
