@@ -34,7 +34,7 @@ export default function WelcomeFit() {
     setProfile({ fit });
     if (from) return router.replace({ pathname: '/welcome/quiz', params: { from } });
     track('taste_fit_done');
-    router.push('/welcome/age');
+    router.push('/welcome/style');
   };
 
   return (

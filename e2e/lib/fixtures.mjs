@@ -45,7 +45,7 @@ export const newEmail = () => `e2e-${randomUUID().slice(0, 12)}@example.com`;
 /** Same values as the app's consent.ts. */
 export const TEXTS = '2026-12-30';
 /** What the sign-up form sends; `ai: false` is an account that didn't allow AI (and was not asked yet). */
-export const boxes = (ai = true) => ({ terms: true, notice: true, age: true, version: TEXTS, ...(ai ? { ai: true, ai_version: TEXTS } : {}) });
+export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: TEXTS } : {}) });
 
 export async function register({ tier, invite, ip, email = newEmail(), password = PASSWORD, name = '', ai = true } = {}) {
   const r = await api('/v1/auth/register', { ip, body: { email, password, name, ...boxes(ai), ...(invite ? { invite } : {}) } });
@@ -66,7 +66,7 @@ export const PROFILE = {
   useWeather: false, locationAsked: true, outerwear: true, trialDone: true, onboarded: true, appearance: 'system',
   plannerOn: false, plannerHour: 21, plannerMinute: 0, trialOfferWeek: null, inTrial: false, useWardrobe: true,
   outfitMode: 'drawing', avoidColors: [], avoidTypes: [], reminderOn: false, reminderHour: 8, reminderMinute: 0,
-  weeklyOn: false, eveningOn: false, badges: [], challenge: null, didAt: {}, styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, ageRange: null, tasteDone: null, guestAi: null,
+  weeklyOn: false, eveningOn: false, badges: [], challenge: null, didAt: {}, styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, ageAsked: true, tasteDone: null, guestAi: null,
 };
 
 export async function outfitFor(user, text = 'Bugün çok mutluyum', extra = {}) {
@@ -152,7 +152,7 @@ export const test = base.extend({
 });
 
 /** What the app writes today (store.ts, `version`); an older number runs its migrations over the seeded data. */
-const VERSION = 19;
+const VERSION = 20;
 
 /** Starts the app with this data on the device; signed in when `user` is given. Reloads keep what the app saved itself. */
 export async function seed(page, { user, profile = {}, entries = [], wardrobe = [], plans = [], tier, version = VERSION } = {}) {
@@ -200,9 +200,9 @@ export const saved = (page) =>
 
 /** Only what is on the open screen: other tabs stay mounted underneath. */
 export const btn = (page, name, opts = {}) => page.getByRole('button', { name, ...opts }).filter({ visible: true });
-/** The three boxes every account needs; the optional AI one only when asked. */
-export async function tickBoxes(page, { ai = false } = {}) {
-  for (const b of ['terms', 'notice', 'age', ...(ai ? ['ai'] : [])]) await page.getByTestId(`box-${b}`).filter({ visible: true }).click({ position: { x: 12, y: 20 } });
+/** The two boxes every account needs. */
+export async function tickBoxes(page) {
+  for (const b of ['terms', 'notice']) await page.getByTestId(`box-${b}`).filter({ visible: true }).click({ position: { x: 12, y: 20 } });
 }
 export const text = (page, t, opts = {}) => page.getByText(t, opts).filter({ visible: true });
 export const tab = (page, key) => page.getByTestId(`tab-${key}`);
@@ -215,10 +215,8 @@ export async function makeOutfit(page, words = 'Bugün çok mutluyum') {
 
 /** The shortest way through the welcome steps of a new account. */
 /** `short`: the section was chosen in the intro. */
-/** From the age step past the quiz to the cut, answering nothing. */
+/** From the quiz offer to the cut, answering nothing. */
 export async function skipToCut(page) {
-  await expect(text(page, 'Hangi yaş aralığındasın?')).toBeVisible();
-  await btn(page, 'Atla').click();
   await expect(text(page, 'Stilini bul.')).toBeVisible();
   await btn(page, 'Daha sonra').click();
   await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();

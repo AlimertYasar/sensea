@@ -19,7 +19,7 @@ import type { Coverage, Cut, FitPref } from '@/lib/types';
 const WIDTH: Record<Cut, number> = { slim: 0.82, regular: 1, relaxed: 1.2 };
 const widthOf = (c: Cut | null) => (c ? WIDTH[c] : 1);
 
-/** Step 4 (optional): how tight or loose they like tops and bottoms and, in the women's section, how much outfits show. */
+/** Step 3 (optional): how tight or loose they like tops and bottoms and, in the women's section, how much outfits show. */
 export default function WelcomeCut() {
   const t = useT();
   const setProfile = useStore((s) => s.setProfile);
@@ -27,7 +27,6 @@ export default function WelcomeCut() {
   const goOn = () => router.push(useStore.getState().profile.onboarded ? '/welcome/avoid' : '/welcome/day');
   const [value, setValue] = useState<FitPref>(() => useStore.getState().profile.fitPref);
   const women = useStore((s) => s.profile.fit === 'womenswear');
-  const young = useStore((s) => s.profile.ageRange === '13-17');
   const [coverage, setCoverage] = useState<Coverage | null>(() => useStore.getState().profile.coverage);
   const next = () => {
     setProfile({ fitPref: value, ...(women ? { coverage } : {}) });
@@ -36,7 +35,7 @@ export default function WelcomeCut() {
   };
   return (
     <WelcomeFrame
-      step={4}
+      step={3}
       onBack={() => goBack('/welcome/style')}
       skip={{ label: t.tasteSkip, onPress: goOn }}
       title={t.cutTitle}
@@ -55,7 +54,7 @@ export default function WelcomeCut() {
       </Panel>
       {women ? (
         <Panel style={styles.coverage}>
-          <CoveragePicker young={young} value={coverage} onChange={setCoverage} />
+          <CoveragePicker value={coverage} onChange={setCoverage} />
         </Panel>
       ) : null}
     </WelcomeFrame>

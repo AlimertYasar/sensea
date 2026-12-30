@@ -5,6 +5,7 @@ import io
 import json
 import time
 import zipfile
+from pathlib import Path
 
 import httpx
 import pytest
@@ -57,8 +58,8 @@ def spy(monkeypatch):
 
 
 # ---------------------------------------------------------------- the boxes
-@pytest.mark.parametrize("missing", ["terms", "notice", "age"])
-def test_each_of_the_three_boxes_is_needed(missing):
+@pytest.mark.parametrize("missing", ["terms", "notice"])
+def test_each_of_the_two_boxes_is_needed(missing):
     r = client.post("/v1/auth/register", json={"email": _email(), "password": "correct horse", **NEEDED, missing: False})
     assert (r.status_code, r.json()["detail"]) == (400, "CONSENT_REQUIRED")
 
@@ -68,7 +69,7 @@ def test_an_account_opens_without_allowing_ai_and_every_text_is_written_down():
     assert u["legal"] is True and u["ai"] is None
     rows = db("SELECT * FROM consents WHERE user_id=?", u["id"])
     assert {(r["kind"], r["version"], r["given"], r["via"]) for r in rows} == {
-        (k, consent.TEXTS_VERSION, 1, "signup") for k in ("terms", "notice", "age")}
+        (k, consent.TEXTS_VERSION, 1, "signup") for k in ("terms", "notice")}
     assert all(abs(r["at"] - time.time()) < 60 for r in rows)
 
 
@@ -86,6 +87,12 @@ def test_allowing_and_taking_back_keeps_both_in_the_record():
     assert a["ai"] is False and a["ai_at"] is None
     assert [r["given"] for r in db("SELECT given FROM consents WHERE user_id=? AND kind='ai' ORDER BY rowid", u["id"])] == [1, 0]
     assert client.get("/v1/account", headers=h).json()["email"]  # the account stays
+
+
+def test_not_now_as_a_guest_moves_to_the_account_too():
+    _, u, _ = join(**NEEDED, ai_refused=True)
+    assert u["ai"] is False and u["legal"] is True
+    assert db("SELECT via, given FROM consents WHERE user_id=? AND kind='ai'", u["id"]) == [{"via": "guest", "given": 0}]
 
 
 def test_what_a_guest_allowed_moves_to_the_account_with_its_time():
@@ -215,7 +222,41 @@ def test_fal_is_told_not_to_keep_requests(monkeypatch):
     assert json.loads(seen["X-Fal-Object-Lifecycle-Preference"]) == {"expiration_duration_seconds": 3600}
 
 
+def test_no_fal_call_goes_around_the_header():
+    """Every request to fal.ai is written in one of two functions, and both send it."""
+    app_files = {p.name: p.read_text() for p in Path(images.__file__).parent.rglob("*.py")}
+    assert [n for n, code in app_files.items() if "https://fal.run" in code or "FAL_KEY}" in code] == ["images.py"]
+    code = app_files["images.py"]
+    assert code.count("https://fal.run") == 1 and code.count("Key {FAL_KEY}") == 2 and code.count("**FAL_PRIVATE") == 2
+
+
+def test_uploads_carry_the_header_too_and_pictures_still_come_back():
+    seen = []
+
+    async def fal(request):
+        seen.append(request)
+        if "auth/token" in str(request.url):
+            return httpx.Response(500)  # the second way of uploading
+        if "initiate" in str(request.url):
+            return httpx.Response(200, json={"upload_url": "https://up.example/x", "file_url": "https://files.example/x.png"})
+        return httpx.Response(200)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fal)) as c:
+            return await images._fal_upload(c, b"x", "image/png")
+    assert asyncio.run(go()) == "https://files.example/x.png"
+    assert all(r.headers["X-Fal-Store-IO"] == "0" for r in seen if r.url.host.endswith("fal.ai")) and len(seen) == 3
+    # the answer holds the picture itself (sync_mode), so not keeping the request takes nothing away
+    assert images._bg_body("fal-ai/birefnet", "u")["sync_mode"] is True
+
+
 # ---------------------------------------------------------------- taking the data along
+def way_in(h, **proof):
+    r = client.post("/v1/account/export/pass", json=proof or {"password": "correct horse"}, headers=h)
+    assert r.status_code == 200, r.text
+    return {**h, "X-Export-Pass": r.json()["pass"]}
+
+
 def test_the_download_holds_everything_but_the_keys():
     email, u, h = join(**AGREED)
     pic = "data:image/jpeg;base64,/9j/4AAQ"
@@ -226,11 +267,11 @@ def test_the_download_holds_everything_but_the_keys():
     _, _, other = join()
     client.post("/v1/sync", headers=other, json={"items": [{"k": "e:theirs", "v": {"text": "baskasinin"}, "mtime": 1}]})
 
-    r = client.get("/v1/account/export", headers=h)
+    r = client.get("/v1/account/export", headers=way_in(h))
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip" and r.headers["cache-control"] == "no-store"
     z = zipfile.ZipFile(io.BytesIO(r.content))
     account, data = json.loads(z.read("account.json")), json.loads(z.read("data.json"))
-    assert account["email"] == email and {c["text"] for c in account["consents"]} == {"terms", "notice", "age", "ai"}
+    assert account["email"] == email and {c["text"] for c in account["consents"]} == {"terms", "notice", "ai"}
     assert account["usage_counters"] and account["security_log"]
     assert data["e:one"]["text"] == "Bugün sakinim" and "e:gone" not in data
     assert z.read(data["p:w1"]["photo"])[:3] == b"\xff\xd8\xff"
@@ -243,14 +284,54 @@ def test_the_download_holds_everything_but_the_keys():
 def test_the_download_needs_its_owner_and_has_a_daily_limit():
     assert client.get("/v1/account/export").status_code == 401
     _, _, h = join()
-    assert [client.get("/v1/account/export", headers=h).status_code for _ in range(4)] == [200, 200, 200, 429]
+    assert [client.get("/v1/account/export", headers=way_in(h)).status_code for _ in range(4)] == [200, 200, 200, 429]
+
+
+def test_the_download_asks_who_you_are_again():
+    _, _, h = join()
+    _, _, other = join()
+
+    def get(headers):
+        r = client.get("/v1/account/export", headers=headers)
+        return r.status_code if r.status_code == 200 else (r.status_code, r.json()["detail"])
+    assert get(h) == (403, "PROVE_FIRST")  # an open session is not enough
+    r = client.post("/v1/account/export/pass", json={"password": "wrong horse"}, headers=h)
+    assert (r.status_code, r.json()["detail"]) == (401, "LOGIN_FAILED")
+    assert client.post("/v1/account/export/pass", json={}, headers=h).status_code == 401
+    assert client.post("/v1/account/export/pass", json={"password": "correct horse"}).status_code == 401
+    mine = way_in(h)
+    assert get({**other, "X-Export-Pass": mine["X-Export-Pass"]}) == (403, "PROVE_FIRST")  # somebody else's account
+    assert get(mine) == (403, "PROVE_FIRST")  # and that try used it up
+    mine = way_in(h)
+    assert get(mine) == 200 and get(mine) == (403, "PROVE_FIRST")  # one download each
+    main._passes.update({k: (who, 0.0) for k, (who, _) in main._passes.items()})
+    late = way_in(h)
+    main._passes.update({k: (who, time.monotonic() - 1) for k, (who, _) in main._passes.items()})
+    assert get(late) == (403, "PROVE_FIRST")
+
+
+def test_the_download_takes_a_new_google_or_apple_sign_in(monkeypatch):
+    now = {"iat": time.time()}
+    monkeypatch.setattr(main, "verify_google", lambda t: {"sub": t, "email": f"{t}@example.com", "name": "A", **now})
+    sub = f"g{time.time_ns()}"
+    r = client.post("/v1/auth/google", json={"id_token": sub, **AGREED})
+    assert r.status_code == 200, r.text
+    h = _auth(r.json()["token"])
+    assert client.get("/v1/account/export", headers=way_in(h, provider="google", id_token=sub)).status_code == 200
+
+    def why(token):
+        r = client.post("/v1/account/export/pass", json={"provider": "google", "id_token": token}, headers=h)
+        return r.status_code, r.json()["detail"]
+    assert why("someone-else") == (403, "NOT_YOUR_ACCOUNT")
+    now["iat"] -= main.FRESH_S + 5
+    assert why(sub) == (403, "NOT_YOUR_ACCOUNT")  # a sign-in from this morning
 
 
 def test_a_long_account_is_read_to_the_end():
     _, _, h = join()
     for start in (0, 50):
         client.post("/v1/sync", headers=h, json={"items": [{"k": f"e:n{n}", "v": {"n": n}, "mtime": 1} for n in range(start, start + 50)]})
-    z = zipfile.ZipFile(io.BytesIO(client.get("/v1/account/export", headers=h).content))
+    z = zipfile.ZipFile(io.BytesIO(client.get("/v1/account/export", headers=way_in(h)).content))
     assert len(json.loads(z.read("data.json"))) == 100
 
 
@@ -278,6 +359,45 @@ def test_deleting_an_account_leaves_no_trace_of_it_in_any_table():
             if any(isinstance(v, str) and (uid in v or email in v) for v in row.values()):
                 left.setdefault(t["name"], []).append(row)
     assert left == {}
+
+
+def test_a_pack_bought_before_the_account_was_deleted_gives_nothing_to_a_new_one(monkeypatch):
+    async def bought(_):
+        return [(f"GPA.{tx}", "sensea_products_30")]
+    tx = time.time_ns()
+    monkeypatch.setattr(main, "rc_pack_purchases", bought)
+    _, _, h = join()
+    assert client.post("/v1/wardrobe/credits", headers={**h, **PLUS}).json()["added"] == 30
+    assert client.post("/v1/account/delete", headers=h).status_code == 204
+    _, _, h = join()  # the store restores the same purchase to the new account
+    d = client.post("/v1/wardrobe/credits", headers={**h, **PLUS}).json()
+    assert (d["added"], d["credits"]) == (0, 0)
+
+
+# ---------------------------------------------------------------- the age question
+def test_an_age_answer_is_only_a_number_in_that_days_total(caplog):
+    caplog.set_level("DEBUG")
+    tables = [t["name"] for t in db("SELECT name FROM sqlite_master WHERE type='table'")]
+
+    def everything():
+        return {t: db(f"SELECT * FROM {t}") for t in tables}
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    db("DELETE FROM events WHERE name LIKE 'age_%'")
+    before = everything()
+    for _ in range(2):
+        assert client.post("/v1/age", json={"age": "25-34"}).status_code == 204
+    after = everything()
+    changed = {t for t in tables if after[t] != before[t]}
+    assert changed == {"events"}
+    assert db("SELECT * FROM events WHERE name LIKE 'age_%'") == [{"day": day, "name": "age_25-34", "tier": "", "n": 2}]
+    assert "25-34" not in caplog.text
+    assert client.post("/v1/age", json={"age": "13-17"}).status_code == 422
+
+
+def test_an_old_app_that_still_sends_an_age_changes_nothing(spy):
+    _, _, h = join(**AGREED)
+    client.post("/v1/recommend", json={"text": "Bugün mutluyum", "age_range": "45+"}, headers=h)
+    assert spy and "45+" not in str(spy) and "Age" not in str(spy)
 
 
 def test_a_friend_who_leaves_still_counts_but_can_no_longer_be_recognised():

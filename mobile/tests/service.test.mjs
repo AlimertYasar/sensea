@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { afterCheck, DOWN_AFTER_MS, nextCheckIn, serviceText, START } from '../src/lib/service.ts';
+import { afterCheck, discoverOpen, DOWN_AFTER_MS, nextCheckIn, serviceText, START } from '../src/lib/service.ts';
 
 const fine = { maintenance: false, message: { tr: '', en: '' } };
 const closed = { maintenance: true, message: { tr: 'Bakım', en: '' } };
@@ -46,4 +46,12 @@ test('own words when the panel left the text empty', () => {
   assert.equal(serviceText(s, 'tr', words), 'Bakım');
   assert.equal(serviceText(s, 'en', words), 'M');
   assert.equal(serviceText({ kind: 'down' }, 'tr', words), 'D');
+});
+
+test('Discover follows the switch; no answer changes nothing, an older API counts as open', () => {
+  const message = { tr: '', en: '' };
+  assert.equal(discoverOpen(true, { maintenance: false, message, discover: false }), false);
+  assert.equal(discoverOpen(false, 'unreachable'), false);
+  assert.equal(discoverOpen(false, { maintenance: false, message, discover: true }), true);
+  assert.equal(discoverOpen(true, { maintenance: false, message }), true);
 });

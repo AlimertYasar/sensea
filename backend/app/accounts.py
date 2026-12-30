@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 import jwt
 
-from . import consent
+from . import consent, names
 from .entitlements import StorePlan, Usage
 
 SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
@@ -75,8 +75,9 @@ ADDED_COLUMNS = [
     "store_until INTEGER",
     "store_trial INTEGER",  # 1 = still in the free trial
     "seen_day TEXT",  # last day the app was used, YYYY-MM-DD (UTC)
+    "name_hidden INTEGER",  # 1 = the admin hid the name: anonymous wherever others would see it
     # the consents in force (consent.py); every change is also written to `consents`
-    "legal_v TEXT",  # version of the terms, privacy notice and age statement accepted (NULL = the old single box)
+    "legal_v TEXT",  # version of the terms and privacy notice accepted (NULL = the old single box)
     "ai_v TEXT",  # version of the explicit consent for AI (NULL = not allowed)
     "ai_at INTEGER",
     "ai_off INTEGER",  # 1 = refused or taken back, so it isn't asked again by itself
@@ -218,7 +219,7 @@ def _verify(token: str, keys: _Keys, audiences: list[str], issuers: list[str]) -
 
 def verify_google(id_token: str) -> dict:
     claims = _verify(id_token, _GOOGLE, GOOGLE_CLIENT_IDS, ["https://accounts.google.com", "accounts.google.com"])
-    return {"sub": claims["sub"], "email": claims.get("email") if claims.get("email_verified") else None,
+    return {"sub": claims["sub"], "iat": claims["iat"], "email": claims.get("email") if claims.get("email_verified") else None,
             "name": claims.get("given_name") or claims.get("name")}
 
 
@@ -227,7 +228,7 @@ def verify_apple(id_token: str, nonce: str | None) -> dict:
     if nonce is not None and claims.get("nonce") not in (nonce, _sha(nonce)):
         raise AuthError("TOKEN_INVALID", 401)
     verified = claims.get("email_verified") in (True, "true")
-    return {"sub": claims["sub"], "email": claims.get("email") if verified else None, "name": None}
+    return {"sub": claims["sub"], "iat": claims["iat"], "email": claims.get("email") if verified else None, "name": None}
 
 
 # ---------------------------------------------------------------- store
@@ -360,7 +361,7 @@ class Accounts:
                 u = await self._claim_email(u)
             u = await self._add_provider(u, provider)
         else:
-            if not agreed:  # a new account needs the terms, the notice and the age statement first
+            if not agreed:  # a new account needs the terms and the notice first
                 raise AuthError("CONSENT_REQUIRED", 400)
             u = await self._create(info.get("email"), None, (name or info.get("name") or "").strip(), provider)
             created = True
@@ -373,11 +374,25 @@ class Accounts:
     async def update_name(self, user_id: str, name: str) -> None:
         await self.q("UPDATE users SET name=? WHERE id=?", (name.strip()[:40], user_id))
 
+    async def profile_name(self, user_id: str) -> str:
+        rows = await self.q("SELECT json_extract(v, '$.name') AS name FROM user_data WHERE user_id=? AND k='profile'", (user_id,))
+        name = rows[0]["name"] if rows else ""
+        return name if isinstance(name, str) else ""
+
+    async def hide_name(self, user_id: str, hidden: bool) -> dict | None:
+        """The admin's "hide the name": this account is anonymous wherever others would see it, until it is taken back."""
+        await self.q("UPDATE users SET name_hidden=? WHERE id=?", (1 if hidden else None, user_id))
+        return await self.user(user_id)
+
     async def set_password(self, user_id: str, pw: str) -> None:
         await self.q("UPDATE users SET pw=? WHERE id=?", (await in_hashing(hash_password, valid_password(pw)), user_id))
         u = await self.user(user_id)
         if u:
             await self._add_provider(u, "password")
+
+    async def identity_owner(self, provider: str, subject: str) -> str | None:
+        rows = await self.q("SELECT user_id FROM identities WHERE provider=? AND subject=?", (provider, subject))
+        return rows[0]["user_id"] if rows else None
 
     async def has_identity(self, provider: str, subject: str) -> bool:
         return bool(await self.q("SELECT 1 FROM identities WHERE provider=? AND subject=?", (provider, subject)))
@@ -419,7 +434,7 @@ class Accounts:
         now = _now()
         await asyncio.gather(
             self.q("UPDATE users SET legal_v=?, consent_at=COALESCE(consent_at, ?) WHERE id=?", (version, now, user_id)),
-            *(self._write_consent(user_id, kind, version, True, now, via) for kind in ("terms", "notice", "age")))
+            *(self._write_consent(user_id, kind, version, True, now, via) for kind in ("terms", "notice")))
 
     async def set_ai(self, user_id: str, on: bool, version: str, via: str, at: int | None = None) -> None:
         """`at`: when a guest allowed it, before there was an account (never later than now)."""
@@ -440,12 +455,15 @@ class Accounts:
         return sid
 
     async def share(self, sid: str) -> dict | None:
-        rows = await self.q("SELECT * FROM shares WHERE id=? AND created>=?", (sid, _now() - SHARE_DAYS * 86400))
+        rows = await self.q("SELECT s.*, u.name AS who, u.name_hidden AS name_hidden FROM shares s LEFT JOIN users u ON u.id=s.user_id "
+                            "WHERE s.id=? AND s.created>=?", (sid, _now() - SHARE_DAYS * 86400))
         if not rows:
             return None
-        r = rows[0]
+        r, p = rows[0], json.loads(rows[0]["payload"] or "{}")
+        # the name is read now, not when it was shared: a changed or hidden one is right at once (older pages hold a name)
+        name = names.shown({"name": r["who"], "name_hidden": r["name_hidden"]}) if p.get("named", bool(p.get("name"))) else ""
         return {"id": r["id"], "user_id": r["user_id"], "created": r["created"], "up": r["up"] or 0,
-                "down": r["down"] or 0, **json.loads(r["payload"] or "{}")}
+                "down": r["down"] or 0, **p, "name": name.split(" ")[0]}
 
     async def vote(self, sid: str, up: bool) -> None:
         col = "up" if up else "down"

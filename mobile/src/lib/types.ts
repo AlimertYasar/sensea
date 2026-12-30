@@ -9,7 +9,6 @@ export type Fit = 'menswear' | 'womenswear' | 'unisex';
 export type Cut = 'slim' | 'regular' | 'relaxed';
 /** how much an outfit shows, women's section only (neckline, sleeves, length) */
 /** asked once after the intro, optional; never a birth date */
-export type AgeRange = '13-17' | '18-24' | '25-34' | '35-44' | '45+';
 export type Coverage = 'covered' | 'balanced' | 'bold';
 
 export interface FitPref {

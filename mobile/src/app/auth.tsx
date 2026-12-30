@@ -20,7 +20,7 @@ import {
   resetPassword,
 } from '@/lib/api';
 import { appleAvailable, googleAvailable, signInWithApple, signInWithGoogle } from '@/lib/auth/providers';
-import { NO_BOXES, agreed, aiState, boxesDone } from '@/lib/consent';
+import { NO_BOXES, agreed, boxesDone } from '@/lib/consent';
 import { useLocale, useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
@@ -381,7 +381,6 @@ export default function Auth() {
             setBoxes(v);
             setUnticked(null);
           }}
-          askAi={aiState(null, guestAi) !== 'on'}
         />
       )}
       {unticked === 'form' && (

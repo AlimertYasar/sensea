@@ -13,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import admin_api, consent, discover, images, llm, main, storage
+from . import admin_api, consent, discover, images, llm, main, names, storage
 from .discover import CONTACT_RE, Discover, DiscoverError, FeedIn, ShareOutfitIn
 
 log = logging.getLogger("sensea")
@@ -133,9 +133,10 @@ async def share(body: ShareOutfitIn, request: Request, x_sensea_key: str | None 
         if before["status"] == "removed":
             raise HTTPException(status_code=403, detail="SHARE_REMOVED")
         return {"id": before["id"], "status": before["status"]}
-    author = " ".join((u.get("name") or "").split())[:40] if body.named else ""
-    if body.named and not author:
-        raise HTTPException(status_code=422, detail="NAME_MISSING")
+    no = names.refusal(u) if body.named else None
+    if no:
+        raise HTTPException(*no)
+    author = names.shown(u) if body.named else ""
     words = [w for w in (body.title, author, *[i.name for i in body.items], *[i.color_name for i in body.items]) if w]
     if any(CONTACT_RE.search(w) for w in words):
         raise HTTPException(status_code=422, detail="SHARE_REJECTED_TEXT")
@@ -206,7 +207,7 @@ class OnIn(BaseModel):
 
 
 class DiscoverReportIn(BaseModel):
-    reason: str = Field(pattern="^(inappropriate|broken|spam)$")
+    reason: str = Field(pattern="^(inappropriate|broken|spam|name)$")
 
 
 class UnblockIn(BaseModel):

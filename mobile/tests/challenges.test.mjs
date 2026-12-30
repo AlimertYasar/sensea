@@ -14,7 +14,7 @@ const MONDAY = new Date(2026, 11, 28, 9); // local
 const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours());
 const PLUS_KEYS = ['wardrobe2', 'tryon', 'unworn2'];
 const EMPTY = { badges: [], challenge: null, didAt: {} };
-const world = (over = {}) => ({ entries: [], wardrobe: [], plans: [], tier: 'free', eveningOn: true, avoidColors: [], tryonsLeft: 60, now: MONDAY, ...over });
+const world = (over = {}) => ({ entries: [], wardrobe: [], plans: [], tier: 'free', eveningOn: true, avoidColors: [], tryonsLeft: 60, discover: true, now: MONDAY, ...over });
 const wardrobe = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}` }));
 const outfit = (hexes = ['#1C1C22'], ids = []) => ({ items: hexes.map((color_hex, i) => ({ slot: 'top', color_hex, wardrobe_id: ids[i] })) });
 let n = 0;
@@ -105,17 +105,28 @@ test('the list stays the same all week, whatever changes', () => {
 test('Plus ended: goals out of reach are replaced, one that was begun stays', () => {
   const list = listOf(['days2', 'wardrobe2', 'unworn2'], { prev: ['worn2', 'planAhead', 'season'] });
   const s = { ...EMPTY, challenge: list };
-  const none = outOfReach(list, challengesOf(list, [], [], wardrobe(9), {}));
+  const none = outOfReach(list, challengesOf(list, [], [], wardrobe(9), {}), { plus: false, discover: true });
   assert.deepEqual(none, ['wardrobe2', 'unworn2']);
   const next = replaceGoals(list, none, world({ now: plus(MONDAY, 2) }), s);
   assert.equal(next.keys[0], 'days2');
   assert.ok(GROUPS.explore.includes(next.keys[1]) && GROUPS.style.includes(next.keys[2]));
   for (const k of next.keys) assert.ok(!PLUS_KEYS.includes(k) && !list.prev.includes(k), k);
   const begun = [entry(plus(MONDAY, 1), { mode: 'wardrobe' })];
-  assert.deepEqual(outOfReach(list, challengesOf(list, [], begun, wardrobe(9), {})), ['unworn2']);
+  assert.deepEqual(outOfReach(list, challengesOf(list, [], begun, wardrobe(9), {}), { plus: false, discover: true }), ['unworn2']);
   // the other device still has the first list: the replaced one wins on both
   assert.deepEqual(mergeChallenges({ challenge: list }, { challenge: next }).challenge, next);
   assert.deepEqual(mergeChallenges({ challenge: next }, { challenge: list }).challenge, next);
+});
+
+test('Discover closed: its goal is never chosen, and one on the list is replaced', () => {
+  for (let i = 0; i < 52; i++) assert.ok(!chooseWeek(world({ discover: false, now: plus(MONDAY, i * 7) }), EMPTY).keys.includes('discoverSave'));
+  const list = listOf(['days2', 'discoverSave', 'season'], { prev: [] });
+  const goals = challengesOf(list, [], [], [], {});
+  assert.deepEqual(outOfReach(list, goals, { plus: false, discover: true }), []);
+  const out = outOfReach(list, goals, { plus: true, discover: false });
+  assert.deepEqual(out, ['discoverSave']);
+  const next = replaceGoals(list, out, world({ discover: false }), { ...EMPTY, challenge: list });
+  assert.ok(GROUPS.explore.includes(next.keys[1]) && next.keys[1] !== 'discoverSave');
 });
 
 test('two devices: one list, and nobody’s badges are lost', () => {

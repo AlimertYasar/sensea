@@ -14,6 +14,7 @@ import { fmt, useLocale, useT } from '@/lib/i18n';
 import { manageUrl, purchasesAvailable } from '@/lib/purchases';
 import { allOutfits, hasFeeling } from '@/lib/journal';
 import { useSession } from '@/lib/session';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, readableOn, useColors, T } from '@/lib/theme';
 import type { EmotionKey, Locale } from '@/lib/types';
@@ -32,6 +33,7 @@ export default function Profile() {
   const clearHistory = useStore((s) => s.clearHistory);
   const entries = useStore((s) => s.entries);
   const outfitsN = useMemo(() => allOutfits(entries).length, [entries]);
+  const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
   const account = useSession((s) => s.account);
   const [weatherNote, setWeatherNote] = useState(false);
@@ -139,7 +141,7 @@ export default function Profile() {
 
       <Section>
         <Row icon="grid" label={t.myOutfits} value={outfitsN ? String(outfitsN) : undefined} onPress={() => router.push('/saved')} />
-        <Row icon="compass" label={t.myShares} onPress={() => router.push('/discover/mine')} />
+        {discoverOpen && <Row icon="compass" label={t.myShares} onPress={() => router.push('/discover/mine')} />}
         <Row icon="gift" label={t.inviteRow} onPress={() => router.push('/settings/invite')} />
       </Section>
 

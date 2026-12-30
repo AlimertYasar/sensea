@@ -16,7 +16,7 @@ const LOOKS = {
   menswear: ['m-street-hoodie', 'm-old-knit', 'm-classic-coat'],
 };
 
-/** Step 3 (optional): the offer of the style quiz, with outfits of the chosen section. */
+/** Step 2 (optional): the offer of the style quiz, with outfits of the chosen section. */
 export default function WelcomeStyle() {
   const C = useColors();
   const t = useT();
@@ -27,8 +27,8 @@ export default function WelcomeStyle() {
   const quiz = () => openQuiz(QUIZ_STEP);
   return (
     <WelcomeFrame
-      step={3}
-      onBack={() => goBack('/welcome/age')}
+      step={2}
+      onBack={() => goBack('/welcome?intro=1')}
       title={t.introStyleTitle}
       hint={t.introStyleBody}
       footer={

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AgeCard } from '@/components/AgeCard';
 import { BrandBar } from '@/components/BrandBar';
 import { DyeLoader } from '@/components/DyeLoader';
 import { FeelingPicker } from '@/components/FeelingPicker';
@@ -30,6 +31,7 @@ import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate } from '@/lib/useGenerate';
 import { useNow } from '@/lib/useNow';
 import { autoSeason } from '@/lib/season';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { getWeather, startWeather } from '@/lib/weather';
 
 const MAX = 600;
@@ -40,6 +42,7 @@ export default function Home() {
   const t = useT();
   const locale = useLocale();
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
+  const discoverOpen = useDiscoverOpen();
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
@@ -395,6 +398,7 @@ export default function Home() {
           </View>
         </View>
       </Panel>
+      {last && <AgeCard />}
       <Sheet visible={sheet === 'season'} onClose={closeSheet} title={t.chooseSeason}>
         <SeasonPicker
           value={pickedSeason ?? season}
@@ -460,7 +464,7 @@ export default function Home() {
           </View>
           <Feather name="chevron-right" size={22} color={C.muted} />
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.navigate('/discover')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
+        {discoverOpen && (<Pressable accessibilityRole="button" onPress={() => router.navigate('/discover')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
           <Feather name="compass" size={20} color={C.ink} />
           <View style={{ flex: 1 }}>
             <Txt v="label" color={C.muted}>
@@ -471,7 +475,7 @@ export default function Home() {
             </Txt>
           </View>
           <Feather name="chevron-right" size={22} color={C.muted} />
-        </Pressable>
+        </Pressable>)}
         {last && <ChallengesRow />}
       </View>
       <PlannerSheet visible={planShown} onClose={closePlan} />

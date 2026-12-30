@@ -26,6 +26,7 @@ import { goBack } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
 import { aiNow, needAi, useAi } from '@/lib/askAi';
 import { renderKey, renderLook, useRenders } from '@/lib/renderStore';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
@@ -67,6 +68,7 @@ export default function Result() {
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
   const ai = useAi();
+  const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
   const fit = useStore((s) => s.profile.fit);
   const installId = useStore((s) => s.installId);
@@ -104,7 +106,7 @@ export default function Result() {
   const { rec } = entry;
   const outfit = rec.outfits[Math.min(idx, rec.outfits.length - 1)];
   const saved = isSaved(entry, idx);
-  const sharable = canShare(entry);
+  const sharable = discoverOpen && canShare(entry);
   const published = entry.published?.[idx];
   const openShare = async () => {
     if (published) router.push({ pathname: '/discover/[id]', params: { id: published } });

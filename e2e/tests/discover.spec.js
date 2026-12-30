@@ -327,3 +327,54 @@ for (const [device, viewport] of Object.entries(SIZES))
         await shot('kombinlerim');
       });
     });
+
+test('uygunsuz adla paylaşılamaz; anonim paylaşılır, "Arkadaşlarına sor" da aynı', async ({ page }) => {
+  const u = await register({ name: 'Sensea Destek' });
+  const e = await outfit(u, word());
+  await seed(page, { user: u, entries: [e], profile: { name: 'Sensea Destek' } });
+  await open(page, `/result/${e.id}`);
+  await btn(page, 'Keşfet’te paylaş').click();
+  await page.getByRole('radio', { name: /Adımla paylaş/ }).click();
+  await btn(page, 'Paylaş', { exact: true }).last().click();
+  await expect(text(page, 'Bu adla paylaşılamıyor. Adını değiştir ya da anonim paylaş.')).toBeVisible();
+  await page.getByRole('radio', { name: /Anonim paylaş/ }).click();
+  await btn(page, 'Paylaş', { exact: true }).last().click();
+  await expect(text(page, 'Paylaşıldı. Teşekkürler!')).toBeVisible();
+  await open(page, `/result/${e.id}`);
+  await btn(page, 'Arkadaşlarına sor').click();
+  await expect(text(page, 'Bu adla paylaşılamıyor. Adını değiştir ya da anonim paylaş.')).toBeVisible();
+  const sent = page.waitForRequest((r) => r.url().endsWith('/v1/share') && r.method() === 'POST');
+  await btn(page, 'Anonim paylaş').click();
+  expect((await sent).postDataJSON().named).toBe(false);
+  await expect(btn(page, 'Tekrar paylaş')).toBeVisible();
+});
+
+test('"Uygunsuz ad" yalnızca adla paylaşımda bildirilir; panelden ad gizlenince anonim olur', async ({ page, browser }) => {
+  const owner = await register({ name: 'Deniz' });
+  const [withName, without] = [word(), word()];
+  const id = await put(owner, withName, { named: true });
+  const other = await put(owner, without, { items: ITEMS.map((i) => ({ ...i, color_hex: '#101010' })) });
+  await seed(page, { user: await register() });
+  await open(page, `/discover/${other}`);
+  await btn(page, 'Daha fazla').click();
+  await btn(page, 'Bildir').click();
+  await expect(btn(page, 'Uygunsuz görsel')).toBeVisible();
+  await expect(btn(page, 'Uygunsuz ad')).toHaveCount(0);
+  await open(page, `/discover/${id}`);
+  await btn(page, 'Daha fazla').click();
+  await btn(page, 'Bildir').click();
+  await btn(page, 'Uygunsuz ad').click();
+  await btn(page, 'Gönder').click();
+  await expect(text(page, /Teşekkür/)).toBeVisible();
+
+  const p = await browser.newPage();
+  p.on('dialog', (d) => d.accept());
+  await enterPanel(p);
+  const item = p.locator('#queue [data-item]', { hasText: withName });
+  await expect(item).toContainText('Uygunsuz ad');
+  await item.getByRole('button', { name: 'Adı gizle' }).click();
+  await expect.poll(() => sql('SELECT name_hidden FROM users WHERE id = ?', owner.id)[0].name_hidden).toBeTruthy();
+  await open(page, `/discover/${id}`);
+  await expect(text(page, 'Anonim paylaşıldı')).toBeVisible();
+  await p.close();
+});

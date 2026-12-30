@@ -9,8 +9,8 @@ Görseller bu klasörde:
 
 Kategori: Yaşam Tarzı / Lifestyle. İçerik derecelendirmesi: uygulamada **herkese açık kullanıcı içeriği** var (Keşfet). Anketleri doldururken:
 
-- Google Play (IARC): "Kullanıcılar birbiriyle etkileşime girebiliyor ya da içerik paylaşabiliyor mu?" → **Evet** (kombin görselleri; mesajlaşma, yorum ve serbest metin yok). "Bildirme, engelleme ve kaldırma var mı?" → **Evet**. "Konum paylaşılıyor mu?" → **Hayır**. Şiddet, cinsellik, kumar, uyuşturucu → Hayır. Play'de "Etkileşimli öğeler: Kullanıcılar etkileşime girer" etiketi çıkması normaldir. Hedef yaş grubu: 13+.
-- App Store (yaş derecelendirmesi): "User-Generated Content" → **Yes**; "Messaging and Chat" → No; "Advertising" → No; olgun içerik soruları → None. Çıkan yaşı olduğu gibi bırak, en az 13+ seç.
+- Google Play (IARC): "Kullanıcılar birbiriyle etkileşime girebiliyor ya da içerik paylaşabiliyor mu?" → **Evet** (kombin görselleri; mesajlaşma, yorum ve serbest metin yok). "Bildirme, engelleme ve kaldırma var mı?" → **Evet**. "Konum paylaşılıyor mu?" → **Hayır**. Şiddet, cinsellik, kumar, uyuşturucu → Hayır. Play'de "Etkileşimli öğeler: Kullanıcılar etkileşime girer" etiketi çıkması normaldir. Hedef yaş grubu: yalnızca **16-17** ve **18 ve üzeri**. 13-15 grubunu işaretleme: içinde 13 ve 14 yaş da var, Kullanım Koşulları ise en az 15 yaş ister.
+- App Store (yaş derecelendirmesi): "User-Generated Content" → **Yes**; sosyal medya sorusu (paylaşımları bir akışta gösterme, beğenme) → **Yes** (Keşfet); "Messaging and Chat" → No; "Advertising" → No; olgun içerik soruları → None. "Age Categories and Override" → **Override to Higher Age Rating** → **16+**. Apple, koşullardaki en küçük yaş hesapladığı dereceden büyükse yükseltmeni şart koşuyor; 15 seçeneği olmadığı için bir üstü 16+.
 - App Store 1.2 ve Play kullanıcı içeriği kuralları için: yayından önce otomatik kontrol, "Bildir", "Kullanıcıyı engelle", 3 bildirimde otomatik gizleme, admin panelinden kaldırma/men, Kullanım Koşulları'nda "Keşfet kuralları", Yardım ekranında iletişim adresi.
 
 Mağaza formlarındaki iletişim alanları: web sitesi (Play "Web sitesi", App Store "Marketing URL") https://sensea.style, destek e-postası destek@sensea.style. Gizlilik politikası adresi https://sensea-api.onrender.com/privacy olarak kalır.
@@ -159,7 +159,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 |---|---|---|---|---|
 | Kişisel bilgiler > E-posta adresi | Hesap e-postası | Hesap yönetimi, şifre sıfırlama | Zorunlu | Evet, hesap silinince |
 | Kişisel bilgiler > Ad | Kullanıcının yazdığı ad | Hesap yönetimi, kişiselleştirme | İsteğe bağlı | Evet |
-| Kişisel bilgiler > Diğer bilgiler | Yaş aralığı (ör. 25-34; doğum tarihi değil) | Kişiselleştirme | İsteğe bağlı | Evet |
+| Kişisel bilgiler > Diğer bilgiler | Yaş aralığı (ör. 25-34; doğum tarihi değil). Hesaba, cihaza ya da IP adresine bağlanmadan günlük toplam sayıya eklenir | Analiz | İsteğe bağlı | Günlük toplam sayı, kişiye bağlı değil |
 | Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası; kabul edilen metinlerin ve yapay zeka izninin sürümü ile zamanı | Hesap yönetimi | Zorunlu | Evet |
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
@@ -185,7 +185,10 @@ Notlar:
   - Kabul ettiğin metinlerin ve yapay zeka izninin sürümü ile zamanı hesabında tutulur.
   - IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur.
   - Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin.
-  - Hesap açmak için en az 13 yaşında olmalısın; 18 yaşından küçüksen velinin izni gerekir.
+  - Sensea 15 yaş altı çocuklara yönelik değildir.
+  - Hesap açmak için en az 15 yaşında olmalısın; 18 yaşından küçüksen velinin izni gerekir.
+  - Yaş aralığını söylersen (isteğe bağlı) cevabın yalnızca günlük toplam sayıya eklenir; hesabına, cihazına ya da IP adresine bağlanmaz ve yapay zekaya gönderilmez. Hesabında yalnızca sorunun sorulduğu bilgisi durur. Giyim bölümü seçimlerine de yalnızca toplam sayı olarak bakarız.
+  - Keşfet’te paylaşırken kombinin ve parçalarının adı, adınla paylaşıyorsan adın da yayından önce kontrol edilmek üzere Anthropic’e gönderilir.
 - His metinleri ruh haline dair bilgi içerebilir. Sensea sağlık uygulaması değildir; bu metinler yalnızca kombin önerisi için işlenir. Formda "Sağlık bilgisi" yerine "Diğer kullanıcı tarafından oluşturulan içerik" olarak işaretlenmesi önerilir.
 - Kullanıcı Keşfet'te kendisi paylaşırsa ayrı bir kopyası herkese açık olur. Duygu metni, açıklama ve konum hiçbir zaman paylaşılmaz.
 - "Arkadaşına sor" ile kullanıcı kendi isteğiyle paylaştığı kombin 30 gün herkese açık bir sayfada durur (kullanıcının başlattığı paylaşım).

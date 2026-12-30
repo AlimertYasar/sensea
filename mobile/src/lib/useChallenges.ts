@@ -6,6 +6,7 @@ import {
 } from './challenges';
 import { track } from './monitoring';
 import { getToken, useSession } from './session';
+import { useDiscoverOpen, useService } from './serviceWatch';
 import { useStore } from './store';
 import { useSyncStatus } from './sync';
 import { within } from './timeout';
@@ -46,18 +47,21 @@ async function settle() {
     const s = useStore.getState();
     const { challenge, badges, didAt } = s.profile;
     const due = isDue(challenge, new Date());
-    const gone = !due && challenge && s.tier !== 'plus' ? outOfReach(challenge, challengesOf(challenge, badges, s.entries, s.wardrobe, didAt)) : [];
-    return { s, due, gone, saved: { badges, challenge, didAt } };
+    const { discover } = useService.getState();
+    const now = !due && challenge ? challengesOf(challenge, badges, s.entries, s.wardrobe, didAt) : [];
+    const gone = challenge ? outOfReach(challenge, now, { plus: s.tier === 'plus', discover }) : [];
+    const shut = challenge ? outOfReach(challenge, now, { plus: true, discover }) : []; // whatever the plan
+    return { s, due, gone, shut, discover, saved: { badges, challenge, didAt } };
   };
   const first = read();
-  if (!first.due && (!first.gone.length || Date.now() - asked < ASK_AGAIN_MS)) return;
+  if (!first.due && !first.shut.length && (!first.gone.length || Date.now() - asked < ASK_AGAIN_MS)) return;
   busy = true;
   try {
     // the plan as the server sees it: this device may not know about a subscription bought on another one
     const token = getToken();
     const me = token ? await within(getMe(first.s.installId), 8000).catch(() => null) : null;
     if (getToken() !== token) return;
-    const { s, due, gone, saved } = read(); // the account's own list may have arrived meanwhile
+    const { s, due, gone, shut, discover, saved } = read(); // the account's own list may have arrived meanwhile
     const world: World = {
       entries: s.entries,
       wardrobe: s.wardrobe,
@@ -66,12 +70,15 @@ async function settle() {
       eveningOn: s.profile.eveningOn,
       avoidColors: s.profile.avoidColors,
       tryonsLeft: me?.tryons_left ?? null,
+      discover,
       now: new Date(),
     };
     if (due) s.setProfile({ challenge: chooseWeek(world, saved) });
     else if (gone.length) {
-      if (token && me?.tier !== 'free' && me?.tier !== 'premium') asked = Date.now(); // still Plus, or no answer
-      else s.setProfile({ challenge: replaceGoals(saved.challenge!, gone, world, saved) });
+      const stillPlus = token && me?.tier !== 'free' && me?.tier !== 'premium'; // or no answer
+      if (stillPlus) asked = Date.now();
+      const out = stillPlus ? shut : gone;
+      if (out.length) s.setProfile({ challenge: replaceGoals(saved.challenge!, out, world, saved) });
     }
   } finally {
     busy = false;
@@ -84,10 +91,11 @@ export function useKeepChallenges() {
   const tier = useStore((s) => s.tier);
   const now = useNow();
   const today = weekId(now);
+  const discover = useDiscoverOpen();
   const sync = useSyncExternalStore(useSyncStatus.subscribe, useSyncStatus.get, useSyncStatus.get);
   useEffect(() => {
     void settle();
-  }, [today, tier, week, sync.last, sync.error, sync.owner]);
+  }, [today, tier, week, discover, sync.last, sync.error, sync.owner]);
 
   useEffect(() => {
     if (!week) return;

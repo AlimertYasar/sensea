@@ -78,10 +78,10 @@ export function ReportSheet({
   );
 }
 
-const SHARE_REASONS: ShareReportReason[] = ['inappropriate', 'broken', 'spam'];
+const SHARE_REASONS: ShareReportReason[] = ['inappropriate', 'broken', 'spam', 'name'];
 
 /** Report someone's outfit in Discover: a reason only, there is nothing to write. */
-export function ShareReportSheet({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
+export function ShareReportSheet({ id, named, open, onClose }: { id: string; /** it shows a name */ named: boolean; open: boolean; onClose: () => void }) {
   const t = useT();
   return (
     <ReportForm<ShareReportReason>
@@ -89,7 +89,7 @@ export function ShareReportSheet({ id, open, onClose }: { id: string; open: bool
       onClose={onClose}
       title={t.discoverReportTitle}
       sub={t.discoverReportSub}
-      reasons={SHARE_REASONS.map((r) => ({ key: r, label: t.discoverReason[r] }))}
+      reasons={SHARE_REASONS.filter((r) => named || r !== 'name').map((r) => ({ key: r, label: t.discoverReason[r] }))}
       send={async (reason) => {
         await discoverReport(id, reason);
       }}

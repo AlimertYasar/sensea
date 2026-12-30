@@ -28,6 +28,7 @@ import {
   type OutfitRef,
   searchOutfits,
 } from '@/lib/journal';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { R, S, T, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion } from '@/lib/types';
@@ -88,7 +89,7 @@ export default function MyOutfits() {
   });
   // one outfit picked: it can be shared from here too
   const first = picked.length === 1 ? byId.get(picked[0].id) : undefined;
-  const sharable = !!first && canShare(first);
+  const sharable = useDiscoverOpen() && !!first && canShare(first);
   const pickedUnsaved = picked.length - pickedSaved.length;
 
   const renderRow = ({ item }: { item: GridRow }) =>

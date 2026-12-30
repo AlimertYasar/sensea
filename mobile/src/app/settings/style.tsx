@@ -5,8 +5,8 @@ import { CoveragePicker } from '@/components/CoveragePicker';
 import { CutPicker } from '@/components/CutPicker';
 import { Row } from '@/components/settings';
 import { StylePicker } from '@/components/StylePicker';
-import { Button, Chip, Panel, Screen, Segmented, TopBar, Txt } from '@/components/ui';
-import { AGE_RANGES, FITS, STYLES } from '@/lib/catalog';
+import { Button, Panel, Screen, Segmented, TopBar, Txt } from '@/components/ui';
+import { FITS, STYLES } from '@/lib/catalog';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { openQuiz } from '@/lib/quizStore';
@@ -60,26 +60,6 @@ export default function StyleSettings() {
       </View>
 
       <View style={styles.block}>
-        <Txt v="h3">{t.ageSettings}</Txt>
-        <Txt v="small" color={C.textDim} style={styles.hint}>
-          {t.ageSettingsHint}
-        </Txt>
-        <View style={styles.chips}>
-          {AGE_RANGES.map((a) => (
-            <Chip
-              key={a}
-              label={t.ageRange[a]}
-              selected={profile.ageRange === a}
-              onPress={() => {
-                setProfile({ ageRange: profile.ageRange === a ? null : a });
-                track('prefs_changed');
-              }}
-            />
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.block}>
         <Txt v="h3">{t.cutSettings}</Txt>
         <Txt v="small" color={C.textDim} style={styles.cutHint}>
           {t.cutHint}
@@ -96,7 +76,6 @@ export default function StyleSettings() {
       {profile.fit === 'womenswear' ? (
         <View style={styles.block}>
           <CoveragePicker
-            young={profile.ageRange === '13-17'}
             value={profile.coverage}
             onChange={(coverage) => {
               setProfile({ coverage });
@@ -139,7 +118,6 @@ export default function StyleSettings() {
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
     block: { marginTop: S.xl, paddingTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     row: { marginTop: S.xl, borderTopWidth: 1, borderTopColor: C.line },
     afterRow: { paddingTop: S.xl }, // the row above draws the line
     quiz: { marginTop: S.xl },

@@ -19,6 +19,7 @@ CARRIES = {
     "/kvkk": EVERYTHING - {"CHANGE"},
     "/privacy": EVERYTHING,
     "/terms": {"CONSENT", "AGE", "CHANGE"},
+    "/consent": {"ANTHROPIC", "FAL"},
     "/account-deletion": {"DELETE", "LEFT", "IP"},
     "app": EVERYTHING,
     "store": EVERYTHING - {"CHANGE"},
@@ -66,6 +67,7 @@ WRONG = [
     r"gemini", r"servislerde saklanmaz", r"not stored by those services", r"rıza vermeden hesap oluşturulamaz",
     r"hesabını silerek geri", r"geri çevrilemez", r"geri döndürülemez", r"irreversibl",
     r"görsel doğrudan telefonuna gelir", r"yalnızca telefonunda kalır\. ?gerçekçi", r"straight to your phone",
+    r"\b13 ya", r"(least|under) 13", r"verdiysen? yaş aralığı", r"age range if", r"yaşına uygun", r"suit your age",
     r"anında ve kalıcı", r"immediately and permanently", r"kullanmaya devam etmen", r"yapay zekâ", r"sınırsız", r"unlimited",
 ]
 
@@ -79,7 +81,7 @@ def test_wrong_claims_are_gone(phrase):
 @pytest.mark.parametrize("lang", ["tr", "en"])
 def test_the_numbers_are_the_ones_in_the_code(lang):
     said = legal.SAID[lang]
-    assert str(consent.MIN_AGE) in said["AGE"]
+    assert str(consent.MIN_AGE) in said["AGE"] and str(consent.MIN_AGE) in said["KIDS"] and consent.MIN_AGE == 15
     assert images.FAL_UPLOAD_KEEP_S == 3600 and ("bir saat" if lang == "tr" else "one hour") in said["FAL"]
     assert images.FAL_PRIVATE["X-Fal-Store-IO"] == "0"
     assert look_photos.KEEP_S == 7 * 86400 and ("bir hafta" if lang == "tr" else "about a week") in said["IMAGES"]
@@ -108,4 +110,6 @@ def test_the_app_names_the_same_companies_and_the_same_address():
 def test_the_consent_page_is_what_was_approved():
     text = texts()
     assert "Yazdığım his metni fal.ai’ye gönderilmez." in text["/consent", "tr"]
+    for lang, words in (("tr", ("kombinin ve parçaların adı", "adımla paylaşıyorsam adım")), ("en", ("the names of the outfit and its pieces", "my name if I share with it"))):
+        assert all(w in text["/consent", lang] for w in words) and "yaş" not in text["/consent", lang].replace("yaşı", "")
     assert "The text about how I feel is not sent to fal.ai." in text["/consent", "en"]

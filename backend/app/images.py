@@ -422,7 +422,7 @@ class _FalError(Exception):
 async def _fal_upload(client: httpx.AsyncClient, data: bytes, content_type: str) -> str:
     """Put the photo on fal storage and return its URL (fal's REST upload, same flow as fal-client)."""
     consent.check()
-    auth = {"Authorization": f"Key {FAL_KEY}", "Accept": "application/json"}
+    auth = {"Authorization": f"Key {FAL_KEY}", "Accept": "application/json", **FAL_PRIVATE}
     r = await client.post(f"{FAL_REST}/storage/auth/token?storage_type=fal-cdn-v3", json={}, headers=auth)
     if r.status_code == 200:
         tok = r.json()
@@ -439,7 +439,7 @@ async def _fal_upload(client: httpx.AsyncClient, data: bytes, content_type: str)
     r = await client.post(
         f"{FAL_REST}/storage/upload/initiate?storage_type=gcs",
         json={"file_name": "garment" + _ext(content_type), "content_type": content_type},
-        headers={**auth, "X-Fal-Object-Lifecycle-Preference": FAL_UPLOAD_LIFECYCLE},
+        headers=auth,
     )
     if r.status_code >= 300:
         raise _FalError("upload initiate", r.status_code, r.text)

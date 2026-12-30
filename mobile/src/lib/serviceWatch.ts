@@ -2,13 +2,16 @@
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
-import { API_URL, setTroubleListener } from './api';
-import { afterCheck, nextCheckIn, START, type Answer, type Watch } from './service';
+import { API_URL, setDiscoverClosedListener, setTroubleListener } from './api';
+import { afterCheck, discoverOpen, nextCheckIn, START, type Answer, type Watch } from './service';
 import { syncNow } from './sync';
 
 const CHECK_TIMEOUT_MS = 30_000;
 
-export const useService = create<Watch & { dismissed: boolean }>(() => ({ ...START, dismissed: false }));
+export const useService = create<Watch & { dismissed: boolean; discover: boolean }>(() => ({ ...START, dismissed: false, discover: true }));
+
+/** Whether Discover's pages and ways in are shown (switched off and on in the admin panel). */
+export const useDiscoverOpen = () => useService((s) => s.discover);
 
 /** "Open the app anyway" while the server is out of reach: what is saved on the phone still works. */
 export const openAnyway = () => useService.setState({ dismissed: true });
@@ -55,7 +58,7 @@ async function check() {
   const online = answer !== 'unreachable' || (await internetWorks());
   const before = useService.getState();
   const next = afterCheck(before, answer, online, startedAt, Date.now());
-  useService.setState({ ...next, dismissed: next.service.kind === 'down' && before.dismissed });
+  useService.setState({ ...next, dismissed: next.service.kind === 'down' && before.dismissed, discover: discoverOpen(before.discover, answer) });
   checking = false;
   const wait = nextCheckIn(next);
   if (wait !== null) timer = setTimeout(check, wait);
@@ -71,6 +74,7 @@ export function watchService() {
   setTroubleListener(() => {
     if (timer === null) void check(); // a check is already on its way otherwise
   });
+  setDiscoverClosedListener(() => useService.setState({ discover: false }));
   AppState.addEventListener('change', (s) => {
     if (s === 'active') void check();
   });

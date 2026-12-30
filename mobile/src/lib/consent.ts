@@ -3,7 +3,7 @@ import type { Account } from './session';
 // What people agree to. The same two values are in the API's consent.py (compared in backend/tests/test_legal_texts.py):
 // changing the meaning of a text means a new date in both, and everyone is asked again.
 
-/** Terms of Use, the KVKK notice and the age statement. */
+/** Terms of Use and the KVKK notice. */
 export const TEXTS_VERSION = '2026-12-30';
 /** The explicit consent to AI (the /consent page). */
 export const AI_VERSION = '2026-12-30';
@@ -25,30 +25,25 @@ export function aiState(account: Pick<Account, 'ai'> | null, guest: GuestAi | nu
   return guest.on ? 'on' : 'off';
 }
 
-/** The boxes on the sign-up form and on the page for existing accounts. None starts ticked. */
+/** The two boxes on the sign-up form and on the page for existing accounts. Neither starts ticked; AI is asked apart (askAi.ts). */
 export interface Boxes {
   terms: boolean;
   notice: boolean;
-  age: boolean;
-  /** optional */
-  ai: boolean;
 }
-export const NO_BOXES: Boxes = { terms: false, notice: false, age: false, ai: false };
-export const boxesDone = (b: Boxes) => b.terms && b.notice && b.age;
+export const NO_BOXES: Boxes = { terms: false, notice: false };
+export const boxesDone = (b: Boxes) => b.terms && b.notice;
 
-export interface Agreed {
-  terms: boolean;
-  notice: boolean;
-  age: boolean;
+export interface Agreed extends Boxes {
   version: string;
   ai?: true;
   ai_version?: string;
   ai_at?: number; // seconds
+  ai_refused?: true;
 }
 
-/** What sign-up sends. Someone who allowed AI as a guest isn't asked again: that answer, with its own time, goes along. */
+/** What sign-up sends. What someone answered about AI as a guest goes along (a yes with its own time), so it isn't asked again. */
 export function agreed(b: Boxes, guest: GuestAi | null): Agreed {
-  const texts = { terms: b.terms, notice: b.notice, age: b.age, version: TEXTS_VERSION };
+  const texts = { ...b, version: TEXTS_VERSION };
   if (guest && aiState(null, guest) === 'on') return { ...texts, ai: true, ai_version: guest.v, ai_at: Math.floor(guest.at / 1000) };
-  return b.ai ? { ...texts, ai: true, ai_version: AI_VERSION } : texts;
+  return guest?.on === false ? { ...texts, ai_refused: true } : texts;
 }

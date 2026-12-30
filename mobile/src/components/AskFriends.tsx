@@ -39,6 +39,7 @@ export function AskFriends({
   const [busy, setBusy] = useState(false);
   const [votes, setVotes] = useState<{ up: number; down: number } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false); // the page can't show this name
 
   useEffect(() => {
     let live = true;
@@ -67,9 +68,10 @@ export function AskFriends({
     } else await Share.share({ message }).catch(() => {});
   };
 
-  const ask = async () => {
+  const ask = async (anonymous = false) => {
     if (busy) return;
     setBusy(true);
+    setRefused(false);
     setMsg(null);
     try {
       let id = sid;
@@ -88,6 +90,7 @@ export function AskFriends({
           color: EMOTION_COLOR[entry.rec.dominant],
           items: outfit.items.map((i) => ({ name: i.name.slice(0, 60), color_hex: i.color_hex })),
           name: name || '',
+          named: !!name && !anonymous,
           locale,
         });
         id = r.id;
@@ -95,8 +98,11 @@ export function AskFriends({
       }
       track('ask_friends');
       await send(`${API_URL}/s/${id}`);
-    } catch {
-      setMsg(t.askFriendsFailed);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : 'server';
+      const nameRefused = code === 'NAME_NOT_ALLOWED' || code === 'NAME_HIDDEN' || code === 'NAME_MISSING';
+      setRefused(nameRefused);
+      setMsg(nameRefused ? t.shareErr[code] : t.askFriendsFailed);
     } finally {
       setBusy(false);
     }
@@ -108,13 +114,16 @@ export function AskFriends({
       <View style={styles.row}>
         {lead ? <View style={{ flex: 1 }}>{lead}</View> : null}
         <View style={{ flex: 1 }}>
-          <Button kind="ghost" label={sid ? t.askFriendsAgain : t.askFriends} onPress={ask} loading={busy} style={{ paddingHorizontal: 12 }} />
+          <Button kind="ghost" label={sid ? t.askFriendsAgain : t.askFriends} onPress={() => void ask()} loading={busy} style={{ paddingHorizontal: 12 }} />
         </View>
       </View>
       {msg ? (
-        <Txt v="small" color={C.muted} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-          {msg}
-        </Txt>
+        <View style={{ marginTop: S.sm, gap: S.sm }}>
+          <Txt v="small" color={C.muted} accessibilityLiveRegion="polite">
+            {msg}
+          </Txt>
+          {refused && <Button small kind="ghost" label={t.shareAnon} onPress={() => void ask(true)} loading={busy} style={{ alignSelf: 'flex-start' }} />}
+        </View>
       ) : total > 0 && votes ? (
         <VoteBars up={votes.up} down={votes.down} />
       ) : (

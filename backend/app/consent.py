@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import contextvars
 
-MIN_AGE = 13
+MIN_AGE = 15  # said in the terms of use; nobody is asked for a birth date
 
 # Change a version together with the words people see; the app holds the same two values (mobile/src/lib/consent.ts,
 # compared in tests/test_legal_texts.py). A version missing from the *_OK set is asked again.
-TEXTS_VERSION = "2026-12-30"  # terms of use, privacy notice and the age statement: accepted together
+TEXTS_VERSION = "2026-12-30"  # terms of use and privacy notice: accepted together
 AI_VERSION = "2026-12-30"     # the explicit consent for AI
 TEXTS_OK = {TEXTS_VERSION}
 AI_OK = {AI_VERSION}

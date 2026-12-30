@@ -12,6 +12,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,8 +21,8 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from . import consent, images, legal, outfit_text, tryon
-from . import admin, admin_auth, billing, guard, maintenance
-from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
+from . import admin, admin_auth, billing, guard, maintenance, names
+from .accounts import INVITE_REWARDS, Accounts, AuthError, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
                            render_limit, resolve_plan, store_cycle)
@@ -90,6 +91,8 @@ async def _gate(request: Request, call_next):
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
     if path.startswith("/v1/") and path not in MAINTENANCE_OPEN and (await maintenance.read(accounts().q))["on"]:
         return JSONResponse(status_code=503, content={"detail": "MAINTENANCE"})
+    if path.startswith("/v1/discover") and not await maintenance.discover.on(accounts().q):
+        return JSONResponse(status_code=503, content={"detail": "DISCOVER_CLOSED"})
     consent.allow(False)  # until we know who is asking and that they allowed AI
     return await call_next(request)
 
@@ -333,9 +336,9 @@ def health():
 
 @app.get("/v1/status")
 async def service_status():
-    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.)"""
-    m = await maintenance.read(accounts().q)
-    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}}
+    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.) Is Discover open?"""
+    m, open_ = await asyncio.gather(maintenance.read(accounts().q), maintenance.discover.on(accounts().q))
+    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}, "discover": open_}
 
 
 @app.get("/v1/me", response_model=MeResponse)
@@ -934,7 +937,7 @@ EVENTS = {
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report", "ai_allowed", "ai_refused", "ai_withdrawn", "data_export",
     "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
-    "taste_start", "taste_fit_done", "taste_age_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
+    "taste_start", "taste_fit_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
     "tryon_view", "tryon_saved", "tryon_tuck_change",  # done / redrawn / failed are counted by the server itself
     # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
     "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
@@ -956,6 +959,19 @@ async def event(ev: EventIn, request: Request, x_sensea_key: str | None = Header
     _, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier, optional=True)
     if ev.name in EVENTS:
         await usage().count_event(ev.name, tier)
+
+
+class AgeIn(BaseModel):
+    age: Literal["15-17", "18-24", "25-34", "35-44", "45+", "none"]  # none = "I'd rather not say"
+
+
+@app.post("/v1/age", status_code=204)
+async def age_range(body: AgeIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    """The optional age question. The answer only raises that day's total: who sent it is not looked up, and neither the
+    account, the device nor the network is written or logged with it. (The app sends no sign-in here either.)"""
+    _check_key(x_sensea_key)
+    _burst(f"age:{client_ip(request) or 'anon'}", AUTH_BURST)  # in memory only, and without the answer
+    await usage().count_event(f"age_{body.age}", "")
 
 
 # ================================================================ store review account
@@ -1036,14 +1052,14 @@ class Agreed(BaseModel):
     consent: bool = False
     terms: bool = False
     notice: bool = False
-    age: bool = False
     version: str | None = Field(default=None, max_length=20)  # of the texts shown
     ai: bool = False
     ai_version: str | None = Field(default=None, max_length=20)
     ai_at: int | None = Field(default=None, ge=0)  # allowed earlier, as a guest (seconds)
+    ai_refused: bool = False  # said "not now" as a guest: not asked again right after signing up
 
     def texts(self) -> bool:
-        return self.terms and self.notice and self.age
+        return self.terms and self.notice
 
     def enough(self) -> bool:
         if self.texts():
@@ -1128,6 +1144,8 @@ async def _agreed(u: dict, body: Agreed) -> dict:
     await accounts().accept_texts(u["id"], body.version or "", "signup")
     if body.ai:
         await accounts().set_ai(u["id"], True, body.ai_version or "", "guest" if body.ai_at else "signup", body.ai_at)
+    elif body.ai_refused:
+        await accounts().set_ai(u["id"], False, consent.AI_VERSION, "guest")
     return {**u, **(await accounts().user(u["id"]) or {})}
 
 
@@ -1220,8 +1238,16 @@ async def account(request: Request, x_sensea_key: str | None = Header(default=No
 async def account_update(body: AccountPatch, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
     if body.name is not None:
-        await accounts().update_name(u["id"], body.name)
+        await _rename(u, body.name)
     return Accounts.public(await accounts().user(u["id"]) or u)
+
+
+async def _rename(u: dict, name: str) -> None:
+    """The account's new name, also on what was shared under the old one. An emptied field changes nothing."""
+    name = " ".join(name.split())[:40]
+    if name and name != (u.get("name") or ""):
+        await accounts().update_name(u["id"], name)
+        await discover_api.store().refresh_name({**u, "name": name})
 
 
 @app.post("/v1/account/password", status_code=204)
@@ -1245,10 +1271,53 @@ async def account_delete(request: Request, x_sensea_key: str | None = Header(def
 EXPORTS_PER_DAY = int(os.getenv("SENSEA_EXPORTS_PER_DAY", "3"))
 
 
-@app.get("/v1/account/export")
-async def account_export(request: Request, x_sensea_key: str | None = Header(default=None)):
-    """Everything kept about the account, as one ZIP."""
+# A phone left open, or a stolen session, must not be enough to take everything: the person proves again who they are and gets
+# a pass for one download. {hash of the pass: (account, until)}; in memory, like the other short-lived things here.
+_passes: dict[str, tuple[str, float]] = {}
+PASS_S = 300
+FRESH_S = 900  # how old a Google or Apple sign-in may be
+
+
+class ProveIn(BaseModel):
+    password: str | None = Field(default=None, max_length=200)
+    provider: Literal["google", "apple"] | None = None
+    id_token: str = Field(default="", max_length=8000)
+    nonce: str | None = Field(default=None, max_length=200)
+
+
+async def _proved(u: dict, body: ProveIn) -> None:
+    if body.provider:
+        info = await (asyncio.to_thread(verify_google, body.id_token) if body.provider == "google"
+                      else asyncio.to_thread(verify_apple, body.id_token, body.nonce))
+        if time.time() - info.get("iat", 0) > FRESH_S or await accounts().identity_owner(body.provider, info["sub"]) != u["id"]:
+            raise AuthError("NOT_YOUR_ACCOUNT", 403)  # another Google / Apple account, or an old sign-in
+        return
+    if not await usage().take(f"login:{(u.get('email') or u['id']).lower()}", "login_day", 30):  # guesses count as sign-ins do
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    if not await in_hashing(check_password, body.password or "", u.get("pw")):
+        raise AuthError("LOGIN_FAILED", 401)
+
+
+@app.post("/v1/account/export/pass")
+async def export_pass(body: ProveIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
+    await _proved(u, body)
+    now = time.monotonic()
+    for k in [k for k, (_, until) in _passes.items() if until < now]:
+        del _passes[k]
+    token = secrets.token_urlsafe(24)
+    _passes[hashlib.sha256(token.encode()).hexdigest()] = (u["id"], now + PASS_S)
+    return {"pass": token}
+
+
+@app.get("/v1/account/export")
+async def account_export(request: Request, x_sensea_key: str | None = Header(default=None),
+                         x_export_pass: str = Header(default="")):
+    """Everything kept about the account, as one ZIP. Needs a pass from /v1/account/export/pass."""
+    u = await _signed_in(request, x_sensea_key)
+    owner, until = _passes.pop(hashlib.sha256(x_export_pass.encode()).hexdigest(), ("", 0.0))
+    if owner != u["id"] or until < time.monotonic():
+        raise HTTPException(status_code=403, detail="PROVE_FIRST")
     who = f"u:{u['id']}"
     if not await usage().take(who, "export_day", EXPORTS_PER_DAY):
         raise HTTPException(status_code=429, detail="EXPORT_LIMIT")
@@ -1273,6 +1342,8 @@ async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None =
 async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key, background=True)
     stored = await accounts().push(u["id"], [i.model_dump() for i in body.items])
+    if any(i.k == "profile" and i.v for i in body.items):  # the name typed in the settings arrives with the profile
+        await _rename(u, await accounts().profile_name(u["id"]))
     deleted = [i.k[2:] for i in body.items if i.k.startswith("e:") and i.v is None]
     if deleted:
         try:
@@ -1287,7 +1358,7 @@ PUBLIC_API_URL = os.getenv("SENSEA_API_URL", "https://sensea-api.onrender.com").
 
 # ================================================================ consents
 class ConsentIn(BaseModel):
-    """`version` = the new texts were accepted (all three boxes). `ai` = allowed (true) or refused / taken back (false)."""
+    """`version` = the new texts were accepted (both boxes). `ai` = allowed (true) or refused / taken back (false)."""
     version: str | None = Field(default=None, max_length=20)
     ai: bool | None = None
     ai_version: str | None = Field(default=None, max_length=20)
@@ -1324,7 +1395,8 @@ class ShareIn(BaseModel):
     emotion: str = Field(max_length=30)  # label, already translated
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # the emotion's colour
     items: list[ShareItem] = Field(min_length=1, max_length=8)
-    name: str = Field(default="", max_length=40)  # first name shown to friends
+    name: str = Field(default="", max_length=40)  # the app's current name for this account; its first word is shown to friends
+    named: bool | None = None  # asked for with the name or without; None = an older app, which can't offer a choice
     locale: str = Field(default="tr", pattern="^(tr|en)$")
     image: str | None = Field(default=None, max_length=600_000)  # the model photo (JPEG data URI), optional
 
@@ -1336,12 +1408,20 @@ class VoteIn(BaseModel):
 @app.post("/v1/share")
 async def create_share(body: ShareIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
+    named = bool(body.name.strip()) and body.named is not False
+    if named:
+        await _rename(u, body.name)
+        u = {**u, "name": body.name}
+        no = names.refusal(u)
+        if no and body.named:
+            raise HTTPException(*no)
+        named = not no
     if not await usage().take(f"u:{u['id']}", "share_day", 20):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     ref = await accounts().invite_code(u["id"])
     data = body.model_dump()
     data["image"] = await asyncio.to_thread(_small_jpeg, body.image) if body.image else None
-    sid = await accounts().create_share(u["id"], {**data, "name": body.name.split(" ")[0], "ref": ref})
+    sid = await accounts().create_share(u["id"], {**data, "named": named, "name": "", "ref": ref})
     return {"id": sid, "url": f"{PUBLIC_API_URL}/s/{sid}"}
 
 

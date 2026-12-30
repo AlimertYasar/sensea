@@ -105,6 +105,70 @@ def test_the_name_is_shown_only_when_asked_for():
     assert post(nameless, "share", outfit(named=True)).json()["detail"] == "NAME_MISSING"
 
 
+def test_an_unsuitable_name_opens_an_account_but_is_not_shared():
+    h, _ = user("S1kt1r Git")
+    r = post(h, "share", outfit(named=True))
+    assert (r.status_code, r.json()["detail"]) == (422, "NAME_NOT_ALLOWED")
+    shared(h)  # without the name it goes
+    assert feed(user()[0])["shares"][0]["author"] is None
+
+
+def test_a_new_name_reaches_what_was_shared_under_the_old_one():
+    h, uid = user("Zeynep")
+    named, plain = shared(h, named=True), shared(h, title="Adsız")
+    other, _ = user()
+
+    def names():
+        return [client.get(f"/v1/discover/{s}", headers=other).json()["author"] for s in (named, plain)]
+    n = iter(range(1, 9))
+
+    def rename(name):  # the settings only change the profile, which arrives with the sync
+        client.post("/v1/sync", headers=h, json={"items": [{"k": "profile", "v": {"name": name}, "mtime": next(n)}]})
+        return names()
+    assert rename("Ada") == ["Ada", None]
+    assert rename("0rospu") == [None, None]  # unsuitable: anonymous
+    assert rename("Derya") == ["Derya", None]  # and back with a proper one
+    assert rename("") == ["Derya", None]
+    client.post("/v1/account", headers=h, json={"name": "Ece"})
+    assert names() == ["Ece", None]
+
+
+def test_blocking_holds_while_the_name_is_hidden_and_says_no_bad_name():
+    h, uid = user("Zeynep")
+    sid = shared(h, named=True)
+    other, _ = user()
+    assert post(other, f"{sid}/block").status_code == 204
+    client.post("/v1/account", headers=h, json={"name": "amk"})
+    assert ids(other) == []
+    assert client.get("/v1/discover/mine", headers=other).json()["blocked"][0]["name"] == ""
+
+
+def test_a_bad_name_from_before_the_check_is_not_shown():
+    h, uid = user("Zeynep")
+    sid = shared(h, named=True)
+    asyncio.run(discover_api.store().q("UPDATE discover_shares SET author='orospu' WHERE id=?", (sid,)))
+    discover_api.store()._pool = None
+    assert feed(user()[0])["shares"][0]["author"] is None
+
+
+def test_the_vote_page_shows_only_a_suitable_name():
+    page = {"title": "t", "emotion": "e", "color": "#ffffff", "items": [{"name": "a", "color_hex": "#ffffff"}]}
+
+    def share(h, **kw):
+        return client.post("/v1/share", headers=h, json={**page, **kw})
+    h, _ = user("Zeynep Kaya")
+    sid = share(h, name="Zeynep Kaya", named=True).json()["id"]
+    assert "Zeynep" in client.get(f"/s/{sid}").text and "Kaya" not in client.get(f"/s/{sid}").text
+    client.post("/v1/account", headers=h, json={"name": "s i k t i r"})
+    text = client.get(f"/s/{sid}").text
+    assert "Zeynep" not in text and "s i k" not in text and client.get(f"/s/{sid}").status_code == 200
+    r = share(h, name="s i k t i r", named=True)
+    assert (r.status_code, r.json()["detail"]) == (422, "NAME_NOT_ALLOWED")
+    assert share(h, name="s i k t i r", named=False).status_code < 300
+    old = share(h, name="s i k t i r")  # an older app can't offer the choice: anonymous
+    assert old.status_code < 300 and "s i k" not in client.get(f"/s/{old.json()['id']}").text
+
+
 def test_sign_in_is_needed():
     assert post({}, "feed").status_code == 401 and post({}, "share", outfit()).status_code == 401
 

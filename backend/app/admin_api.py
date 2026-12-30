@@ -228,6 +228,10 @@ class BlockIn(UserIn):
     blocked: bool
 
 
+class NameIn(UserIn):
+    hidden: bool
+
+
 @router.post("/admin/api/users/find")
 async def find(body: FindIn):  # POST: an address must not end up in the server's log of requests
     return {"users": await admin_ops.find_users(q, body.email)}
@@ -269,7 +273,35 @@ async def block(body: BlockIn):
     return {"ok": True}
 
 
+@router.post("/admin/api/users/name")
+async def name(body: NameIn):
+    """Hidden: every share of this account turns anonymous, the ones to come too."""
+    u = await main.accounts().hide_name(body.id, body.hidden)
+    if not u:
+        raise HTTPException(status_code=404)
+    await discover_api.store().refresh_name(u)
+    await admin_ops.audit(q, "name_hide" if body.hidden else "name_show", "user", body.id)
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- the app
+class DiscoverSwitchIn(BaseModel):
+    on: bool
+
+
+@router.get("/admin/api/discover/switch")
+async def discover_switch():
+    return {"on": await maintenance.discover.on(q, fresh=True)}
+
+
+@router.post("/admin/api/discover/switch")
+async def set_discover_switch(body: DiscoverSwitchIn):
+    """Off: the app hides Discover and its endpoints answer 503. Nothing is deleted."""
+    state = {"on": await maintenance.discover.set(q, body.on)}
+    await admin_ops.audit(q, "discover_on" if body.on else "discover_off")
+    return state
+
+
 class MaintenanceIn(BaseModel):
     on: bool
     tr: str = Field(default="", max_length=200)

@@ -105,10 +105,11 @@ def digest():
 
 
 # ---------------------------------------------------------------- 1. the key
-GETS = ("stats", "activity", "audit", "queue", "reports", "discover", "maintenance")
+GETS = ("stats", "activity", "audit", "queue", "reports", "discover", "discover/switch", "maintenance")
 POSTS = {"queue": {"action": "approve", "items": [{"kind": "report", "id": "x"}]}, "reports/resolve": {"id": "x"},
          "discover/share": {"id": "x", "action": "remove"}, "discover/ban": {"id": "x", "banned": True}, "users/find": {"email": "ali"},
          "users/open": {"id": "x"}, "users/plan": {"id": "x", "tier": "plus"}, "block": {"id": "x", "blocked": True},
+         "users/name": {"id": "x", "hidden": True}, "discover/switch": {"on": True},
          "maintenance": {"on": True}, "review-account": {}, "logout": {}}
 
 
@@ -652,6 +653,67 @@ class MeteredD1(Cloudflare):
         for r in body["result"]:
             r["meta"] = {"rows_read": 5, "rows_written": 1}
         return httpx.Response(200, json=body)
+
+
+def test_ages_and_sections_are_totals():
+    for age, n in (("15-17", 1), ("25-34", 3), ("none", 2)):
+        for _ in range(n):
+            client.post("/v1/age", json={"age": age})
+    count("age_25-34", 4, "2026-01-05")
+    db("DELETE FROM user_data WHERE k='profile'")
+    for fit in ("womenswear", "womenswear", "menswear", "unisex"):
+        client.post("/v1/sync", headers=person()["h"], json={"items": [{"k": "profile", "v": {"fit": fit}, "mtime": 1}]})
+    people = db("SELECT COUNT(*) AS n FROM users")[0]["n"]
+    d = panel().get("/admin/api/stats").json()
+    assert d["ages"]["answered"] == 8 and d["ages"]["declined"] == 2
+    assert {r["label"]: (r["n"], r["pct"]) for r in d["ages"]["rows"]} == {
+        "15–17": (1, 12), "18–24": (0, 0), "25–34": (7, 88), "35–44": (0, 0), "45+": (0, 0)}
+    assert d["sections"] == {"womenswear": 2, "menswear": 1, "none": people - 3}
+    assert not any(e["name"].startswith("age_") for e in d["events_7d"])
+
+
+# ---------------------------------------------------------------- Discover's switch, and names
+def test_discover_closes_and_opens_without_losing_anything():
+    a, b, c = person(), person(), panel()
+    sid = shared(a["h"])
+    post(b["h"], f"{sid}/like")
+    try:
+        assert c.post("/admin/api/discover/switch", json={"on": False}).json() == {"on": False}
+        assert client.get("/v1/status").json()["discover"] is False
+        for r in (post(b["h"], "feed"), post(b["h"], "share", {}), post(b["h"], f"{sid}/like"), client.get("/v1/discover/mine", headers=a["h"]),
+                  client.get(f"/v1/discover/{sid}", headers=b["h"])):
+            assert (r.status_code, r.json()["detail"]) == (503, "DISCOVER_CLOSED")
+        assert c.get("/admin/api/queue").status_code == 200 and c.get("/admin/api/discover").json()["counts"] == {"live": 1}
+        assert client.post("/v1/recommend", json={"text": "iyiyim"}, headers=b["h"]).status_code == 200  # the rest goes on
+    finally:
+        c.post("/admin/api/discover/switch", json={"on": True})
+    assert client.get("/v1/status").json()["discover"] is True
+    assert client.get(f"/v1/discover/{sid}", headers=b["h"]).json()["likes"] == 1
+    assert [x[0] for x in audit()][-2:] == ["discover_off", "discover_on"]
+
+
+def test_hiding_a_name_makes_every_share_of_that_account_anonymous():
+    a, b, c = person("Zeynep"), person(), panel()
+    named, plain = shared(a["h"], named=True, title="Bir"), shared(a["h"], title="İki")
+    report_share(named, "name")
+    q = c.get("/admin/api/queue").json()["items"][0]
+    assert q["reasons"] == {"name": 1} and q["author"] == "Zeynep" and q["named"] and not q["name_hidden"]
+    assert c.post("/admin/api/users/name", json={"id": a["id"], "hidden": True}).status_code == 200
+
+    def author(sid):
+        return client.get(f"/v1/discover/{sid}", headers=b["h"]).json()["author"]
+    assert author(named) is None and author(plain) is None
+    r = post(a["h"], "share", {"x": 1})
+    assert r.status_code == 422
+    from tests.test_discover import outfit
+    assert post(a["h"], "share", outfit(named=True, title="Üç")).json()["detail"] == "NAME_HIDDEN"
+    client.post("/v1/account", headers=a["h"], json={"name": "Zeynep Ada"})  # another name doesn't bring it back
+    assert author(named) is None
+    assert c.post("/admin/api/users/open", json={"id": a["id"]}).json()["name_hidden"] is True
+    c.post("/admin/api/users/name", json={"id": a["id"], "hidden": False})
+    assert author(named) == "Zeynep Ada" and author(plain) is None
+    assert [x for x in audit() if x[0].startswith("name")] == [("name_hide", a["id"]), ("name_show", a["id"])]
+    assert c.post("/admin/api/users/name", json={"id": "nobody", "hidden": True}).status_code == 404
 
 
 def test_every_panel_query_runs_under_the_live_databases_rules(tmp_path, monkeypatch):

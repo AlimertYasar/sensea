@@ -8,10 +8,8 @@ import { SegmentItem, Txt } from './ui';
 
 const LEVELS: Coverage[] = ['covered', 'balanced', 'bold'];
 
-/** How much outfits show (women's section). "Follow my mood" (null) is where it starts; tap it to go back.
- * A teenager (`young`) is not offered "bold"; the server treats it as balanced too (schemas.Covered). */
-export function CoveragePicker({ value: chosen, onChange, young }: { value: Coverage | null; onChange: (v: Coverage | null) => void; young: boolean }) {
-  const value = young && chosen === 'bold' ? 'balanced' : chosen;
+/** How much outfits show (women's section). "Follow my mood" (null) is where it starts; tap it to go back. */
+export function CoveragePicker({ value, onChange }: { value: Coverage | null; onChange: (v: Coverage | null) => void }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
@@ -24,7 +22,7 @@ export function CoveragePicker({ value: chosen, onChange, young }: { value: Cove
         <AnyPill on={value === null} title={t.coverageTitle} label={t.coverageAny} onPress={() => onChange(null)} />
       </View>
       <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel={t.coverageTitle}>
-        {LEVELS.filter((l) => !young || l !== 'bold').map((l) => (
+        {LEVELS.map((l) => (
           <SegmentItem
             key={l}
             role="radio"

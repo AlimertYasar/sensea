@@ -4,25 +4,26 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ConsentBoxes } from '@/components/ConsentBoxes';
+import { ExportSheet } from '@/components/ExportSheet';
 import { Button, Screen, Txt } from '@/components/ui';
 import { deleteMyAccount, signOut } from '@/lib/account';
 import { ApiError, saveConsent } from '@/lib/api';
 import { track } from '@/lib/monitoring';
 import { ask } from '@/lib/confirm';
-import { AI_VERSION, NO_BOXES, TEXTS_VERSION, boxesDone } from '@/lib/consent';
-import { downloadMyData } from '@/lib/exportData';
+import { NO_BOXES, TEXTS_VERSION, boxesDone } from '@/lib/consent';
+import { ExportLimit, downloadMyData } from '@/lib/exportData';
 import { useT } from '@/lib/i18n';
-import { updateAccount, useSession } from '@/lib/session';
+import { updateAccount } from '@/lib/session';
 import { S, makeStyles, useColors } from '@/lib/theme';
 
 export default function Texts() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
-  const allowed = useSession((s) => s.account?.ai === true);
   const [boxes, setBoxes] = useState(NO_BOXES);
   const [busy, setBusy] = useState<null | 'go' | 'data' | 'out' | 'delete'>(null);
   const [error, setError] = useState<string | null>(null);
+  const [proving, setProving] = useState(false);
 
   const run = async (what: NonNullable<typeof busy>, job: () => Promise<unknown>, failed?: string) => {
     setBusy(what);
@@ -30,7 +31,7 @@ export default function Texts() {
     try {
       await job();
     } catch (e) {
-      setError(failed ?? t.authErr[e instanceof ApiError ? e.code : 'other'] ?? t.authErr.other);
+      setError(e instanceof ExportLimit ? t.dataLimit : failed ?? t.authErr[e instanceof ApiError ? e.code : 'other'] ?? t.authErr.other);
     } finally {
       setBusy(null);
     }
@@ -39,8 +40,7 @@ export default function Texts() {
   const go = () => {
     if (!boxesDone(boxes)) return setError(t.boxesNeeded);
     void run('go', async () => {
-      const { account } = await saveConsent({ version: TEXTS_VERSION, ...(boxes.ai ? { ai: true, ai_version: AI_VERSION } : {}) });
-      if (boxes.ai) track('ai_allowed');
+      const { account } = await saveConsent({ version: TEXTS_VERSION });
       await updateAccount(account); // opens the app
     });
   };
@@ -57,13 +57,14 @@ export default function Texts() {
     if (await ask(t.deleteAccount, t.deleteAccountConfirm, t.delete, t.cancel, true)) void run('delete', deleteMyAccount);
   };
 
-  const download = () => {
+  const download = (pass: string) => {
+    setProving(false);
     track('data_export');
-    void run('data', downloadMyData, t.dataFailed);
+    void run('data', () => downloadMyData(pass), t.dataFailed);
   };
 
   const links = [
-    ['data', t.dataDownload, download],
+    ['data', t.dataDownload, () => setProving(true)],
     ['out', t.signOut, () => void out()],
     ['delete', t.deleteAccount, () => void remove()],
   ] as const;
@@ -93,7 +94,6 @@ export default function Texts() {
           setBoxes(b);
           setError(null);
         }}
-        askAi={!allowed}
       />
       <View style={styles.links}>
         {links.map(([what, label, press]) => (
@@ -105,6 +105,7 @@ export default function Texts() {
           </Pressable>
         ))}
       </View>
+      <ExportSheet open={proving} onClose={() => setProving(false)} onPass={download} />
     </Screen>
   );
 }

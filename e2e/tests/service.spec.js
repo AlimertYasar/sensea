@@ -1,6 +1,6 @@
 // The whole service closed or unreachable. Runs alone, after everything else: maintenance closes the API for everybody.
 import { ADMIN_KEY } from '../lib/env.mjs';
-import { api, btn, expect, open, register, seed, test, text } from '../lib/fixtures.mjs';
+import { api, btn, enterPanel, entryFor, expect, open, register, seed, tab, test, text } from '../lib/fixtures.mjs';
 
 const maintenance = (on, tr = '') => api('/admin/api/maintenance', { headers: { 'X-Admin-Key': ADMIN_KEY }, body: { on, tr, en: '' } });
 test.afterEach(() => maintenance(false));
@@ -41,4 +41,39 @@ test('sunucuya ulaşılamıyor: 90 saniye sonra söylenir, kayıtlara yine giril
   await expect(down).toBeVisible();
   await btn(page, 'Yine de uygulamayı aç').click();
   await expect(down).toHaveCount(0);
+});
+
+test('Keşfet panelden kapanır: girişler ve uç noktalar kapanır, açılınca geri gelir', async ({ page, browser }) => {
+  const user = await register();
+  const e = await entryFor(user);
+  await seed(page, { user, entries: [e] });
+  const panel = await browser.newPage();
+  panel.on('dialog', (d) => d.accept());
+  await enterPanel(panel);
+  await panel.getByRole('tab', { name: 'Ayarlar' }).click();
+  const card = panel.locator('#dsw');
+  await expect(card).toContainText('açık');
+  try {
+    await card.getByRole('button').click();
+    await expect(card).toContainText('kapalı');
+    expect((await api('/v1/discover/feed', { token: user.token, body: {} })).detail).toBe('DISCOVER_CLOSED');
+    await open(page);
+    await expect(btn(page, 'Kombinimi oluştur')).toBeVisible();
+    await expect(btn(page, 'Keşfet’i aç')).toHaveCount(0);
+    await expect(text(page, 'Keşfet', { exact: true })).toHaveCount(0);
+    await tab(page, 'profile').click();
+    await expect(btn(page, 'Paylaşımlarım')).toHaveCount(0);
+    await open(page, `/result/${e.id}`);
+    await expect(btn(page, 'Arkadaşlarına sor')).toBeVisible();
+    await expect(btn(page, 'Keşfet’te paylaş')).toHaveCount(0);
+    for (const url of ['/discover', '/discover/mine', '/discover/yok']) {
+      await open(page, url);
+      await expect(text(page, /Keşfet şu an kapalı/)).toBeVisible();
+    }
+  } finally {
+    await api('/admin/api/discover/switch', { headers: { 'X-Admin-Key': ADMIN_KEY }, body: { on: true } });
+  }
+  await open(page);
+  await expect(btn(page, 'Keşfet’i aç')).toBeVisible();
+  await panel.close();
 });

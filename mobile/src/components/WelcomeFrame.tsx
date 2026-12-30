@@ -17,7 +17,7 @@ import { S, makeStyles, useColors, withAlpha } from '@/lib/theme';
 /** One step of the welcome flow: the night with calm light, progress, back and skip; the content rides on a panel. */
 export function WelcomeFrame({
   step,
-  of = 5,
+  of = 4,
   part = 1,
   onBack,
   skip,

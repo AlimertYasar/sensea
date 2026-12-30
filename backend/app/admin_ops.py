@@ -92,7 +92,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
     first = int(datetime.fromisoformat(days(30)[0]).replace(tzinfo=timezone.utc).timestamp())
     kinds = [c for c in COUNTERS if limits.get(c[2])]
     who, acts, nets, shares, got, sent, ban, credits, *used = await asyncio.gather(
-        q("SELECT id, email, created, providers, blocked, seen_day, granted_tier, granted_until, ref_rewards FROM users WHERE id=?", (uid,)),
+        q("SELECT id, email, created, providers, blocked, name_hidden, seen_day, granted_tier, granted_until, ref_rewards FROM users WHERE id=?", (uid,)),
         q("SELECT date(ts, 'unixepoch') AS day, kind, COUNT(*) AS n, MAX(ts) AS last FROM activity WHERE user=? AND ts>=? "
           "GROUP BY day, kind", (user, first)),
         q("SELECT COUNT(DISTINCT ip) AS n FROM activity WHERE user=? AND ts>=? AND ip<>''", (user, first)),
@@ -112,6 +112,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
         k["n"], k["last"] = k["n"] + int(r["n"]), max(k["last"], int(r["last"]))
     count = {r["status"]: int(r["n"]) for r in shares}
     return {"id": u["id"], "email": u["email"], "created": u["created"], "blocked": bool(u["blocked"]), "banned": bool(ban),
+            "name_hidden": bool(u["name_hidden"]),
             "providers": [p for p in (u["providers"] or "").split(",") if p], "seen_day": u["seen_day"], "plan": plan,
             "granted": {"tier": u["granted_tier"], "until": u["granted_until"], "invites": bool(u["ref_rewards"])} if u["granted_tier"] else None,
             "counters": [{"label": a, "period": b, "used": n, "limit": limits[k]} for (a, b, k), n in zip(kinds, used)],
@@ -216,6 +217,24 @@ async def plans(q) -> dict:
         elif _live(u["granted_tier"], u["granted_until"], now):
             out["gift"][u["granted_tier"]] += 1
     return out
+
+
+AGES = (("age_15-17", "15–17"), ("age_18-24", "18–24"), ("age_25-34", "25–34"), ("age_35-44", "35–44"), ("age_45+", "45+"))
+
+
+async def people(q) -> dict:
+    """Totals only. Age: the daily counters, which don't know whose answer it was. Section: how many accounts chose which."""
+    marks = ", ".join("?" * (len(AGES) + 1))
+    ages, fits = await asyncio.gather(
+        q(f"SELECT name, SUM(n) AS n FROM events WHERE name IN ({marks}) GROUP BY name", (*(k for k, _ in AGES), "age_none")),
+        q("SELECT json_extract(d.v, '$.fit') AS fit, COUNT(*) AS n FROM users u "
+          "LEFT JOIN user_data d ON d.user_id=u.id AND d.k='profile' GROUP BY fit"))
+    n, f = {r["name"]: int(r["n"]) for r in ages}, {r["fit"]: int(r["n"]) for r in fits}
+    answered = sum(n.get(k, 0) for k, _ in AGES)
+    return {"ages": {"answered": answered, "declined": n.get("age_none", 0),
+                     "rows": [{"label": label, "n": n.get(k, 0), "pct": round(100 * n.get(k, 0) / answered) if answered else 0} for k, label in AGES]},
+            "sections": {"womenswear": f.get("womenswear", 0), "menswear": f.get("menswear", 0),
+                         "none": sum(c for k, c in f.items() if k not in ("womenswear", "menswear"))}}
 
 
 FUNNELS = {

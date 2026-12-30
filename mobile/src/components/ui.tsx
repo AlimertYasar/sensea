@@ -244,40 +244,43 @@ export function GlowDot({ color, size = 14 }: { color: string; size?: number }) 
   );
 }
 
-/** A bottom sheet (dimmed backdrop, rounded top). Tap outside or the system back to close. */
-export function Sheet({
-  visible,
-  onClose,
-  title,
-  children,
-}: {
-  visible: boolean;
+interface SheetProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
-}) {
-  const C = useColors();
-  const styles = useStyles();
-  const t = useT();
+}
+
+/** A bottom sheet (dimmed backdrop, rounded top). Tap outside or the system back to close. */
+export function Sheet({ visible, ...rest }: SheetProps & { visible: boolean }) {
   useEffect(() => {
     if (visible) Keyboard.dismiss(); // a field on the page below would keep the keyboard over the sheet
   }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.sheetBack, { backgroundColor: C.scrim }]}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={t.close} onPress={onClose} />
-        <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.sheetGrip} />
-          <View style={styles.sheetHead}>
-            <Txt v="h2" style={{ flex: 1 }} accessibilityRole="header">
-              {title}
-            </Txt>
-            <IconButton icon="x" label={t.close} onPress={onClose} />
-          </View>
-          {children}
-        </SafeAreaView>
-      </View>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={rest.onClose}>
+      <SheetCard {...rest} />
     </Modal>
+  );
+}
+
+/** What a sheet looks like; on its own on a see-through page (app/permission.tsx). */
+export function SheetCard({ onClose, title, children }: SheetProps) {
+  const C = useColors();
+  const styles = useStyles();
+  const t = useT();
+  return (
+    <View style={[styles.sheetBack, { backgroundColor: C.scrim }]}>
+      <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={t.close} onPress={onClose} />
+      <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal>
+        <View style={styles.sheetGrip} />
+        <View style={styles.sheetHead}>
+          <Txt v="h2" style={{ flex: 1 }} accessibilityRole="header">
+            {title}
+          </Txt>
+          <IconButton icon="x" label={t.close} onPress={onClose} />
+        </View>
+        {children}
+      </SafeAreaView>
+    </View>
   );
 }
 

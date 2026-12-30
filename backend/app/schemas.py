@@ -20,7 +20,6 @@ Slot = Literal["top", "outer", "bottom", "one_piece", "shoes", "accessory"]
 Tier = Literal["free", "premium", "plus"]
 Warmth = Literal["light", "medium", "warm"]
 Cut = Literal["slim", "regular", "relaxed"]
-AgeRange = Literal["13-17", "18-24", "25-34", "35-44", "45+"]
 Coverage = Literal["covered", "balanced", "bold"]
 # "covered": no strappy, sleeveless or cropped tops and nothing above the knee (the open pieces are in coverage.py)
 NOT_COVERED = ["tank", "high_neck_tank", "camisole", "lace_cami", "bodysuit", "off_shoulder", "crop_tee", "mini_skirt", "ruffle_mini",
@@ -117,15 +116,9 @@ class StyleMix(BaseModel):
     styles: Optional[list[Style]] = Field(default=None, max_length=3)
     style_weights: Optional[dict[str, float]] = None  # 0-1 per style, from the style quiz
     fit_pref: Optional[FitPref] = None
-    age_range: Optional[AgeRange] = None  # only if they told us
     all_types: bool = False  # the app has a photo of every garment type, not only of the basic ones (catalog.BASIC)
     types_version: int = Field(default=1, ge=1, le=99)  # which detailed types that is: 1 the first 98, later batches: garment_types.BATCHES
     patterns: bool = False  # the app can draw patterned pieces (patterns.py)
-
-    @field_validator("age_range", mode="before")
-    @classmethod
-    def _known_age(cls, v):
-        return v if v in ("13-17", "18-24", "25-34", "35-44", "45+") else None
 
     @field_validator("style_weights", mode="before")
     @classmethod
@@ -159,8 +152,6 @@ class Covered(BaseModel):
 
     @model_validator(mode="after")
     def _covered_types(self):
-        if self.age_range == "13-17" and self.coverage != "covered":
-            self.coverage = "balanced"  # a teenager never gets the open looks of "bold" or of a confident evening
         if self.coverage == "covered" and self.fit == "womenswear":
             prefs = self.prefs or Prefs()
             types = list(dict.fromkeys([*prefs.avoid_types, *NOT_COVERED, *sorted(family({"shorts"}))]))
@@ -411,7 +402,6 @@ class TagRequest(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)
     locale: Locale = "tr"
     remove_bg: bool = True  # False skips background removal (e.g. if a client already has a cutout)
-    age_range: Optional[AgeRange] = None  # only if they told us
     all_types: bool = False  # see StyleMix.all_types
     types_version: int = Field(default=1, ge=1, le=99)
     product: bool = True  # also turn the photo into a shop product shot (Plus, own monthly limit)

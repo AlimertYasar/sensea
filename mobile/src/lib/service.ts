@@ -5,7 +5,11 @@ export type Service =
   | { kind: 'maintenance'; message: { tr: string; en: string } }
   | { kind: 'down' };
 
-export type Answer = { maintenance: boolean; message: { tr: string; en: string } } | 'unreachable';
+/** `discover`: false = closed from the admin panel; an older API doesn't say. */
+export type Answer = { maintenance: boolean; message: { tr: string; en: string }; discover?: boolean } | 'unreachable';
+
+/** Is Discover open? No answer changes nothing. */
+export const discoverOpen = (was: boolean, answer: Answer) => (answer === 'unreachable' ? was : answer.discover !== false);
 
 export interface Watch {
   service: Service;

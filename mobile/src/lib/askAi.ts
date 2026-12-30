@@ -1,9 +1,7 @@
 import { router } from 'expo-router';
 
 import { saveConsent } from './api';
-import { ask } from './confirm';
 import { AI_VERSION, aiState, type AiState } from './consent';
-import { texts } from './i18n';
 import { track } from './monitoring';
 import { updateAccount, useSession } from './session';
 import { useStore } from './store';
@@ -24,32 +22,27 @@ export function useAi(): AiState {
 
 let waiting: ((on: boolean) => void) | null = null;
 
-/** Opens the permission screen; resolves to whether AI is allowed once it is closed. */
-export function openPermission(): Promise<boolean> {
+/** Opens the permission sheet; resolves to whether AI is allowed once it is closed. `why`: the feature that needs it, after a no. */
+export function openPermission(why?: AiFeature): Promise<boolean> {
   waiting?.(false);
   return new Promise((done) => {
     waiting = done;
-    router.push('/permission');
+    router.push({ pathname: '/permission', params: why ? { why } : {} });
   });
 }
 
-/** The permission screen has left. */
+/** The permission sheet has left. */
 export function permissionClosed() {
   const done = waiting;
   waiting = null;
   done?.(aiNow() === 'on');
 }
 
-/** Whether `feature` may use AI. Asks when it was never answered; after a no it says why it is needed, and offers to ask again. */
+/** Whether `feature` may use AI. Asks when it was never answered; after a no it asks again, saying why this needs it. */
 export async function needAi(feature: AiFeature): Promise<boolean> {
   const now = aiNow();
   if (now === 'on') return true;
-  if (now === 'off') {
-    const t = texts();
-    const why = feature === 'outfit' ? t.aiIntro : t.aiWhy[feature];
-    if (!(await ask(t.aiRow, why, t.aiOpen, t.cancel))) return false;
-  }
-  return openPermission();
+  return openPermission(now === 'off' ? feature : undefined);
 }
 
 /** Writes the answer down: in the account, or on the phone for a guest. Throws when a yes, or taking it back, couldn't be saved. */
