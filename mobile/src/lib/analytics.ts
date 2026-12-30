@@ -13,7 +13,7 @@ export type EventName =
   | 'discover_view' | 'discover_filter' | 'share_open' // the other Discover counters are kept by the server
   | 'ask_friends'
   | 'challenge_done' | 'capsule_view' | 'report_view'
-  | 'tryon_view' | 'tryon_saved'
+  | 'tryon_view' | 'tryon_saved' | 'tryon_tuck_change'
   | 'trial_view' | 'trial_outfit' | 'trial_signup' | 'trial_skip'
   | 'taste_start' | 'taste_fit_done' | 'taste_quiz_done' | 'taste_quiz_skip' | 'taste_fitpref_done' | 'taste_avoid_done' | 'taste_done'
   | 'trial_offer_view' | 'trial_offer_select' | 'trial_purchase_start' | 'trial_purchase_done' | 'trial_purchase_cancel'

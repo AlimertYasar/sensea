@@ -15,6 +15,7 @@ import type {
   Style,
   Tier,
   TryonVerdict,
+  Tuck,
   Warmth,
   Season,
   Weather,
@@ -262,6 +263,7 @@ export interface TryonInput {
   pieces: { id: string; slot: Slot; type: string; color_hex: string; image_b64: string; cut?: Cut | null; worn_open?: boolean }[]; // all the model wears, one per layer
   fit: Fit;
   locale: Locale;
+  tuck?: Tuck; // the top seen at the waist, inside or outside the trousers
 }
 
 export interface TryonResult {
@@ -273,8 +275,8 @@ export interface TryonResult {
   fixing?: string | null;
 }
 
-/** The model nothing is worn on yet. */
-export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit}`;
+/** The model nothing is worn on yet. No clothing section chosen: the man, as on the server. */
+export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit === 'womenswear' ? fit : 'menswear'}`;
 
 /** The model wearing the user's wardrobe pieces, drawn from their own photos (Plus). */
 export const tryOnPieces = (input: TryonInput, installId: string, signal?: AbortSignal) =>

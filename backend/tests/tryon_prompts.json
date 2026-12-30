@@ -1,0 +1,186 @@
+{
+ "tee_jeans": {
+  "pieces": [
+   {
+    "id": "tshirt",
+    "slot": "top",
+    "type": "tshirt",
+    "color_hex": "#F4F4F2"
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "jeans",
+    "color_hex": "#35507A"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the off-white tshirt, main colour #F4F4F2 (plain). Image 3: the soft blue jeans, main colour #35507A (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each exactly as long as in its own photo: a short sleeve ends above the elbow, and below it comes the bare forearm or the longer sleeve of the garment underneath. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "shirt_trousers": {
+  "pieces": [
+   {
+    "id": "shirt",
+    "slot": "top",
+    "type": "shirt",
+    "color_hex": "#1F2A44"
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "trousers",
+    "color_hex": "#35507A"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the navy shirt, main colour #1F2A44 (plain). Image 3: the soft blue trousers, main colour #35507A (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. The navy shirt is worn done up: every button, zip or snap it has is fastened from the chest down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges meet, and no grey tank top or bare chest shows between them. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "open_shirt": {
+  "pieces": [
+   {
+    "id": "tshirt",
+    "slot": "top",
+    "type": "tshirt",
+    "color_hex": "#F4F4F2"
+   },
+   {
+    "id": "shirt",
+    "slot": "top",
+    "type": "shirt",
+    "color_hex": "#1F2A44",
+    "worn_open": true
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "jeans",
+    "color_hex": "#35507A"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the off-white tshirt, main colour #F4F4F2 (plain). Image 3: the navy shirt, main colour #1F2A44 (plain). Image 4: the soft blue jeans, main colour #35507A (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. The navy shirt is worn open over the off-white tshirt, like a light jacket: every button is undone and its two front edges hang apart from collar to hem. Between them the off-white tshirt is visible from neckline to hem, with its own colour and print. The sleeves of the off-white tshirt are inside the sleeves of the navy shirt, never on top of them. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "buttoned_shirt": {
+  "pieces": [
+   {
+    "id": "tshirt",
+    "slot": "top",
+    "type": "tshirt",
+    "color_hex": "#F4F4F2"
+   },
+   {
+    "id": "shirt",
+    "slot": "top",
+    "type": "shirt",
+    "color_hex": "#1F2A44"
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "jeans",
+    "color_hex": "#35507A"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the navy shirt, main colour #1F2A44 (plain). Image 3: the soft blue jeans, main colour #35507A (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. The navy shirt is worn done up: every button, zip or snap it has is fastened from the chest down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges meet, and no grey tank top or bare chest shows between them. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "sweater": {
+  "pieces": [
+   {
+    "id": "tshirt",
+    "slot": "top",
+    "type": "tshirt",
+    "color_hex": "#F4F4F2"
+   },
+   {
+    "id": "shirt",
+    "slot": "top",
+    "type": "shirt",
+    "color_hex": "#1F2A44"
+   },
+   {
+    "id": "knit",
+    "slot": "top",
+    "type": "knit",
+    "color_hex": "#8A8A8A"
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "jeans",
+    "color_hex": "#35507A"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the navy shirt, main colour #1F2A44 (plain). Image 3: the stone grey knit, main colour #8A8A8A (plain). Image 4: the soft blue jeans, main colour #35507A (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. The stone grey knit is a pullover: its front is one closed, unbroken piece of fabric from chest to hem, with no zip or buttons. Never draw it as an open or zip-up jacket. The navy shirt is worn done up: every button, zip or snap it has is fastened from the chest down to the hem, even if it is open in its photo; at most the top button is undone. Its two front edges meet, and no grey tank top or bare chest shows between them. The stone grey knit is worn over the navy shirt, of which only the collar, cuffs or hem show. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "coat": {
+  "pieces": [
+   {
+    "id": "tshirt",
+    "slot": "top",
+    "type": "tshirt",
+    "color_hex": "#F4F4F2"
+   },
+   {
+    "id": "coat",
+    "slot": "outer",
+    "type": "coat",
+    "color_hex": "#C8A070"
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "jeans",
+    "color_hex": "#35507A"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the off-white tshirt, main colour #F4F4F2 (plain). Image 3: the camel coat, main colour #C8A070 (plain). Image 4: the soft blue jeans, main colour #35507A (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. The camel coat is worn over the off-white tshirt, which shows only where it naturally would (collar, open front, hem). Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "belt": {
+  "pieces": [
+   {
+    "id": "tshirt",
+    "slot": "top",
+    "type": "tshirt",
+    "color_hex": "#F4F4F2"
+   },
+   {
+    "id": "jeans",
+    "slot": "bottom",
+    "type": "jeans",
+    "color_hex": "#35507A"
+   },
+   {
+    "id": "belt",
+    "slot": "accessory",
+    "type": "belt",
+    "color_hex": "#3B2A20"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the off-white tshirt, main colour #F4F4F2 (plain). Image 3: the soft blue jeans, main colour #35507A (plain). Image 4: the dark brown belt, main colour #3B2A20 (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each exactly as long as in its own photo: a short sleeve ends above the elbow, and below it comes the bare forearm or the longer sleeve of the garment underneath. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "dress": {
+  "pieces": [
+   {
+    "id": "dress",
+    "slot": "one_piece",
+    "type": "dress",
+    "color_hex": "#2E5A3C"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the forest green dress, main colour #2E5A3C (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. The forest green dress gets no sleeves its photo doesn't show: the arms are bare or in the sleeves of the garment underneath. No empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ },
+ "blouse_skirt": {
+  "pieces": [
+   {
+    "id": "blouse",
+    "slot": "top",
+    "type": "blouse",
+    "color_hex": "#EDE9E1"
+   },
+   {
+    "id": "skirt",
+    "slot": "bottom",
+    "type": "skirt",
+    "color_hex": "#7A2E2E"
+   }
+  ],
+  "prompt": "Dress the person in image 1 in the garments shown in the other images, all of them at once. Image 2: the off-white blouse, main colour #EDE9E1 (plain). Image 3: the deep red skirt, main colour #7A2E2E (plain). Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1. Both arms are inside the sleeves. Exactly two sleeves of the outermost garment are visible, one on each arm, each ending at the wrist with the hand coming out of it. No second, empty or hanging sleeve, and nothing draped over the shoulders. The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show under or below a garment that covers them. Reproduce each garment faithfully: the main colour given by its hex code (the light in the photo may tint it), same cut, closure, looseness, leg width, length, fabric, pattern, and the same logos and lettering in the same place and size, each only on its own garment. Do not add any logo, text, zip, lining, belt, garment or accessory that is not listed. Take only the garments from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+ }
+}

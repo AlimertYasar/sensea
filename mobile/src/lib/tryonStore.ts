@@ -6,14 +6,15 @@ import { ApiError, tryOnFixed, tryOnPieces, type ApiErrorCode } from './api';
 import { wardrobePhoto } from './media';
 import { reportError } from './monitoring';
 import { useStore } from './store';
-import { canOpen, layerOf, lookKey, tryonPhoto } from './tryon';
-import type { Fit, Locale, TryonVerdict, WardrobeItem } from './types';
+import { canOpen, followLook, layerOf, lookKey, tryonPhoto, type Tucks, waistTop } from './tryon';
+import type { Fit, Locale, TryonVerdict, Tuck, WardrobeItem } from './types';
 
 export interface Look {
   pieces: WardrobeItem[];
   image: string | null; // null: the bare model
   verdicts: TryonVerdict[];
   open?: boolean; // the shirt over a T-shirt hangs open; undefined where that can't be chosen (`canOpen`)
+  tuck?: Tuck; // the top inside or outside the trousers; undefined where that can't be chosen, or isn't known (saved earlier)
   fixing?: boolean; // a fault was found: a corrected drawing is on its way and takes this one's place
   fit?: Fit; // whose model it is drawn on; unknown for a look opened from "My outfits"
 }
@@ -27,17 +28,19 @@ interface TryonState {
   target: WardrobeItem[] | null; // being drawn now
   left: number | null;
   error: ApiErrorCode | null;
+  tucks: Tucks; // inside or outside, as chosen for each top
   savedId: string | null; // the journal entry of the look on screen
 }
 
-const START: TryonState = { look: BARE, past: [], made: {}, target: null, left: null, error: null, savedId: null };
+const START: TryonState = { look: BARE, past: [], made: {}, target: null, left: null, error: null, tucks: {}, savedId: null };
 export const useTryon = create<TryonState>()(() => START);
 
-const madeKey = (pieces: WardrobeItem[], fit?: Fit, open?: boolean) => `${fit}:${lookKey(pieces, open)}`;
+const madeKey = (pieces: WardrobeItem[], fit?: Fit, open?: boolean, tuck?: Tuck) => `${fit}:${lookKey(pieces, open, tuck)}`;
 
 /** Nothing to draw: the bare model, or a look drawn before. A profile change brings the other model, so it asks for a new one. */
-export const isDrawn = (to: WardrobeItem[], fit: Fit, { look, made }: Pick<TryonState, 'look' | 'made'>, open?: boolean) =>
-  !to.length || !!made[madeKey(to, fit, open)] || ((look.fit ?? fit) === fit && lookKey(to, open) === lookKey(look.pieces, look.open));
+export const isDrawn = (to: WardrobeItem[], fit: Fit, { look, made }: Pick<TryonState, 'look' | 'made'>, open?: boolean, tuck?: Tuck) =>
+  !to.length || !!made[madeKey(to, fit, open, tuck)] ||
+  ((look.fit ?? fit) === fit && lookKey(to, open, tuck) === lookKey(look.pieces, look.open, look.tuck));
 
 let run: AbortController | null = null;
 let fixes = new AbortController(); // corrections still being waited for; they outlive a cancelled drawing
@@ -56,7 +59,7 @@ function show(look: Look) {
   useTryon.setState({
     look,
     past: [...s.past, s.look].slice(-30),
-    made: look.image ? { ...s.made, [madeKey(look.pieces, look.fit, look.open)]: look } : s.made,
+    made: look.image ? { ...s.made, [madeKey(look.pieces, look.fit, look.open, look.tuck)]: look } : s.made,
     error: null,
     savedId: null,
   });
@@ -83,9 +86,10 @@ async function awaitFix(first: Look, key: string, installId: string) {
 }
 
 export function undo() {
-  const { past, target } = useTryon.getState();
+  const { past, target, tucks } = useTryon.getState();
   if (!past.length || target) return;
-  useTryon.setState({ look: past[past.length - 1], past: past.slice(0, -1), error: null, savedId: null });
+  const look = past[past.length - 1];
+  useTryon.setState({ look, past: past.slice(0, -1), tucks: followLook(tucks, look), error: null, savedId: null });
 }
 
 export function startOver() {
@@ -95,8 +99,10 @@ export function startOver() {
 /** Goes on from a saved look. One saved without `open` has its shirt buttoned. */
 export function openLook(look: Look, savedId: string) {
   if (useTryon.getState().target) return;
-  show({ ...look, open: canOpen(look.pieces) ? !!look.open : undefined });
-  useTryon.setState({ savedId });
+  const open = canOpen(look.pieces) ? !!look.open : undefined;
+  const known = { ...look, open, tuck: waistTop(look.pieces, open) ? look.tuck : undefined };
+  show(known);
+  useTryon.setState((s) => ({ savedId, tucks: followLook(s.tucks, known) }));
 }
 
 export function cancelDress() {
@@ -106,14 +112,15 @@ export function cancelDress() {
 }
 
 /**
- * Shows the model in exactly `to` (`open`: with the shirt hanging open over the T-shirt, where it can). Every look is drawn from the pieces' own photos, never over the last drawing: that spoiled
- * what was already on. One drawn before comes back at once.
+ * Shows the model in exactly `to` (`open`: with the shirt hanging open over the T-shirt, where it can; `tuck`: the top inside or
+ * outside the trousers). Every look is drawn from the pieces' own photos, never over the last drawing: that spoiled what was
+ * already on. One drawn before comes back at once.
  */
-export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?: boolean) {
+export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?: boolean, tuck?: Tuck) {
   const { look, made, target } = useTryon.getState();
   if (target) return;
-  if (isDrawn(to, fit, { look, made }, open)) {
-    const known = to.length ? made[madeKey(to, fit, open)] : BARE;
+  if (isDrawn(to, fit, { look, made }, open, tuck)) {
+    const known = to.length ? made[madeKey(to, fit, open, tuck)] : BARE;
     if (known && known !== look) show(known);
     return;
   }
@@ -139,13 +146,14 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?:
         })),
         fit,
         locale,
+        ...(tuck ? { tuck } : {}),
       },
       installId,
       mine.signal,
     );
     if (run !== mine) return; // cancelled, or signed out
     useTryon.setState({ target: null, left: r.remaining });
-    const drawn: Look = { pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen, ...(r.fixing ? { fixing: true } : {}) };
+    const drawn: Look = { pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen, tuck, ...(r.fixing ? { fixing: true } : {}) };
     show(drawn);
     if (r.fixing) void awaitFix(drawn, r.fixing, installId);
   } catch (e) {

@@ -170,5 +170,38 @@
   "oversize_tee",
   "tank",
   "tshirt"
- ]
+ ],
+ "noTuck": [
+  "bodysuit",
+  "crop_tee",
+  "peplum_top",
+  "zip_training_top"
+ ],
+ "tuckIn": {
+  "tops": [
+   "blouse",
+   "camisole",
+   "denim_shirt",
+   "linen_shirt",
+   "ruffle_blouse",
+   "shirt"
+  ],
+  "bottoms": [
+   "chinos",
+   "denim_mini",
+   "denim_skirt",
+   "linen_pants",
+   "maxi_skirt",
+   "mini_skirt",
+   "pencil_skirt",
+   "pleated_skirt",
+   "pleated_trousers",
+   "ruffle_mini",
+   "ruffle_skirt",
+   "skirt",
+   "trousers",
+   "wide_trousers",
+   "wrap_skort"
+  ]
+ }
 }

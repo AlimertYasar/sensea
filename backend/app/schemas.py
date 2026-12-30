@@ -300,6 +300,18 @@ UNDER_SHIRT = {"tshirt", "oversize_tee", "crop_tee", "jersey", "tank", "longslee
                "camisole", "lace_cami", "bodysuit", "high_neck_tank"}
 
 
+# Tops that are never tucked in, and what is by default: twins of NO_TUCK, TUCK_TOPS and tuckDefault in the app, held to the
+# same file. The user's own choice always comes with the request; without one the prompt says nothing about the waist.
+NO_TUCK = {"crop_tee", "bodysuit", "peplum_top", "zip_training_top"}
+TUCK_TOPS = {"shirt", "denim_shirt", "linen_shirt", "blouse", "ruffle_blouse", "camisole"}
+TUCK_BOTTOMS = family({"trousers", "skirt"})
+Tuck = Literal["in", "out"]
+
+
+def tuck_default(top: str, bottom: str) -> str:
+    return "in" if top in TUCK_TOPS and bottom in TUCK_BOTTOMS else "out"
+
+
 def tryon_layer(slot: str, type_: str) -> str:
     """Where a piece sits on the model, so a sweater goes over a T-shirt instead of replacing it. Twin of `layerOf` in
     the app (src/lib/tryon.ts)."""
@@ -318,9 +330,21 @@ class TryOnPiece(BaseModel):
     image_b64: str = Field(min_length=100, max_length=700_000)  # the user's own photo, not the product shot
     cut: Optional[Cut] = None  # what the user says about the fit; a photo of folded clothes doesn't show it
     worn_open: bool = False  # a shirt hanging open over a T-shirt; buttoned otherwise
+    tuck: Optional[Tuck] = None  # set by TryOnRequest on the top seen at the waist, never by the app
 
     _cut = field_validator("cut", mode="before")(classmethod(lambda cls, v: _known_cut(v)))
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
+
+
+def waist_top(pieces: list[TryOnPiece]) -> int | None:
+    """The top (by index) that can be tucked in or left out: the one whose hem is seen at the waist. Twin of `waistTop` in the
+    app. None with a dress, without trousers or a skirt, under a sweater, or for a top that is never tucked in."""
+    at = {tryon_layer(p.slot, p.type): n for n, p in enumerate(pieces)}
+    if "bottom" not in at or {"mid", "one_piece"} & set(at):
+        return None
+    shirt = at.get("shirt")
+    top = shirt if shirt is not None and not pieces[shirt].worn_open else at.get("base")
+    return top if top is not None and pieces[top].type not in NO_TUCK else None
 
 
 class TryOnRequest(BaseModel):
@@ -328,6 +352,18 @@ class TryOnRequest(BaseModel):
     fit: Fit = "unisex"
     locale: Locale = "tr"
     early: bool = False  # the app can show a first drawing while it is being corrected (TryOnResponse.fixing)
+    tuck: Optional[Tuck] = None  # the top inside or outside the trousers; older apps don't send it
+
+    # an unknown choice, or one that doesn't apply to these pieces, is dropped without an error
+    _tuck = field_validator("tuck", mode="before")(classmethod(lambda cls, v: v if v in ("in", "out") else None))
+
+    @model_validator(mode="after")
+    def _tuck_on_its_piece(self):
+        top = waist_top(self.pieces)
+        for n, p in enumerate(self.pieces):
+            p.tuck = self.tuck if n == top else None
+        self.tuck = self.tuck if top is not None else None
+        return self
 
     @model_validator(mode="after")
     def _one_per_layer(self):
