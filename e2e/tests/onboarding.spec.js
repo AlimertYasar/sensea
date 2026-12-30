@@ -229,15 +229,17 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
     note();
   });
   const touch = await context.newCDPSession(page);
-  const swipe = async () => {
-    const at = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y: 400 }] });
+  const swipe = async (y) => {
+    const at = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y }] });
     await at('touchStart', 340);
     for (let x = 340; x >= 50; x -= 24) await at('touchMove', x);
     await at('touchEnd', null);
   };
-  await swipe();
+  await swipe(400);
   await expect(text(page, 'Dolabından kombin.')).toBeVisible();
-  await swipe();
+  // over the words too, not only over the pictures
+  const words = await text(page, 'Dolabından kombin.').boundingBox();
+  await swipe(words.y + words.height / 2);
   await expect(text(page, 'Giymeden gör.')).toBeVisible();
   const x = await page.evaluate(() => window.__x);
   expect(x.filter((v, i) => i && v < x[i - 1] - 1), 'the pages never jump back during a swipe').toEqual([]);
@@ -250,6 +252,37 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeVisible();
   await expect(btn(page, 'Devam')).toBeVisible();
   await context.close();
+});
+
+test('tanıtım bilgisayarda da resimleriyle gelir', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); // the app sits in a phone-sized frame here
+  await seed(page, fresh);
+  await open(page);
+  await expect(page.getByAltText(/^Krem gömlek/)).toBeInViewport({ ratio: 0.5 });
+  await btn(page, 'Sayfa 2').click();
+  await expect(text(page, '4 parça seçildi')).toBeInViewport({ ratio: 0.99 });
+  await btn(page, 'Sayfa 3').click();
+  await expect(page.getByAltText(/^Taba kaban.*kadın$/)).toBeInViewport({ ratio: 0.99 });
+  const feet = await page.getByAltText(/^Taba kaban.*kadın$/).boundingBox();
+  const title = await text(page, 'Giymeden gör.').boundingBox();
+  expect(feet.y + feet.height, 'the models end above the heading').toBeLessThanOrEqual(title.y);
+});
+
+test('tanıtımda sayfa değişince sönen ışık başa sarmaz', async ({ browser }) => {
+  const lightAfter = async (reducedMotion) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', reducedMotion });
+    const page = await context.newPage();
+    await seed(page, fresh);
+    await open(page);
+    await page.waitForTimeout(1500);
+    await btn(page, 'Sayfa 2').click();
+    await expect(text(page, 'Dolabından kombin.')).toBeVisible();
+    const drawn = await page.evaluate(() => document.querySelector('canvas').toDataURL());
+    await context.close();
+    return drawn;
+  };
+  const first = await lightAfter('reduce'); // the light's first frame, which never moves
+  expect(await lightAfter('no-preference')).not.toBe(first);
 });
 
 test('tanıtım geçilebilir ve İngilizceye çevrilebilir', async ({ page }) => {
