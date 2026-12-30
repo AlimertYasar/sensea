@@ -21,11 +21,11 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from . import blocks, consent, images, legal, outfit_text, tryon
-from . import admin, admin_auth, billing, guard, maintenance, names
-from .accounts import INVITE_REWARDS, Accounts, AuthError, Blocked, check_password, in_hashing, public_config, verify_apple, verify_google
+from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names
+from .accounts import Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
-from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
-                           render_limit, resolve_plan, store_cycle)
+from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, StorePlan, Usage, cycle, granted_cycle, rc_pack_purchases,
+                           render_limit, resolve_plan, started_cycle, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
@@ -275,6 +275,27 @@ async def _signed_in(request: Request, x_sensea_key: str | None, background: boo
     return u
 
 
+async def _start_month(u: dict, store: StorePlan | None = None) -> dict:
+    """An earned month that waited for a plan to end starts at the first sight of the account after that. While the store can't
+    be asked nothing starts: the subscription may well be running."""
+    waiting = [m for m in invites.months(u) if m.started is None]
+    if not waiting:
+        return u
+    store = store or await resolve_plan(u["id"])
+    if entitlements.RC_SECRET and not store.known:
+        return u
+    now = TIER_RANK[best_tier(store.tier, Accounts.server_tier(u))]
+    if await invites.start_month(accounts().q, u["id"], waiting, now):
+        return await accounts().user(u["id"]) or u
+    return u
+
+
+async def _public(u: dict) -> dict:
+    """The account as its owner's app sees it."""
+    ask = u.get("email") and not u.get("email_verified") and public_config()["reset"]
+    return {**Accounts.public(u), "verify_email": bool(ask) and await invites.needs_email(accounts().q, u)}
+
+
 def _need_ai() -> None:
     """Before anything is taken or counted: this feature can't work without sending data to an AI provider."""
     if not consent.allowed():
@@ -286,6 +307,13 @@ def _guest_ai(request: Request) -> None:
 
 
 WARDROBE_BATCH_PATHS = {"/v1/wardrobe/tag", "/v1/wardrobe/product", "/v1/wardrobe/cutout"}
+
+
+def cycle_of(store: StorePlan, given: ServerPlan) -> Cycle:
+    """The period this person's monthly rights count in, from the plan that applies."""
+    if best_tier(store.tier, given.tier) != given.tier or (given.since and given.tier == store.tier):
+        return store_cycle(store)  # what they pay for comes before an earned month
+    return started_cycle(given.since) if given.since else granted_cycle(given.until)
 
 
 async def _context(request: Request, x_sensea_key: str | None, x_install_id: str | None, x_dev_tier: str | None,
@@ -305,10 +333,11 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         batch = request.url.path in WARDROBE_BATCH_PATHS
         if not batch:
             _burst(user)
-        store, (given, until) = await resolve_plan(acct["id"], x_dev_tier), Accounts.server_plan(acct)
-        tier = best_tier(store.tier, given)
+        store = await resolve_plan(acct["id"], x_dev_tier)
+        given = Accounts.server_plan(await _start_month(acct, store))
+        tier = best_tier(store.tier, given.tier)
         await _note(acct, store, tier)
-        cycle.set(granted_cycle(until) if tier == given else store_cycle(store))
+        cycle.set(cycle_of(store, given))
         if batch:
             _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
         return user, tier, ip
@@ -349,12 +378,12 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     lim = LIMITS[tier]
     u = usage()
-    daily, renders, tags, products, credits, tryons = await asyncio.gather(  # asked together: one database request
+    daily, renders, tags, products, credits, tryons, extra = await asyncio.gather(  # asked together: one database request
         u.left(user, "recommend_day", lim["recommend_day"]),
         u.left(user, "render_week", lim["render_week"]) if tier == "free" else u.left(user, "render_month", render_limit(tier)),
         u.left(user, "tag_month", lim["tag_month"]), _month_left(user, tier),
-        u.credits(user), _tryons_left(user, tier))
-    return MeResponse(tier=tier, daily_left=daily if tier == "free" else None, renders_left=renders, tags_left=tags,
+        u.credits(user), _tryons_left(user, tier), _extra(user))
+    return MeResponse(tier=tier, daily_left=daily if tier == "free" else None, renders_left=renders + extra, extra_images=extra, tags_left=tags,
                       products_left=products, product_credits=credits, tryons_left=tryons)
 
 
@@ -385,7 +414,7 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
     if any(c in tr_lower(req.text) for c in CRISIS):
         rec.wellbeing_concern = True
     if user.startswith("u:"):
-        await _qualify(user[2:])  # an invited friend made their first outfit (one quick query)
+        await _outfit_made(user[2:])  # an invited friend's day with an outfit (one quick query)
     return rec
 
 
@@ -540,9 +569,14 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
 
     async def give_back() -> None:
         for who, what in taken:
-            await usage().give_back(who, what)
+            await (invites.refund_image(accounts().q, who[2:]) if what == EXTRA else usage().give_back(who, what))
 
-    if tier == "free":
+    # An image earned with an invite is used once the plan's own are gone: the network's and the day's free limits are not for it
+    extra = user.startswith("u:") and await usage().left(user, kind, limit) <= 0 and await _extra(user) > 0
+    if extra:
+        if not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
+            raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
+    elif tier == "free":
         if not user.startswith("u:"):  # free photos only for signed-in accounts
             raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
         if await usage().left(user, kind, limit) <= 0:
@@ -557,10 +591,10 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
         taken.append(("all", "free_render_day"))
     elif await usage().left(user, kind, limit) > 0 and not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
         raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
-    if not await usage().take(user, kind, limit):
+    if not (await invites.spend_image(accounts().q, user[2:]) if extra else await usage().take(user, kind, limit)):
         await give_back()
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
-    taken.append((user, kind))
+    taken.append((user, EXTRA if extra else kind))
     whole = req.pieces and req.piece_indexes is None
     await asyncio.gather(usage().log(user, "render", ip), _count("srv_render_full" if whole else "srv_render_part", tier))
     refs = req.refs if tier == "plus" else None
@@ -601,18 +635,25 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     if refused:
         await _count("srv_piece_redraw", tier, refused)
     return RenderResponse(image=image, provider=provider, pieces=pieces,
-                          remaining=await usage().left(user, kind, limit))
+                          remaining=await usage().left(user, kind, limit), extra=await _extra(user))
 
 
 async def _none() -> None:
     return None
 
 
-async def _qualify(user_id: str) -> None:
+EXTRA = "extra"  # in a list of what a request took: an image earned with an invite (invites.py)
+
+
+async def _extra(user: str) -> int:
+    return await invites.images_left(accounts().q, user[2:]) if user.startswith("u:") else 0
+
+
+async def _outfit_made(user_id: str) -> None:
     try:
-        await accounts().qualify(user_id)
+        await invites.outfit_made(accounts().q, user_id)
     except Exception as exc:  # never fail an outfit because of invite bookkeeping
-        log.warning("invite qualify failed: %s", type(exc).__name__)
+        log.warning("invite not counted: %s", type(exc).__name__)
 
 
 def _product_on() -> bool:
@@ -827,8 +868,9 @@ async def _tryons_left(user: str, tier: str) -> int:
     lim = LIMITS[tier]
     if not lim.get("tryon_month"):
         return 0
-    return min(await asyncio.gather(usage().left(user, "tryon_month", lim["tryon_month"]),
-                                    usage().left(user, "render_month", render_limit(tier))))
+    month, images_, extra = await asyncio.gather(usage().left(user, "tryon_month", lim["tryon_month"]),
+                                                 usage().left(user, "render_month", render_limit(tier)), _extra(user))
+    return min(month, images_) + extra
 
 
 @app.get("/v1/tryon/model/{fit}")
@@ -854,10 +896,14 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
 
     async def back(kinds):
         for k in kinds:
-            await u.give_back(user, k)
+            await (invites.refund_image(accounts().q, user[2:]) if k == EXTRA else u.give_back(user, k))
 
     for kind, code in (("tryon_day", "TRYON_DAILY_LIMIT"), ("tryon_month", "TRYON_LIMIT"), ("render_month", "RENDER_LIMIT")):
         if not await u.take(user, kind, render_limit(tier) if kind == "render_month" else lim[kind]):
+            if kind != "tryon_day" and user.startswith("u:") and await invites.spend_image(accounts().q, user[2:]):
+                await back(k for k in taken if k != "tryon_day")  # an earned image stands in for both of the month's
+                taken = ["tryon_day", EXTRA]
+                break
             await back(taken)  # nothing was tried
             raise HTTPException(status_code=429, detail=code)
         taken.append(kind)
@@ -939,7 +985,7 @@ async def tryon_fixed(req: TryOnFixedRequest, request: Request, x_sensea_key: st
 EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
-    "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
+    "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "invite_link", "report_view",
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report", "ai_allowed", "ai_refused", "ai_withdrawn", "data_export",
     "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
@@ -1130,7 +1176,7 @@ async def _closed(e: Blocked, request: Request) -> AuthError:
 async def _session_reply(u: dict, created: bool = False) -> dict:
     if u.get("blocked"):  # every way in (Google/Apple, a reset code), not only the password
         raise Blocked(u)
-    return {"token": await accounts().new_session(u["id"]), "user": Accounts.public(u), "created": created,
+    return {"token": await accounts().new_session(u["id"]), "user": await _public(u), "created": created,
             "password_removed": bool(u.get("password_removed"))}
 
 
@@ -1151,6 +1197,22 @@ async def _agreed(u: dict, body: Agreed) -> dict:
     return {**u, **(await accounts().user(u["id"]) or {})}
 
 
+async def _joined(u: dict, code: str | None, request: Request) -> None:
+    """The code typed at sign-up. One that isn't valid never stops the account from being opened."""
+    if (code or "").strip():
+        try:
+            await invites.attach(accounts().q, u, code, client_ip(request), _device(request))
+        except Exception as exc:
+            log.warning("invite not noted: %s", type(exc).__name__)
+
+
+async def _seen(uid: str, request: Request) -> None:
+    try:
+        await invites.seen(accounts().q, uid, _device(request))
+    except Exception as exc:
+        log.warning("invited friend not noted: %s", type(exc).__name__)
+
+
 @app.post("/v1/auth/register")
 async def register(body: RegisterIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     ip = _auth_guard(request, x_sensea_key)
@@ -1163,7 +1225,7 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
             await usage().give_back(f"ip:{ip}", "signup_day")
         raise
     u = await _agreed(u, body)
-    await accounts().attach_invite(u["id"], body.invite)
+    await _joined(u, body.invite, request)
     await usage().log(f"u:{u['id']}", "signup", ip, _device(request))
     return await _session_reply(u, created=True)
 
@@ -1178,6 +1240,7 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
     except Blocked as e:
         raise await _closed(e, request) from None
     await usage().log(f"u:{u['id']}", "login", client_ip(request), _device(request))
+    await _seen(u["id"], request)
     return await _session_reply(u)
 
 
@@ -1197,7 +1260,9 @@ async def _provider(provider: str, info: dict, body: ProviderIn, request: Reques
     await usage().log(f"u:{u['id']}", "signup" if created else "login", ip, _device(request))
     if created:
         u = await _agreed(u, body)
-        await accounts().attach_invite(u["id"], body.invite)
+        await _joined(u, body.invite, request)
+    else:
+        await _seen(u["id"], request)
     return await _session_reply(u, created)
 
 
@@ -1228,6 +1293,7 @@ async def reset(body: ResetIn, request: Request, x_sensea_key: str | None = Head
     if u.get("blocked"):
         raise await _closed(Blocked(u), request)
     await usage().log(f"u:{u['id']}", "login", client_ip(request), _device(request))
+    await _seen(u["id"], request)
     return await _session_reply(u)
 
 
@@ -1241,7 +1307,7 @@ async def logout(request: Request, x_sensea_key: str | None = Header(default=Non
 
 @app.get("/v1/account")
 async def account(request: Request, x_sensea_key: str | None = Header(default=None)):
-    return Accounts.public(await _signed_in(request, x_sensea_key, background=True))
+    return await _public(await _start_month(await _signed_in(request, x_sensea_key, background=True)))
 
 
 @app.post("/v1/account")
@@ -1249,7 +1315,7 @@ async def account_update(body: AccountPatch, request: Request, x_sensea_key: str
     u = await _signed_in(request, x_sensea_key)
     if body.name is not None:
         await _rename(u, body.name)
-    return Accounts.public(await accounts().user(u["id"]) or u)
+    return await _public(await accounts().user(u["id"]) or u)
 
 
 async def _rename(u: dict, name: str) -> None:
@@ -1258,6 +1324,25 @@ async def _rename(u: dict, name: str) -> None:
     if name and name != (u.get("name") or ""):
         await accounts().update_name(u["id"], name)
         await discover_api.store().refresh_name({**u, "name": name})
+
+
+class VerifyIn(BaseModel):
+    code: str | None = Field(default=None, max_length=12)  # none: send one
+    locale: str = Field(default="tr", max_length=5)
+
+
+@app.post("/v1/account/email")
+async def account_email(body: VerifyIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    """Confirms the account's address with a 6-digit code sent to it."""
+    u = await _signed_in(request, x_sensea_key)
+    if body.code is None:
+        if not await usage().take(f"u:{u['id']}", "verify_day", 5):
+            raise HTTPException(status_code=429, detail="RATE_LIMITED")
+        await accounts().start_verify(u, body.locale)
+    else:
+        await accounts().finish_verify(u, body.code)
+        await _seen(u["id"], request)
+    return {"account": await _public(await accounts().user(u["id"]) or u)}
 
 
 @app.post("/v1/account/password", status_code=204)
@@ -1385,7 +1470,7 @@ async def give_consent(request: Request, body: ConsentIn | None = None, x_sensea
         if body.ai and body.ai_version not in consent.AI_OK:
             raise HTTPException(status_code=409, detail="TEXTS_CHANGED")
         await accounts().set_ai(u["id"], body.ai, body.ai_version or consent.AI_VERSION, "app")
-    return {"account": Accounts.public(await accounts().user(u["id"]) or u)}
+    return {"account": await _public(await accounts().user(u["id"]) or u)}
 
 
 @app.get("/kvkk", response_class=HTMLResponse)
@@ -1488,12 +1573,43 @@ def _small_jpeg(uri: str) -> str | None:
 
 # ================================================================ invites
 @app.get("/v1/invite")
-async def invite(request: Request, x_sensea_key: str | None = Header(default=None)):
+async def invite(request: Request, x_sensea_key: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
-    code = await accounts().invite_code(u["id"])
-    stats = await accounts().invite_stats(u["id"])
-    return {"code": code, "link": f"{billing.WEB_URL}/?ref={code}", **stats,
-            "goals": [{"need": n, "tier": t, "days": d} for n, t, d in INVITE_REWARDS]}
+    device = _device(request)
+    if device:  # the inviter's own phone never counts as a friend's
+        await usage().log(f"u:{u['id']}", "invite", client_ip(request), device)
+    code, store = await asyncio.gather(accounts().invite_code(u["id"]), resolve_plan(u["id"], x_dev_tier))
+    u = await _start_month(u, store)
+    paying = store.tier != "free" or (u.get("stripe_tier") in TIER_RANK and int(u.get("stripe_until") or 1 << 40) > time.time())
+    return {"code": code, "link": f"{billing.WEB_URL}/?ref={code}", **await invites.view(accounts().q, u, paying)}
+
+
+class CodeIn(BaseModel):
+    code: str = Field(min_length=1, max_length=20)
+
+
+CODE_TRIES = 30  # per network and window: enough for typing mistakes, too few to look for codes
+
+
+@app.post("/v1/invite/check")
+async def invite_check(body: CodeIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    """Before there is an account: does this code work, and may images be promised with it?"""
+    _check_key(x_sensea_key)
+    _burst(f"code:{client_ip(request) or 'anon'}", CODE_TRIES)
+    return await invites.check(accounts().q, body.code)
+
+
+@app.post("/v1/invite/code")
+async def invite_code_later(body: CodeIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    """A code forgotten at sign-up, once and in the first days."""
+    u = await _signed_in(request, x_sensea_key)
+    _burst(f"code:{client_ip(request) or u['id']}", CODE_TRIES)
+    if time.time() - int(u.get("created") or 0) >= invites.CODE_DAYS * 86400:
+        raise HTTPException(status_code=409, detail="INVITE_LATE")
+    why = await invites.attach(accounts().q, u, body.code, client_ip(request), _device(request), late=True)
+    if why:
+        raise HTTPException(status_code=409, detail=f"INVITE_{why.upper()}")
+    return {"account": await _public(await accounts().user(u["id"]) or u)}
 
 
 # ================================================================ web subscriptions (Stripe)

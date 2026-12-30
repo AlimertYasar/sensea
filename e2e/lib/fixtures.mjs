@@ -43,7 +43,7 @@ export function sql(query, ...args) {
 export const newEmail = () => `e2e-${randomUUID().slice(0, 12)}@example.com`;
 
 /** Same values as the app's consent.ts. */
-export const TEXTS = '2026-12-31';
+export const TEXTS = '2027-01-01';
 export const AI = '2026-12-30';
 /** What the sign-up form sends; `ai: false` is an account that didn't allow AI (and was not asked yet). */
 export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: AI } : {}) });
@@ -75,6 +75,13 @@ export async function outfitFor(user, text = 'Bugün çok mutluyum', extra = {})
   const r = await api('/v1/recommend', { token: user.token, body: { text, style: 'casual', fit: 'unisex', locale: 'tr', occasion: 'everyday', ...extra } });
   if (r.status !== 200) throw new Error(`recommend: ${r.status} ${r.text}`);
   return r.json;
+}
+
+/** An invited friend with a confirmed address makes the outfit of their second day, so the invite counts. */
+export async function inviteCounts(friend) {
+  sql('UPDATE users SET email_verified = 1 WHERE id = ?', friend.id);
+  sql("UPDATE referrals SET days = 1, last_day = '2026-01-01' WHERE invitee = ? AND qualified = 0", friend.id);
+  await outfitFor(friend);
 }
 
 /** A journal entry with a real answer of the server's engine. */

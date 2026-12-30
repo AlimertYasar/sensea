@@ -60,7 +60,7 @@ export function AskFriends({
       else {
         try {
           await nav?.clipboard?.writeText(url);
-          setMsg(t.inviteCopied);
+          setMsg(t.copied);
         } catch {
           setMsg(url);
         }

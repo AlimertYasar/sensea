@@ -75,7 +75,7 @@ test('kullanıcı bulunur, plan verilip geri alınır, engellenip açılır', as
   await expect(card.locator('#plan')).toContainText('Ücretsiz');
   await card.locator('#tier').selectOption('plus');
   await card.getByRole('button', { name: 'Planı ver' }).click();
-  await expect(card.locator('#plan')).toContainText('Premium Plus · hediye ya da davet');
+  await expect(card.locator('#plan')).toContainText('Premium Plus · hediye');
   expect(await tier()).toBe('plus');
   await card.getByRole('button', { name: 'Hediye planı geri al' }).click();
   await expect(card.locator('#plan')).toContainText('Ücretsiz');

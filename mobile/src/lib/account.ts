@@ -5,7 +5,7 @@ import { resetDiscover } from './discoverStore';
 import { forgetDownload } from './exportData';
 import { track } from './monitoring';
 import { purchasesAvailable, purchasesLogIn, purchasesLogOut } from './purchases';
-import { clearSession, getToken, saveSession, updateAccount, useSession } from './session';
+import { clearSession, forgetInvite, getToken, saveSession, updateAccount, useSession } from './session';
 import { useStore } from './store';
 import { clearTryon } from './tryonStore';
 import { clearPictures } from './media';
@@ -23,7 +23,7 @@ export async function refreshAccount() {
   applyTier();
 }
 
-/** The cached plan may come from a gift or an invite reward that has ended: start from what the store says, not from it. */
+/** The cached plan may come from a gift or an earned month that has ended: start from what the store says, not from it. */
 function applyTier() {
   const { tier, storeTier, setTier } = useStore.getState();
   setTier(purchasesAvailable ? (storeTier ?? tier) : DEV_TIER || 'free');
@@ -40,6 +40,7 @@ export async function signedIn(reply: AuthReply, name?: string) {
   // the welcome steps asked for a name; keep it if the account doesn't have one
   const p = useStore.getState().profile;
   if (!p.name && (reply.user.name || name)) useStore.getState().setProfile({ name: reply.user.name || name || '' });
+  if (reply.created) void forgetInvite();
   track(reply.created ? 'signup' : 'login');
   const s = useStore.getState();
   if (reply.created && s.entries.some((e) => e.trial)) track('trial_signup'); // the guest outfit led to an account

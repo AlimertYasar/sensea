@@ -72,6 +72,16 @@ services:
         generateValue: true
       - key: SENSEA_DEVICE_TRACE # "1" = the phone apps send a device ID at sign-up/sign-in and its hash is kept; anything else = off
         sync: false
+      - key: SENSEA_INVITE_IMAGES   # optional: extra images each side gets for an invite (default 2)
+        sync: false
+      - key: SENSEA_INVITE_IMAGE_LIMIT   # optional: how many invites of a person bring images (default 10)
+        sync: false
+      - key: SENSEA_INVITE_DAYS   # optional: length of an earned month in days (default 30)
+        sync: false
+      - key: SENSEA_INVITE_PREMIUM_AT   # optional: invites for the Premium month (default 3)
+        sync: false
+      - key: SENSEA_INVITE_PLUS_AT   # optional: invites for the Plus month (default 10)
+        sync: false
       - key: REVENUECAT_SECRET_KEY
         sync: false
       # Accounts. Google: the OAuth client IDs (web, iOS, Android), comma-separated.
@@ -126,6 +136,10 @@ services:
           type: web
           envVarKey: SENSEA_CONTACT_EMAIL
       - key: EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID # Google sign-in on the website (public id, not a secret)
+        sync: false
+      - key: EXPO_PUBLIC_APP_STORE_URL   # optional: store page, shows its button on the invite link's page
+        sync: false
+      - key: EXPO_PUBLIC_PLAY_STORE_URL   # optional: store page, shows its button on the invite link's page
         sync: false
       - key: EXPO_PUBLIC_APPLE_SERVICE_ID     # only to override the Services ID in providers.web.ts
         sync: false

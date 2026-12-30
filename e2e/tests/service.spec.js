@@ -77,3 +77,21 @@ test('Keşfet panelden kapanır: girişler ve uç noktalar kapanır, açılınca
   await expect(btn(page, 'Keşfet’i aç')).toBeVisible();
   await panel.close();
 });
+
+test('panel: ödüller duraklatılır ve açılır; duraklatılınca uygulamada vaat görünmez', async ({ page }) => {
+  const user = await register();
+  await enterPanel(page);
+  page.on('dialog', (d) => d.accept());
+  await expect(page.locator('body')).toContainText('Davetler');
+  await page.getByRole('tab', { name: 'Ayarlar' }).click();
+  await page.getByRole('button', { name: 'Yeni davet ödüllerini duraklat' }).click();
+  await expect(page.locator('#isw')).toContainText('duraklatıldı');
+  try {
+    const paused = (await api('/v1/invite', { token: user.token })).json;
+    expect(paused.offer).toBe(false);
+  } finally {
+    await page.getByRole('button', { name: 'Davet ödüllerini aç' }).click();
+  }
+  await expect(page.locator('#isw')).toContainText('açık');
+  expect((await api('/v1/invite', { token: user.token })).json.offer).toBe(true);
+});

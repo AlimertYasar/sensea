@@ -19,6 +19,7 @@ import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { plain } from '@/lib/invite';
 import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { reportError, track } from '@/lib/monitoring';
@@ -135,7 +136,7 @@ export default function Result() {
     ]);
   };
   const renderUri = entry.renders?.[idx];
-  const renderMsg = !renderNote ? null : 'left' in renderNote ? fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: renderNote.left })
+  const renderMsg = !renderNote ? null : 'left' in renderNote ? (!renderNote.left && renderNote.extra ? plain(t.renderExtra, { n: renderNote.extra }) : fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: renderNote.left }))
     : 'changed' in renderNote ? t.renderChanged
     : { paused: t.errFreePaused, quota: t.errQuota, render_daily: t.errRenderDaily, network: t.errNetwork, rate: t.errRate, premium: null }[renderNote.error as string] ?? t.errRender;
   const text = splitLeak(outfit.why ?? '', outfit.tip);
@@ -182,7 +183,7 @@ export default function Result() {
     if (code === 'premium') router.push('/paywall');
     else if (code === 'quota' && tier === 'free') {
       const lastWeek = useStore.getState().profile.trialOfferWeek;
-      router.push(shouldOfferTrial({ tier, code, lastWeek }) ? '/paywall?offer=trial' : '/paywall');
+      router.push(shouldOfferTrial({ tier, code, lastWeek }) ? '/paywall?offer=trial&images=out' : '/paywall?images=out');
     }
   };
 

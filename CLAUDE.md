@@ -48,6 +48,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `storage.py` | Paylaşılan görsellerin deposu: gizli Cloudflare R2 (S3 imzası burada, SDK yok); yerelde `<db>.media` klasörü |
 | `names.py` | Başkalarına görünen adlar: küfür, bağlantı, telefon ve resmî görünen ad denetimi |
 | `blocks.py` | Engellenen hesap: engel izi (anahtarlı özetler), cihaz kimliğinin özeti, süren istekleri durdurma |
+| `invites.py` | Davetler: davetin ne zaman sayıldığı, ek görseller, bekleyen Premium/Plus ayları, davet izleri |
 | `retention.py` | Kötüye kullanıma karşı tutulan kayıtların süreleri, tek yerde (kod ve hukuki metinler buradan okur) |
 | `consent.py` | Metin sürümleri ve yapay zeka kapısı: izin yoksa Anthropic'e ve fal.ai'ye hiçbir şey gitmez |
 | `legal.py` | Herkese açık hukuki sayfalar (TR/EN); metinlerin ortak cümleleri tek yerde (`SAID`) |
@@ -206,12 +207,12 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Hesap engelleme (`blocks.py`, `Accounts.set_blocked`; sahibinin kuralları, 30 Aralık 2026):**
   - Engellemek hiçbir şeyi silmez, okuyan her yer `users.blocked`'a bakar; engel kalkınca paylaşımlar, sayılar, davet kodu ve oylama sayfaları eski hâline döner. Başkasına görünen ya da sayılan yeni bir şey eklersen aynı kontrolü ekle (Keşfet'te `discover.COUNTS`).
   - Hemen durur: oturumlar kapanır, süren istek yeni hak harcamaz (`Usage.take`), sonucu ve saklanan cevaplar verilmez (`KeepResults`, `blocks.asks`; harcanmış hak iade edilmez). Hesabı okuyan yeni bir giriş noktası `blocks.asks` çağırmalı.
-  - Davet kodu geçmez; arkadaşların ilk kombini sayılır ama ödül engel kalkınca, bir kez verilir (`Accounts.reward`, tek sorguda).
+  - Davet kodu geçmez. Engelli davet edenin ödülü engel kalkınca, bir kez verilir; arkadaşı kendi 2 görselini yine alır. Engelli arkadaşın daveti sayılmaz (aşağıda Davetler).
   - Yalnızca onun bildirimiyle gizlenen paylaşım gizli kalır, kuyrukta "Engellenen hesabın bildirimi olmadan sınırın altında" yazar ve 24 saati yeniden başlar. Başkalarının kaydettiği kopyalara dokunulmaz.
   - Engel izi (`block_traces`): e-posta (Gmail'de nokta ve +etiket sayılmaz), Google/Apple kimliği ve cihaz kimliğinin HMAC özeti. Engelleme gününden 1 yıl sonra kendiliğinden silinir; hesap silinse de kalır ama hesabı göstermez. Eşleşen kişi yeni hesap açamaz (403 `SIGNUP_REFUSED`), hesapsız deneyemez (403 `TRIAL_REFUSED`). Var olan hesaplar çalışmaya devam eder. Yalnızca aynı ağda olduğu için **kimse** engellenmez.
-  - Cihaz kimliği (`mobile/src/lib/deviceId.ts`): iPhone'da Anahtar Zinciri'nde rastgele, Android'de ANDROID_ID, web'de yok. `X-Device-Id` ile yalnızca kayıt, giriş, şifre sıfırlama ve hesapsız denemede gider; ham hâli saklanmaz, reklam ya da takip için kullanılmaz. `installId` ile ilgisi yok. Yeni bir istekte gönderme; önce metinlere yaz.
+  - Cihaz kimliği (`mobile/src/lib/deviceId.ts`): iPhone'da Anahtar Zinciri'nde rastgele, Android'de ANDROID_ID, web'de yok. `X-Device-Id` ile yalnızca kayıt, giriş, şifre sıfırlama, hesapsız deneme ve davet ekranında (açılınca ve sonradan kod eklerken) gider; ham hâli saklanmaz, reklam ya da takip için kullanılmaz. `installId` ile ilgisi yok. Yeni bir istekte gönderme; önce metinlere yaz.
   - Tek ayar: `SENSEA_DEVICE_TRACE=1` değilse uygulama göndermez, metinlerde yazmaz, eldeki cihaz özetleri açılışta silinir. `SENSEA_TRACE_KEY` yoksa iz hiç tutulmaz (panel uyarır). Anahtar değişirse eski izler eşleşmez.
-  - Süreler `retention.py`'de: güvenlik kaydı 30 gün, engel izi 365 gün. Değiştirince `PrivacyContent.tsx` ve `listing.md`'yi de düzelt; `test_legal_texts.py` söyler. Süresi dolanları saatte bir `admin_api.clock` siler.
+  - Süreler `retention.py`'de: güvenlik kaydı 30 gün, engel izi 365 gün, davet izi 90 gün. Değiştirince `PrivacyContent.tsx` ve `listing.md`'yi de düzelt; `test_legal_texts.py` söyler. Süresi dolanları saatte bir `admin_api.clock` siler.
   - Panel: sebep (hesapta durur, işlem kaydına yazılmaz), bağlantılı hesaplar (aynı cihaz / "şüpheli" aynı ağ) ve seçerek toplu engelleme, cihaz engelini tek başına kaldırma, "Hesabı sil" (SİL yazılır), silinmiş hesabın izini e-postayla bulup kaldırma. Otomatik engelleme yok; ekleme.
   - Girişte yalnızca şifresini ya da kimliğini kanıtlayana "Hesabın kapatıldı" denir, mağaza aboneliği sürüyorsa iptal etmesi de söylenir (`subscription`). Yerel web derlemesinde `EXPO_PUBLIC_FAKE_DEVICE=1` telefonu taklit eder, canlıda kullanma. Testler `backend/tests/test_block.py`, `e2e/tests/block.spec.js`.
 - **Oturumlar ve engel:** Şifre değişince o cihaz dışındaki bütün oturumlar kapanır. Engelli hesap her giriş yolunda (şifre, Google, Apple, kod) 403 `ACCOUNT_BLOCKED` alır ve uygulama nedenini söyler; admin panelinde işlemi olmasa da listede kalır ki engeli kaldırılabilsin. Açılamayan hesap (adres kullanımda, kısa şifre) ağın günlük hesap hakkını yemez.
@@ -374,7 +375,19 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Sonuç `clean_cutout` ile doğrulanır: alfa kanalı ve piksellerin en az %5'i şeffaf, boş ya da tamamen siyah değil; şeffaf kenarlar kırpılır (%4 boşluk). Olmazsa sıradaki model.
   - Her başarısızlık loglanır (model, HTTP durumu, yanıtın ilk 300 karakteri; data URI'ler silinir, görüntü verisi asla loglanmaz).
   - `TagResponse.cutout_failed`: istendi ama temiz kesim çıkmadı (FAL_KEY yoksa false). Uygulamada (`wardrobe/add.tsx`) "Arka plan kaldırılamadı · Tekrar dene"; eski parçada cutout yoksa "Arka planı kaldır". İkisi de `POST /v1/wardrobe/cutout` (Plus, ayda 200, etiketleme kotasını düşürmez). Testler `backend/tests/test_cutout.py`.
-- **Davetler:** Davet edilen kişi ilk kombinini yapınca davet sayılır. 3 davet → 1 ay Premium, 20 davet → 1 ay Plus (`INVITE_REWARDS`; daha önce süresiz kazanan korur).
+- **Davetler (`invites.py`; uygulama `settings/invite.tsx`, `src/lib/invite.ts`, `components/InviteCode.tsx`, `InviteOffer.tsx`, `InviteLink.tsx`, `VerifyEmail.tsx`; sahibinin kuralları, 30 Aralık 2026):**
+  - Ödül: ilk 10 geçerli davetin her birinde iki tarafa 2'şer ek görsel, 3 davette 1 ay Premium, 10 davette 1 ay Plus. Miktarlar ortam değişkeninden (`SENSEA_INVITE_*`); hukuki metinler ve uygulama aynı değerleri gösterir. 11. davetten sonra görsel yok ve arkadaşa da vaat edilmez (`_brings_images`). Eski ödüller (`users.ref_rewards`) korunur.
+  - Geçerli davet: arkadaş Türkiye saatiyle iki farklı günde kombin yaptı (hesapsız deneme sayılmaz) ve tek kişi olduğu belli: Google/Apple, doğrulanmış e-posta ya da cihaz kimliği. `SENSEA_DEVICE_TRACE` kapalıyken cihaz hiç sayılmaz. Aynı kişi (e-posta, kimlik, cihaz özeti) bir kez sayılır, davet edenin kendisi sayılmaz, karşılıklı davet olmaz. Davet eden ve ağ başına günde 1 davet sayılır, kalanı ertesi günlerde sunucunun saatinde (`tick`).
+  - Aynı ödül iki kez verilemez: her ödül `invite_rewards`'ta sabit kimlikli bir satırdır, bakiye satırlardan hesaplanır. Sayaç tutan yeni bir alan ekleme. `given` boşsa ödül tutuluyor (duraklatma, engel), ayda `started` boşsa sırasını bekliyor.
+  - Ek görsel süresizdir, plan hakkı bitince kullanılır, çizilemezse geri verilir; model üzerinde denemede de geçer. Ücretsiz görsellerin günlük bütçesine ve ağ sınırına takılmaz, günde 40 denemeye sayılır. Yanıtta `remaining` planın kendi hakkı, `extra` ek görseldir.
+  - Aylar: Premium ödeyen Plus ayını hemen alır, bitince Premium'una döner. Aboneliği (mağazanın 7 günlük denemesi dahil) ya da süresiz hediye planı olanın aynı veya düşük ayı bekler, bitince başlar. Önce Plus başlar; yarıda kalan Premium ayı sonra sürer ve görselleri yeniden dolmaz (hak dönemi ayın başlangıcına bağlıdır, `started_cycle`). Mağaza sorulamıyorsa ay başlatılmaz.
+  - Kod: kayıtta açık alan ve "Yapıştır" (pano kendiliğinden okunmaz), 7 gün içinde bir kez sonradan eklenebilir. Geçersiz kod kaydı engellemez; silinmiş, engelli ve olmayan kod aynı cevabı alır. `/?ref=KOD` sayfasındaki mağaza düğmeleri `EXPO_PUBLIC_APP_STORE_URL` / `EXPO_PUBLIC_PLAY_STORE_URL` boşken görünmez.
+  - Davet eden hesabını silerse kodu `retired_codes`'ta durur ve bir daha kimseye verilmez; bekleyen arkadaşların kaydı kimseyi göstermeyen `gone:` kimliğiyle kalır ki kendi görsellerini alabilsinler.
+  - E-posta doğrulama yalnızca hediyesi buna bağlı olan arkadaşa, Profil'de bir satır olarak çıkar (`POST /v1/account/email`, 6 haneli kod). Kayıtta sorulmaz.
+  - Ekranda arkadaşın adı, e-postası ya da duygusu asla görünmez; nedeni başka birini ele verecekse genel bir cümle yazar. Davet yalnızca Profil'de ve haftalık görsel bitince açılan ödeme ekranında (`?images=out`) bir satırdır; bildirim ve açılır pencere ekleme.
+  - Panel: Özet'te "Davetler" kartı, Ayarlar'da "Yeni davet ödüllerini duraklat": davetler sayılır, yeni vaat görünmez, tutulan ödüller açılınca verilir.
+  - Uç noktalar `GET /v1/invite`, `POST /v1/invite/check`, `POST /v1/invite/code`. Kopyala/Yapıştır `expo-clipboard` ister (yeni yerel derleme). Yeni bir davet tablosu eklersen `leave`, `for_export` ve `expire`'a da ekle.
+  - Testler `backend/tests/test_invites.py`, `mobile/tests/invite.test.mjs`, `e2e/tests/invites.spec.js`; panel anahtarı `service.spec.js`'te, çünkü herkesi etkiler.
 - **Gerçekçi görsel akışı:**
   1. Önerilen parçalar `LOOKS` tarifiyle, gardırop parçaları Claude'un İngilizce açıklamasıyla anlatılır.
   2. Model fotoğrafı stüdyo fonunda çekilir; kol boyu yanlışsa bir kez yeniden çekilir (`check_sleeves`).
@@ -526,11 +539,12 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
   - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_FREE_RENDERS_WEEK` (varsayılan 1), `SENSEA_TRIAL_RENDERS` (10), `SENSEA_RENDER_ATTEMPTS_PER_DAY` (40), `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_MONTH` (varsayılan: aylık hakkın 2 katı), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_SYNC_RATE_LIMIT` (isteğe bağlı, varsayılan 300), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30), `SENSEA_EXPORTS_PER_DAY` (3), `SENSEA_SHARES_PER_DAY` (10), `SENSEA_SHARE_TRIES_PER_DAY` (30), `SENSEA_DISCOVER_RATE_LIMIT` (300), `SENSEA_D1_BURST` (300), `SENSEA_D1_RATE` (2,8), `SENSEA_MAX_BODY_MB` (16); model `SENSEA_TRYON_MODELS` (isteğe bağlı)
+  - Davetler (hepsi isteğe bağlı): `SENSEA_INVITE_IMAGES` (2), `SENSEA_INVITE_IMAGE_LIMIT` (10), `SENSEA_INVITE_DAYS` (30), `SENSEA_INVITE_PREMIUM_AT` (3), `SENSEA_INVITE_PLUS_AT` (10)
   - Engelleme: `SENSEA_TRACE_KEY` (gizli, bir kez üretilir, değiştirilmez), `SENSEA_DEVICE_TRACE` (`1` = cihaz izi açık; varsayılan kapalı)
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
-- **sensea-web:** `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (derleme sırasında okunur; değişince yeniden deploy gerekir)
+- **sensea-web:** `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, mağaza bağlantıları `EXPO_PUBLIC_APP_STORE_URL` ve `EXPO_PUBLIC_PLAY_STORE_URL` (uygulama mağazaya çıkınca) (derleme sırasında okunur; değişince yeniden deploy gerekir)
 
 ## Maliyet referansı (yaklaşık)
 
@@ -547,7 +561,7 @@ Fiyatlar ve kur değişir; kullanıcıya rakam vermeden önce güncel değerleri
 
 ## Bekleyen işler
 
-- **E-posta doğrulaması:** Alan adı ve e-posta tamamlandı (30 Aralık 2026: `sensea.style`, Resend, Cloudflare Email Routing). E-postayla açılan hesapta adres doğrulaması artık eklenebilir.
+- **E-posta doğrulaması:** Şimdilik yalnızca hediyesi buna bağlı olan davetli arkadaş için var (Davetler). Bütün yeni hesaplara istenirse aynı uç nokta kullanılabilir.
 - **Mağaza sürümü:** Play Console kapalı testi (12 test kullanıcısı, 14 gün), RevenueCat ürünleri (abonelikler + tüketilebilir `sensea_products_30`, `sensea_products_100`), Android OAuth istemcisi (SHA-1), ilk Android derlemesi, App Store (ilk TestFlight yüklemesi 23 Aralık 2026'da yapıldı; App Store Connect'teki sürüm 1.0, uygulamanınki `app.json`'da 2.2.0: yayından önce eşitle).
 - **Ürün fikirleri:**
   - Takvim/etkinlik günlerine göre hava durumunu da hesaba katan kombin (ruh hali isteğe bağlı).

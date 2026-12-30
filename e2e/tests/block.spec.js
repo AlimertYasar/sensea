@@ -12,7 +12,7 @@ const asPhone = (page, id) => page.addInitScript((v) => localStorage.setItem('se
 /** An account whose owner used the app on that phone. */
 const onPhone = async (id, ip) => {
   const email = newEmail();
-  const r = await api('/v1/auth/register', { ip, headers: { 'X-Device-Id': id }, body: { email, password: PASSWORD, name: '', terms: true, notice: true, version: '2026-12-31' } });
+  const r = await api('/v1/auth/register', { ip, headers: { 'X-Device-Id': id }, body: { email, password: PASSWORD, name: '', terms: true, notice: true, version: '2027-01-01' } });
   expect(r.status, r.text).toBe(200);
   return { email, token: r.json.token, id: r.json.user.id };
 };
@@ -134,7 +134,7 @@ test('panelden hesap ancak SİL yazınca silinir, kalan iz itirazda kaldırılı
   await yes.click();
   await expect(card).toContainText('Hesap silindi');
   expect(sql('SELECT id FROM users WHERE id = ?', u.id)).toEqual([]);
-  expect((await api('/v1/auth/register', { body: { email: u.email, password: PASSWORD, name: '', terms: true, notice: true, version: '2026-12-31' } })).detail).toBe('SIGNUP_REFUSED');
+  expect((await api('/v1/auth/register', { body: { email: u.email, password: PASSWORD, name: '', terms: true, notice: true, version: '2027-01-01' } })).detail).toBe('SIGNUP_REFUSED');
   await page.getByRole('tab', { name: 'Güvenlik' }).click();
   await expect(page.locator('#audit')).toContainText('Hesap silindi');
   await page.locator('#trMail').fill(u.email);

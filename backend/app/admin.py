@@ -9,7 +9,7 @@ import asyncio
 import time
 from datetime import datetime, timezone
 
-from . import admin_ops
+from . import admin_ops, entitlements, invites
 
 
 def _mask(email: str | None) -> str:
@@ -33,9 +33,10 @@ async def stats(q) -> dict:
         q("SELECT date(created, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created >= ? GROUP BY day", (start,)),
         q("SELECT SUM(seen_day >= ?) AS wau, SUM(seen_day >= ?) AS mau, SUM(seen_day >= ? AND seen_day > date(created, 'unixepoch')) AS back "
           "FROM users", (line[-7], line[0], line[0])),
-        q("SELECT COUNT(*) AS n, SUM(qualified) AS qn FROM referrals", ()),
+        invites.panel(q, admin_ops.COST["srv_render_full"][1] * admin_ops.USD_TRY / admin_ops.BASE_RATE,
+                      {t: entitlements.LIMITS[t]["render_month"] for t in invites.GOALS}),
         q("SELECT r.inviter AS id, u.email AS email, COUNT(*) AS n, SUM(r.qualified) AS qn FROM referrals r "
-          "LEFT JOIN users u ON u.id = r.inviter GROUP BY r.inviter ORDER BY qn DESC, n DESC LIMIT 5", ()),
+          "JOIN users u ON u.id = r.inviter GROUP BY r.inviter ORDER BY qn DESC, n DESC LIMIT 5", ()),
         q("SELECT day, name, SUM(n) AS n FROM events WHERE day >= ? GROUP BY day, name", (line[0],)),
         admin_ops.plans(q), admin_ops.people(q))
     signups = {d: 0 for d in line} | {r["day"]: int(r["n"]) for r in new if r["day"] in line}
@@ -66,8 +67,7 @@ async def stats(q) -> dict:
         **people,
         **more,
         "costs": admin_ops.costs(events),
-        "invites": {"total": int(ref[0]["n"] or 0), "qualified": int(ref[0]["qn"] or 0),
-                    "top": [{"who": _mask(r["email"]), "invited": int(r["n"]), "qualified": int(r["qn"] or 0)} for r in top]},
+        "invites": {**ref, "top": [{"who": _mask(r["email"]), "invited": int(r["n"]), "qualified": int(r["qn"] or 0)} for r in top]},
         "events_7d": [{"name": k, "n": n} for k, n in sorted(week.items(), key=lambda x: -x[1])],
         "products_30d": {k: prod.get(f"product_{k}", 0) for k in ("cheap", "fallback", "failed")},
     }

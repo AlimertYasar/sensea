@@ -76,12 +76,6 @@ def account(uid):
     return db("SELECT * FROM users WHERE id=?", uid)[0]
 
 
-def tried(uid, n, code):
-    """n invited friends who made their first outfit, as the server counts them."""
-    for _ in range(n):
-        asyncio.run(main.accounts().qualify(invited(code)[0]))
-
-
 # ---------------------------------------------------------------- A1. at once: sessions, running requests, kept answers
 def test_every_session_ends():
     u = someone()
@@ -148,7 +142,7 @@ def test_a_kept_answer_is_not_given_to_a_blocked_account():
     assert client.post("/v1/recommend", headers=h, json=body).status_code == 401
 
 
-# ---------------------------------------------------------------- A1. invites
+# ---------------------------------------------------------------- A1. invites (the rewards: test_invites.py)
 def test_the_code_stops_working_and_works_again():
     u = someone()
     code = client.get("/v1/invite", headers=u["h"]).json()["code"]
@@ -158,54 +152,6 @@ def test_the_code_stops_working_and_works_again():
     unblock(u)
     friend, _ = invited(code)
     assert db("SELECT inviter FROM referrals WHERE invitee=?", friend)[0]["inviter"] == u["id"]
-
-
-def test_a_pending_reward_waits_for_the_block_to_end_and_comes_once():
-    u = someone()
-    code = client.get("/v1/invite", headers=u["h"]).json()["code"]
-    friends = [invited(code) for _ in range(3)]
-    for _, token in friends[:2]:
-        _outfit(token)
-    block(u)
-    _outfit(friends[2][1])  # the third friend arrives while the inviter is blocked
-    assert account(u["id"])["granted_tier"] is None and not account(u["id"])["ref_rewards"]
-    unblock(u)
-    got = account(u["id"])
-    assert got["granted_tier"] == "premium" and got["ref_rewards"] == "3"
-    assert 29 * 86400 < got["granted_until"] - time.time() <= 30 * 86400
-    block(u)
-    unblock(u)
-    assert account(u["id"])["granted_until"] == got["granted_until"]
-
-
-def test_friends_arriving_at_the_same_moment_give_one_reward():
-    u = someone()
-    code = client.get("/v1/invite", headers=u["h"]).json()["code"]
-    friends = [invited(code)[0] for _ in range(6)]
-
-    async def go():
-        await asyncio.gather(*(main.accounts().qualify(f) for f in friends))
-    asyncio.run(go())
-    got = account(u["id"])
-    assert got["ref_rewards"] == "3" and got["granted_until"] - time.time() <= 30 * 86400
-
-
-def test_a_block_that_crosses_a_reward_lets_nothing_through(monkeypatch):
-    """The inviter is read as open, then blocked, then the reward is written."""
-    u = someone()
-    code = client.get("/v1/invite", headers=u["h"]).json()["code"]
-    tried(u["id"], 2, code)
-    last, _ = invited(code)
-    a = main.accounts()
-    real = a.invite_stats
-
-    async def stats(uid):
-        out = await real(uid)
-        await a.q("UPDATE users SET blocked=1 WHERE id=?", (uid,))
-        return out
-    monkeypatch.setattr(a, "invite_stats", stats)
-    asyncio.run(a.qualify(last))
-    assert account(u["id"])["granted_tier"] is None and not account(u["id"])["ref_rewards"]
 
 
 def test_a_deleted_inviter_is_nobodys_problem():

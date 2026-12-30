@@ -48,10 +48,12 @@ class FakeD1:
 
     def __call__(self, request):
         body = json.loads(request.content)
-        self.requests.append(body["sql"])
+        sent = body.get("batch") or [body]
+        self.requests.append(";\n".join(s["sql"] for s in sent))
         out = []
-        for stmt in body["sql"].split(";\n"):
-            out.append({"results": [dict(r) for r in self.db.execute(stmt, body["params"]).fetchall()]})
+        for s in sent:
+            for stmt in s["sql"].split(";\n"):
+                out.append({"results": [dict(r) for r in self.db.execute(stmt, s.get("params") or []).fetchall()]})
         return httpx.Response(200, json={"success": True, "result": out})
 
 

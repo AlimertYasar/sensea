@@ -7,7 +7,7 @@ export type EventName =
   | 'app_open' | 'onboarding_done' | 'recommend' | 'result_view' | 'outfit_like' | 'outfit_dislike' | 'outfit_worn'
   | 'outfit_saved' | 'share_card' | 'render' | 'paywall_view' | 'purchase_start' | 'purchase_done' | 'wardrobe_add'
   | 'prefs_changed' | 'error' | 'swap' | 'reminder_on' | 'weekly_view' | 'anchor_outfit'
-  | 'signup' | 'login' | 'account_deleted' | 'invite_share'
+  | 'signup' | 'login' | 'account_deleted' | 'invite_share' | 'invite_link'
   | 'entries_deleted'
   | 'content_report'
   | 'ai_allowed' | 'ai_refused' | 'ai_withdrawn' | 'data_export'

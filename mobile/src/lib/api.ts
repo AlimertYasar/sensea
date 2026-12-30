@@ -49,6 +49,8 @@ export type ApiErrorCode =
   // sharing to Discover
   | 'DISCOVER_CLOSED' | 'NAME_NOT_ALLOWED' | 'NAME_HIDDEN' | 'SHARE_OWN_PHOTO' | 'NAME_MISSING' | 'SHARE_REJECTED_IMAGE' | 'SHARE_REJECTED_TEXT' | 'IMAGE_INVALID' | 'SHARE_BANNED'
   | 'SHARE_REMOVED' | 'SHARING_OFF' | 'SHARE_LIMIT' | 'SHARE_FAILED'
+  // invite codes
+  | 'INVITE_LATE' | 'INVITE_GONE' | 'INVITE_OWN' | 'INVITE_USED'
   | 'gone'; // an expired "ask friends" page, a removed share
 
 export class ApiError extends Error {
@@ -62,6 +64,7 @@ const AUTH_CODES = new Set([
   'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
   'ACCOUNT_BLOCKED', 'SIGNUP_REFUSED', 'TRIAL_REFUSED', 'CONSENT_REQUIRED', 'TEXTS_CHANGED', 'NOT_YOUR_ACCOUNT',
+  'INVITE_LATE', 'INVITE_GONE', 'INVITE_OWN', 'INVITE_USED',
 ]);
 
 const SHARE_CODES = new Set([
@@ -244,7 +247,7 @@ export interface RenderInput {
 }
 
 export const renderOutfit = (input: RenderInput, installId: string) =>
-  callKept<{ image: string; provider: string; remaining: number; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
+  callKept<{ image: string; provider: string; remaining: number; extra?: number; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
 
 export interface TagResult {
   slot: Slot;
@@ -452,8 +455,44 @@ export interface InviteInfo {
   invited: number;
   qualified: number;
   goals: { need: number; tier: 'premium' | 'plus'; days: number | null }[];
+  /** extra images each side gets, and for how many of the first invites */
+  images: number;
+  image_invites: number;
+  next: { tier: 'premium' | 'plus'; need: number } | null;
+  /** new rewards are paused; invites still count */
+  paused: boolean;
+  /** images may be promised for the next friend */
+  offer: boolean;
+  extra: number;
+  /** earned months that start when the plan of today ends */
+  waiting: { tier: 'premium' | 'plus'; for: 'subscription' | 'plan' }[];
+  /** newest first; nothing says who they are */
+  friends: InvitedFriend[];
+  /** days left to add a code that was forgotten at sign-up; 0 = no more */
+  code_days: number;
 }
-export const getInvite = () => call<InviteInfo>('/v1/invite', '');
+export interface InvitedFriend {
+  n: number;
+  at: number | null;
+  counted: boolean;
+  why: 'none' | 'one' | 'email' | 'network' | 'no' | null;
+  images: number;
+}
+/** `screen`: the invite screen itself, the only place here that sends the phone's code (one's own phone never counts as a friend's). */
+export const getInvite = async (screen = false) =>
+  call<InviteInfo>('/v1/invite', '', undefined, undefined, undefined, undefined, screen ? await fromDevice() : undefined);
+/** Does this code work, and how many images may be promised with it? */
+export interface CodeAnswer {
+  valid: boolean;
+  images: number;
+  invites: number;
+}
+export const checkInvite = (code: string) => call<CodeAnswer>('/v1/invite/check', '', { code });
+/** A code forgotten at sign-up. */
+export const addInvite = async (code: string) =>
+  call<{ account: Account }>('/v1/invite/code', '', { code }, undefined, undefined, undefined, await fromDevice());
+/** Sends a 6-digit code to the account's address, or (with `code`) confirms the address. */
+export const confirmEmail = (locale: Locale, code?: string) => call<{ account: Account }>('/v1/account/email', '', { locale, code });
 export const billingCheckout = (plan: 'premium' | 'plus') => call<{ url: string }>('/v1/billing/checkout', '', { plan });
 export const billingPortal = () => call<{ url: string }>('/v1/billing/portal', '', {});
 

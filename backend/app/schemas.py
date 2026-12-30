@@ -287,6 +287,7 @@ class RenderResponse(BaseModel):
     image: str  # data:image/jpeg;base64,...
     provider: str
     remaining: int
+    extra: int = 0  # images earned with invites that are left
     # one product shot per outfit item (same order); None where the user's own wardrobe photo is used
     pieces: list[Optional[str]] = []
 
@@ -473,7 +474,8 @@ class TagResponse(BaseModel):
 class MeResponse(BaseModel):
     tier: Tier
     daily_left: Optional[int]
-    renders_left: int
+    renders_left: int  # with the extra ones
+    extra_images: int = 0  # earned with invites; used after the plan's own
     tags_left: int
     products_left: int = 0
     product_credits: int = 0

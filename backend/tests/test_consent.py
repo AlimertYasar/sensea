@@ -360,7 +360,9 @@ def test_a_friend_who_leaves_still_counts_but_can_no_longer_be_recognised():
     for goes in (True, False):  # one made an outfit, the other never did
         r = client.post("/v1/auth/register", json={"email": _email(), "password": "correct horse", **AGREED, "invite": code}).json()
         ids.append(r["user"]["id"])
-        if goes:
+        if goes:  # an outfit on two days, and a confirmed address
+            db("UPDATE users SET email_verified=1 WHERE id=?", r["user"]["id"])
+            db("UPDATE referrals SET days=1, last_day='2026-01-01' WHERE invitee=?", r["user"]["id"])
             client.post("/v1/recommend", json={"text": "sakinim"}, headers=_auth(r["token"]))
         client.post("/v1/account/delete", headers=_auth(r["token"]))
     inv = client.get("/v1/invite", headers=h).json()

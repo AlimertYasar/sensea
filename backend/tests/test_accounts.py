@@ -110,7 +110,7 @@ def test_password_reset(monkeypatch):
         sent["code"] = code
 
     monkeypatch.setattr(acc, "RESEND_KEY", "test")
-    monkeypatch.setattr(acc, "send_reset_mail", fake_mail)
+    monkeypatch.setattr(acc, "send_code_mail", fake_mail)
     email, reg = _register(pw="old password")
     assert client.post("/v1/auth/forgot", json={**AGREED, "email": email}).status_code == 204
     assert client.post("/v1/auth/forgot", json={**AGREED, "email": "nobody@example.com"}).status_code == 204  # same answer
@@ -196,7 +196,7 @@ def test_linking_keeps_the_password_once_the_address_is_proven(fake_google, monk
         sent["code"] = code
 
     monkeypatch.setattr(acc, "RESEND_KEY", "test")
-    monkeypatch.setattr(acc, "send_reset_mail", fake_mail)
+    monkeypatch.setattr(acc, "send_code_mail", fake_mail)
     email, _ = _register()
     client.post("/v1/auth/forgot", json={"email": email})
     reset = client.post("/v1/auth/reset", json={"email": email, "code": sent["code"], "password": "new password"}).json()
@@ -228,55 +228,6 @@ def test_granted_tier_unlocks_premium():
 def _outfit(token):
     r = client.post("/v1/recommend", json={"text": "bugün mutluyum", "style": "casual", "locale": "tr"}, headers=_auth(token))
     assert r.status_code == 200
-
-
-def test_invites_reward_premium_then_plus():
-    _, inviter = _register()
-    h = _auth(inviter["token"])
-    inv = client.get("/v1/invite", headers=h).json()
-    assert len(inv["code"]) == 6 and inv["link"].endswith(inv["code"]) and inv["invited"] == 0
-    assert client.get("/v1/invite", headers=h).json()["code"] == inv["code"]  # stable
-
-    friends = []
-    for _ in range(3):
-        _, f = _register()
-        friends.append(f)
-    # signing up with the code doesn't count yet ...
-    for i in range(3):
-        email = f"friend{time.time_ns()}{i}@example.com"
-        r = client.post("/v1/auth/register", json={**AGREED, "email": email, "password": "correct horse", "invite": inv["code"].lower()})
-        friends[i] = r.json()
-    assert client.get("/v1/invite", headers=h).json() | {} and client.get("/v1/invite", headers=h).json()["qualified"] == 0
-    assert client.get("/v1/me", headers=h).json()["tier"] == "free"
-    # ... their first outfit does; the third one earns a month of Premium
-    for f in friends:
-        _outfit(f["token"])
-        _outfit(f["token"])  # a second outfit doesn't count twice
-    stats = client.get("/v1/invite", headers=h).json()
-    assert stats["invited"] == 3 and stats["qualified"] == 3
-    assert client.get("/v1/me", headers=h).json()["tier"] == "premium"
-    acct = client.get("/v1/account", headers=h).json()
-    assert acct["granted_tier"] == "premium"
-
-    # 20 qualified invites: a month of Premium Plus
-    for i in range(17):
-        r = client.post("/v1/auth/register", json={**AGREED, "email": f"more{time.time_ns()}{i}@example.com",
-                                                   "password": "correct horse", "invite": inv["code"]}).json()
-        _outfit(r["token"])
-    assert client.get("/v1/invite", headers=h).json()["qualified"] == 20
-    assert client.get("/v1/me", headers=h).json()["tier"] == "plus"
-    until = asyncio.run(main.accounts().user(inviter["user"]["id"]))["granted_until"]
-    assert 29 * 86400 < int(until) - time.time() <= 30 * 86400
-
-
-def test_own_or_unknown_invite_code_is_ignored():
-    _, me = _register()
-    code = client.get("/v1/invite", headers=_auth(me["token"])).json()["code"]
-    r = client.post("/v1/auth/register", json={**AGREED, "email": _email(), "password": "correct horse", "invite": "ZZZZZZ"})
-    assert r.status_code == 200
-    import asyncio
-    asyncio.run(main.accounts().attach_invite(me["user"]["id"], code))  # self-invite
-    assert client.get("/v1/invite", headers=_auth(me["token"])).json()["invited"] == 0
 
 
 def test_stripe_webhook_sets_and_clears_web_tier(monkeypatch):

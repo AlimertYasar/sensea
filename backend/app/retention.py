@@ -3,6 +3,7 @@ legal pages say them (legal.py); tests/test_legal_texts.py fails when the app's 
 
 SECURITY_LOG_DAYS = 30  # who did what when, with the hashes of the network and the device
 BLOCK_TRACE_DAYS = 365  # what stops a blocked person from opening a new account, counted from the day of the block
+INVITE_TRACE_DAYS = 90  # what shows that an invited friend is the same person again, counted from the day they joined
 
 
 def said(days: int, lang: str) -> str:

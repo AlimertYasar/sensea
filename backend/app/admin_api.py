@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import admin, admin_auth, admin_ops, blocks, discover_api, entitlements, main, maintenance
+from . import admin, admin_auth, admin_ops, blocks, discover_api, entitlements, invites, main, maintenance
 from .accounts import Accounts
 from .admin_alerts import Alerts
 from .admin_page import PAGE
@@ -71,9 +71,10 @@ async def clock() -> None:
             try:
                 if not cleared:
                     await main.usage()._ensure()
-                    await blocks.drop_devices(q)
+                    await asyncio.gather(blocks.drop_devices(q), invites.drop_devices(q))
                     cleared = True
                 await asyncio.gather(main.usage().expire(), blocks.expire(q))
+                await invites.tick(q)
             except Exception as e:
                 log.warning("nothing expired: %s", type(e).__name__)
         await alerts().tick()
@@ -273,8 +274,7 @@ async def user(body: UserIn):
     store = await entitlements.resolve_plan(u["id"])
     plan = admin_ops.plan_of(u, store, int(time.time()))
     # the monthly counters run from this person's own renewal day, as in main._context
-    entitlements.cycle.set(entitlements.store_cycle(store) if plan["source"] == "store"
-                           else entitlements.granted_cycle(Accounts.server_plan(u)[1]))
+    entitlements.cycle.set(main.cycle_of(store, Accounts.server_plan(u)))
     limits = {**main.LIMITS[plan["tier"]], "render_month": entitlements.render_limit(plan["tier"])}
     if plan["tier"] != "free":
         limits["render_day"] = main.RENDER_ATTEMPTS_DAY
@@ -389,6 +389,22 @@ async def set_discover_switch(body: DiscoverSwitchIn):
     state = {"on": await maintenance.discover.set(q, body.on)}
     await admin_ops.audit(q, "discover_on" if body.on else "discover_off")
     return state
+
+
+@router.get("/admin/api/invites/switch")
+async def invite_rewards():
+    return {"on": await invites.rewards.on(q, fresh=True)}
+
+
+@router.post("/admin/api/invites/switch")
+async def set_invite_rewards(body: DiscoverSwitchIn):
+    """Off: invites go on being counted, but no new reward is given or promised. Back on, what was earned meanwhile is given."""
+    await invites.rewards.set(q, body.on)
+    await admin_ops.audit(q, "invites_on" if body.on else "invites_off")
+    if body.on:
+        await invites.give(q)
+        await invites.give_months(q)
+    return {"on": body.on}
 
 
 class MaintenanceIn(BaseModel):
