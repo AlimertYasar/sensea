@@ -1,12 +1,20 @@
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { EMOTION_COLOR } from '@/lib/catalog';
-import { CALM_MOODS, glowColor, normalizeMoods, type Mood } from '@/lib/moodLight';
+import { CALM_MOODS, glowColor, normalizeMoods, type Mood, type MoodColor } from '@/lib/moodLight';
 import type { EmotionKey } from '@/lib/types';
 
 export type MoodLightProps = {
   /** the feelings in the mix; empty = calm, neutral light */
   moods: Mood[];
+  /** optional explicit hex colours and shares (bypasses EMOTION_COLOR / glowColor lifting) */
+  colors?: MoodColor[];
+  /** draw ribbons with the 4-stroke additive stack (wide haze, narrow haze, glow, core line) and intro ribbon formula */
+  fourLayer?: boolean;
+  /** omit the night sky gradient behind the ribbons (when crossfading lights over a shared night layer) */
+  transparent?: boolean;
+  /** omit the film grain overlay */
+  noGrain?: boolean;
   /** same seed, same light (seedOf(entry.id)) */
   seed: number;
   /** where the ribbons sit, as a fraction of the height (above 1 shows only their tops) */

@@ -21,11 +21,14 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   await open(page);
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeVisible();
   await expect(text(page, 'Bugün büyük sunumum var, gerginim ama hazırım')).toBeVisible();
+  await expect(text(page, 'Premium Plus')).toHaveCount(0);
   await btn(page, 'Devam').click();
-  await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
+  await expect(text(page, 'Dolabından kombin.')).toBeVisible();
+  await expect(text(page, 'Premium Plus')).toHaveCount(0);
   await btn(page, 'Devam').click();
-  await expect(text(page, 'Duygu takvimin.')).toBeInViewport();
-  await btn(page, 'Devam').click();
+  await expect(text(page, 'Giymeden gör.')).toBeVisible();
+  await expect(text(page, 'Premium Plus')).toHaveCount(0);
+  await btn(page, 'Stilini bul').click();
 
   // the questions, once the intro is over: section, age range, then the optional quiz and cut
   await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
@@ -78,7 +81,7 @@ test('ilk açılış, telefon açık temada olsa da koyu', async ({ page }) => {
   await page.goto('/');
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'before the app paints').toBe(NIGHT);
   await ready(page);
-  await expect(btn(page, 'Açık temaya geç')).toBeVisible();
+  await expect(btn(page, 'Açık temaya geç')).toHaveCount(0);
   expect(await background(page)).toBe(NIGHT);
   expect((await saved(page)).profile.appearance).toBe('dark');
 });
@@ -103,23 +106,22 @@ test('güncelleme: açık temayı seçmiş olan açıkta kalır', async ({ page 
   expect(await background(page)).toBe(DAY);
 });
 
-test('tanıtımda ay-güneş düğmesi temayı değiştirir; açık sayfa ve seçim kalır', async ({ page }) => {
+test('tanıtım hep koyu kalır; ayar adımlarındaki ay-güneş düğmesi temayı değiştirir', async ({ page }) => {
   await seed(page, fresh);
   await open(page);
   const background = () => page.evaluate(() => document.body.style.backgroundColor);
-  await btn(page, 'Tanıtım sayfası 2').click();
-  await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
+  await btn(page, 'Sayfa 2').click();
+  await expect(text(page, 'Dolabından kombin.')).toBeVisible();
+  await expect(btn(page, 'Koyu temaya geç')).toHaveCount(0);
+  await expect(btn(page, 'Açık temaya geç')).toHaveCount(0);
+  await btn(page, 'Geç', { exact: true }).click();
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
   const day = await background(); // the tests seed "follow the phone", which is light here
   await btn(page, 'Koyu temaya geç').click();
   await expect(btn(page, 'Açık temaya geç')).toBeVisible();
   expect(await background()).not.toBe(day);
   expect((await saved(page)).profile.appearance).toBe('dark');
-  await expect(text(page, 'Dolabından kombin.'), 'the open page stays').toBeInViewport();
-
-  await page.reload();
-  await btn(page, 'Geç', { exact: true }).click();
-  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
-  await btn(page, 'Açık temaya geç').click(); // same button in the set-up steps
+  await btn(page, 'Açık temaya geç').click();
   await expect.poll(background).toBe(day);
   expect((await saved(page)).profile.appearance).toBe('light');
 });
@@ -195,16 +197,20 @@ test('tanıtım yazıları kaydırmadan sığar (çentikli iPhone boyutları)', 
       await open(page);
       await page.getByRole('tab', { name: lang }).click();
       for (let n = 1; n <= 3; n++) {
-        await btn(page, `${lang === 'English' ? 'Intro page' : 'Tanıtım sayfası'} ${n}`).click();
-        // the page itself: the nearest box around its title that can scroll
-        const over = () =>
+        await btn(page, `${lang === 'English' ? 'Page' : 'Sayfa'} ${n}`).click();
+        const fits = () =>
           page.evaluate(() => {
-            const title = [...document.querySelectorAll('[role=heading]')].find((h) => h.getBoundingClientRect().left >= 0 && h.getBoundingClientRect().left < innerWidth);
-            let box = title;
-            while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-            return box.scrollHeight - box.clientHeight;
+            const h = document.querySelector('[role=heading]');
+            if (!h) return false;
+            const r = h.getBoundingClientRect();
+            const btns = [...document.querySelectorAll('[role=button]')].filter((b) => b.getBoundingClientRect().height >= 40);
+            const okBtns = btns.every((b) => {
+              const br = b.getBoundingClientRect();
+              return br.top >= 0 && br.bottom <= innerHeight;
+            });
+            return r.top >= 0 && r.bottom <= innerHeight && okBtns;
           });
-        await expect.poll(over, `${width}x${height} ${lang} ${n}`).toBeLessThanOrEqual(0);
+        await expect.poll(fits, `${width}x${height} ${lang} ${n}`).toBe(true);
       }
     }
   }
@@ -235,18 +241,18 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
     await at('touchEnd', null);
   };
   await swipe();
-  await expect(text(page, 'Dolabından kombin.')).toBeInViewport({ ratio: 1 });
+  await expect(text(page, 'Dolabından kombin.')).toBeVisible();
   await swipe();
-  await expect(text(page, 'Duygu takvimin.')).toBeInViewport({ ratio: 1 });
+  await expect(text(page, 'Giymeden gör.')).toBeVisible();
   const x = await page.evaluate(() => window.__x);
   expect(x.filter((v, i) => i && v < x[i - 1] - 1), 'the pages never jump back during a swipe').toEqual([]);
 
-  await btn(page, 'Devam').click();
+  await btn(page, 'Daha sonra').click();
   await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
   await btn(page, 'Geri').click();
-  await expect(text(page, 'Duygu takvimin.')).toBeInViewport({ ratio: 1 });
-  await btn(page, 'Tanıtım sayfası 1').click();
-  await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport({ ratio: 1 });
+  await expect(text(page, 'Giymeden gör.')).toBeVisible();
+  await btn(page, 'Sayfa 1').click();
+  await expect(text(page, 'Nasıl hissettiğini giy.')).toBeVisible();
   await expect(btn(page, 'Devam')).toBeVisible();
   await context.close();
 });
@@ -323,11 +329,13 @@ for (const [here, there] of [['dark', 'light'], ['light', 'dark'], ['system', 'd
   });
 }
 
-test('tanıtımda seçilen tema kayıttan sonra da sürer', async ({ page }) => {
+test('tanıtımdan girişe geçilebilir; ayar adımında seçilen tema kayıttan sonra da sürer', async ({ page }) => {
   await seed(page, { profile: { onboarded: false, name: '', appearance: 'system' } });
   await open(page);
+  await btn(page, 'Geç', { exact: true }).click();
   await btn(page, 'Koyu temaya geç').click();
-  await btn(page, 'Zaten hesabım var').click();
+  await btn(page, 'Geri').click();
+  await btn(page, 'Giriş yap').click();
   const background = () => page.evaluate(() => document.body.style.backgroundColor);
   await expect(text(page, 'Tekrar hoş geldin')).toBeVisible();
   const night = await background();

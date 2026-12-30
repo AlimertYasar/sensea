@@ -20,6 +20,8 @@ export type Ribbon = {
   haze: number;
   /** line opacity; the haze is 6% of it */
   alpha: number;
+  /** secondary sine amplitude (defaults to 0.012) */
+  wobble?: number;
 };
 
 /** Frames per second the light is drawn at, at most (battery). */
@@ -141,11 +143,38 @@ export function buildRibbons(moods: MoodColor[], seed: number, horizon: number):
   return out;
 }
 
+/**
+ * Intro ribbons following the exact 3-page intro light spec: round(share * 11) ribbons per colour,
+ * seeded deterministically so every open shows the same light.
+ */
+export function buildIntroRibbons(moods: MoodColor[], seed: number, horizon: number): Ribbon[] {
+  const rnd = seeded(seed);
+  const out: Ribbon[] = [];
+  moods.forEach((m, mi) => {
+    const n = Math.round(m.share * 11);
+    for (let i = 0; i < n; i++) {
+      out.push({
+        color: m.color,
+        base: horizon - mi * 0.04 + (rnd() - 0.5) * 0.2,
+        amp: 0.03 + rnd() * 0.08,
+        freq: 0.6 + rnd() * 1.2,
+        phase: rnd() * Math.PI * 2,
+        speed: (0.0004 + rnd() * 0.0005) / 6,
+        width: 0.7 + rnd() * 1.7,
+        haze: 20 + rnd() * 44,
+        alpha: Math.min(1, 0.4 + m.share * 0.5),
+        wobble: 0.01,
+      });
+    }
+  });
+  return out;
+}
+
 /** Height of a ribbon (fraction of the canvas height) at u (0..1 across) and time t (ms). Runs on the UI thread too. */
 export function ribbonY(r: Ribbon, u: number, t: number): number {
   'worklet';
   const ph = r.phase + t * r.speed * 6;
-  return r.base + Math.sin(u * Math.PI * r.freq + ph) * r.amp + Math.sin(u * 7 + ph * 0.7) * 0.012;
+  return r.base + Math.sin(u * Math.PI * r.freq + ph) * r.amp + Math.sin(u * 7 + ph * 0.7) * (r.wobble ?? 0.012);
 }
 
 /** The points of a ribbon across a w x h canvas, every `step` px, a little past both edges. */
