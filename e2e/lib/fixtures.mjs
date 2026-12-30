@@ -66,10 +66,11 @@ export const PROFILE = {
   useWeather: false, locationAsked: true, outerwear: true, trialDone: true, onboarded: true, appearance: 'system',
   plannerOn: false, plannerHour: 21, plannerMinute: 0, trialOfferWeek: null, inTrial: false, useWardrobe: true,
   outfitMode: 'drawing', avoidColors: [], avoidTypes: [], reminderOn: false, reminderHour: 8, reminderMinute: 0,
-  weeklyOn: false, eveningOn: false, badges: [], challenge: null, didAt: {}, styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, ageAsked: true, tasteDone: null, guestAi: null,
+  weeklyOn: false, eveningOn: false, badges: [], challenge: null, didAt: {}, styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, age: null, tasteDone: null, guestAi: null,
 };
 
 export async function outfitFor(user, text = 'Bugün çok mutluyum', extra = {}) {
+  if (user.account.ai !== true) user = await register(); // made while AI was still allowed: without it the server makes none
   const r = await api('/v1/recommend', { token: user.token, body: { text, style: 'casual', fit: 'unisex', locale: 'tr', occasion: 'everyday', ...extra } });
   if (r.status !== 200) throw new Error(`recommend: ${r.status} ${r.text}`);
   return r.json;

@@ -83,8 +83,7 @@ for (const [device, viewport] of Object.entries(SIZES))
           test.setTimeout(60_000);
           const account = async (over) => {
             const u = await register({ ai: false });
-            if (over === 'old') sql('UPDATE users SET legal_v = NULL WHERE id = ?', u.id);
-            else await api('/v1/account/consent', { token: u.token, body: { ai: false } });
+            if (over === 'off') await api('/v1/account/consent', { token: u.token, body: { ai: false } });
             u.account = (await api('/v1/account', { token: u.token })).json;
             return u;
           };
@@ -106,10 +105,11 @@ for (const [device, viewport] of Object.entries(SIZES))
             if (E2E_SHOTS) await q.screenshot({ path: path.join(E2E_SHOTS, `${name}-${device}-${colorScheme}-${locale}.png`) });
             expect(await sticksOut(q), `${name} (${locale})`).toEqual([]);
           };
-          await seed(q, { user: paid, entries: [await entryFor(paid)], profile: { locale, ageAsked: false } });
-          await open(q);
-          await text(q, en ? 'I’d rather not say' : 'Belirtmek istemiyorum').scrollIntoViewIfNeeded();
-          await shot('age-card');
+          await seed(q, { user: paid, entries: [await entryFor(paid)], profile: { locale } });
+          await visit(q, 'account-age', '/settings/account', locale);
+          await btn(q, en ? /Age range/ : /Yaş aralığı/).click();
+          await shot('age-sheet');
+          await visit(q, 'permission-again', '/permission?why=outfit', locale);
           await visit(q, 'permission-why', '/permission?why=render', locale);
           await visit(q, 'paywall-ai', '/paywall', locale);
           await visit(q, 'privacy-paid', '/privacy', locale);
@@ -128,12 +128,11 @@ for (const [device, viewport] of Object.entries(SIZES))
           await f.waitForTimeout(400);
           if (E2E_SHOTS) await f.screenshot({ path: path.join(E2E_SHOTS, `permission-first-${device}-${colorScheme}-${locale}.png`) });
           await c3.close();
-          for (const [name, url, over] of [['texts', '/', 'old'], ['picking', '/', 'off'], ['privacy-off', '/privacy', 'off']]) {
+          for (const [name, url, over] of [['privacy-off', '/privacy', 'off']]) {
             const context = await browser.newContext({ viewport, colorScheme });
             const p = await context.newPage();
             await seed(p, { user: await account(over), profile: { locale } });
             await visit(p, name, url, locale);
-            if (name === 'picking') await expect(p.getByTestId('feeling-angry')).toBeInViewport();
             await context.close();
           }
         });

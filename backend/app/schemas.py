@@ -189,9 +189,7 @@ class Day(BaseModel):
 
 
 class RecommendRequest(Covered, Day, StyleMix):
-    text: str = Field(default="", max_length=600)
-    # picked by hand by someone who hasn't allowed AI: the text is then only their own note
-    emotions: Optional[list[EmotionKey]] = Field(default=None, max_length=3)
+    text: str = Field(min_length=1, max_length=600)
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
     locale: Locale = "tr"
@@ -200,12 +198,13 @@ class RecommendRequest(Covered, Day, StyleMix):
     anchor_ids: Optional[list[str]] = Field(default=None, max_length=2)  # wardrobe pieces that must be worn
     recent: Optional[list[RecentOutfit]] = Field(default=None, max_length=10)  # the last outfits suggested, newest first (recents.py)
 
-    @model_validator(mode="after")
-    def something_to_go_by(self):
-        self.text = self.text.strip()
-        if not (self.text or self.emotions):
+    @field_validator("text")
+    @classmethod
+    def strip_text(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
             raise ValueError("text is empty")
-        return self
+        return v
 
 
 class EmotionScore(BaseModel):
@@ -265,7 +264,6 @@ class Recommendation(BaseModel):
     outfits: list[Outfit] = Field(min_length=1, max_length=2)
     uses_wardrobe: bool = False
     wellbeing_concern: bool = False
-    without_ai: bool = False  # AI isn't allowed: made here, from the feelings they picked
 
 
 # ---- premium: realistic render ---------------------------------------------------

@@ -6,17 +6,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgeCard } from '@/components/AgeCard';
 import { BrandBar } from '@/components/BrandBar';
 import { DyeLoader } from '@/components/DyeLoader';
-import { FeelingPicker } from '@/components/FeelingPicker';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodLight } from '@/components/MoodLight';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodayStylePicker } from '@/components/OutfitOptions';
 import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
-import { aiNow, needAi, useAi } from '@/lib/askAi';
+import { needAi } from '@/lib/askAi';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { allOutfits, hasFeeling, outfitHref } from '@/lib/journal';
@@ -47,9 +45,6 @@ export default function Home() {
   const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
   const [text, setText] = useState('');
-  const ai = useAi();
-  const byHand = ai === 'off'; // no AI: feelings are picked, and the text is a note that stays out of it
-  const [picked, setPicked] = useState<EmotionKey[]>([]);
   const [opened, setSheet] = useState<'occasion' | 'style' | 'season' | null>(null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -70,11 +65,10 @@ export default function Home() {
   // Premium Plus builds from the wardrobe right away; missing kinds are filled with suggestions
   const canUseWardrobe = tier === 'plus';
   // what this account may pick; a saved choice it can no longer use falls back to drawings
-  const modeOk = (m: OutfitMode) => m === 'drawing' || (m === 'real' && !byHand) || (m === 'wardrobe' && canUseWardrobe);
+  const modeOk = (m: OutfitMode) => m === 'drawing' || m === 'real' || (m === 'wardrobe' && canUseWardrobe);
   const mode: OutfitMode = modeOk(savedMode) ? savedMode : 'drawing';
-  const pickMode = async (m: OutfitMode) => {
-    if (modeOk(m) || (m === 'real' && (await needAi('render')))) return setProfile({ outfitMode: m });
-    if (m === 'real') return;
+  const pickMode = (m: OutfitMode) => {
+    if (modeOk(m)) return setProfile({ outfitMode: m });
     router.push('/paywall');
   };
   const { anchor, focus, ask, plan: planParam, pick, look } = useLocalSearchParams<{
@@ -154,28 +148,21 @@ export default function Home() {
     if (!todayPlan) return;
     if (planOutfit) return router.push({ pathname: '/result/[id]', params: { id: planOutfit } });
     const text = planText(todayPlan, { activity: t.planActivity, moodWord: t.emotionWord, today: t.planText });
-    if (ai === 'ask') await needAi('outfit');
-    const on = aiNow() === 'on';
-    const feelings = !on && todayPlan.mood ? [todayPlan.mood] : undefined;
-    const shown = !on && mode === 'real' ? 'drawing' : mode;
-    const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, shown, null, false, feelings);
+    if (!(await needAi('outfit'))) return;
+    const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, mode);
     if (id) {
       markPlanUsed(todayPlan.date, id);
-      router.push({ pathname: '/result/[id]', params: { id, ...(on && shown !== 'drawing' ? { auto: '1' } : {}) } });
+      router.push({ pathname: '/result/[id]', params: { id, ...(mode !== 'drawing' ? { auto: '1' } : {}) } });
     }
   };
 
   const submit = async () => {
-    if (ai === 'ask' && !(await needAi('outfit'))) return; // the feelings to pick from are here now
-    const id = await generate(
-      text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode, pickedSeason, !!pickedSeason,
-      byHand ? picked : undefined,
-    );
+    if (!(await needAi('outfit'))) return; // no permission, no outfit; what they wrote stays for the next press
+    const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode, pickedSeason);
     if (id) {
       setText('');
-      setPicked([]);
       if (anchorItem) clearAnchor();
-      router.push({ pathname: '/result/[id]', params: { id, ...(!byHand && (mode !== 'drawing' || anchorItem) ? { auto: '1' } : {}) } });
+      router.push({ pathname: '/result/[id]', params: { id, ...(mode !== 'drawing' || anchorItem ? { auto: '1' } : {}) } });
     }
   };
 
@@ -214,7 +201,7 @@ export default function Home() {
       nightHeight={heroH}
       fieldRoom={84} // the feelings under the text
       overlay={loading ? <DyeLoader /> : null}
-      footer={<Button label={loading ? t.reading : t.create} onPress={submit} loading={loading} disabled={byHand ? !picked.length : !text.trim()} />}>
+      footer={<Button label={loading ? t.reading : t.create} onPress={submit} loading={loading} disabled={!text.trim()} />}>
       {/* the night, with the latest feelings drawn as light under the question */}
       <View style={[styles.hero, { height: heroH }]}>
         <MoodLight
@@ -239,12 +226,6 @@ export default function Home() {
 
       {/* what they feel, on a panel that rides over the night */}
       <Panel padded={false} style={styles.lift}>
-        {byHand && (
-          <View style={styles.pick}>
-            <Txt v="title">{t.pickFeelings}</Txt>
-            <FeelingPicker value={picked} onChange={setPicked} />
-          </View>
-        )}
         <TextInput
           keyboardAppearance={C.scheme}
           ref={input}
@@ -253,21 +234,21 @@ export default function Home() {
             setText(v.slice(0, MAX));
             if (error) setError(null);
           }}
-          placeholder={byHand ? t.pickNote : t.placeholder}
+          placeholder={t.placeholder}
           placeholderTextColor={C.muted}
           multiline
           maxLength={MAX}
           autoComplete="off" // free text: no saved name or address here
-          style={[styles.input, byHand && styles.noteInput]}
-          accessibilityLabel={byHand ? t.pickNote : t.homeTitle}
+          style={styles.input}
+          accessibilityLabel={t.homeTitle}
           textAlignVertical="top"
         />
-        {text.length > 0 && !byHand && (
+        {text.length > 0 && (
           <Txt v="tiny" color={C.muted} style={styles.counter}>
             {text.length} / {MAX}
           </Txt>
         )}
-        {!byHand && (<ScrollView
+        <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.quick}
@@ -276,7 +257,7 @@ export default function Home() {
           {EMOTIONS.map((k) => (
             <Chip key={k} dot={EMOTION_COLOR[k]} label={t.emotion[k]} onPress={() => addFeeling(k)} />
           ))}
-        </ScrollView>)}
+        </ScrollView>
       </Panel>
 
       {anchorItem && (
@@ -398,7 +379,6 @@ export default function Home() {
           </View>
         </View>
       </Panel>
-      {last && <AgeCard />}
       <Sheet visible={sheet === 'season'} onClose={closeSheet} title={t.chooseSeason}>
         <SeasonPicker
           value={pickedSeason ?? season}
@@ -578,8 +558,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     color: C.ink,
     ...T.input,
   },
-  pick: { gap: S.md, padding: S.lg, paddingBottom: S.sm },
-  noteInput: { minHeight: 72, paddingBottom: S.lg },
   counter: { position: 'absolute', right: S.lg, top: 120 - 20 },
   quick: { marginTop: S.xs },
   quickIn: { gap: 8, paddingHorizontal: S.lg, paddingTop: S.sm, paddingBottom: S.lg },

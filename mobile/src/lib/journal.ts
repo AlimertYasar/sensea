@@ -293,10 +293,3 @@ export function fitEntries(entries: Entry[], max = MAX_ENTRIES, must: (e: Entry)
   const keep = new Set([...byWorth.slice(0, max), ...byWorth.slice(max).filter(must)]);
   return { kept: entries.filter((e) => keep.has(e)), dropped: entries.filter((e) => !keep.has(e)) };
 }
-
-/** The strongest feelings of an entry (at most three), to make it again without AI reading the text. */
-export function topFeelings(e: Entry): EmotionKey[] {
-  if (e.picked?.length) return e.picked;
-  const top = [...e.rec.emotions].sort((a, b) => b.score - a.score).filter((x) => x.score >= 0.15).slice(0, 3);
-  return top.length ? top.map((x) => x.key) : [e.rec.dominant];
-}

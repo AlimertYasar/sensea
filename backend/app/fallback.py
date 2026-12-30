@@ -484,15 +484,12 @@ def _palette(pal: list, req: RecommendRequest) -> list:
 
 
 def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: dict | None = None) -> Recommendation:
-    if req.emotions:  # picked by hand: equal shares, the first one leads
-        scores, intensity = {e: 1 - 0.01 * req.emotions.index(e) if e in req.emotions else 0.0 for e in EMOTIONS}, 0.6
-    else:
-        scores, intensity = read_emotions(req.text)
+    scores, intensity = read_emotions(req.text)
     total = sum(scores.values()) or 1
     mix = sorted(((k, v / total) for k, v in scores.items()), key=lambda kv: kv[1], reverse=True)
     dominant = mix[0][0]
     lately = "|".join(sorted("+".join(m) for m in recents.worn(req)))  # the same words another day start from another outfit
-    seed = int(hashlib.sha256(f"{req.text}{req.emotions or ''}|{'+'.join(req.style_mix)}|{req.fit}{lately}".encode()).hexdigest()[:8], 16)
+    seed = int(hashlib.sha256(f"{req.text}|{'+'.join(req.style_mix)}|{req.fit}{lately}".encode()).hexdigest()[:8], 16)
     rng = random.Random(seed)
     owned = list(req.wardrobe or [])
 

@@ -656,20 +656,15 @@ class MeteredD1(Cloudflare):
 
 
 def test_ages_and_sections_are_totals():
-    for age, n in (("15-17", 1), ("25-34", 3), ("none", 2)):
-        for _ in range(n):
-            client.post("/v1/age", json={"age": age})
-    count("age_25-34", 4, "2026-01-05")
     db("DELETE FROM user_data WHERE k='profile'")
-    for fit in ("womenswear", "womenswear", "menswear", "unisex"):
-        client.post("/v1/sync", headers=person()["h"], json={"items": [{"k": "profile", "v": {"fit": fit}, "mtime": 1}]})
+    for fit, age in (("womenswear", "25-34"), ("womenswear", "25-34"), ("menswear", "15-17"), ("unisex", None)):
+        client.post("/v1/sync", headers=person()["h"], json={"items": [{"k": "profile", "v": {"fit": fit, "age": age}, "mtime": 1}]})
     people = db("SELECT COUNT(*) AS n FROM users")[0]["n"]
     d = panel().get("/admin/api/stats").json()
-    assert d["ages"]["answered"] == 8 and d["ages"]["declined"] == 2
+    assert d["ages"]["answered"] == 3 and d["ages"]["none"] == people - 3
     assert {r["label"]: (r["n"], r["pct"]) for r in d["ages"]["rows"]} == {
-        "15–17": (1, 12), "18–24": (0, 0), "25–34": (7, 88), "35–44": (0, 0), "45+": (0, 0)}
+        "15–17": (1, 33), "18–24": (0, 0), "25–34": (2, 67), "35–44": (0, 0), "45+": (0, 0)}
     assert d["sections"] == {"womenswear": 2, "menswear": 1, "none": people - 3}
-    assert not any(e["name"].startswith("age_") for e in d["events_7d"])
 
 
 # ---------------------------------------------------------------- Discover's switch, and names

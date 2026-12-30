@@ -34,7 +34,7 @@ from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
 from .wardrobe_first import owned_item
-from .schemas import (EmotionKey, Fit, FitPref, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
+from .schemas import (Fit, FitPref, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
                       CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse,
                       TryOnFixedRequest, TryOnRequest, TryOnResponse, TryOnVerdict)
@@ -360,19 +360,18 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
 async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                     x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    _need_ai()
     if not await _take_daily(user, ip, tier, "recommend_day"):
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
     if tier != "plus":
         req.wardrobe = None  # wardrobe outfits are a Premium Plus feature
         req.anchor_ids = None
-    ai = llm_enabled() and consent.allowed() and bool(req.text) and not req.emotions
-    await asyncio.gather(usage().log(user, "recommend", ip),
-                         _count("srv_recommend" if ai or not llm_enabled() else "recommend_without_ai", tier),
+    await asyncio.gather(usage().log(user, "recommend", ip), _count("srv_recommend", tier),
                          _count("srv_recommend_wardrobe", tier) if req.wardrobe else _none())
 
     # Privacy: never log the user's text.
     rec: Recommendation
-    if ai:
+    if llm_enabled():
         try:
             rec = await recommend_with_llm(req, tier)
         except Exception as exc:  # network, quota, malformed output...
@@ -380,7 +379,6 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
             rec = recommend_fallback(req, tier)
     else:
         rec = recommend_fallback(req, tier)
-        rec.without_ai = bool(req.emotions) or not consent.allowed()
 
     if any(c in tr_lower(req.text) for c in CRISIS):
         rec.wellbeing_concern = True
@@ -391,8 +389,7 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
 
 class TrialRequest(BaseModel):
     """One sentence, drawing mode only: no wardrobe, no anchors, no swaps, no photos."""
-    text: str = Field(default="", max_length=200)
-    emotions: list[EmotionKey] | None = Field(default=None, max_length=3)  # picked by a guest who didn't allow AI
+    text: str = Field(min_length=1, max_length=200)
     style: Style = "casual"
     styles: list[Style] | None = Field(default=None, max_length=3)
     style_weights: dict | None = None  # these three are checked by RecommendRequest
@@ -434,7 +431,8 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
     """A guest's single outfit before sign-up. Eligibility is decided here, never by the app."""
     _check_key(x_sensea_key)
     _guest_ai(request)
-    if not (req.text.strip() or req.emotions):
+    _need_ai()
+    if not req.text.strip():
         raise HTTPException(status_code=422, detail="EMPTY")
     user, ip = _trial_ids(request, x_install_id)
     if ip:
@@ -452,12 +450,11 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
         if ip:
             await u.give_back(f"ip:{ip}", "trial_day")
         raise HTTPException(status_code=503, detail="TRIALS_PAUSED")
-    ai = llm_enabled() and consent.allowed() and bool(req.text.strip()) and not req.emotions
-    await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial" if ai or not llm_enabled() else "trial_without_ai", "free"))
-    full = RecommendRequest(text=req.text, emotions=req.emotions, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
+    await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial", "free"))
+    full = RecommendRequest(text=req.text, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
                             style_weights=req.style_weights, fit_pref=req.fit_pref, coverage=req.coverage,
                             weather=req.weather)
-    if ai:
+    if llm_enabled():
         try:
             rec = await recommend_with_llm(full, "free")
         except Exception as exc:
@@ -465,7 +462,6 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
             rec = recommend_fallback(full, "free")
     else:
         rec = recommend_fallback(full, "free")
-        rec.without_ai = bool(req.emotions) or not consent.allowed()
     rec.outfits = rec.outfits[:1]  # one outfit to try; the second ("lift") comes with an account
     if any(c in tr_lower(req.text) for c in CRISIS):
         rec.wellbeing_concern = True
@@ -479,15 +475,15 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if req.index >= len(req.outfit.items):
         raise HTTPException(status_code=422, detail="BAD_INDEX")
+    _need_ai()
     if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
-    ai = llm_enabled() and consent.allowed()
-    await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier) if ai or not llm_enabled() else _none())
+    await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier))
     if tier != "plus":
         req.wardrobe = None
     item = None
     why = why_colors = why_pieces = tip = None
-    if ai:
+    if llm_enabled():
         try:
             raw = await swap_with_llm(req)
             item = validate_swap(raw, req)
@@ -961,19 +957,6 @@ async def event(ev: EventIn, request: Request, x_sensea_key: str | None = Header
         await usage().count_event(ev.name, tier)
 
 
-class AgeIn(BaseModel):
-    age: Literal["15-17", "18-24", "25-34", "35-44", "45+", "none"]  # none = "I'd rather not say"
-
-
-@app.post("/v1/age", status_code=204)
-async def age_range(body: AgeIn, request: Request, x_sensea_key: str | None = Header(default=None)):
-    """The optional age question. The answer only raises that day's total: who sent it is not looked up, and neither the
-    account, the device nor the network is written or logged with it. (The app sends no sign-in here either.)"""
-    _check_key(x_sensea_key)
-    _burst(f"age:{client_ip(request) or 'anon'}", AUTH_BURST)  # in memory only, and without the answer
-    await usage().count_event(f"age_{body.age}", "")
-
-
 # ================================================================ store review account
 REVIEW_SAMPLES = {
     "tr": [("Bugün enerjik ve heyecanlıyım, akşam arkadaşlarla buluşacağım", "night_out"),
@@ -1358,8 +1341,7 @@ PUBLIC_API_URL = os.getenv("SENSEA_API_URL", "https://sensea-api.onrender.com").
 
 # ================================================================ consents
 class ConsentIn(BaseModel):
-    """`version` = the new texts were accepted (both boxes). `ai` = allowed (true) or refused / taken back (false)."""
-    version: str | None = Field(default=None, max_length=20)
+    """`ai` = allowed (true) or refused / taken back (false)."""
     ai: bool | None = None
     ai_version: str | None = Field(default=None, max_length=20)
 
@@ -1367,15 +1349,12 @@ class ConsentIn(BaseModel):
 @app.post("/v1/account/consent")
 async def give_consent(request: Request, body: ConsentIn | None = None, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
-    if body is None or (body.version is None and body.ai is None):  # the one-tap card of older app versions
+    if body is None or body.ai is None:  # the one-tap card of older app versions
         await accounts().give_consent(u["id"])
     else:
-        if (body.version and body.version not in consent.TEXTS_OK) or (body.ai and body.ai_version not in consent.AI_OK):
+        if body.ai and body.ai_version not in consent.AI_OK:
             raise HTTPException(status_code=409, detail="TEXTS_CHANGED")
-        if body.version:
-            await accounts().accept_texts(u["id"], body.version, "app")
-        if body.ai is not None:
-            await accounts().set_ai(u["id"], body.ai, body.ai_version or consent.AI_VERSION, "app")
+        await accounts().set_ai(u["id"], body.ai, body.ai_version or consent.AI_VERSION, "app")
     return {"account": Accounts.public(await accounts().user(u["id"]) or u)}
 
 

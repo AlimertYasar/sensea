@@ -99,11 +99,13 @@ test.describe('kombin ve sınırlar', () => {
   test('misafir denemesi: kurulum ve ağ başına günde 1', async () => {
     const [net, install] = [ip(), randomUUID()];
     const body = { text: 'Bugün çok mutluyum', locale: 'tr' };
-    const first = await api('/v1/trial', { ip: net, install, body });
+    const headers = { 'X-Ai-Consent': TEXTS };
+    expect(await api('/v1/trial', { ip: net, install, body }), 'no permission, nothing used up').toMatchObject({ status: 403, detail: 'AI_CONSENT_REQUIRED' });
+    const first = await api('/v1/trial', { ip: net, install, body, headers });
     expect(first.json.outfits).toHaveLength(1);
     expect((await api('/v1/trial', { ip: net, install })).json.eligible).toBe(false);
-    expect(await api('/v1/trial', { ip: ip(), install, body })).toMatchObject({ status: 429, detail: 'TRIAL_USED' });
-    expect(await api('/v1/trial', { ip: net, body }), 'another phone on the same network').toMatchObject({ status: 429, detail: 'TRIAL_USED' });
+    expect(await api('/v1/trial', { ip: ip(), install, body, headers })).toMatchObject({ status: 429, detail: 'TRIAL_USED' });
+    expect(await api('/v1/trial', { ip: net, body, headers }), 'another phone on the same network').toMatchObject({ status: 429, detail: 'TRIAL_USED' });
     expect((await api('/v1/trial', { ip: ip(), body: { ...body, text: 'a'.repeat(201) } })).status).toBe(422);
   });
 

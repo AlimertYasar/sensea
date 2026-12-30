@@ -16,8 +16,6 @@ export interface Account {
   granted_tier?: 'premium' | 'plus' | null;
   /** pays on the website (Stripe) */
   web_billing?: boolean;
-  /** the current texts (terms, KVKK notice, age) were accepted; false = the page that asks for it opens once */
-  legal?: boolean;
   /** AI allowed (true), refused or taken back (false), never answered (null) */
   ai?: boolean | null;
   /** when it was allowed, in seconds */

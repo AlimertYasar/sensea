@@ -6,12 +6,11 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { DyeLoader } from '@/components/DyeLoader';
-import { FeelingPicker } from '@/components/FeelingPicker';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { Button, Screen, Txt } from '@/components/ui';
 import { ApiError, trialStatus, tryOutfit } from '@/lib/api';
-import { needAi, useAi } from '@/lib/askAi';
+import { needAi } from '@/lib/askAi';
 import { AI_VERSION } from '@/lib/consent';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
@@ -20,7 +19,6 @@ import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
-import type { EmotionKey } from '@/lib/types';
 import { outfitWeather } from '@/lib/weather';
 
 const MAX = 200;
@@ -34,9 +32,6 @@ export default function Trial() {
   const done = useStore((s) => s.profile.trialDone);
   const entry = useStore((s) => s.entries.find((e) => e.trial));
   const [text, setText] = useState('');
-  const ai = useAi();
-  const byHand = ai === 'off'; // no AI: feelings are picked by hand
-  const [picked, setPicked] = useState<EmotionKey[]>([]);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
 
@@ -64,25 +59,23 @@ export default function Trial() {
 
   const submit = async () => {
     const clean = text.trim();
-    if (busy || !(byHand ? picked.length : clean)) return;
-    if (ai === 'ask' && !(await needAi('outfit'))) return; // the feelings to pick from are here now
+    if (busy || !clean) return;
+    if (!(await needAi('outfit'))) return; // no permission, no outfit
     setBusy(true);
     setBlocked(null);
     try {
       const { profile, installId, addEntry } = useStore.getState();
       const weather = await outfitWeather();
-      // the age range stays on the phone until there is an account
       const { style, styles, style_weights, fit_pref, coverage } = styleRequest(profile);
       const rec = await tryOutfit(
-        { text: clean, ...(byHand ? { emotions: picked } : {}), style, styles, style_weights, fit_pref, coverage, fit: profile.fit, locale, ...(weather ? { weather } : {}) },
+        { text: clean, style, styles, style_weights, fit_pref, coverage, fit: profile.fit, locale, ...(weather ? { weather } : {}) },
         installId,
-        byHand ? undefined : AI_VERSION,
+        AI_VERSION,
       );
       addEntry({
         id: rec.id,
         createdAt: Date.now(),
         text: clean,
-        ...(byHand ? { picked } : {}),
         occasion: 'everyday',
         style: profile.style,
         weather: weather ?? undefined,
@@ -127,11 +120,6 @@ export default function Trial() {
             </View>
           ))}
         </View>
-        {entry.rec.without_ai && !!entry.picked?.length && (
-          <Txt v="small" color={C.muted} style={{ marginTop: S.lg }} testID="without-ai">
-            {t.madeWithoutAi}
-          </Txt>
-        )}
         <Txt v="small" color={C.textDim} style={{ marginTop: S.lg }}>
           {outfit.why}
         </Txt>
@@ -156,7 +144,7 @@ export default function Trial() {
           <Button label={t.trialCreate} onPress={() => toAuth('signup')} />
         ) : (
           <>
-            <Button label={t.trialCta} onPress={submit} loading={busy} disabled={byHand ? !picked.length : !text.trim()} />
+            <Button label={t.trialCta} onPress={submit} loading={busy} disabled={!text.trim()} />
             <Button label={t.quizLater} kind="ghost" onPress={skip} disabled={busy} style={{ marginTop: S.sm }} />
           </>
         )
@@ -165,27 +153,22 @@ export default function Trial() {
         {t.trialKicker}
       </Txt>
       <Txt v="h1" accessibilityRole="header" style={{ marginTop: S.sm }}>
-        {byHand ? t.homeTitle : t.trialTitle}
+        {t.trialTitle}
       </Txt>
       <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }}>
-        {byHand ? t.pickFeelings : t.trialHint}
+        {t.trialHint}
       </Txt>
-      {byHand && (
-        <View style={{ marginTop: S.lg }}>
-          <FeelingPicker value={picked} onChange={setPicked} />
-        </View>
-      )}
       <TextInput
         keyboardAppearance={C.scheme}
         value={text}
         onChangeText={(v) => setText(v.replace(/\n/g, ' ').slice(0, MAX))}
-        placeholder={byHand ? t.pickNote : t.trialPlaceholder}
+        placeholder={t.trialPlaceholder}
         placeholderTextColor={C.textFaint}
         maxLength={MAX}
         autoComplete="off" // free text: no saved name or address here
         returnKeyType="go"
         onSubmitEditing={submit}
-        accessibilityLabel={byHand ? t.pickNote : t.trialTitle}
+        accessibilityLabel={t.trialTitle}
         style={styles.input}
       />
       {blocked && (

@@ -1,6 +1,6 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
 import { createHash } from 'node:crypto';
-import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome, tickBoxes } from '../lib/fixtures.mjs';
+import { TEXTS, PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome, tickBoxes } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
@@ -305,7 +305,7 @@ test('hesapsız deneme isteğe bağlı: "Şimdi değil" hesap açmaya geçer, so
 
 test('denemesi bitmiş misafir hesap açmaya yönlendirilir', async ({ page }) => {
   const { installId } = await seed(page, { profile: { trialDone: false } });
-  await api('/v1/trial', { install: installId, body: { text: 'Mutluyum', locale: 'tr' } });
+  expect((await api('/v1/trial', { install: installId, headers: { 'X-Ai-Consent': TEXTS }, body: { text: 'Mutluyum', locale: 'tr' } })).status).toBe(200);
   await open(page);
   await expect(text(page, /Bugünkü deneme hakkın kullanılmış/)).toBeVisible();
   await btn(page, /Hesap aç/).click();

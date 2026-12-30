@@ -14,7 +14,7 @@ SAID = {
         "ANTHROPIC": "Anthropic, gönderilen metin ve fotoğrafları en fazla 30 gün içinde siler. Kullanım kurallarının ihlali olarak işaretlenen içeriği 2 yıla, "
                      "buna ait güvenlik puanlarını 7 yıla kadar saklayabilir; yasal zorunluluklar bu süreleri değiştirebilir. Verilerini modellerini eğitmek için kullanamaz.",
         "FAL": "fal.ai’ye gönderdiğimiz istekleri geçmişinde saklamamasını, yüklenen fotoğrafları da bir saat sonra silmesini isteriz.",
-        "CONSENT": "Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.",
+        "CONSENT": "Yapay zeka için açık rıza vermeden de hesap açabilirsin, ama kombin oluşturamazsın. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.",
         "IMAGES": "Gerçekçi görsellerin hesabınla birlikte, yalnızca senin açabildiğin gizli bir alanda (Cloudflare R2) saklanır. Favori olmayanlar yaklaşık bir hafta sonra silinir.",
         "DELETE": "Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir.",
         "LEFT": "Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.",
@@ -25,15 +25,15 @@ SAID = {
         "EXPORT": "Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin.",
         "AGE": "Hesap açmak için en az 15 yaşında olmalısın; 18 yaşından küçüksen velinin izni gerekir.",
         "KIDS": "Sensea 15 yaş altı çocuklara yönelik değildir.",
-        "STATS": "Yaş aralığını söylersen (isteğe bağlı) cevabın yalnızca günlük toplam sayıya eklenir; hesabına, cihazına ya da IP adresine bağlanmaz ve yapay zekaya gönderilmez. Hesabında yalnızca sorunun sorulduğu bilgisi durur. Giyim bölümü seçimlerine de yalnızca toplam sayı olarak bakarız.",
+        "STATS": "Yaş aralığını profilinde belirtirsen (isteğe bağlı) hesabında saklanır, yalnızca toplam sayılar için kullanılır; önerilerini değiştirmez, yapay zekaya gönderilmez ve başkalarına gösterilmez. İstediğin zaman “Belirtilmedi” yapabilirsin. Giyim bölümü seçimlerine istatistik için yalnızca toplam sayı olarak bakarız.",
         "CHECK": "Keşfet’te paylaşırken kombinin ve parçalarının adı, adınla paylaşıyorsan adın da yayından önce kontrol edilmek üzere Anthropic’e gönderilir.",
-        "CHANGE": "Önemli bir değişiklikte yeni metni uygulamada gösterir ve yeniden kabul etmeni isteriz.",
+        "CHANGE": "Önemli bir değişikliği uygulamada duyururuz.",
     },
     "en": {
         "ANTHROPIC": "Anthropic deletes the text and photos it receives within 30 days. It may keep content flagged as breaking its usage rules for up to 2 years, and the related "
                      "safety scores for up to 7 years; legal obligations can change these periods. It may not use your data to train its models.",
         "FAL": "We ask fal.ai not to keep our requests in its history, and to delete uploaded photos after one hour.",
-        "CONSENT": "You can create an account without giving explicit consent for AI. You can withdraw your consent in Profile > Privacy, without deleting your account.",
+        "CONSENT": "You can create an account without giving explicit consent for AI, but you can’t make outfits without it. You can withdraw your consent in Profile > Privacy, without deleting your account.",
         "IMAGES": "Your realistic images are kept with your account in a private area only you can open (Cloudflare R2). Those that aren’t favourites are deleted after about a week.",
         "DELETE": "When you delete your account, your account data is deleted from the app’s database and image storage. It may remain in our database provider’s automatic backups for up to 30 more days.",
         "LEFT": "If you made purchases, the store transaction record of extra packs and your purchase records at RevenueCat and the store remain after you delete your account.",
@@ -44,9 +44,9 @@ SAID = {
         "EXPORT": "You can download your data as a single ZIP file in Profile > Privacy.",
         "AGE": "You must be at least 15 to create an account; if you are under 18 you need your parent’s or guardian’s permission.",
         "KIDS": "Sensea is not directed at children under 15.",
-        "STATS": "If you tell us your age range (optional), your answer is only added to that day’s total; it is not linked to your account, device or IP address and is not sent to AI. Your account only records that you were asked. We also look at clothing section choices only as totals.",
+        "STATS": "If you give your age range in your profile (optional), it is kept in your account and used only for overall totals; it doesn’t change your suggestions, is not sent to AI and is not shown to others. You can set it back to “Not specified” any time. For statistics we look at clothing section choices only as totals.",
         "CHECK": "When you share in Discover, the names of the outfit and its pieces, and your name if you share with it, are sent to Anthropic to be checked before publishing.",
-        "CHANGE": "When something important changes, we show the new text in the app and ask you to accept it again.",
+        "CHANGE": "We announce important changes in the app.",
     },
 }
 
@@ -72,12 +72,12 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") madde 10 uyarınca, Sensea uygulamasını kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
 <h2>1. Veri sorumlusu</h2><p>Sensea, Alimert Yaşar tarafından geliştirilen bir uygulamadır. Veri sorumlusu Alimert Yaşar'dır. Kişisel veri başvuruları: DATA_EMAIL. Genel destek: CONTACT_EMAIL.</p>
 <h2>2. İşlenen veriler</h2><ul>
-<li><b>Kimlik ve iletişim:</b> adın, e-posta adresin, Google/Apple ile girdiysen o hesabın kimlik numarası.</li>
+<li><b>Kimlik ve iletişim:</b> adın, e-posta adresin, Google/Apple ile girdiysen o hesabın kimlik numarası. [[STATS]]</li>
 <li><b>Hesap güvenliği:</b> şifrenin özeti (scrypt; şifrenin kendisi saklanmaz), oturum anahtarının özeti, şifre sıfırlama kodları. [[RECORD]]</li>
 <li><b>Uygulama içeriği:</b> nasıl hissettiğine dair yazdığın metinler, bu metinlerden çıkarılan duygu dağılımı, önerilen kombinler, beğeni/giydim işaretlerin, stil tercihlerin (stil testinin sonucu, giyim bölümü, kalıp ile dekolte ve etek boyu tercihin, önerilmesini istemediğin renkler ve parçalar), gardırop parçaların ve fotoğrafları, kombinlerin için oluşturulan gerçekçi görseller. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz.</li>
 <li><b>Hava durumu:</b> izin verirsen sıcaklık ve hava tipi. [[WEATHER]]</li>
 <li><b>Abonelik ve kullanım:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz). [[SEEN]]</li>
-<li><b>Teknik kayıtlar:</b> kullanım sayaçları, kişiye bağlı olmayan olay sayıları, çökme raporları. [[STATS]] [[IP]]</li>
+<li><b>Teknik kayıtlar:</b> kullanım sayaçları, kişiye bağlı olmayan olay sayıları, çökme raporları. [[IP]]</li>
 <li><b>Güvenlik kayıtları:</b> hangi işlemi (kombin, parça değiştirme, görsel, giriş, kayıt) ne zaman yaptığın ve IP adresinin tuzlanmış özeti.</li>
 <li><b>Bildirimler:</b> yapay zeka içeriğini bildirdiğinde seçtiğin sebep, notun ve kombinin kısa özeti (başlık, parça adları, açıklama); görselin kendisi saklanmaz, 90 gün sonra silinir.</li>
 <li><b>Paylaşılan kombinler:</b> arkadaşlarına oy için paylaştığın kombinin adı, parçaları ve ilk adın; 30 gün sonra silinir.</li>
@@ -111,12 +111,12 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <p>This notice explains, as required by article 10 of the Turkish Personal Data Protection Law no. 6698 (“KVKK”), how your personal data is processed when you use the Sensea app. The Turkish text above is the original.</p>
 <h2>1. Data controller</h2><p>Sensea is an app developed by Alimert Yaşar. The data controller is Alimert Yaşar. Personal data requests: DATA_EMAIL. General support: CONTACT_EMAIL.</p>
 <h2>2. Data we process</h2><ul>
-<li><b>Identity and contact:</b> your name, your email address, and, if you signed in with Google or Apple, that account's ID.</li>
+<li><b>Identity and contact:</b> your name, your email address, and, if you signed in with Google or Apple, that account's ID. [[STATS]]</li>
 <li><b>Account security:</b> a hash of your password (scrypt; the password itself is never stored), a hash of your session key, password reset codes. [[RECORD]]</li>
 <li><b>App content:</b> the text you write about how you feel, the mix of feelings read from it, suggested outfits, your likes and “I wore this” marks, your style preferences (the result of the style quiz, clothing section, preferred cut, neckline and skirt length, colours and pieces you don't want suggested), your wardrobe pieces and their photos, realistic images made for your outfits. We never ask for or store your gender, clothing size or body measurements.</li>
 <li><b>Weather:</b> temperature and weather conditions, if you allow it. [[WEATHER]]</li>
 <li><b>Subscription and use:</b> your plan and purchase information (we never see your card details). [[SEEN]]</li>
-<li><b>Technical records:</b> usage counters, event counts not linked to a person, crash reports. [[STATS]] [[IP]]</li>
+<li><b>Technical records:</b> usage counters, event counts not linked to a person, crash reports. [[IP]]</li>
 <li><b>Security records:</b> which action (outfit, piece swap, image, sign-in, sign-up) you took and when, and a salted hash of your IP address.</li>
 <li><b>Reports:</b> when you report AI content, the reason you chose, your note and a short summary of the outfit (title, piece names, description); the image itself is not stored, and the report is deleted after 90 days.</li>
 <li><b>Outfits shared for votes:</b> the name and pieces of an outfit you share with friends for a vote, and your first name; deleted after 30 days.</li>
@@ -156,7 +156,7 @@ PRIVACY = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <p>Sensea'yı kullanmak için bir hesap oluşturursun. KVKK kapsamındaki bilgilendirme için <a href="/kvkk">KVKK Aydınlatma Metni</a>'ne bak.</p>
 <h2>Arkadaşına sor</h2><p>Bir kombini arkadaşlarına oylatmak için paylaştığında kombinin adı, parçaları, duygu etiketi ve ilk adın, bağlantıya sahip herkesin görebileceği bir sayfada 30 gün tutulur. Oy verenlerden hesap istenmez; aynı kişinin tekrar oy vermesini önlemek için IP adresinin tuzlanmış özeti günlük sayaçla tutulur.</p>
 <h2>Hesap</h2><p>Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin scrypt ile üretilmiş özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur. Şifrenin kendisi saklanmaz. Google veya Apple ile girişte bu şirketler bize yalnızca adını ve e-posta adresini iletir. Oturumun, cihazında saklanan rastgele bir anahtarla sürer; sunucuda bu anahtarın yalnızca özeti tutulur. Şifre sıfırlama kodları Resend aracılığıyla e-postana gönderilir. [[RECORD]] [[SEEN]]</p>
-<h2>Yapay zeka izni</h2><p>Yazdıkların, tercihlerin ve kıyafet fotoğrafların yalnızca izin verirsen yapay zeka servislerine (Anthropic ve fal.ai, ABD) gönderilir. [[CONSENT]] İzin vermezsen duygunu kendin seçersin ve kombinin yapay zeka kullanılmadan hazırlanır. Metnin tamamı: <a href="/consent">Yapay zeka için açık rıza metni</a>.</p>
+<h2>Yapay zeka izni</h2><p>Yazdıkların, tercihlerin ve kıyafet fotoğrafların yalnızca izin verirsen yapay zeka servislerine (Anthropic ve fal.ai, ABD) gönderilir. [[CONSENT]] Metnin tamamı: <a href="/consent">Yapay zeka için açık rıza metni</a>.</p>
 <p>[[ANTHROPIC]] [[FAL]]</p>
 <h2>Senkron ve yedek</h2><p>Duygu günlüğün (yazdığın metinler ve önerilen kombinler dahil), gardırop parçaların ve bu parçaların küçültülmüş fotoğrafları ile tercihlerin, tüm cihazlarında görünsün ve kaybolmasın diye hesabınla birlikte Cloudflare D1 veritabanında saklanır. Hatırlatma ayarları yalnızca cihazında kalır.</p>
 <p><b>Gerçekçi görseller:</b> [[IMAGES]] “Model üzerinde dene” ile kaydettiklerin de böyledir. Silinen yalnızca görsellerdir, kombinin kendisi kalır. Favorilerindekiler, sen favoriden çıkarana, kombini ya da hesabını silene kadar saklanır.</p>
@@ -181,7 +181,7 @@ PRIVACY = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <p>You create an account to use Sensea. For the information required by Turkish law see the <a href="/kvkk#en">Privacy Notice (KVKK)</a>.</p>
 <h2>Ask a friend</h2><p>When you share an outfit with friends for a vote, its name, pieces, feeling label and your first name are kept for 30 days on a page anyone with the link can see. Voters don't need an account; to stop repeated votes, a salted hash of the IP address is kept with a daily counter.</p>
 <h2>Account</h2><p>Your account holds your email address, your name, (if you signed up with email) a scrypt hash of your password, and, if you signed in with Google or Apple, that account's ID. Your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email address with us. Your session uses a random key stored on your device; the server keeps only a hash of it. Password reset codes are emailed to you through Resend. [[RECORD]] [[SEEN]]</p>
-<h2>AI permission</h2><p>What you write, your preferences and your clothing photos are sent to AI services (Anthropic and fal.ai, USA) only if you allow it. [[CONSENT]] Without permission you pick your feeling yourself and the outfit is made without AI. The full text: <a href="/consent#en">Explicit consent for AI</a>.</p>
+<h2>AI permission</h2><p>What you write, your preferences and your clothing photos are sent to AI services (Anthropic and fal.ai, USA) only if you allow it. [[CONSENT]] The full text: <a href="/consent#en">Explicit consent for AI</a>.</p>
 <p>[[ANTHROPIC]] [[FAL]]</p>
 <h2>Sync and backup</h2><p>Your mood journal (including the text you wrote and the suggested outfits), your wardrobe pieces with small copies of their photos, and your preferences are stored with your account in a Cloudflare D1 database so they appear on all your devices and aren't lost. Reminder settings stay on your device only.</p>
 <p><b>Realistic images:</b> [[IMAGES]] Saved “Try on a model” looks are kept the same way. Only the images are deleted; the outfit itself stays. Those of your favourites are kept until you take the outfit out of your favourites, or delete the outfit or your account.</p>
@@ -212,12 +212,12 @@ CONSENT = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <p>Sensea’nın kombin önerebilmesi ve görsel hazırlayabilmesi için aşağıdaki verilerimin yapay zekayla işlenmesine ve yurt dışındaki bu şirketlere aktarılmasına açık rıza veriyorum:</p><ul>
 <li><b>Anthropic (Claude), ABD:</b> nasıl hissettiğime dair yazdığım metin, stil ve giyim tercihlerim, hava bilgisi, son kombinlerim, gardırobumdaki parçalar ve eklediğim kıyafet fotoğrafları, Keşfet’te paylaşmak istediğim görseller ile kombinin ve parçaların adı; adımla paylaşıyorsam adım.</li>
 <li><b>fal.ai, ABD:</b> görseli hazırlanacak kombinin tarifi ve seçtiğim kıyafet fotoğrafları. Yazdığım his metni fal.ai’ye gönderilmez.</li>
-</ul><p><b>Ne kadar saklanır:</b> [[ANTHROPIC]] [[FAL]]</p><p>Yazdıklarım ruh halime dair bilgi içerebilir. Rıza vermek zorunda değilim: vermezsem hesabımı açabilir, duygumu kendim seçerek kombin alabilirim. Rızamı Profil &gt; Gizlilik’ten istediğim zaman geri alabilirim. Geri aldığımda yeni veri gönderilmez.</p>
+</ul><p><b>Ne kadar saklanır:</b> [[ANTHROPIC]] [[FAL]]</p><p>Yazdıklarım ruh halime dair bilgi içerebilir. Rıza vermek zorunda değilim: vermezsem hesabımı açabilir ve gardırobumu elle ekleyebilirim, ama kombin oluşturamam. Rızamı Profil &gt; Gizlilik’ten istediğim zaman geri alabilirim. Geri aldığımda yeni veri gönderilmez.</p>
 <hr><h1 id="en">Explicit consent for AI</h1>
 <p>So that Sensea can suggest outfits and make images, I give my explicit consent to the data below being processed by AI and transferred to these companies abroad:</p><ul>
 <li><b>Anthropic (Claude), USA:</b> the text I write about how I feel, my style and clothing preferences, the weather, my recent outfits, the pieces in my wardrobe and the clothing photos I add, the pictures I want to share in Discover with the names of the outfit and its pieces, and my name if I share with it.</li>
 <li><b>fal.ai, USA:</b> the description of the outfit to be pictured and the clothing photos I choose. The text about how I feel is not sent to fal.ai.</li>
-</ul><p><b>How long it is kept:</b> [[ANTHROPIC]] [[FAL]]</p><p>What I write may include information about my mood. I don’t have to consent: without it I can still create an account, pick my feeling myself and get outfits. I can withdraw my consent any time in Profile &gt; Privacy. After that, no new data is sent.</p>
+</ul><p><b>How long it is kept:</b> [[ANTHROPIC]] [[FAL]]</p><p>What I write may include information about my mood. I don’t have to consent: without it I can still create an account and add my wardrobe by hand, but I can’t make outfits. I can withdraw my consent any time in Profile &gt; Privacy. After that, no new data is sent.</p>
 </body></html>""")
 
 
@@ -253,7 +253,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>Fiyat değişiklikleri mağazanın kurallarına uygun şekilde önceden bildirilir.</li>
 </ul>
 <h2>4. Ücretsiz plan ve kullanım sınırları</h2><p>Ücretsiz planda günde sınırlı sayıda kombin önerisi ve haftada sınırlı sayıda gerçekçi görsel hakkın vardır. Ücretli planlarda da makul kullanım için günlük ve aylık sınırlar bulunur; güncel sınırlar uygulamada gösterilir. Hizmeti korumak için ağ başına hesap açma ve görsel sınırları uygulanabilir; yoğunluk durumunda ücretsiz görsel üretimi geçici olarak durdurulabilir. Arkadaş davetleriyle kazanılan ödüller, davet edilen kişi gerçekten uygulamayı kullandığında verilir.</p>
-<h2>5. Yapay zeka içeriği</h2><p>Kombin önerileri, açıklamalar ve görseller yapay zeka (Anthropic Claude ve görsel üretim modelleri) tarafından otomatik olarak üretilir. Bu içerikler <b>hatalı, eksik veya beklediğinden farklı olabilir</b>; örneğin bir görselde parça yanlış çizilebilir. Öneriler yalnızca <b>tavsiye niteliğindedir</b>; ne giyeceğine sen karar verirsin. Uygunsuz ya da hatalı bir içerik görürsen kombin ekranındaki “Bildir” seçeneğiyle bize iletebilirsin. [[CONSENT]] İzin vermezsen kombinin yapay zeka kullanılmadan hazırlanır; gerçekçi görsel gibi yapay zeka isteyen özellikler çalışmaz. Üretilen görselleri kişisel amaçla kullanabilir ve paylaşabilirsin; görsellerde yer alan modeller gerçek kişiler değildir.</p>
+<h2>5. Yapay zeka içeriği</h2><p>Kombin önerileri, açıklamalar ve görseller yapay zeka (Anthropic Claude ve görsel üretim modelleri) tarafından otomatik olarak üretilir. Bu içerikler <b>hatalı, eksik veya beklediğinden farklı olabilir</b>; örneğin bir görselde parça yanlış çizilebilir. Öneriler yalnızca <b>tavsiye niteliğindedir</b>; ne giyeceğine sen karar verirsin. Uygunsuz ya da hatalı bir içerik görürsen kombin ekranındaki “Bildir” seçeneğiyle bize iletebilirsin. [[CONSENT]] Gerçekçi görsel gibi yapay zeka isteyen diğer özellikler de bu izin olmadan çalışmaz. Üretilen görselleri kişisel amaçla kullanabilir ve paylaşabilirsin; görsellerde yer alan modeller gerçek kişiler değildir.</p>
 <h2>6. Kabul edilemez kullanım</h2><p>Sensea'yı kullanırken şunları yapmamayı kabul edersin:</p><ul>
 <li>Yasalara aykırı, nefret söylemi, taciz, şiddet veya cinsel içerik üretmeye çalışmak,</li>
 <li>Başkalarına ait fotoğrafları izinsiz yüklemek ya da başkalarının haklarını ihlal etmek,</li>
@@ -289,7 +289,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>Refunds are handled by the store (Google Play, Apple) under its own refund rules.</li>
 </ul>
 <h2>4. Free plan and usage limits</h2><p>The free plan includes a limited number of outfit suggestions per day and realistic images per week. Paid plans also have daily and monthly fair-use limits, shown in the app. To protect the service, sign-up and image limits per network may apply, and free image generation may be paused temporarily under heavy load. Rewards earned by inviting friends are given when the invited person actually uses the app.</p>
-<h2>5. AI-generated content</h2><p>Suggestions, descriptions and images are generated automatically by AI (Anthropic Claude and image models). They <b>may be wrong, incomplete or not what you expected</b>. Suggestions are <b>for guidance only</b>; you decide what to wear. If you see inappropriate or broken content, use “Report” on the outfit screen. [[CONSENT]] Without permission your outfit is made without AI, and features that need AI, such as realistic images, don't work. You may use and share generated images for personal purposes; the models in them are not real people.</p>
+<h2>5. AI-generated content</h2><p>Suggestions, descriptions and images are generated automatically by AI (Anthropic Claude and image models). They <b>may be wrong, incomplete or not what you expected</b>. Suggestions are <b>for guidance only</b>; you decide what to wear. If you see inappropriate or broken content, use “Report” on the outfit screen. [[CONSENT]] Other features that need AI, such as realistic images, don't work without it either. You may use and share generated images for personal purposes; the models in them are not real people.</p>
 <h2>6. Unacceptable use</h2><p>You agree not to: try to generate unlawful, hateful, harassing, violent or sexual content; upload other people's photos without permission or infringe others' rights; use bots, scripts or many accounts to use the service automatically or get around limits; probe, bypass or disrupt the service's security or reverse-engineer it; resell the service or its output commercially without permission.</p>
 <h2>7. Discover rules</h2><p>Outfits you share in Discover are public to everyone using Sensea. There is no tolerance for objectionable content or abusive behaviour. By sharing you agree that:</p><ul>
 <li>Nudity, sexual content, violence, hate speech, harassment, illegal content and spam are not allowed.</li>

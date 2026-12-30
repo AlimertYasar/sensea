@@ -5,7 +5,6 @@ import type {
   Cut,
   Fit,
   Coverage,
-  EmotionKey,
   FitPref,
   Locale,
   Occasion,
@@ -185,8 +184,6 @@ export type RecentOutfit = { pieces: { type: string; color_hex: string }[] };
 
 export interface RecommendInput {
   text: string;
-  /** picked by hand: our own engine makes the outfit and `text` stays a note, never sent to AI */
-  emotions?: EmotionKey[];
   style: Style;
   styles?: Style[];
   style_weights?: Partial<Record<Style, number>>;
@@ -210,7 +207,6 @@ export interface RecommendInput {
 /** Guest trial before sign-up: one drawing-mode outfit a day per device and network (decided by the server). */
 export interface TrialInput {
   text: string;
-  emotions?: EmotionKey[];
   style: Style;
   styles: Style[];
   style_weights?: Partial<Record<Style, number>>;
@@ -435,7 +431,7 @@ export const billingPortal = () => call<{ url: string }>('/v1/billing/portal', '
 
 // ---------------------------------------------------------------- consent and personal data
 /** The texts accepted by an existing account (`version`), and / or its answer about AI. */
-export const saveConsent = (c: { version?: string; ai?: boolean; ai_version?: string }) => call<{ account: Account }>('/v1/account/consent', '', c);
+export const saveConsent = (c: { ai: boolean; ai_version?: string }) => call<{ account: Account }>('/v1/account/consent', '', c);
 export type Proof = { password: string } | { provider: 'google' | 'apple'; id_token: string; nonce?: string };
 /** Proves who is asking: the pass opens one download within five minutes. */
 export const exportPass = (proof: Proof) => call<{ pass: string }>('/v1/account/export/pass', '', proof);
@@ -443,17 +439,6 @@ export const exportPass = (proof: Proof) => call<{ pass: string }>('/v1/account/
 export const exportUrl = `${API_URL}/v1/account/export`;
 /** The public texts, Turkish and English on one page. */
 export const legalUrl = (page: 'terms' | 'kvkk' | 'consent', locale: Locale) => `${API_URL}/${page}${locale === 'en' ? '#en' : ''}`;
-
-export const AGES = ['15-17', '18-24', '25-34', '35-44', '45+'] as const;
-export type Age = (typeof AGES)[number] | 'none';
-/** The optional age question, for that day's totals only: nothing here says who answers (no sign-in, no device id). */
-export const sendAge = (age: Age) =>
-  fetch(`${API_URL}/v1/age`, {
-    method: 'POST',
-    credentials: 'omit',
-    headers: { 'Content-Type': 'application/json', ...(APP_KEY ? { 'X-Sensea-Key': APP_KEY } : {}) },
-    body: JSON.stringify({ age }),
-  }).then(() => {}, () => {});
 
 // ---------------------------------------------------------------- ask friends
 export interface SharePayload {

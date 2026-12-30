@@ -67,7 +67,7 @@ WRONG = [
     r"gemini", r"servislerde saklanmaz", r"not stored by those services", r"rıza vermeden hesap oluşturulamaz",
     r"hesabını silerek geri", r"geri çevrilemez", r"geri döndürülemez", r"irreversibl",
     r"görsel doğrudan telefonuna gelir", r"yalnızca telefonunda kalır\. ?gerçekçi", r"straight to your phone",
-    r"\b13 ya", r"(least|under) 13", r"verdiysen? yaş aralığı", r"age range if", r"yaşına uygun", r"suit your age",
+    r"\b13 ya", r"(least|under) 13", r"verdiysen? yaş aralığı", r"age range if", r"yaşına uygun", r"kendin seçersin", r"kendim seçerek", r"feeling (yourself|myself)", r"suit your age",
     r"anında ve kalıcı", r"immediately and permanently", r"kullanmaya devam etmen", r"yapay zekâ", r"sınırsız", r"unlimited",
 ]
 

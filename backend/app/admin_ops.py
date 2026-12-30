@@ -219,20 +219,19 @@ async def plans(q) -> dict:
     return out
 
 
-AGES = (("age_15-17", "15–17"), ("age_18-24", "18–24"), ("age_25-34", "25–34"), ("age_35-44", "35–44"), ("age_45+", "45+"))
+AGES = ("15-17", "18-24", "25-34", "35-44", "45+")  # the same as in the app (types.ts)
 
 
 async def people(q) -> dict:
-    """Totals only. Age: the daily counters, which don't know whose answer it was. Section: how many accounts chose which."""
-    marks = ", ".join("?" * (len(AGES) + 1))
-    ages, fits = await asyncio.gather(
-        q(f"SELECT name, SUM(n) AS n FROM events WHERE name IN ({marks}) GROUP BY name", (*(k for k, _ in AGES), "age_none")),
-        q("SELECT json_extract(d.v, '$.fit') AS fit, COUNT(*) AS n FROM users u "
-          "LEFT JOIN user_data d ON d.user_id=u.id AND d.k='profile' GROUP BY fit"))
-    n, f = {r["name"]: int(r["n"]) for r in ages}, {r["fit"]: int(r["n"]) for r in fits}
-    answered = sum(n.get(k, 0) for k, _ in AGES)
-    return {"ages": {"answered": answered, "declined": n.get("age_none", 0),
-                     "rows": [{"label": label, "n": n.get(k, 0), "pct": round(100 * n.get(k, 0) / answered) if answered else 0} for k, label in AGES]},
+    """Totals only: how many accounts chose which age range (optional, in their profile) and which clothing section."""
+    def by(field):
+        return q(f"SELECT json_extract(d.v, '$.{field}') AS x, COUNT(*) AS n FROM users u "
+                 "LEFT JOIN user_data d ON d.user_id=u.id AND d.k='profile' GROUP BY x")
+    ages, fits = await asyncio.gather(by("age"), by("fit"))
+    n, f = {r["x"]: int(r["n"]) for r in ages}, {r["x"]: int(r["n"]) for r in fits}
+    answered = sum(n.get(k, 0) for k in AGES)
+    return {"ages": {"answered": answered, "none": sum(n.values()) - answered,
+                     "rows": [{"label": k.replace("-", "–"), "n": n.get(k, 0), "pct": round(100 * n.get(k, 0) / answered) if answered else 0} for k in AGES]},
             "sections": {"womenswear": f.get("womenswear", 0), "menswear": f.get("menswear", 0),
                          "none": sum(c for k, c in f.items() if k not in ("womenswear", "menswear"))}}
 

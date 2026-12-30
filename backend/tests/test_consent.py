@@ -66,7 +66,7 @@ def test_each_of_the_two_boxes_is_needed(missing):
 
 def test_an_account_opens_without_allowing_ai_and_every_text_is_written_down():
     _, u, h = join()
-    assert u["legal"] is True and u["ai"] is None
+    assert u["ai"] is None
     rows = db("SELECT * FROM consents WHERE user_id=?", u["id"])
     assert {(r["kind"], r["version"], r["given"], r["via"]) for r in rows} == {
         (k, consent.TEXTS_VERSION, 1, "signup") for k in ("terms", "notice")}
@@ -91,7 +91,7 @@ def test_allowing_and_taking_back_keeps_both_in_the_record():
 
 def test_not_now_as_a_guest_moves_to_the_account_too():
     _, u, _ = join(**NEEDED, ai_refused=True)
-    assert u["ai"] is False and u["legal"] is True
+    assert u["ai"] is False
     assert db("SELECT via, given FROM consents WHERE user_id=? AND kind='ai'", u["id"]) == [{"via": "guest", "given": 0}]
 
 
@@ -113,20 +113,17 @@ def test_words_of_an_older_version_are_not_accepted():
     assert client.post("/v1/account/consent", json={"ai": True}, headers=h).status_code == 409
 
 
-def test_the_old_single_box_opens_an_account_but_allows_nothing_new():
+def test_the_old_single_box_opens_an_account_but_allows_no_ai():
     _, u, h = join(consent=True)
-    assert u["consent"] and u["legal"] is False and u["ai"] is None
+    assert u["consent"] and u["ai"] is None
     assert client.post("/v1/account/consent", headers=h).json()["account"]["ai"] is None  # the old one-tap card
-    a = client.post("/v1/account/consent", json={"version": consent.TEXTS_VERSION}, headers=h).json()["account"]
-    assert a["legal"] is True and a["ai"] is None
+    assert client.get("/v1/account", headers=h).status_code == 200  # and it goes on as before
 
 
 def test_a_new_text_asks_again(monkeypatch):
     _, _, h = join(**AGREED)
     monkeypatch.setattr(consent, "AI_OK", {"2099-01-01"})
-    monkeypatch.setattr(consent, "TEXTS_OK", {"2099-01-01"})
-    a = client.get("/v1/account", headers=h).json()
-    assert a["legal"] is False and a["ai"] is None
+    assert client.get("/v1/account", headers=h).json()["ai"] is None
 
 
 # ---------------------------------------------------------------- nothing leaves without permission
@@ -134,6 +131,8 @@ OUTFIT = {"title": "t", "vibe": "v", "why": "w", "tip": "t", "items": [
     {"slot": "top", "type": "tshirt", "name": "Tişört", "color_hex": "#ffffff", "color_name": "Beyaz"},
     {"slot": "bottom", "type": "jeans", "name": "Jean", "color_hex": "#223344", "color_name": "Mavi"}]}
 CLOSED = [
+    ("/v1/recommend", {"text": "Bugün mutluyum"}),
+    ("/v1/swap", {"outfit": OUTFIT, "index": 0, "dominant": "sad", "palette": [{"hex": "#223344", "name": "Mavi"}], "seed": 1}),
     ("/v1/render", {"outfit": OUTFIT}), ("/v1/wardrobe/tag", {"image_b64": PIC}),
     ("/v1/wardrobe/product", {"image_b64": PIC, "type": "tshirt", "color_hex": "#ffffff", "color_name": "Beyaz"}),
     ("/v1/wardrobe/cutout", {"image_b64": PIC}),
@@ -154,48 +153,21 @@ def test_features_that_need_ai_say_so_and_take_nothing(spy, path, body, who):
     assert spy == [] and db("SELECT * FROM usage WHERE user=?", f"u:{u['id']}") == []
 
 
-def test_an_outfit_without_permission_is_made_here(spy):
-    _, _, h = join()
-    r = client.post("/v1/recommend", json={"text": "Gizli notum", "emotions": ["sad", "calm"], "locale": "tr"}, headers=h)
-    d = r.json()
-    assert r.status_code == 200 and d["without_ai"] and d["source"] == "fallback" and d["dominant"] == "sad"
-    assert {e["key"] for e in d["emotions"] if e["score"] > 0.1} == {"sad", "calm"}
-    s = client.post("/v1/swap", json={"outfit": d["outfits"][0], "index": 0, "dominant": "sad", "palette": d["palette"], "seed": 1}, headers=h)
-    assert s.status_code == 200, s.text
-    old_app = client.post("/v1/recommend", json={"text": "Bugün mutluyum"}, headers=h).json()  # sends no feelings
-    assert old_app["without_ai"] and old_app["dominant"] == "happy"
-    assert spy == []
+def test_a_guest_needs_permission_too_and_keeps_their_try(spy):
+    install = f"guest-{time.time_ns()}"
 
-
-def test_picked_feelings_need_no_words_but_something_is_needed():
-    _, _, h = join()
-    assert client.post("/v1/recommend", json={"emotions": ["happy"]}, headers=h).json()["dominant"] == "happy"
-    assert client.post("/v1/recommend", json={"text": " "}, headers=h).status_code == 422
-    assert client.post("/v1/recommend", json={"emotions": []}, headers=h).status_code == 422
-    assert client.post("/v1/recommend", json={"emotions": ["happy", "sad", "calm", "tired"]}, headers=h).status_code == 422
-
-
-def test_a_worrying_note_is_still_noticed_without_ai(spy):
-    _, _, h = join()
-    d = client.post("/v1/recommend", json={"text": "yaşamak istemiyorum", "emotions": ["sad"]}, headers=h).json()
-    assert d["wellbeing_concern"] is True and spy == []
-
-
-def test_a_guest_too(spy):
-    def one(n, headers, **body):
-        return client.post("/v1/trial", json=body, headers={"X-Install-Id": f"guest-{n}-{time.time_ns()}", **headers})
-    r = one(1, {}, emotions=["happy"])
-    assert r.status_code == 200 and r.json()["without_ai"] and len(r.json()["outfits"]) == 1 and spy == []
-    assert one(2, {}, text="mutluyum").json()["without_ai"] and spy == []
-    assert one(3, {consent.GUEST_HEADER: "2020-01-01"}, text="mutluyum").json()["without_ai"] and spy == []
-    assert one(4, {}).status_code == 422
-    r = one(5, {consent.GUEST_HEADER: consent.AI_VERSION}, text="mutluyum")
-    assert r.status_code == 200 and not r.json()["without_ai"] and {s[0] for s in spy} == {"anthropic"}
+    def one(headers):
+        return client.post("/v1/trial", json={"text": "mutluyum"}, headers={"X-Install-Id": install, **headers})
+    for headers in ({}, {consent.GUEST_HEADER: "2020-01-01"}):
+        r = one(headers)
+        assert (r.status_code, r.json()["detail"]) == (403, "AI_CONSENT_REQUIRED") and spy == []
+    r = one({consent.GUEST_HEADER: consent.AI_VERSION})  # allowed afterwards: today's try is still there
+    assert r.status_code == 200 and len(r.json()["outfits"]) == 1 and {s[0] for s in spy} == {"anthropic"}
 
 
 def test_with_permission_the_text_goes_to_claude(spy):
     _, _, h = join(**AGREED)
-    assert not client.post("/v1/recommend", json={"text": "Bugün mutluyum"}, headers=h).json()["without_ai"]
+    assert client.post("/v1/recommend", json={"text": "Bugün mutluyum"}, headers=h).status_code == 200
     assert "Bugün mutluyum" in spy[0][1]
 
 
@@ -374,26 +346,7 @@ def test_a_pack_bought_before_the_account_was_deleted_gives_nothing_to_a_new_one
     assert (d["added"], d["credits"]) == (0, 0)
 
 
-# ---------------------------------------------------------------- the age question
-def test_an_age_answer_is_only_a_number_in_that_days_total(caplog):
-    caplog.set_level("DEBUG")
-    tables = [t["name"] for t in db("SELECT name FROM sqlite_master WHERE type='table'")]
-
-    def everything():
-        return {t: db(f"SELECT * FROM {t}") for t in tables}
-    day = time.strftime("%Y-%m-%d", time.gmtime())
-    db("DELETE FROM events WHERE name LIKE 'age_%'")
-    before = everything()
-    for _ in range(2):
-        assert client.post("/v1/age", json={"age": "25-34"}).status_code == 204
-    after = everything()
-    changed = {t for t in tables if after[t] != before[t]}
-    assert changed == {"events"}
-    assert db("SELECT * FROM events WHERE name LIKE 'age_%'") == [{"day": day, "name": "age_25-34", "tier": "", "n": 2}]
-    assert "25-34" not in caplog.text
-    assert client.post("/v1/age", json={"age": "13-17"}).status_code == 422
-
-
+# ---------------------------------------------------------------- the age range
 def test_an_old_app_that_still_sends_an_age_changes_nothing(spy):
     _, _, h = join(**AGREED)
     client.post("/v1/recommend", json={"text": "Bugün mutluyum", "age_range": "45+"}, headers=h)

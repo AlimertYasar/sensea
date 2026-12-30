@@ -11,14 +11,6 @@ async function refused(over) {
   expect(u.account.ai).toBe(false);
   return u;
 }
-/** An account from before the separate boxes. */
-async function old() {
-  const u = await register({ ai: false });
-  sql('UPDATE users SET legal_v = NULL WHERE id = ?', u.id);
-  u.account = { ...u.account, ...(await account(u)) };
-  expect(u.account.legal).toBe(false);
-  return u;
-}
 async function signUp(page, email) {
   await page.getByLabel('E-posta', { exact: true }).fill(email);
   await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
@@ -78,17 +70,19 @@ test('hesapsız denemede verilen izin hesapta bir daha sorulmaz; sürümü ve za
   expect(Date.now() / 1000 - rows[0].at, 'the time it was given as a guest').toBeGreaterThan(55);
 });
 
-test('hesapsız denemede "Şimdi değil" diyene hesap açınca yeniden sorulmaz', async ({ page }) => {
+test('hesapsız denemede "Şimdi değil" diyen, hesap açınca kombin isterken yeniden sorulur', async ({ page }) => {
   await seed(page, { profile: { guestAi: { on: false, v: TEXTS, at: Date.now() } } });
   await open(page, '/auth?mode=signup');
   const email = newEmail();
   await signUp(page, email);
   await throughWelcome(page);
-  await expect(text(page, 'En fazla 3 duygu seç.')).toBeVisible();
   await expect.poll(() => sql('SELECT ai_off FROM users WHERE email = ?', email)[0].ai_off).toBeTruthy();
+  await page.getByRole('textbox').filter({ visible: true }).fill('Bugün çok mutluyum');
+  await btn(page, 'Kombinimi oluştur').click();
+  await expect(text(page, 'Kombin oluşturmak için bu izin gerekiyor.')).toBeVisible();
 });
 
-test('izin ilk kombinden önce sorulur; "Şimdi değil" ile duygu elle seçilir, not kombine gitmez', async ({ page }) => {
+test('izin "Kombinimi oluştur"a basınca sorulur; "Şimdi değil" ile kombin oluşmaz, her basışta yeniden sorulur', async ({ page }) => {
   const u = await register({ ai: false });
   await seed(page, { user: u });
   await open(page);
@@ -96,24 +90,40 @@ test('izin ilk kombinden önce sorulur; "Şimdi değil" ile duygu elle seçilir,
   page.on('request', (r) => r.url().endsWith('/v1/recommend') && r.method() === 'POST' && asked++);
   const field = page.getByRole('textbox').filter({ visible: true });
   await field.fill('Bugün çok yorgunum');
+  const title = text(page, 'Kombinini yapay zeka hazırlasın mı?');
+  await expect(title, 'not before the button').toHaveCount(0);
   await btn(page, 'Kombinimi oluştur').click();
-  await expect(text(page, 'Kombinini yapay zeka hazırlasın mı?')).toBeVisible();
+  await expect(title).toBeVisible();
   await expect(text(page, /yurt dışındaki Anthropic \(Claude\) ve fal\.ai’ye gönderilir/)).toBeVisible();
   await expect(text(page, 'Ayrıntılar')).toBeVisible();
-  expect(asked, 'nothing leaves before the answer').toBe(0);
+  await expect(text(page, 'Kombin oluşturmak için bu izin gerekiyor.'), 'only after a no').toHaveCount(0);
   await page.getByTestId('ai-later').click();
+  await expect(title).toHaveCount(0);
+  await expect(field, 'what was written stays').toHaveValue('Bugün çok yorgunum');
+  await expect.poll(async () => (await account(u)).ai).toBe(false);
 
-  await expect(text(page, 'En fazla 3 duygu seç.')).toBeVisible();
-  await expect(field, 'what was written stays, as a note').toHaveValue('Bugün çok yorgunum');
-  await expect(btn(page, 'Kombinimi oluştur')).toBeDisabled();
-  for (const f of ['happy', 'calm', 'tired', 'sad']) await page.getByTestId(`feeling-${f}`).click();
-  await expect(page.getByTestId('feeling-sad'), 'three at most').not.toHaveAttribute('aria-selected', 'true');
-  const sent = pageOf(page, '/v1/recommend');
   await btn(page, 'Kombinimi oluştur').click();
-  expect((await sent).postDataJSON()).toMatchObject({ emotions: ['happy', 'calm', 'tired'] });
-  await expect(page.getByTestId('without-ai')).toBeVisible();
-  expect((await account(u)).ai).toBe(false);
-  await expect.poll(async () => (await saved(page)).entries[0]).toMatchObject({ text: 'Bugün çok yorgunum', picked: ['happy', 'calm', 'tired'] });
+  await expect(text(page, 'Kombin oluşturmak için bu izin gerekiyor.')).toBeVisible();
+  expect(asked, 'nothing left before a yes').toBe(0);
+  await page.getByTestId('ai-allow').click();
+  await expect(page).toHaveURL(/\/result\//);
+  expect(asked).toBe(1);
+});
+
+test('izinsiz parça değiştirilmez ve kombin yeniden oluşturulmaz; pencere yeniden sorar', async ({ page }) => {
+  const u = await refused();
+  const e = await entryFor(u);
+  await seed(page, { user: u, entries: [e] });
+  const calls = [];
+  page.on('request', (r) => /v1\/(swap|recommend)$/.test(r.url()) && r.method() === 'POST' && calls.push(r.url()));
+  await open(page, `/result/${e.id}`);
+  for (const name of [/Değiştir/, /Yeniden oluştur/]) {
+    await btn(page, name).first().click();
+    await expect(text(page, 'Kombin oluşturmak için bu izin gerekiyor.')).toBeVisible();
+    await page.getByTestId('ai-later').click();
+    await expect(page.getByTestId('ai-later')).toHaveCount(0);
+  }
+  expect(calls).toEqual([]);
 });
 
 test('"İzin ver" kaydedilir ve kombin yazıdan yapılır', async ({ page }) => {
@@ -124,23 +134,24 @@ test('"İzin ver" kaydedilir ve kombin yazıdan yapılır', async ({ page }) => 
   await btn(page, 'Kombinimi oluştur').click();
   await page.getByTestId('ai-allow').click();
   await expect(page).toHaveURL(/\/result\//);
-  await expect(page.getByTestId('without-ai')).toHaveCount(0);
   expect(await account(u)).toMatchObject({ ai: true });
 });
 
-test('hesapsız deneme de sorar; izin vermeyen duygusunu seçerek dener', async ({ page }) => {
+test('hesapsız deneme de sorar; izin vermeyene kombin yapılmaz, sonradan verirse yapılır', async ({ page }) => {
   await seed(page, { profile: { trialDone: false } });
   await open(page, '/trial');
+  let asked = 0;
+  page.on('request', (r) => r.url().endsWith('/v1/trial') && r.method() === 'POST' && asked++);
   await page.getByRole('textbox').filter({ visible: true }).fill('Bugün çok mutluyum');
   await btn(page, 'Kombinimi göster').click();
   await page.getByTestId('ai-later').click();
-  await page.getByTestId('feeling-happy').click();
+  await expect(page.getByTestId('ai-later')).toHaveCount(0);
+  expect(asked).toBe(0);
   const sent = pageOf(page, '/v1/trial');
   await btn(page, 'Kombinimi göster').click();
-  const req = await sent;
-  expect(req.postDataJSON().emotions).toEqual(['happy']);
-  expect(req.headers()['x-ai-consent']).toBeUndefined();
-  await expect(page.getByTestId('without-ai')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('ai-allow').click();
+  expect((await sent).headers()['x-ai-consent']).toBe(TEXTS);
+  await expect(btn(page, 'Hesap aç')).toBeVisible({ timeout: 20_000 });
 });
 
 test('gerçekçi görsel izin ister ve nedenini söyler', async ({ page }) => {
@@ -175,6 +186,7 @@ test('gardırop: izinsiz eklenen parçanın türü elle seçilir, fotoğraf hiç
 
 test('izin Profil > Gizlilik ekranından hesap silmeden geri alınır ve yeniden verilir', async ({ page }) => {
   const u = await register();
+  const e = await entryFor(u);
   await seed(page, { user: u, wardrobe: [piece({ photoUri: DOT })] });
   await open(page, '/privacy');
   const row = btn(page, /Yapay zeka izni/);
@@ -184,7 +196,7 @@ test('izin Profil > Gizlilik ekranından hesap silmeden geri alınır ve yeniden
   await expect(text(page, 'Yapay zeka izni kapatıldı.')).toBeVisible();
   await expect(row).toHaveText(/Yapay zeka izni: Kapalı/);
   expect((await account(u)).ai).toBe(false);
-  expect(await api('/v1/render', { token: u.token, body: { outfit: (await entryFor(u)).rec.outfits[0], fit: 'unisex', dominant: 'happy', locale: 'tr' } })).toMatchObject({ status: 403, detail: 'AI_CONSENT_REQUIRED' });
+  expect(await api('/v1/render', { token: u.token, body: { outfit: e.rec.outfits[0], fit: 'unisex', dominant: 'happy', locale: 'tr' } })).toMatchObject({ status: 403, detail: 'AI_CONSENT_REQUIRED' });
   await row.click();
   await page.getByTestId('ai-allow').click();
   await expect(row).toHaveText(/Açık/);
@@ -213,33 +225,13 @@ test('izni geri alan aboneye aboneliğinin sürdüğü yazılır', async ({ page
   expect(said).toContain('Mağazadan aldığın abonelik sürer');
 });
 
-test('eski hesaba yeni metinler bir kez çıkar', async ({ page }) => {
-  const u = await old();
+test('var olan hesaba yeni metin ekranı çıkmaz', async ({ page }) => {
+  const u = await register({ ai: false });
+  sql('UPDATE users SET legal_v = NULL WHERE id = ?', u.id); // from before the separate boxes
   await seed(page, { user: u });
   await open(page);
-  await expect(text(page, 'Gizlilik metinlerimizi yeniledik')).toBeVisible();
-  await expect(page.getByRole('checkbox').filter({ visible: true })).toHaveCount(2);
-  await page.getByTestId('texts-go').click();
-  await expect(text(page, 'Devam etmek için iki kutuyu da işaretle.')).toBeVisible();
-  await tickBoxes(page);
-  await page.getByTestId('texts-go').click();
   await expect(btn(page, 'Kombinimi oluştur')).toBeVisible();
-  expect(await account(u)).toMatchObject({ legal: true, ai: null });
-  await page.reload();
-  await expect(btn(page, 'Kombinimi oluştur')).toBeVisible();
-  await expect(text(page, 'Gizlilik metinlerimizi yeniledik')).toHaveCount(0);
-});
-
-test('yeni metinleri kabul etmeyen verisini indirebilir ve hesabını silebilir', async ({ page }) => {
-  const u = await old();
-  await seed(page, { user: u });
-  await open(page);
-  const file = page.waitForEvent('download');
-  await prove(page);
-  expect((await file).suggestedFilename()).toBe('sensea-verilerim.zip');
-  page.on('dialog', (d) => d.accept());
-  await btn(page, 'Hesabı sil').click();
-  await expect.poll(() => sql('SELECT id FROM users WHERE id = ?', u.id).length).toBe(0);
+  await expect(page.getByRole('checkbox').filter({ visible: true })).toHaveCount(0);
 });
 
 test('veriler Profil > Gizlilik ekranından indirilir', async ({ page }) => {

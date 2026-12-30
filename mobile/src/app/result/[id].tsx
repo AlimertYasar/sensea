@@ -19,12 +19,12 @@ import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
-import { isOwnPiece, isSaved, plateView, topFeelings, wardrobeGap } from '@/lib/journal';
+import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { reportError, track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
-import { aiNow, needAi, useAi } from '@/lib/askAi';
+import { needAi } from '@/lib/askAi';
 import { renderKey, renderLook, useRenders } from '@/lib/renderStore';
 import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
@@ -67,7 +67,6 @@ export default function Result() {
   const textScale = Math.min(useTextScale(), MAX_SCALE.smallSemi);
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
-  const ai = useAi();
   const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
   const fit = useStore((s) => s.profile.fit);
@@ -193,7 +192,7 @@ export default function Result() {
 
   const swap = async (itemIndex: number) => {
     tap();
-    if (ai === 'ask') await needAi('outfit'); // after a no the server's own engine picks the piece
+    if (!(await needAi('outfit'))) return;
     setSwapping(itemIndex);
     setSwapMsg(null);
     try {
@@ -233,10 +232,8 @@ export default function Result() {
   const again = async () => {
     // the same request: that day's style, the piece it was built around and the way it is shown
     const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
-    if (!entry.picked && aiNow() === 'ask') await needAi('outfit');
-    // feelings picked by hand stay picked: that text was written as a private note
-    const feelings = entry.picked || aiNow() !== 'on' ? topFeelings(entry) : undefined;
-    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked, feelings);
+    if (!(await needAi('outfit'))) return;
+    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 
@@ -433,11 +430,6 @@ export default function Result() {
           </View>
         )}
 
-        {rec.without_ai && !!entry.picked?.length && (
-          <Txt v="small" color={C.muted} style={styles.offer} testID="without-ai">
-            {t.madeWithoutAi}
-          </Txt>
-        )}
         {sharable && (
           <View style={[styles.offer, { marginBottom: S.sm }]}>
             <Button label={published ? t.shareSee : t.shareDiscover} icon="compass" kind="ghost" onPress={openShare} />

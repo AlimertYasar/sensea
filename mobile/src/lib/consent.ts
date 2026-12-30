@@ -25,7 +25,7 @@ export function aiState(account: Pick<Account, 'ai'> | null, guest: GuestAi | nu
   return guest.on ? 'on' : 'off';
 }
 
-/** The two boxes on the sign-up form and on the page for existing accounts. Neither starts ticked; AI is asked apart (askAi.ts). */
+/** The two boxes on the sign-up form. Neither starts ticked; AI is asked apart (askAi.ts). */
 export interface Boxes {
   terms: boolean;
   notice: boolean;

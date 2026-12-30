@@ -411,39 +411,38 @@ test('bölüm Kadın olunca erkek stilleri ve modelleri kalmaz', async ({ page }
   expect(new Set(await models(page))).toEqual(new Set(['w']));
 });
 
-test('yaş sorusu ilk kombinden sonra bir kez çıkar; yanıt hesapla ilişkilendirilmez', async ({ page }) => {
+test('yaş ana ekranda sorulmaz; Hesap ekranında "Belirtilmedi" durur ve istenirse seçilir', async ({ page }) => {
   const u = await register();
-  await seed(page, { user: u, profile: { ageAsked: false } });
+  await seed(page, { user: u, entries: [await entryFor(u)] });
   await open(page);
   await expect(btn(page, 'Kombinimi oluştur')).toBeVisible();
-  await expect(text(page, 'Hangi yaş aralığındasın?'), 'not before an outfit').toHaveCount(0);
-  await makeOutfit(page);
-  await open(page);
-  await expect(text(page, 'Yalnızca toplam sayılarda kullanılır, hesabına kaydedilmez.')).toBeVisible();
-  const sent = page.waitForRequest((r) => r.url().endsWith('/v1/age') && r.method() === 'POST');
+  await expect(text(page, /yaş aralığı/i)).toHaveCount(0);
+  await open(page, '/settings/account');
+  const row = btn(page, /Yaş aralığı/);
+  const kept = async () => (await api('/v1/sync', { token: u.token })).json.items.find((i) => i.k === 'profile')?.v.age;
+  await expect(row).toContainText('Belirtilmedi');
+  await row.click();
   await btn(page, '25–34').click();
-  const req = await sent;
-  expect(req.postDataJSON()).toEqual({ age: '25-34' });
-  for (const h of ['authorization', 'x-install-id', 'cookie']) expect(req.headers()[h], h).toBeUndefined();
-  await expect(text(page, 'Hangi yaş aralığındasın?')).toHaveCount(0);
-  await expect.poll(async () => (await api('/v1/sync', { token: u.token })).json.items.find((i) => i.k === 'profile')?.v.ageAsked, { timeout: 15_000 }).toBe(true);
-  expect(JSON.stringify((await api('/v1/sync', { token: u.token })).json)).not.toContain('25-34');
-  await page.reload();
-  await expect(btn(page, 'Kombinimi oluştur')).toBeVisible();
-  await expect(text(page, 'Hangi yaş aralığındasın?')).toHaveCount(0);
+  await expect(row).toContainText('25–34');
+  await expect.poll(kept, { timeout: 15_000 }).toBe('25-34');
+  await open(page);
+  const sent = page.waitForRequest((r) => r.url().endsWith('/v1/recommend') && r.method() === 'POST');
+  await makeOutfit(page);
+  expect((await sent).postData(), 'never part of a request for an outfit').not.toContain('25-34');
+  await open(page, '/settings/account');
+  await row.click();
+  await btn(page, 'Belirtilmedi').last().click();
+  await expect(row).toContainText('Belirtilmedi');
+  await expect.poll(kept, { timeout: 15_000 }).toBe(null);
 });
 
-test('yaş kartı kapatılınca hiçbir şey gitmez; eski sürümün sakladığı yaş hesaptan silinir', async ({ page }) => {
+test('eski sürümün başka amaçla sorduğu yaş hesaptan silinir, profile taşınmaz', async ({ page }) => {
   const u = await register();
-  const entry = await entryFor(u);
-  await api('/v1/sync', { token: u.token, body: { items: [{ k: 'profile', v: { ...PROFILE, ageAsked: undefined, ageRange: '25-34' }, mtime: Date.now() - 1000 }] } });
-  await seed(page, { user: u, entries: [entry], profile: { ageAsked: false, ageRange: '25-34' }, version: 19 });
-  let sent = 0;
-  page.on('request', (r) => r.url().endsWith('/v1/age') && sent++);
-  await open(page);
-  await btn(page, 'Kapat').click();
-  await expect(text(page, 'Hangi yaş aralığındasın?')).toHaveCount(0);
+  const { age: _, ...old } = PROFILE;
+  await api('/v1/sync', { token: u.token, body: { items: [{ k: 'profile', v: { ...old, ageRange: '25-34' }, mtime: Date.now() - 1000 }] } });
+  await seed(page, { user: u, profile: { age: undefined, ageRange: '25-34' }, version: 19 });
+  await open(page, '/settings/account');
+  await expect(btn(page, /Yaş aralığı/)).toContainText('Belirtilmedi');
   await expect.poll(async () => JSON.stringify((await api('/v1/sync', { token: u.token })).json.items.find((i) => i.k === 'profile')?.v), { timeout: 15_000 }).not.toContain('ageRange');
-  expect(JSON.stringify((await saved(page)).profile)).not.toContain('ageRange');
-  expect(sent).toBe(0);
+  expect(JSON.stringify((await saved(page)).profile)).not.toContain('25-34');
 });

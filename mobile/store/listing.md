@@ -159,13 +159,13 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 |---|---|---|---|---|
 | Kişisel bilgiler > E-posta adresi | Hesap e-postası | Hesap yönetimi, şifre sıfırlama | Zorunlu | Evet, hesap silinince |
 | Kişisel bilgiler > Ad | Kullanıcının yazdığı ad | Hesap yönetimi, kişiselleştirme | İsteğe bağlı | Evet |
-| Kişisel bilgiler > Diğer bilgiler | Yaş aralığı (ör. 25-34; doğum tarihi değil). Hesaba, cihaza ya da IP adresine bağlanmadan günlük toplam sayıya eklenir | Analiz | İsteğe bağlı | Günlük toplam sayı, kişiye bağlı değil |
+| Kişisel bilgiler > Diğer bilgiler | Kullanıcının profilinde isterse belirttiği yaş aralığı (ör. 25-34; doğum tarihi değil). Yalnızca toplam sayılar için kullanılır | Analiz | İsteğe bağlı | Evet |
 | Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası; kabul edilen metinlerin ve yapay zeka izninin sürümü ile zamanı | Hesap yönetimi | Zorunlu | Evet |
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
 | Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
 | Fotoğraflar ve videolar > Fotoğraflar | Kombinlerin yapay zeka ile üretilmiş gerçekçi görselleri; hesapta gizli | Uygulama işlevi (yedek ve senkron) | İsteğe bağlı | Evet; favori değilse ~1 hafta sonra kendiliğinden, yoksa kombin ya da hesap silinince |
-| Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | İsteğe bağlı (yapay zeka izni olmadan duygu elle seçilir) | Evet |
+| Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | İsteğe bağlı (yapay zeka izni olmadan kombin oluşturulmaz) | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
 | Uygulama etkinliği > Uygulama etkileşimleri | Hesabın uygulamayı en son kullandığı gün | Analiz | Zorunlu | Evet, hesap silinince |
 | Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Kısmen: ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki kayıtlar kalır |
@@ -176,7 +176,7 @@ Notlar:
 - Aşağıdaki cümleler dört gizlilik metniyle aynıdır (`backend/app/legal.py`, test eder):
   - Anthropic, gönderilen metin ve fotoğrafları en fazla 30 gün içinde siler. Kullanım kurallarının ihlali olarak işaretlenen içeriği 2 yıla, buna ait güvenlik puanlarını 7 yıla kadar saklayabilir; yasal zorunluluklar bu süreleri değiştirebilir. Verilerini modellerini eğitmek için kullanamaz.
   - fal.ai’ye gönderdiğimiz istekleri geçmişinde saklamamasını, yüklenen fotoğrafları da bir saat sonra silmesini isteriz.
-  - Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.
+  - Yapay zeka için açık rıza vermeden de hesap açabilirsin, ama kombin oluşturamazsın. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.
   - Gerçekçi görsellerin hesabınla birlikte, yalnızca senin açabildiğin gizli bir alanda (Cloudflare R2) saklanır. Favori olmayanlar yaklaşık bir hafta sonra silinir.
   - Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir.
   - Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.
@@ -187,7 +187,7 @@ Notlar:
   - Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin.
   - Sensea 15 yaş altı çocuklara yönelik değildir.
   - Hesap açmak için en az 15 yaşında olmalısın; 18 yaşından küçüksen velinin izni gerekir.
-  - Yaş aralığını söylersen (isteğe bağlı) cevabın yalnızca günlük toplam sayıya eklenir; hesabına, cihazına ya da IP adresine bağlanmaz ve yapay zekaya gönderilmez. Hesabında yalnızca sorunun sorulduğu bilgisi durur. Giyim bölümü seçimlerine de yalnızca toplam sayı olarak bakarız.
+  - Yaş aralığını profilinde belirtirsen (isteğe bağlı) hesabında saklanır, yalnızca toplam sayılar için kullanılır; önerilerini değiştirmez, yapay zekaya gönderilmez ve başkalarına gösterilmez. İstediğin zaman “Belirtilmedi” yapabilirsin. Giyim bölümü seçimlerine istatistik için yalnızca toplam sayı olarak bakarız.
   - Keşfet’te paylaşırken kombinin ve parçalarının adı, adınla paylaşıyorsan adın da yayından önce kontrol edilmek üzere Anthropic’e gönderilir.
 - His metinleri ruh haline dair bilgi içerebilir. Sensea sağlık uygulaması değildir; bu metinler yalnızca kombin önerisi için işlenir. Formda "Sağlık bilgisi" yerine "Diğer kullanıcı tarafından oluşturulan içerik" olarak işaretlenmesi önerilir.
 - Kullanıcı Keşfet'te kendisi paylaşırsa ayrı bir kopyası herkese açık olur. Duygu metni, açıklama ve konum hiçbir zaman paylaşılmaz.

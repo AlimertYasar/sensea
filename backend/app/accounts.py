@@ -287,7 +287,7 @@ class Accounts:
                 "providers": [p for p in (u.get("providers") or "").split(",") if p],
                 "has_password": bool(u.get("pw")), "granted_tier": Accounts.server_tier(u),
                 "web_billing": bool(u.get("stripe_customer")), "consent": bool(u.get("consent_at")),
-                "legal": u.get("legal_v") in consent.TEXTS_OK, "ai": consent.ai_state(u),
+                "ai": consent.ai_state(u),
                 "ai_at": int(u["ai_at"]) if consent.ai_state(u) and u.get("ai_at") else None}
 
     async def user(self, user_id: str) -> dict | None:
