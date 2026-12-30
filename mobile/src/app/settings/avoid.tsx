@@ -8,6 +8,7 @@ import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { FAMILIES, FAMILY_SWATCH } from '@/lib/prefs';
 import { useStore } from '@/lib/store';
+import { womensOnly } from '@/lib/styleQuiz';
 import { F, R, S, makeStyles, readableOn, rimOf, useColors } from '@/lib/theme';
 import type { Slot } from '@/lib/types';
 
@@ -31,9 +32,11 @@ export default function AvoidSettings() {
     track('prefs_changed');
   };
 
+  // women's pieces are never suggested in the men's section, so there is nothing to rule out; one ruled out before can be undone
+  const listed = (g: string) => profile.fit !== 'menswear' || !womensOnly(g) || profile.avoidTypes.includes(g);
   const bySlot = SLOT_ORDER.map((slot) => ({
     slot,
-    types: Object.keys(BASIC_SLOTS).filter((g) => BASIC_SLOTS[g] === slot),
+    types: Object.keys(BASIC_SLOTS).filter((g) => BASIC_SLOTS[g] === slot && listed(g)),
   })).filter((g) => g.types.length);
   const n = profile.avoidColors.length + profile.avoidTypes.length;
 

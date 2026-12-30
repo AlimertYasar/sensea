@@ -478,3 +478,21 @@ def test_try_again_draws_twice_at_most(monkeypatch):
     _use(monkeypatch, fal)
     out = asyncio.run(images.product_photo(PHOTO, "tshirt", "#1F2A44", "navy", None, "top", Check("wrong", "wrong", "ok"), again=True))
     assert out == (None, None) and fal.models() == [STRONG, STRONG]
+
+
+@pytest.mark.parametrize("chosen,used", [(True, "#1F2A44"), (False, "#1C1C1E")])
+def test_a_colour_picked_by_hand_is_not_read_from_the_photo_again(monkeypatch, on, chosen, used):
+    async def black(image_b64, locale, level=0):  # the same poor light as the first time
+        return TagResponse(slot="top", type="knit", name="Kazak", color_hex="#1C1C1E", color_name="siyah")
+
+    drawn = []
+
+    async def shot(user, tier, source, image_b64, gtype, colour, *a):
+        drawn.append(colour)
+
+    monkeypatch.setattr(m, "tag_with_llm", black)
+    monkeypatch.setattr(m, "llm_enabled", lambda: True)
+    monkeypatch.setattr(m, "_make_product", shot)
+    body = {**BODY, "type": "knit", "color_hex": "#1F2A44", "color_name": "Lacivert", "details": None, "colour_chosen": chosen}
+    r = client.post("/v1/wardrobe/product", json=body, headers={"X-Dev-Tier": "plus", "X-Install-Id": f"chosen-{chosen}"})
+    assert r.status_code == 200 and drawn == [used]
