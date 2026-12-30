@@ -201,11 +201,8 @@ SHOTS: dict[str, tuple[str, str, str]] = {
     "steel_watch": ("men's sports wristwatch with a brushed stainless-steel integrated link bracelet and an octagonal steel case, matte green dial with slim steel hour markers and hands, no text on the dial; the bracelet is closed and seen from the front, only its upper and lower links showing",
                     "standing upright, exactly front view, large in frame", GREEN),
     "suede_loafers": ("men's soft suede slip-on summer loafer, plain apron toe without any strap or metal, green suede upper, thin flat cream-white rubber sole", SHOE, GREEN),
-    "bit_loafers": ("polished leather loafer with a slim silver metal snaffle bar across the front, green leather upper, low dark brown stacked heel and thin dark sole", SHOE, GREEN),
     "wide_pleated": ("men's tailored wool trousers, two deep front pleats on each side, high waist with belt loops, wide straight legs of the same width from thigh to hem, pressed crease", LEGS, GREY),
-    "tinted_glasses": ("vintage panto-shaped glasses with a thick acetate frame in a mottled tortoiseshell of light and dark green, two tiny silver rivets at each hinge, pale beige lightly tinted lenses", "front view, arms folded open behind", GREEN),
     "shawl_cardigan": ("men's collarless open-front cardigan jacket in dense smooth milled wool, wide plain band running around the neck and down both front edges, two tone-on-tone buttons low on the front, hanging slightly open and showing nothing underneath", TOP, GREY),
-    "moccasins": ("men's lace-up suede moccasin shoe with a raised hand-stitched seam around a square-ish toe, two pairs of eyelets, green suede upper and green laces, flat thick natural beige crepe rubber sole", SHOE, GREEN),
 }
 PATTERNED = {"rugby_shirt", "flannel_shirt", "striped_polo"}  # stripes and checks that belong to the piece itself
 

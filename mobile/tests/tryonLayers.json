@@ -138,8 +138,6 @@
   "platform_shearling": "shoes",
   "shearling_slippers": "shoes",
   "suede_loafers": "shoes",
-  "bit_loafers": "shoes",
-  "moccasins": "shoes",
   "skate_shoes": "shoes",
   "tote": "accessory",
   "crossbody": "accessory",
@@ -161,8 +159,7 @@
   "eyeglasses": "accessory",
   "duffel": "accessory",
   "straw_bag": "accessory",
-  "steel_watch": "accessory",
-  "tinted_glasses": "accessory"
+  "steel_watch": "accessory"
  },
  "underShirt": [
   "bodysuit",

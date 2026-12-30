@@ -175,7 +175,7 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
                   ("cardigan", "Cable-knit cardigan", "Saç örgülü hırka", "")],
         "shoes": [("suede_loafers", "Suede loafers", "Süet loafer", ""), ("loafers", "Penny loafers", "Deri loafer", "")],
         "accessory": [("watch", "Leather-strap watch", "Deri kordon saat", ""), ("belt", "Leather belt", "Deri kemer", ""),
-                      ("tinted_glasses", "Tortoise glasses", "Kaplumbağa desen gözlük", ""), ("sunglasses", "Dark acetate sunglasses", "Koyu kemik güneş gözlüğü", ""), ("necklace", "Pearl necklace", "İnci kolye", "f")],
+                      ("sunglasses", "Dark acetate sunglasses", "Koyu kemik güneş gözlüğü", ""), ("necklace", "Pearl necklace", "İnci kolye", "f")],
     },
     "classic": {
         "top": [("shirt", "Crisp poplin shirt", "Poplin gömlek", ""), ("knit", "Merino crew-neck jumper", "Merino bisiklet yaka kazak", ""), ("blouse", "Tie-neck blouse", "Fular yaka bluz", "f")],

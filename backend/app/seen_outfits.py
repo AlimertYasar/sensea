@@ -31,7 +31,7 @@ knit:navy jeans:charcoal runners:white
 tshirt:cream jacket:navy jeans:light runners:grey tote:olive
 half_zip:brown slim_jeans:dark sneakers:white bag:brown
 half_zip:oat jeans:mid sneakers:white backpack:navy
-hoodie:black denim_jacket:dark baggy_jeans:light moccasins:tan eyeglasses:black
+hoodie:black denim_jacket:dark baggy_jeans:light loafers:tan eyeglasses:black
 = casual womenswear
 half_zip:brown baggy_jeans:mid court_sneakers:white belt:brown bag:brown
 sweatshirt:grey baggy_jeans:mid court_sneakers:white bag:black
@@ -158,9 +158,9 @@ polo:navy chinos:sand loafers:brown belt:brown
 knit_polo:rust pleated_trousers:sand loafers:black belt:brown
 half_zip:cream pleated_trousers:charcoal oxfords:black tie:black
 half_zip:navy trousers:black loafers:black eyeglasses:black
-half_zip:sand wide_pleated:cream suede_loafers:taupe steel_watch:gold tinted_glasses:brown
-shirt:white sweater_vest:taupe wide_pleated:black loafers:black steel_watch:grey tinted_glasses:brown
-tshirt:white shawl_cardigan:black wide_pleated:sand bit_loafers:brown watch:brown tinted_glasses:brown
+half_zip:sand wide_pleated:cream suede_loafers:taupe steel_watch:gold
+shirt:white sweater_vest:taupe wide_pleated:black loafers:black steel_watch:grey
+tshirt:white shawl_cardigan:black wide_pleated:sand loafers:brown watch:brown
 shirt:white db_blazer:brown trousers:brown loafers:black tie:lblue
 polo:black leather_jacket:black trousers:black loafers:black sunglasses:black
 = old_money womenswear

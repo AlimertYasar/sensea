@@ -35,7 +35,7 @@ OCCASION_BLOCK: dict[str, set[str]] = {
         "shearling_boots", "platform_shearling", "shearling_slippers"},
     "sport": family({"heels", "loafers", "blazer", "coat", "dress", "skirt", "blouse", "shirt", "necklace", "trousers",
                      "jeans", "boots"})
-    | {"leather_jacket", "suede_fringe", "tie", "ring", "bracelet", "tights", "wide_belt", "suede_jacket", "overshirt", "straw_bag", "kimono", "skate_shoes", "steel_watch", "tinted_glasses"},
+    | {"leather_jacket", "suede_fringe", "tie", "ring", "bracelet", "tights", "wide_belt", "suede_jacket", "overshirt", "straw_bag", "kimono", "skate_shoes", "steel_watch"},
     "travel": family({"heels"}),
     "date": set(),
     "night_out": set(),

@@ -23,7 +23,7 @@ OUT = Path(__file__).resolve().parents[2] / "mobile/assets/garments"
 
 
 EVEN = {"jeans", "slim_jeans", "baggy_jeans", "flared_jeans", "denim_shorts", "long_denim_shorts", "denim_skirt", "denim_mini"}  # denim comes back with faded thighs: level its broad light and dark areas
-SUEDE = {"shearling_boots", "platform_shearling", "shearling_slippers", "suede_loafers", "moccasins"}  # cloudy suede looks dirty in white: level smaller areas too
+SUEDE = {"shearling_boots", "platform_shearling", "shearling_slippers", "suede_loafers"}  # cloudy suede looks dirty in white: level smaller areas too
 
 CLEAR = {"eyeglasses"}  # the glass is see-through: only a faint sheen stays
 

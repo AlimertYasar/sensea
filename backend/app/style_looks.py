@@ -42,9 +42,9 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: knit_polo pleated_trousers loafers belt
             mild: shirt chinos suede_jacket loafers
             hot: striped_polo linen_pants loafers sunglasses; mild: rugby_shirt chinos loafers belt
-            mild: half_zip wide_pleated suede_loafers steel_watch; mild: sweater_vest wide_pleated loafers steel_watch tinted_glasses
-            mild: tshirt wide_pleated shawl_cardigan bit_loafers watch; mild: shirt trousers db_blazer bit_loafers tie; mild: polo trousers leather_jacket loafers sunglasses
-            cold: half_zip wide_pleated coat bit_loafers steel_watch; hot: polo wide_pleated suede_loafers tinted_glasses""",
+            mild: half_zip wide_pleated suede_loafers steel_watch; mild: sweater_vest wide_pleated loafers steel_watch
+            mild: tshirt wide_pleated shawl_cardigan loafers watch; mild: shirt trousers db_blazer loafers tie; mild: polo trousers leather_jacket loafers sunglasses
+            cold: half_zip wide_pleated coat loafers steel_watch; hot: polo wide_pleated suede_loafers""",
         "womenswear": """
             hot: waistcoat pleated_skirt kitten_heels bag; hot: linen_shirt maxi_skirt sandals belt; hot: off_shoulder skirt sandals tote; hot: polo linen_pants loafers sunglasses
             mild: knit wide_trousers ballet_flats belt; mild: shirt wide_trousers cardigan kitten_heels bag; mild: sweater_vest pleated_trousers loafers belt
@@ -53,7 +53,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             hot: linen_shirt skirt sandals belt straw_bag; hot: high_neck_tank linen_pants sandals straw_bag
             mild: knit_polo wide_trousers ballet_flats bag
             cold: turtleneck flared_jeans coat heeled_boots scarf
-            mild: half_zip wide_pleated suede_loafers steel_watch; mild: shirt wide_pleated shawl_cardigan bit_loafers belt""",
+            mild: half_zip wide_pleated suede_loafers steel_watch; mild: shirt wide_pleated shawl_cardigan loafers belt""",
     },
     "classic": {
         "menswear": """
@@ -63,7 +63,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: turtleneck trousers coat oxfords bag; cold: shirt pleated_trousers trench chelsea scarf; cold: knit trousers peacoat boots gloves
             mild: knit_polo pleated_trousers loafers watch
             mild: shirt trousers overshirt chelsea
-            mild: sweater_vest wide_pleated bit_loafers tinted_glasses; mild: shirt wide_pleated shawl_cardigan loafers steel_watch""",
+            mild: sweater_vest wide_pleated loafers; mild: shirt wide_pleated shawl_cardigan loafers steel_watch""",
         "womenswear": """
             hot: waistcoat wide_trousers kitten_heels bag; hot: blouse linen_pants loafers belt; hot: camisole wide_trousers sandals clutch
             mild: turtleneck wide_trousers blazer heels bag; mild: shirt trousers blazer loafers clutch; mild: turtleneck trousers blazer boots
@@ -123,7 +123,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: layered_tee jeans sneakers cap; mild: rugby_shirt chinos sneakers
             cold: flannel_shirt jeans parka boots beanie; hot: striped_polo shorts sneakers sunglasses
             cold: hoodie jeans parka shearling_boots beanie; mild: sweatshirt jeans shearling_slippers
-            mild: hoodie baggy_jeans denim_jacket moccasins sunglasses; mild: longsleeve baggy_jeans leather_jacket sneakers cap; cold: henley jeans puffer boots belt""",
+            mild: hoodie baggy_jeans denim_jacket suede_loafers sunglasses; mild: longsleeve baggy_jeans leather_jacket sneakers cap; cold: henley jeans puffer boots belt""",
         "womenswear": """
             hot: camisole tailored_shorts sneakers belt; hot: tshirt denim_skirt sneakers bag; hot: camisole ruffle_skirt sneakers; hot: tank denim_shorts sandals tote
             hot: maxi_dress sandals tote
@@ -167,7 +167,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: half_zip jeans coat chelsea scarf
             hot: striped_polo linen_pants loafers; mild: rugby_shirt jeans sneakers cap; mild: layered_tee jeans court_sneakers
             cold: cable_knit jeans puffer shearling_boots beanie; mild: half_zip jeans shearling_slippers
-            mild: tshirt wide_pleated shawl_cardigan moccasins; mild: hoodie baggy_jeans jacket moccasins tinted_glasses""",
+            mild: tshirt wide_pleated shawl_cardigan suede_loafers; mild: hoodie baggy_jeans jacket suede_loafers""",
         "womenswear": """
             hot: tshirt denim_shorts clogs shoulder_bag; hot: tshirt ruffle_mini sneakers; hot: ruffle_blouse denim_mini ballet_flats tote
             hot: linen_shirt jeans sandals shoulder_bag
@@ -213,7 +213,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: turtleneck pleated_trousers peacoat boots cap; cold: sweater_vest pleated_trousers coat oxfords tie; cold: shirt jeans coat work_boots scarf
             hot: striped_polo pleated_trousers loafers belt; mild: rugby_shirt jeans court_sneakers cap; mild: flannel_shirt jeans work_boots belt
             cold: flannel_shirt jeans coat work_boots scarf
-            mild: sweater_vest wide_pleated bit_loafers tinted_glasses; mild: tshirt jeans denim_jacket moccasins""",
+            mild: sweater_vest wide_pleated loafers; mild: tshirt jeans denim_jacket suede_loafers""",
     },
     "starboy": {
         "menswear": """
@@ -224,7 +224,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: turtleneck trousers leather_jacket loafers belt; cold: hoodie baggy_jeans leather_jacket court_sneakers cap
             cold: knit jeans coat loafers belt; cold: hoodie cargo puffer work_boots beanie
             cold: turtleneck baggy_jeans coat loafers ring; cold: zip_hoodie baggy_jeans puffer high_tops
-            mild: tshirt wide_pleated leather_jacket bit_loafers steel_watch""",
+            mild: tshirt wide_pleated leather_jacket loafers steel_watch""",
     },
     "techwear": {
         "menswear": """
@@ -262,7 +262,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             cold: turtleneck pleated_trousers coat chelsea belt; cold: turtleneck trousers coat oxfords bag; cold: shirt trousers coat oxfords tie
             cold: shirt pleated_trousers leather_jacket loafers tie; cold: half_zip trousers suede_jacket loafers belt; cold: turtleneck trousers coat chelsea belt
             hot: striped_polo pleated_trousers loafers belt; hot: striped_polo linen_pants loafers sunglasses
-            mild: tshirt wide_pleated belt bit_loafers steel_watch; mild: tshirt wide_pleated shawl_cardigan bit_loafers steel_watch; cold: turtleneck wide_pleated coat bit_loafers belt""",
+            mild: tshirt wide_pleated belt loafers steel_watch; mild: tshirt wide_pleated shawl_cardigan loafers steel_watch; cold: turtleneck wide_pleated coat loafers belt""",
     },
     "coastal": {
         "womenswear": """
@@ -286,7 +286,7 @@ _LOOKS: dict[str, dict[str, str]] = {
             mild: sweater_vest wide_trousers sneakers belt tote; mild: tank cargo leather_jacket chunky_sneakers cap
             cold: turtleneck pleated_trousers leather_jacket boots belt; cold: turtleneck baggy_jeans leather_jacket loafers
             cold: turtleneck wide_trousers coat loafers bag; cold: sweater_vest wide_trousers coat work_boots shoulder_bag
-            mild: waistcoat wide_pleated bit_loafers steel_watch""",
+            mild: waistcoat wide_pleated loafers steel_watch""",
     },
     "boho_chic": {
         "womenswear": """

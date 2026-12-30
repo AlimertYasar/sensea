@@ -545,29 +545,25 @@ _COMMON: dict[str, tuple[str, str, str]] = {
     "shawl_cardigan": ("Collarless wool cardigan", "Yakasız yün hırka", ""),
     "wide_pleated": ("Wide pleated trousers", "Bol kesim pileli pantolon", ""),
     "suede_loafers": ("Soft suede loafers", "Yumuşak süet loafer", ""),
-    "bit_loafers": ("Metal-bit loafers", "Metal tokalı loafer", ""),
-    "moccasins": ("Laced suede moccasins", "Bağcıklı süet mokasen", ""),
     "steel_watch": ("Steel bracelet watch", "Çelik kordonlu saat", ""),
-    "tinted_glasses": ("Tortoise light-lens glasses", "Kaplumbağa desen açık camlı gözlük", ""),
 }
 _WORN = {
     "minimal": """
         bottom: wide_pleated
         outer: shawl_cardigan
-        shoes: suede_loafers moccasins
+        shoes: suede_loafers
         accessory: steel_watch""",
     "classic": """
         top: sweater_vest
         bottom: wide_pleated
         outer: shawl_cardigan
-        shoes: bit_loafers suede_loafers
-        accessory: tinted_glasses""",
+        shoes: suede_loafers""",
     "sporty": """
         shoes: platform_shearling shearling_slippers""",
     "casual": """
         top: layered_tee rugby_shirt flannel_shirt striped_polo henley
         outer: puffer
-        shoes: lined_boots skate_shoes shearling_boots platform_shearling shearling_slippers moccasins suede_loafers
+        shoes: lined_boots skate_shoes shearling_boots platform_shearling shearling_slippers suede_loafers
         accessory: steel_watch""",
     "streetwear": """
         top: layered_tee flannel_shirt
@@ -576,7 +572,6 @@ _WORN = {
         top: striped_polo rugby_shirt tshirt
         bottom: wide_pleated
         outer: shawl_cardigan leather_jacket
-        shoes: bit_loafers
         accessory: steel_watch""",
     "clean": """
         top: polo linen_shirt oversize_tee henley knit_polo vneck_knit camisole crop_tee longsleeve off_shoulder cable_knit
@@ -588,25 +583,25 @@ _WORN = {
         top: linen_shirt polo cable_knit half_zip knit_polo hoodie ruffle_blouse longsleeve sweatshirt vneck_knit off_shoulder rugby_shirt striped_polo layered_tee
         bottom: linen_pants shorts pleated_trousers slim_jeans chinos baggy_jeans denim_shorts ruffle_mini denim_mini flared_jeans wide_pleated
         outer: jacket overshirt gilet work_jacket peacoat cardigan puffer shawl_cardigan
-        shoes: sandals runners boots slouch_boots heeled_boots lined_boots shearling_boots shearling_slippers platform_shearling moccasins
-        accessory: belt cap watch bag tote necklace tinted_glasses""",
+        shoes: sandals runners boots slouch_boots heeled_boots lined_boots shearling_boots shearling_slippers platform_shearling suede_loafers
+        accessory: belt cap watch bag tote necklace""",
     "downtown": """
         top: camp_shirt oversize_tee sweatshirt shirt hoodie knit henley ruffle_blouse blouse camisole longsleeve off_shoulder zip_hoodie cable_knit layered_tee flannel_shirt
         bottom: long_denim_shorts denim_shorts denim_mini flared_jeans
         outer: suede_jacket puffer
-        shoes: high_tops court_sneakers boots runners work_boots slouch_boots ballet_flats skate_shoes moccasins bit_loafers
+        shoes: high_tops court_sneakers boots runners work_boots slouch_boots ballet_flats skate_shoes
         accessory: backpack messenger_bag tie cap beanie scarf necklace tote wide_belt tights eyeglasses""",
     "vintage": """
         top: tshirt linen_shirt shirt knit turtleneck rugby_shirt flannel_shirt striped_polo
         bottom: linen_pants long_denim_shorts cargo tailored_shorts trousers baggy_jeans wide_pleated
         outer: blazer coat
-        shoes: high_tops boots sneakers oxfords bit_loafers moccasins
-        accessory: bag crossbody cap tie scarf tinted_glasses steel_watch""",
+        shoes: high_tops boots sneakers oxfords suede_loafers
+        accessory: bag crossbody cap tie scarf steel_watch""",
     "starboy": """
         top: polo knit half_zip hoodie shirt turtleneck
         bottom: jeans wide_trousers linen_pants athletic_shorts trousers wide_pleated
         outer: coat
-        shoes: sneakers loafers court_sneakers bit_loafers
+        shoes: sneakers loafers court_sneakers
         accessory: belt eyeglasses cap watch tie steel_watch""",
     "techwear": """
         top: oversize_tee camp_shirt hoodie
@@ -623,8 +618,8 @@ _WORN = {
         top: tshirt knit_polo vneck_knit knit half_zip linen_shirt striped_polo
         bottom: wide_trousers wide_pleated
         outer: leather_jacket suede_jacket shawl_cardigan
-        shoes: sneakers bit_loafers suede_loafers
-        accessory: sunglasses bag steel_watch tinted_glasses""",
+        shoes: sneakers suede_loafers
+        accessory: sunglasses bag steel_watch""",
     "coastal": """
         top: tank waistcoat knit longsleeve vneck_knit shirt turtleneck half_zip
         bottom: wide_trousers trousers chinos
@@ -635,7 +630,7 @@ _WORN = {
         top: tshirt tank knit sweatshirt half_zip sweater_vest turtleneck
         bottom: pleated_trousers cargo jeans wide_pleated
         outer: blazer denim_jacket track_jacket leather_jacket
-        shoes: chunky_sneakers boots work_boots bit_loafers
+        shoes: chunky_sneakers boots work_boots
         accessory: bag shoulder_bag steel_watch""",
     "boho_chic": """
         top: blouse camisole tank longsleeve turtleneck
@@ -647,8 +642,8 @@ _WORN = {
         top: tank camisole polo longsleeve turtleneck
         bottom: tailored_shorts wide_trousers maxi_skirt pleated_skirt baggy_jeans
         outer: cardigan
-        shoes: sandals sneakers heels bit_loafers
-        accessory: belt tote bag beret tights scarf tinted_glasses""",
+        shoes: sandals sneakers heels
+        accessory: belt tote bag beret tights scarf""",
     "mob_wife": """
         top: tank camisole high_neck_tank
         bottom: wide_trousers maxi_skirt

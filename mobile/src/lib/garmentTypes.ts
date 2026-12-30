@@ -115,8 +115,6 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   shearling_slippers: ['loafers', 'shoes'],
   skate_shoes: ['sneakers', 'shoes'],
   suede_loafers: ['loafers', 'shoes'],
-  bit_loafers: ['loafers', 'shoes'],
-  moccasins: ['loafers', 'shoes'],
   // ---- accessory
   tote: ['bag', 'accessory'],
   crossbody: ['bag', 'accessory'],
@@ -139,7 +137,6 @@ export const MORE_TYPES: Record<string, [string, Slot]> = {
   duffel: ['bag', 'accessory'],
   straw_bag: ['bag', 'accessory'],
   steel_watch: ['watch', 'accessory'],
-  tinted_glasses: ['sunglasses', 'accessory'],
 };
 
 /** Which detailed types this app has photos of; the server never sends newer ones. Raise it with every new batch (backend garment_types.BATCHES). */

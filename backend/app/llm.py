@@ -508,12 +508,12 @@ TYPE_NOTES = {
     "trousers": "straight tailored trousers", "chinos": "cotton twill trousers", "joggers": "sweatpants with cuffed ankles",
     "wide_joggers": "sweatpants with open hems", "leggings": "skin-tight sports bottoms", "tights": "hosiery with feet",
     "jumpsuit": "one piece with legs", "overalls": "denim bib and straps", "wrap_skort": "shorts that look like a skirt",
-    "sneakers": "any other low sneaker", "loafers": "slip-on leather shoe", "suede_loafers": "slip-on suede shoe, white sole", "bit_loafers": "leather loafer with a metal bar",
-    "moccasins": "low lace-up suede shoe with a stitched toe", "wide_pleated": "pleated at the waist, wide straight legs",
+    "sneakers": "any other low sneaker", "loafers": "slip-on leather shoe", "suede_loafers": "slip-on suede shoe, white sole",
+    "wide_pleated": "pleated at the waist, wide straight legs",
     "watch": "leather strap", "steel_watch": "metal bracelet", "shawl_cardigan": "open front, no collar, no V-neck ribbing", "oxfords": "lace-up dress shoe", "chelsea": "ankle boot with elastic sides",
     "work_boots": "lace-up combat boot", "boots": "any other ankle boot", "mules": "backless, closed toe", "slides": "backless, one wide strap",
     "beanie": "knitted hat", "cap": "baseball cap", "scarf": "long winter scarf", "silk_scarf": "small neckerchief",
-    "sunglasses": "dark lenses", "eyeglasses": "clear lenses", "tinted_glasses": "pale tinted see-through lenses", "bag": "handbag", "duffel": "gym bag",
+    "sunglasses": "dark lenses", "eyeglasses": "clear lenses", "bag": "handbag", "duffel": "gym bag",
 }
 
 # Types that never have sleeves, and types that always do. A photo that says otherwise was read wrong.

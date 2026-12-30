@@ -192,8 +192,8 @@ def test_pale_pink_is_a_colour_beside_another_one():
         assert all(sc.delta_e(c, coloured[0]) <= sc.SAME_COLOUR for c in coloured)  # a second one only repeats the first
 
 
-def test_steel_is_silver_and_tortoiseshell_is_brown():
-    """The photo keeps its own steel and its own mottled frame, so the colour that is named has to be that one."""
+def test_steel_is_silver():
+    """The photo keeps its own steel, so the colour that is named has to be that one."""
     for style in STYLES:
         for way in sc.ways_of(style, "menswear"):
-            assert sc.base_colour(way, "accessory", "steel_watch") == sc.SILVER and sc.base_colour(way, "accessory", "tinted_glasses") == sc.CHOCOLATE
+            assert sc.base_colour(way, "accessory", "steel_watch") == sc.SILVER
