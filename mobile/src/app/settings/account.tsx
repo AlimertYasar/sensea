@@ -80,6 +80,7 @@ export default function AccountSettings() {
             {t.yourName}
           </Txt>
           <TextInput
+            keyboardAppearance={C.scheme}
             value={name}
             onChangeText={setName}
             onEndEditing={() => setProfile({ name: name.trim() })}
@@ -115,6 +116,7 @@ export default function AccountSettings() {
           <View style={styles.pw}>
             {account.has_password && (
               <TextInput
+                keyboardAppearance={C.scheme}
                 value={current}
                 onChangeText={setCurrent}
                 placeholder={t.currentPassword}
@@ -127,6 +129,7 @@ export default function AccountSettings() {
               />
             )}
             <TextInput
+              keyboardAppearance={C.scheme}
               value={next}
               onChangeText={setNext}
               placeholder={`${t.authNewPassword} (${t.authPasswordHint.toLocaleLowerCase(locale)})`}

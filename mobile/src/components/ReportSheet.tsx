@@ -182,6 +182,7 @@ function ReportForm<K extends string>({
                     {t.reportNote}
                   </Txt>
                   <TextInput
+                    keyboardAppearance={C.scheme}
                     value={note}
                     onChangeText={setNote}
                     placeholder={t.reportNotePh}

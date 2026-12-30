@@ -142,6 +142,7 @@ export default function MyOutfits() {
           <View style={styles.search}>
             <Feather name="search" size={20} color={C.muted} />
             <TextInput
+              keyboardAppearance={C.scheme}
               value={query}
               onChangeText={setQuery}
               placeholder={t.outfitsSearch}

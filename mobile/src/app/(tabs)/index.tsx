@@ -209,6 +209,7 @@ export default function Home() {
       {/* what they feel, on a panel that rides over the night */}
       <Panel padded={false} style={styles.lift}>
         <TextInput
+          keyboardAppearance={C.scheme}
           ref={input}
           value={text}
           onChangeText={(v) => {
