@@ -123,6 +123,12 @@ def sleeve_line(items) -> str:
     return line
 
 
+FRAMING = "head-to-toe framing with space above the head and below the feet"
+# an outfit of own clothes may have no shoes: none are made up, the picture ends above them
+FRAMING_NO_SHOES = ("three-quarter framing with space above the head, cropped just above the ankles so that the feet are outside the picture and no "
+                    "shoes are visible")
+
+
 def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs: list[str] | None = None) -> str:
     descs = patterns.described(outfit.items, descs or [look(i.type, worn=True) for i in outfit.items])
     pieces = "; ".join(f"{d}, main colour {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
@@ -130,9 +136,9 @@ def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs
     ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
     # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
     return (
-        f"Full-body e-commerce fashion lookbook photograph of {PERSON.get(fit, PERSON['unisex'])} model wearing: "
+        f"{'Full-body' if any(i.slot == 'shoes' for i in outfit.items) else 'Head-to-ankle'} e-commerce fashion lookbook photograph of {PERSON.get(fit, PERSON['unisex'])} model wearing: "
         f"{pieces}.{sleeve_line(outfit.items)}{ref} Plain seamless light warm-grey studio backdrop, soft even studio lighting, "
-        "natural relaxed standing pose, head-to-toe framing with space above the head and below the feet, "
+        f"natural relaxed standing pose, {FRAMING if any(i.slot == 'shoes' for i in outfit.items) else FRAMING_NO_SHOES}, "
         "sharp focus, realistic fabric texture and skin, premium fashion brand catalogue style. "
         "No text, no logos, no watermark."
     )

@@ -13,10 +13,10 @@ import uuid
 
 from .catalog import BAGS, EMOTIONS, GARMENTS, MENSWEAR_BLOCK
 from .color_science import color_distance, in_tune_palette, lift_palette, lower_first
-from . import coverage, outfit_pairs, patterns, recents, style_colors, taste
+from . import closet, coverage, outfit_pairs, patterns, recents, style_colors, taste
 from .color_validation.validator import accents, carries_emotion
 from .style_pieces import LATER_PIECES, MORE_PIECES, STYLE_WORDS_MORE, WIDER_PIECES, WORN_PIECES
-from .postprocess import filter_palette, finalize, swap_candidates
+from .postprocess import filter_palette, finalize, own_recommendation, style_palettes, swap_candidates
 from .wardrobe_first import recency_penalty, type_ok
 from .schemas import Outfit, OutfitItem, Recommendation, RecommendRequest, Swatch, WardrobeItem
 
@@ -239,6 +239,15 @@ TEXT = {
         "why_swap": ["Öne çıkan renk {accent_l}. {rest} ona sakin bir zemin oluyor.",
                      "Duygunun rengini {accent_l} taşıyor. {rest} yanında sade kalıyor."],
         "why_quiet": ["{rest} yan yana sakin ve uyumlu duruyor.", "Bugün renkler geri planda: {rest_l} birbirini tamamlıyor."],
+        "plain_titles": ["Gününe uygun", "Başka bir seçenek"],
+        "own_vibe": "Kendi parçalarından",
+        "plain_vibe": "Gardırobunla kurulan bir kombin",
+        "why_one": ["Kombin tek renkte kalıyor: {rest_l}. Bu, görünümü sade tutuyor."],
+        "why_bright": ["{rest} birbirini tamamlıyor; kombinde az renk var.", "Renk az sayıda parçada duruyor: {rest_l} yan yana uyumlu."],
+        "plain_pieces": "Parçalar {day}{sky} göre seçildi.",
+        "own_anyway": "Parçalar stiline göre kendi gardırobundan seçildi.",
+        "days": {"everyday": "gününe", "work": "iş gününe", "date": "buluşmaya", "sport": "spora", "night_out": "geceye", "travel": "yolculuğa"},
+        "skies": {"weather": " ve {temp}°C havaya", "winter": " ve kışa", "spring": " ve ilkbahara", "summer": " ve yaza", "autumn": " ve sonbahara"},
         "tip_plain": "Aksesuarları sade tut; bütün görünüm toparlanır.",
         "why_pieces": "Parçalar {style} çizgisinde ve gününe uygun seçildi; kombin en fazla üç renkte tutuldu.",
         "weather": " {temp}°C olduğu için katmanlar ve ayakkabı havaya göre seçildi.",
@@ -275,7 +284,16 @@ TEXT = {
              "The colour here is not your feeling's own: {accent_l} is a tone people usually find more pleasant. {rest} keeps it calm."],
         ],
         "why_swap": ["The colour that stands out is {accent_l}. {rest} gives it a quiet base."],
-        "why_quiet": ["{rest} sits quietly together.", "The colours stay in the background today: {rest_l} go well together."],
+        "why_quiet": ["There is a quiet harmony in {rest_l}.", "The colours stay in the background today: {rest_l} go well together."],
+        "plain_titles": ["Suits your day", "Another option"],
+        "own_vibe": "From your own pieces",
+        "plain_vibe": "Built around your wardrobe",
+        "why_one": ["The outfit stays in one colour, {rest_l}, which keeps it simple."],
+        "why_bright": ["{rest} go well together, and there is little colour in the outfit.", "The colour stays on few pieces: {rest_l} go well together."],
+        "plain_pieces": "The pieces were chosen for {day}{sky}.",
+        "own_anyway": "The pieces were chosen from your own wardrobe to match your style.",
+        "days": {"everyday": "your day", "work": "work", "date": "your date", "sport": "sport", "night_out": "your night out", "travel": "your trip"},
+        "skies": {"weather": " and {temp}°C", "winter": " and winter", "spring": " and spring", "summer": " and summer", "autumn": " and autumn"},
         "tip_plain": "Keep the accessories simple so the look holds together.",
         "why_pieces": "The pieces follow a {style} line and suit your day, and the outfit stays within three colours.",
         "weather": " At {temp}°C the layers and shoes follow the weather.",
@@ -454,23 +472,30 @@ def explain(o: Outfit, idx: int | None, emo: str, palette: list[str], locale: st
     names = names or [o.items[0].color_name]
     first = lambda s: (s[:1].replace("i", "İ") if locale == "tr" else s[:1]).upper() + s[1:]  # noqa: E731
     rest = first(names[0]) + (f" {'ve' if locale == 'tr' else 'and'} {lower_first(names[1], locale)}" if len(names) > 1 else "")
-    ways = t["why_quiet"] if not star else t["why_swap"] if idx is None else t["why_colors"][idx]
+    alone = not palette and len({i.color_name for i in o.items if i.slot != "accessory"}) == 1 and len(o.items) > 1
+    bright = not palette and any(style_colors.is_hue(i.color_hex) for i in o.items)
+    ways = t["why_one"] if alone else t["why_bright"] if bright and len(names) > 1 else t["why_quiet"] if not star else t["why_swap"] if idx is None else t["why_colors"][idx]
     way = ways[sum(map(ord, o.title + "".join(i.color_hex for i in o.items))) % len(ways)]  # the same outfit, the same words
     accent = star.color_name if star else ""
     return way.format(accent=first(accent), accent_l=lower_first(accent, locale), rest=rest, rest_l=lower_first(rest, locale),
                       emo_l=t["emo"][emo].lower(), emo_c=t["emo"][emo])
 
 
-def _explain(o: Outfit, idx: int, emo: str, palette: list[str], req: RecommendRequest) -> Outfit:
+def _explain(o: Outfit, idx: int | None, emo: str, palette: list[str], req: RecommendRequest) -> Outfit:
     """The colour texts, written once the final colours are known."""
     colors = explain(o, idx, emo, palette, req.locale)
     return o.model_copy(update={"why_colors": colors, "why": f"{colors} {o.why_pieces or ''}".strip()})
 
 
-def pieces_text(req) -> str:
-    """Why these pieces, without naming one."""
+def pieces_text(req, items: list | None = None) -> str:
+    """Why these pieces, without naming one. `items`: the outfit, when it may go without shoes."""
     t = TEXT[req.locale]
     season = getattr(req, "season", None)
+    if getattr(req, "anyway", False):
+        return t["own_anyway"]
+    if getattr(req, "plain", False) or items and not any(i.slot == "shoes" for i in items):
+        sky = t["skies"][season or "weather"].format(temp=round(req.weather.temp_c)) if req.weather else ""
+        return t["plain_pieces"].format(day=t["days"][req.occasion], sky=sky)
     return t["why_pieces"].format(style=" / ".join(STYLE_WORDS[req.locale][st] for st in req.style_mix)) \
         + (t["season"][season] if season else t["weather"].format(temp=round(req.weather.temp_c)) if req.weather else "")
 
@@ -483,7 +508,26 @@ def _palette(pal: list, req: RecommendRequest) -> list:
     return out
 
 
+def own_texts(o: Outfit | None, items: list, n: int, req) -> dict:
+    """The texts of an outfit without a feeling: colours, weather and occasion only."""
+    t = TEXT[req.locale]
+    look = o or Outfit(title=t["plain_titles"][n], vibe="", items=items, why="", tip="")
+    return {"title": t["plain_titles"][n], "vibe": t["own_vibe"], "why_colors": explain(look, None, "calm", [], req.locale),
+            "why_pieces": pieces_text(req, items), "tip": t["tip_plain"]}
+
+
+def recommend_own(req: RecommendRequest, tier: str = "plus") -> Recommendation:
+    """No feeling, only their own clothes, and nothing sent anywhere: the best combination and one that differs from it."""
+    found = closet.looks(req)
+    if not found:
+        raise ValueError("no outfit from the wardrobe alone")
+    return own_recommendation(req, [(x, own_texts(None, x.items, n, req)) for n, x in enumerate(found[:2])],
+                              source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier)
+
+
 def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: dict | None = None) -> Recommendation:
+    if req.plain and req.own_only:
+        return recommend_own(req, tier)
     scores, intensity = read_emotions(req.text)
     total = sum(scores.values()) or 1
     mix = sorted(((k, v / total) for k, v in scores.items()), key=lambda kv: kv[1], reverse=True)
@@ -495,10 +539,14 @@ def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: d
 
     avoid: set[str] = set()
     used: set[str] = set()
+    tune, lift = style_palettes(req) if req.plain else (in_tune_palette(mix, req.locale), lift_palette(mix, req.locale))
     outfits = [
-        _build_outfit(rng, req, dominant, 0, avoid, _palette(in_tune_palette(mix, req.locale), req), owned, used, dominant),
-        _build_outfit(rng, req, LIFT[dominant], 1, avoid, _palette(lift_palette(mix, req.locale), req), owned, used, dominant),
+        _build_outfit(rng, req, dominant, 0, avoid, _palette(tune, req), owned, used, dominant),
+        _build_outfit(rng, req, LIFT[dominant], 1, avoid, _palette(lift, req), owned, used, dominant),
     ]
+    if req.plain:
+        for n, o in enumerate(outfits):
+            o.update(title=TEXT[req.locale]["plain_titles"][n], vibe=TEXT[req.locale]["plain_vibe"])
     raw = {
         "emotions": scores,
         "intensity": intensity,
@@ -507,6 +555,10 @@ def recommend_fallback(req: RecommendRequest, tier: str = "free", diagnostics: d
         "wellbeing_concern": any(c in tr_lower(req.text) for c in CRISIS),
     }
     rec = finalize(raw, req, source="fallback", rec_id=uuid.uuid4().hex[:12], tier=tier, wardrobe=owned, diagnostics=diagnostics)
+    if req.plain or req.own_only:
+        rec = rec.model_copy(update={"outfits": [o.model_copy(update={"why_pieces": pieces_text(req, o.items)}) for o in rec.outfits]})
+    if req.plain:
+        return rec.model_copy(update={"outfits": [_explain(o, None, "calm", [], req) for o in rec.outfits]})
     told = [(dominant, rec.palette), (LIFT[dominant], rec.lift_palette)]
     return rec.model_copy(update={"outfits": [_explain(o, n, told[n][0], [p.hex for p in told[n][1]], req)
                                               for n, o in enumerate(rec.outfits)]})

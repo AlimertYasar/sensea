@@ -278,7 +278,7 @@ FUNNELS = {
     "offer": (("trial_offer_view", "Teklifi gördü"), ("trial_offer_select", "Denemeyi seçti"), ("trial_purchase_start", "Mağazayı açtı"),
               ("trial_purchase_done", "Denemeyi başlattı"), ("trial_converted", "Ücretliye geçti")),
 }
-FEATURES = (("Gerçekçi görsel", ("srv_render_full", "srv_render_part")), ("Gardıropla kombin", ("srv_recommend_wardrobe",)),
+FEATURES = (("Gerçekçi görsel", ("srv_render_full", "srv_render_part")), ("Gardıropla kombin", ("srv_recommend_wardrobe",)), ("Duygusuz kombin", ("srv_recommend_plain",)),
             ("Gardıroba parça", ("wardrobe_add",)), ("Model üzerinde dene", ("tryon_done", "tryon_redrawn")),
             ("İçinde / dışında değişikliği", ("tryon_tuck_change",)), ("Keşfet paylaşımı", ("share_done",)))
 

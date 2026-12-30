@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import blocks, consent, images, legal, outfit_text, tryon
+from . import blocks, closet, consent, images, legal, outfit_text, tryon
 from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names
 from .accounts import Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
@@ -391,18 +391,23 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
 async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                     x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    _need_ai()
+    if tier != "plus":  # wardrobe outfits are a Premium Plus feature
+        if req.plain:
+            raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+        req.wardrobe, req.anchor_ids, req.own_only = None, None, False
+    if not req.plain:  # without a feeling the built-in engine can do it alone, so nothing has to leave the server
+        _need_ai()
+    if req.own_only and (why := closet.warning(req)):  # said before anything is taken
+        raise HTTPException(status_code=409, detail=why)
     if not await _take_daily(user, ip, tier, "recommend_day"):
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
-    if tier != "plus":
-        req.wardrobe = None  # wardrobe outfits are a Premium Plus feature
-        req.anchor_ids = None
     await asyncio.gather(usage().log(user, "recommend", ip), _count("srv_recommend", tier),
-                         _count("srv_recommend_wardrobe", tier) if req.wardrobe else _none())
+                         _count("srv_recommend_wardrobe", tier) if req.wardrobe else _none(),
+                         _count("srv_recommend_plain", tier) if req.plain else _none())
 
     # Privacy: never log the user's text.
     rec: Recommendation
-    if llm_enabled():
+    if llm_enabled() and consent.allowed():
         try:
             rec = await recommend_with_llm(req, tier)
         except Exception as exc:  # network, quota, malformed output...
@@ -514,15 +519,19 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if req.index >= len(req.outfit.items):
         raise HTTPException(status_code=422, detail="BAD_INDEX")
-    _need_ai()
+    if tier != "plus":
+        req.wardrobe, req.own_only = None, False
+    if not req.plain:
+        _need_ai()
+    owned = swap_candidates(req)
+    if req.own_only and not owned:  # said before anything is taken
+        raise HTTPException(status_code=422, detail="NO_OWN_ALTERNATIVE")
     if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
     await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier))
-    if tier != "plus":
-        req.wardrobe = None
     item = None
     why = why_colors = why_pieces = tip = None
-    if llm_enabled():
+    if llm_enabled() and consent.allowed():
         try:
             raw = await swap_with_llm(req)
             item = validate_swap(raw, req)
@@ -541,9 +550,8 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
         except Exception as exc:
             log.warning("swap LLM failed: %s", type(exc).__name__)
     # wardrobe first: when an owned piece fits this place, the swap uses one (the model was asked to; make sure)
-    owned = swap_candidates(req)
     if owned and not (item and item.wardrobe_id in {w.id for w in owned}):
-        w = owned[req.seed % min(2, len(owned))]
+        w = owned[req.seed % (len(owned) if req.own_only else min(2, len(owned)))]
         item = shown([owned_item(w)], req)[0]
         why = why_colors = why_pieces = tip = None  # the model's text was about another piece: keep the old one
     for attempt in range(4):  # fallback, retrying with new seeds until it yields a valid, different piece

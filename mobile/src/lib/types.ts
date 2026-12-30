@@ -72,7 +72,23 @@ export interface Recommendation {
   outfits: Outfit[];
   uses_wardrobe?: boolean;
   wellbeing_concern: boolean;
+  /** made without a feeling: `emotions` is empty and `dominant` means nothing (see `hasFeeling`) */
+  plain?: boolean;
+  /** only the user's own pieces, no suggested one */
+  own_only?: boolean;
+  /** what an outfit of own pieces goes without, and whether they own none or none that suits */
+  gaps?: ClosetGap[];
 }
+
+export interface ClosetGap {
+  slot: 'shoes' | 'outer';
+  why: 'none' | 'weather' | 'occasion';
+}
+
+/** Why the user's own pieces can't make an outfit; said by the server before anything is counted. */
+export type ClosetWarning =
+  | { code: 'WARDROBE_MISSING'; missing: ('top' | 'bottom')[] }
+  | { code: 'WARDROBE_UNFIT'; slot: 'top' | 'bottom' | 'one_piece'; why: 'thin' | 'warm' | 'occasion' };
 
 /** Optional age ranges in the profile (counted by the admin panel: admin_ops.AGES). */
 export const AGES = ['15-17', '18-24', '25-34', '35-44', '45+'] as const;
@@ -113,6 +129,7 @@ export interface Entry {
   sharedAt?: number; // friends were last asked about it
   todayStyle?: Style; // a style chosen for that outfit only ("make again" uses it too)
   anchors?: string[]; // wardrobe pieces the outfit was built around
+  anyway?: boolean; // own pieces worn although they don't suit the weather or occasion ("make again" repeats it)
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)
   /** wardrobe pieces tried on a model: an outfit without a feeling (left out of the journal, see `feelingEntries`) */
   tryon?: {

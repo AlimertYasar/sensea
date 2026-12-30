@@ -162,12 +162,14 @@ class Covered(BaseModel):
 class RecentPiece(BaseModel):
     type: str = Field(max_length=20)
     color_hex: str
+    id: Optional[str] = Field(default=None, max_length=40)  # the user's own piece: two pairs of jeans are not the same outfit
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
 class RecentOutfit(BaseModel):
     pieces: list[RecentPiece] = Field(max_length=8)
+    worn_days: Optional[int] = Field(default=None, ge=0, le=3650)  # since "I wore this"; None = not worn
 
 
 class Day(BaseModel):
@@ -189,7 +191,7 @@ class Day(BaseModel):
 
 
 class RecommendRequest(Covered, Day, StyleMix):
-    text: str = Field(min_length=1, max_length=600)
+    text: str = Field(default="", max_length=600)  # empty: no feeling, only with a wardrobe (`plain`)
     fit: Fit = "unisex"
     occasion: Occasion = "everyday"
     locale: Locale = "tr"
@@ -197,14 +199,26 @@ class RecommendRequest(Covered, Day, StyleMix):
     prefs: Optional[Prefs] = None
     anchor_ids: Optional[list[str]] = Field(default=None, max_length=2)  # wardrobe pieces that must be worn
     recent: Optional[list[RecentOutfit]] = Field(default=None, max_length=10)  # the last outfits suggested, newest first (recents.py)
+    own_only: bool = False  # no suggested piece at all, only the user's own (closet.py)
+    anyway: bool = False  # with own_only: wear them although they don't suit the weather or the occasion
 
     @field_validator("text")
     @classmethod
     def strip_text(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("text is empty")
-        return v
+        return v.strip()
+
+    @model_validator(mode="after")
+    def _feeling_or_wardrobe(self):
+        if self.wardrobe is None:
+            if not self.text:
+                raise ValueError("text is empty")
+            self.own_only = False
+        return self
+
+    @property
+    def plain(self) -> bool:
+        """No feeling was written: none is made up, and the colours come from the style alone."""
+        return not self.text
 
 
 class EmotionScore(BaseModel):
@@ -241,13 +255,19 @@ class OutfitItem(BaseModel):
 class Outfit(BaseModel):
     title: str
     vibe: str
-    items: list[OutfitItem] = Field(min_length=2, max_length=7)  # a dress and shoes can be a whole outfit
+    items: list[OutfitItem] = Field(min_length=1, max_length=7)  # one's own dress can be a whole outfit
     # "Why this outfit" in two parts: the colours (colour-emotion research) and the pieces (weather, occasion,
     # cut, comfort, colour balance). `why` = both joined, for app versions that only know one paragraph.
     why: str
     why_colors: Optional[str] = None
     why_pieces: Optional[str] = None
     tip: str
+
+
+class Gap(BaseModel):
+    """What an outfit of own clothes goes without: none owned, or none for this weather or occasion."""
+    slot: Literal["shoes", "outer"]
+    why: Literal["none", "weather", "occasion"]
 
 
 class Recommendation(BaseModel):
@@ -264,6 +284,10 @@ class Recommendation(BaseModel):
     outfits: list[Outfit] = Field(min_length=1, max_length=2)
     uses_wardrobe: bool = False
     wellbeing_concern: bool = False
+    # No feeling was written: `emotions` is empty, and `dominant` and `palette` (the outfits' colours) are there for older apps only.
+    plain: bool = False
+    own_only: bool = False
+    gaps: list[Gap] = Field(default_factory=list)
 
 
 # ---- premium: realistic render ---------------------------------------------------
@@ -494,6 +518,14 @@ class SwapRequest(Covered, Day, StyleMix):
     prefs: Optional[Prefs] = None
     wardrobe: Optional[list[WardrobeItem]] = Field(default=None, max_length=250)
     seed: int = 0  # changes on every tap so repeated swaps give different pieces
+    plain: bool = False  # an outfit without a feeling
+    own_only: bool = False  # only the user's own pieces
+
+    @model_validator(mode="after")
+    def _no_feeling(self):
+        if self.plain:
+            self.dominant, self.palette = "calm", []
+        return self
 
 
 class SwapResponse(BaseModel):

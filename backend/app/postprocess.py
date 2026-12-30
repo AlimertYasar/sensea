@@ -14,7 +14,7 @@ import json
 
 import logging
 
-from . import color_validation, coverage, outfit_pairs, patterns, recents, style_colors, taste, wardrobe_first, weather_rules
+from . import closet, color_validation, coverage, outfit_pairs, patterns, recents, style_colors, taste, wardrobe_first, weather_rules
 from .catalog import EMOTIONS, GARMENTS, drawn
 from .garment_looks import promises_kept, true_name
 from .color_science import avoid_safe, color_notes, family_of, in_tune_palette, lift_palette, name_fits, name_for
@@ -228,15 +228,17 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
     pieces_txt, tip_b = split_leak(pieces_raw, tip_a)
     colors_txt, pieces_txt = _clip(colors_txt, 320), _clip(pieces_txt, 320)
     if colors_txt or pieces_txt:  # never show one of the two parts empty
-        colors_txt = colors_txt or (
+        colors_txt = colors_txt or (None if not req.plain else closet.COLOURS[req.locale]) or (
             "Renkler bu duygunun paletinden: insanlar bu duyguyu ortalamada bu tonlarla eşleştiriyor." if tr
             else "The colours come from this feeling's palette: on average, people link this feeling with these tones.")
         pieces_txt = pieces_txt or (
             "Parçalar stiline, gününe ve havaya göre seçildi; kombin en fazla üç renkte tutuldu." if tr
             else "The pieces follow your style, your day and the weather, and the outfit stays within three colours.")
-        raw["why"], raw["tip"] = " ".join(x for x in (colors_txt, pieces_txt) if x), tip_b
+        raw["why"], raw["tip"] = " ".join(x for x in (colors_txt, pieces_txt) if x), tip_b or (closet.TIP[req.locale] if req.plain else "")
     else:  # an older answer with a single 'why'
         raw["why"], raw["tip"] = split_leak(raw.get("why"), tip_raw)
+    if req.plain and not raw["why"]:
+        raw["why"] = "Parçalar stiline ve gününe göre seçildi." if tr else "The pieces follow your style and your day."
     return Outfit(
         title=_clip(raw.get("title"), 40) or "Sensea",
         vibe=_clip(raw.get("vibe"), 60),
@@ -251,6 +253,16 @@ def _repair_outfit(raw: dict, req: RecommendRequest, fallback_colour: Swatch,
             "Paletin vurgu rengini tek bir parçada kullan, gerisini sade tut." if tr
             else "Keep the palette's accent colour to one piece and let the rest stay quiet."),
     )
+
+
+def style_palettes(req) -> tuple[list[Swatch], list[Swatch]]:
+    """Without a feeling: the colours of two of the style's own ways, where the feeling's palettes would be."""
+    out = []
+    for w in style_colors.ways_for(req, [[], []]):
+        hexes = list(dict.fromkeys(h.upper() for h in (w.top, w.outer, w.accessory, w.bottom, w.shoes)))
+        hexes += [h for h in SPARE_TONES if h not in hexes][: max(0, 3 - len(hexes))]
+        out.append([Swatch(hex=h, name=name_for(h, req.locale)) for h in hexes[:5]])
+    return out[0], out[1]
 
 
 # one tone of every colour family, the easiest to wear first
@@ -288,10 +300,14 @@ def _as_list(v: object) -> list:
 
 def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier: str = "free",
              wardrobe: list[WardrobeItem] | None = None, diagnostics: dict | None = None) -> Recommendation:
-    emotions = normalise_emotions(raw.get("emotions") or {})
-    dominant = emotions[0][0]
-    tune = filter_palette([Swatch(hex=s.hex, name=s.name) for s in in_tune_palette(emotions, req.locale)], req)
-    lift = filter_palette([Swatch(hex=s.hex, name=s.name) for s in lift_palette(emotions, req.locale)], req)
+    plain = req.plain  # no feeling: nothing is read into it, and no colour stands for one
+    emotions = [] if plain else normalise_emotions(raw.get("emotions") or {})
+    dominant = "calm" if plain else emotions[0][0]
+    if plain:
+        tune, lift = (filter_palette(p, req) for p in style_palettes(req))
+    else:
+        tune = filter_palette([Swatch(hex=s.hex, name=s.name) for s in in_tune_palette(emotions, req.locale)], req)
+        lift = filter_palette([Swatch(hex=s.hex, name=s.name) for s in lift_palette(emotions, req.locale)], req)
 
     by_id = {w.id: w for w in (wardrobe or [])}
     raws = [r for r in _as_list(raw.get("outfits")) if isinstance(r, dict)]
@@ -305,6 +321,10 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
             outfits.append(o)
     if not outfits:
         raise ValueError("no usable outfit in model output")
+
+    if req.own_only:
+        outfits = _own_outfits(outfits, req, [p.hex for p in tune], [p.hex for p in lift], dominant)
+        return _recommendation(raw, req, source, rec_id, tier, dominant, emotions, tune, lift, outfits)
 
     # "Build an outfit with this piece": make sure anchored wardrobe pieces are really in every outfit
     anchors = [by_id[a] for a in (req.anchor_ids or []) if a in by_id]
@@ -353,14 +373,15 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
     # colours (never garment types), so it cannot undo a weather fix; the final check below covers both.
     avoid_c = set(req.prefs.avoid_colors) if req.prefs else set()
     # Before it, every suggested piece takes its style's colours and one of them wears the feeling's colour.
-    ways = style_colors.ways_for(req, [[p.hex for p in s] for s in (tune, lift)][: len(outfits)], [o.items for o in outfits])
+    feeling = [[] if plain else [p.hex for p in s] for s in (tune, lift)]
+    ways = style_colors.ways_for(req, feeling[: len(outfits)], [o.items for o in outfits])
     for n, o in enumerate(outfits):
-        pal = [p.hex for p in (tune if n == 0 else lift)]
+        pal = feeling[n]
         o = o.model_copy(update={"items": patterns.settle(o.items, req)})
         o = color_validation.with_items(o, style_colors.dress(o.items, ways[n], pal, avoid_c, req.locale, second=n > 0, fit=req.fit,
                                                                       lately=recents.colours(req)))
         fixed, result = color_validation.correct(o, pal, avoid_c, req.locale, base=ways[n].colours)
-        if wardrobe_mode and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
+        if wardrobe_mode and not plain and not result.after.emotion_ok and all(i.wardrobe_id for i in fixed.items if i.slot != "accessory"):
             # all their own clothes and none carries the feeling's colour: an accessory in the lead accent does
             acc = [a for a in color_validation.accents(pal)]
             items = wardrobe_first.add_accent([i for i in fixed.items], req, pal, acc[0] if acc else None)
@@ -377,6 +398,26 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
             diagnostics.setdefault("color", []).append(result)
             diagnostics.setdefault("weather", []).append(w_issues)
 
+    return _recommendation(raw, req, source, rec_id, tier, dominant, emotions, tune, lift, outfits)
+
+
+def _own_outfits(outfits: list[Outfit], req, tune: list[str], lift: list[str], dominant: str) -> list[Outfit]:
+    """A feeling, but only their own clothes: the stylist's words, on the good combinations nearest to what it chose."""
+    out: list[Outfit] = []
+    worn: list[tuple] = []
+    for o, pal in zip(outfits, (tune, lift)):
+        like = [i.wardrobe_id for i in o.items if i.wardrobe_id]
+        look = next((x for x in closet.looks(req, pal, dominant, like) if x.main not in worn and (x.good or not worn)), None)
+        if look:
+            worn.append(look.main)
+            out.append(o.model_copy(update={"items": shown(look.items, req)}))
+    if not out:
+        raise ValueError("no outfit from the wardrobe alone")
+    return out
+
+
+def _recommendation(raw: dict, req, source: str, rec_id: str, tier: str, dominant: str, emotions: list, tune: list[Swatch],
+                    lift: list[Swatch], outfits: list[Outfit]) -> Recommendation:
     try:
         intensity = min(1.0, max(0.0, float(raw.get("intensity", 0.5))))
     except (TypeError, ValueError):
@@ -387,16 +428,28 @@ def finalize(raw: dict, req: RecommendRequest, *, source: str, rec_id: str, tier
         source=source,  # type: ignore[arg-type]
         tier=tier,  # type: ignore[arg-type]
         dominant=dominant,  # type: ignore[arg-type]
-        intensity=round(intensity, 2),
+        intensity=0 if req.plain else round(intensity, 2),
         emotions=[{"key": k, "score": v} for k, v in emotions],
-        mood_summary=_clip(raw.get("mood_summary"), 200),
+        mood_summary="" if req.plain else _clip(raw.get("mood_summary"), 200),
         palette=tune,
         lift_palette=lift,
-        color_notes=color_notes(emotions, req.locale),
+        color_notes=[] if req.plain else color_notes(emotions, req.locale),
         outfits=outfits,
         uses_wardrobe=any(i.wardrobe_id for o in outfits for i in o.items),
         wellbeing_concern=bool(raw.get("wellbeing_concern", False)),
+        plain=req.plain,
+        own_only=req.own_only,
+        gaps=closet.gaps(req) if req.own_only else [],
     )
+
+
+def own_recommendation(req, picks: list[tuple], *, source: str, rec_id: str, tier: str) -> Recommendation:
+    """Without a feeling, from their own clothes alone: the chosen combinations (closet.Look) with their texts."""
+    outfits = [Outfit(title=_clip(t.get("title"), 40), vibe=_clip(t.get("vibe"), 60), items=shown(look.items, req), why_colors=_clip(t["why_colors"], 320),
+                      why_pieces=_clip(t["why_pieces"], 320), why=_clip(f"{t['why_colors']} {t['why_pieces']}", 640), tip=_clip(t["tip"], 180))
+               for look, t in picks]
+    tune, lift = (filter_palette(p, req) for p in style_palettes(req))
+    return _recommendation({}, req, source, rec_id, tier, "calm", [], tune, lift, outfits)
 
 
 def validate_swap(raw: dict, req) -> OutfitItem | None:
@@ -411,6 +464,8 @@ def validate_swap(raw: dict, req) -> OutfitItem | None:
         w = owned[wid]
         return shown([OutfitItem(slot=w.slot, type=w.type if w.type in GARMENTS else "tshirt", name=w.name,
                           color_hex=w.color_hex, color_name=w.color_name or w.name, wardrobe_id=w.id, source="wardrobe", cut=w.cut)], req)[0]
+    if req.own_only:
+        return None
     gtype = _garment_type(raw)
     if gtype not in GARMENTS or GARMENTS[gtype] != target.slot or gtype in avoid_t:
         return None
@@ -458,7 +513,7 @@ def swap_candidates(req) -> list[WardrobeItem]:
         if not wardrobe_first.piece_fits(w, req):
             continue
         trial = items[: req.index] + [wardrobe_first.owned_item(w)] + items[req.index + 1:]
-        if wardrobe_first.colour_fits(trial, req.index, palette):
+        if wardrobe_first.colour_fits(trial, req.index, [] if req.own_only else palette):  # (its colour then only sorts it)
             out.append(w)
     return sorted(out, key=lambda w: wardrobe_first._rank(w, palette, None) + wardrobe_first._cut_cost(w, items, req)
-                  + wardrobe_first._crowd_cost(w, items, req.index))
+                  + wardrobe_first._crowd_cost(w, items, req.index) + 700 * (w.type in taste.avoided(req) and req.own_only))

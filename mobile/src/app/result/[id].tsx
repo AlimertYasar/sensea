@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartButton } from '@/components/HeartButton';
 import { hasPieces, LookGallery } from '@/components/LookGallery';
+import { ClosetWarning } from '@/components/ClosetWarning';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { AskFriends } from '@/components/AskFriends';
 import { PublishSheet } from '@/components/PublishSheet';
@@ -20,19 +21,19 @@ import { canShare } from '@/lib/discover';
 import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { plain } from '@/lib/invite';
-import { isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
+import { closetGaps, hasFeeling, isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
 import { HangerIcon } from '@/components/HangerIcon';
 import { reportError, track } from '@/lib/monitoring';
-import { goBack } from '@/lib/openTab';
+import { goBack, openTab } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
-import { needAi } from '@/lib/askAi';
+import { aiNow, mayMake, needAi } from '@/lib/askAi';
 import { renderKey, renderLook, useRenders } from '@/lib/renderStore';
 import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
 import { outfitColours, wornOrder } from '@/lib/tray';
-import { moodsOf, seedOf } from '@/lib/moodLight';
+import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { useGenerate } from '@/lib/useGenerate';
 import { buildPrefs, styleRequest } from '@/lib/prefs';
 import { wardrobePayload } from '@/lib/wear';
@@ -67,7 +68,7 @@ export default function Result() {
   const insets = useSafeAreaInsets();
   const textScale = Math.min(useTextScale(), MAX_SCALE.smallSemi);
   const replaceItem = useStore((s) => s.replaceItem);
-  const { generate, loading, error } = useGenerate();
+  const { generate, loading, error, warning, setWarning } = useGenerate();
   const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
   const fit = useStore((s) => s.profile.fit);
@@ -104,6 +105,7 @@ export default function Result() {
   }
 
   const { rec } = entry;
+  const felt = hasFeeling(entry); // else it was made from the wardrobe without a word
   const outfit = rec.outfits[Math.min(idx, rec.outfits.length - 1)];
   const saved = isSaved(entry, idx);
   const sharable = discoverOpen && canShare(entry);
@@ -119,7 +121,8 @@ export default function Result() {
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
   // a wardrobe outfit labels each piece "from your wardrobe" / "suggestion" and points out missing kinds
   const wardrobeLook = entry.mode === 'wardrobe' || !!rec.uses_wardrobe || outfit.items.some((i) => i.source === 'wardrobe');
-  const gap = wardrobeLook && tier === 'plus' ? wardrobeGap(outfit.items, wardrobe) : null;
+  const gap = wardrobeLook && !rec.own_only && tier === 'plus' ? wardrobeGap(outfit.items, wardrobe) : null;
+  const notes = tier !== 'plus' ? [] : gap ? [gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })] : closetGaps(rec, outfit.items, wardrobe).map((g) => t.closetGap[g.slot][g.why]);
   const removeThis = () => {
     const go = () => {
       useStore.getState().removeEntries([entry.id]);
@@ -193,7 +196,8 @@ export default function Result() {
 
   const swap = async (itemIndex: number) => {
     tap();
-    if (!(await needAi('outfit'))) return;
+    if (rec.own_only && tier !== 'plus') return router.push('/paywall'); // without the plan only suggestions could come
+    if (!(await mayMake(felt))) return;
     setSwapping(itemIndex);
     setSwapMsg(null);
     try {
@@ -205,6 +209,8 @@ export default function Result() {
           index: itemIndex,
           dominant: rec.dominant,
           palette,
+          ...(felt ? {} : { plain: true }),
+          ...(rec.own_only ? { own_only: true } : {}),
           ...styleRequest(profile),
           style: entry.style,
           fit,
@@ -223,24 +229,29 @@ export default function Result() {
       track('swap');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
-      setSwapMsg(code === 'quota' ? t.swapLimit : code === 'network' ? t.errNetwork : code === 'rate' ? t.errRate : t.swapErr);
+      setSwapMsg(code === 'no_own' ? t.swapNoOwn : code === 'quota' ? t.swapLimit : code === 'network' ? t.errNetwork : code === 'rate' ? t.errRate : t.swapErr);
       if (code === 'server') reportError(e);
     } finally {
       setSwapping(null);
     }
   };
 
-  const again = async () => {
+  const again = async (own: { only?: boolean; anyway?: boolean } = { only: rec.own_only, anyway: entry.anyway }) => {
     // the same request: that day's style, the piece it was built around and the way it is shown
     const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
-    if (!(await needAi('outfit'))) return;
-    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked);
+    if (tier !== 'plus' && !felt) return router.push('/paywall');
+    if (!(await mayMake(felt))) return;
+    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked, own);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 
-  const moodsHere = moodsOf(rec.emotions);
+  const moodsHere = felt ? moodsOf(rec.emotions) : CALM_MOODS;
   const isToday = new Date(entry.createdAt).toDateString() === new Date().toDateString();
   const dateText = new Date(entry.createdAt).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
+  const sky = entry.weather
+    ? `${entry.weather.temp_c}°C, ${t.condition[entry.weather.condition].toLocaleLowerCase(locale)}`
+    : entry.season && t.season[entry.season];
+  const summary = felt ? rec.mood_summary : [t.style[entry.style], sky].filter(Boolean).join(' · ');
   // the reasoning: its first sentence large, the rest as plain text
   const whyText = parts ? `${parts.colors} ${parts.pieces}` : text.why;
   const firstEnd = whyText.search(/[.!?…](\s|$)/);
@@ -288,14 +299,14 @@ export default function Result() {
         />
         <View style={styles.heroBody}>
           <Txt v="smallSemi" color={C.nightMuted}>
-            {fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText })}
+            {felt ? fmt(isToday ? t.todayFeelingOn : t.feelingOn, { date: dateText }) : `${t.plainFrom}, ${dateText}`}
           </Txt>
           <Txt v="feeling" color={C.nightInk} accessibilityRole="header" numberOfLines={1}>
-            {t.emotion[rec.dominant]}
+            {felt ? t.emotion[rec.dominant] : t.plainTitle[entry.occasion]}
           </Txt>
-          {!!rec.mood_summary && (
+          {!!summary && (
             <Txt v="body" color={C.nightInk} style={styles.summary} numberOfLines={3}>
-              {rec.mood_summary}
+              {summary}
             </Txt>
           )}
         </View>
@@ -343,7 +354,7 @@ export default function Result() {
       )}
 
       {/* the mix of feelings as levels: name, number, and a thin slot filled with the feeling's colour */}
-      <View
+      {felt && <View
         style={styles.levels}
         accessible
         accessibilityLabel={`${t.moodMixTitle}: ${shown.map((e) => `${t.emotion[e.key]} ${pct(e.score / shownTotal)}`).join(', ')}`}>
@@ -368,14 +379,14 @@ export default function Result() {
             </View>
           );
         })}
-      </View>
+      </View>}
 
       {/* the outfit */}
       <Panel padded={false} style={styles.outfit}>
         <View style={styles.outfitTop}>
           {rec.outfits.length > 1 && (
             <Segmented
-              options={rec.outfits.map((o, i) => ({ key: String(i), label: i === 0 ? t.inTune : t.lift }))}
+              options={rec.outfits.map((o, i) => ({ key: String(i), label: !felt ? fmt(t.outfitNo, { n: i + 1 }) : i === 0 ? t.inTune : t.lift }))}
               value={String(idx)}
               onChange={(k) => setIdx(Number(k))}
             />
@@ -390,8 +401,8 @@ export default function Result() {
           )}
         </View>
 
-        {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit */}
-        {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={doRender} />}
+        {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit (nobody who said no to AI is asked again for it) */}
+        {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={() => void (aiNow() === 'on' && doRender())} />}
         <View style={styles.plateWrap}>
           {plate === 'photo' ? (
             <LookGallery model={renderUri!} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
@@ -496,20 +507,21 @@ export default function Result() {
             )}
           </View>
         ))}
-        {gap && (
+        {notes.map((note) => (
           <Pressable
+            key={note}
             accessibilityRole="button"
             onPress={() => router.push('/wardrobe/add')}
             style={({ pressed }) => [styles.gap, pressed && { opacity: 0.7 }]}>
             <HangerIcon size={20} color={C.ink} />
             <Txt v="small" style={{ flex: 1 }}>
-              {gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })}
+              {note}
             </Txt>
             <Txt v="smallSemi" style={styles.link}>
               {t.gapAdd}
             </Txt>
           </Pressable>
-        )}
+        ))}
         {swapMsg && (
           <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
             {swapMsg}
@@ -540,7 +552,8 @@ export default function Result() {
             </Txt>
           </View>
         )}
-        <Pressable
+        {/* the studies are about feelings */}
+        {felt && <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: sourcesOpen }}
           aria-expanded={sourcesOpen}
@@ -550,7 +563,7 @@ export default function Result() {
             {t.sourcesTitle}
           </Txt>
           <Feather name={sourcesOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
-        </Pressable>
+        </Pressable>}
         {sourcesOpen && (
           <View style={{ gap: 6 }}>
             <Txt v="tiny" color={C.muted}>
@@ -630,7 +643,7 @@ export default function Result() {
             {error}
           </Txt>
         )}
-        <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={again} loading={loading} style={{ marginTop: S.xl }} />
+        <Button label={t.again} icon="refresh-cw" kind="ghost" onPress={() => void again()} loading={loading} style={{ marginTop: S.xl }} />
         <Pressable accessibilityRole="button" onPress={removeThis} style={styles.deleteLink}>
           <Feather name="trash-2" size={14} color={C.muted} />
           <Txt v="small" color={C.muted} style={{ textDecorationLine: 'underline' }}>
@@ -639,6 +652,13 @@ export default function Result() {
         </Pressable>
       </View>
 
+      <ClosetWarning
+        notice={warning}
+        onClose={() => setWarning(null)}
+        onFill={() => void again({})}
+        onAnyway={() => void again({ only: true, anyway: true })}
+        onChange={(pick) => openTab(`/?pick=${pick}`)}
+      />
       <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} />
       {sharable && <PublishSheet entry={entry} index={idx} open={publishing} onClose={() => setPublishing(false)} />}
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} cutouts={cutouts} />

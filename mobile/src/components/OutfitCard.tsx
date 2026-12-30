@@ -75,7 +75,7 @@ export function OutfitCard({
   const swipes = !!photo && !compact;
   const saved = isSaved(entry, index);
   const own = fromWardrobe(item);
-  const feeling = entry.tryon ? t.tryonTag : hasFeeling(entry) ? t.emotion[entry.rec.dominant] : t.discoverFrom;
+  const feeling = entry.tryon ? t.tryonTag : hasFeeling(entry) ? t.emotion[entry.rec.dominant] : entry.discover ? t.discoverFrom : t.plainFrom;
   const picture = <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />;
   const pieces = <MiniBoard outfit={o} size={inner} height={boardH} />;
   // the pages take the taps themselves: a scroll view would keep them from the card on some phones

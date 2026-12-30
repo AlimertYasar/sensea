@@ -7,6 +7,7 @@ import { API_URL, ApiError, createShare, shareVotes } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { resizeToBase64 } from '@/lib/media';
 import { fmt, useLocale, useT } from '@/lib/i18n';
+import { hasFeeling } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -86,8 +87,9 @@ export function AskFriends({
         const r = await createShare({
           image,
           title: outfit.title,
-          emotion: t.emotion[entry.rec.dominant],
-          color: EMOTION_COLOR[entry.rec.dominant],
+          // without a feeling the page has no mood line
+          emotion: hasFeeling(entry) ? t.emotion[entry.rec.dominant] : '',
+          color: hasFeeling(entry) ? EMOTION_COLOR[entry.rec.dominant] : outfit.items[0].color_hex,
           items: outfit.items.map((i) => ({ name: i.name.slice(0, 60), color_hex: i.color_hex })),
           name: name || '',
           named: !!name && !anonymous,

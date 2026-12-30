@@ -578,7 +578,7 @@ def test_the_numbers_add_up():
     assert d["series"][-3] == {"day": ago(2), "signups": 1, "active": 2, "outfits": 0} and d["series"][-1]["active"] == 1
     assert [s["n"] for s in d["funnels"]["guest"]] == [10, 3] and [s["n"] for s in d["funnels"]["offer"]] == [8, 5, 4, 3, 1]
     assert {f["label"]: f["n"] for f in d["features"]} == {"Gerçekçi görsel": 3, "Gardıropla kombin": 7, "Gardıroba parça": 9,
-                                                           "Model üzerinde dene": 5, "İçinde / dışında değişikliği": 6, "Keşfet paylaşımı": 2}
+                                                           "Model üzerinde dene": 5, "İçinde / dışında değişikliği": 6, "Keşfet paylaşımı": 2, "Duygusuz kombin": 0}
 
 
 def test_a_person_is_active_once_a_day():

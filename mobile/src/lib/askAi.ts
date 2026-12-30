@@ -45,6 +45,16 @@ export async function needAi(feature: AiFeature): Promise<boolean> {
   return openPermission(now === 'off' ? feature : undefined);
 }
 
+/**
+ * Before an outfit. A feeling is read by AI, so it needs the permission. An outfit from the wardrobe without a feeling is made
+ * either way: the question comes once, and after "not now" the server's own rules make it and nothing leaves for the AI companies.
+ */
+export async function mayMake(feeling: boolean): Promise<boolean> {
+  if (feeling) return needAi('outfit');
+  if (aiNow() === 'ask') await openPermission();
+  return true;
+}
+
 /** Writes the answer down: in the account, or on the phone for a guest. Throws when a yes, or taking it back, couldn't be saved. */
 export async function answerAi(on: boolean, takenBack = false) {
   const account = useSession.getState().account;

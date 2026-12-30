@@ -157,12 +157,14 @@ async def activity(q, free_budget: int) -> dict:
 SHARE_TEXT = {
     "tr": {"ask": "{name} bugün {emotion} hissediyor ve bu kombini düşünüyor. Sence nasıl?",
            "ask_anon": "Bugünün ruh hali: {emotion}. Bu kombin sence nasıl?",
+           "ask_plain": "{name} bu kombini düşünüyor. Sence nasıl?", "ask_plain_anon": "Bu kombin sence nasıl?",
            "up": "Giysin", "down": "Bence olmamış", "thanks": "Oyun iletildi, teşekkürler!",
            "votes": "{n} oy", "cta": "Sen de hislerine göre kombin al.", "cta_btn": "Sen de dene",
            "pieces": "Parçalar", "total": "Toplam {n} oy",
            "gone": "Bu kombin artık oylamada değil.", "mood": "Bugünün ruh hali", "og_title": "Bu kombin sence nasıl?", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır."},
     "en": {"ask": "{name} is feeling {emotion} today and thinking about this outfit. What do you think?",
            "ask_anon": "Today's mood: {emotion}. What do you think of this outfit?",
+           "ask_plain": "{name} is thinking about this outfit. What do you think?", "ask_plain_anon": "What do you think of this outfit?",
            "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you!",
            "votes": "{n} votes", "cta": "Get outfits for how you feel.", "cta_btn": "Try it yourself",
            "pieces": "Pieces", "total": "{n} votes in total",
@@ -252,9 +254,11 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool =
             '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">'
             '<style>' + _SHARE_CSS + '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
     og = ""
+    emotion = (sh or {}).get("emotion", "")  # empty: made without a feeling, so the page speaks of none
+    anon = t["ask_anon"].format(emotion=emotion.lower()) if emotion else t["ask_plain_anon"]
     if sh:
         og = (f'<meta property="og:title" content="{e(t["og_title"])}">'
-              f'<meta property="og:description" content="{e(t["ask_anon"].format(emotion=sh.get("emotion", "").lower()))}">')
+              f'<meta property="og:description" content="{e(anon)}">')
         if sh.get("image"):
             og += (f'<meta property="og:image" content="{e(api_url)}/s/{e(sh["id"])}/img.jpg">'
                    '<meta property="og:image:width" content="720"><meta property="og:image:height" content="960">'
@@ -266,19 +270,19 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool =
                        f'{e(t["cta_btn"])}</a></div></main></body></html>')
     color = sh.get("color") or "#999999"
     items = sh.get("items", [])
-    emotion = sh.get("emotion", "")
-    emo = e(emotion.lower())
-    q = (t["ask"].format(name=e(sh["name"]), emotion=emo) if sh.get("name") else t["ask_anon"].format(emotion=emo))
+    q = t["ask" if emotion else "ask_plain"].format(name=e(sh["name"]), emotion=e(emotion.lower())) if sh.get("name") else e(anon)
     link = f'{web_url}/?ref={sh.get("ref", "")}'
     sid = e(sh["id"])
     # the outfit's title ("Uyumlu Ton") is an in-app label, so the page leads with the photo and the mood instead
     if sh.get("image"):  # the model photo, big; the mood as a band under it
-        hero = (f'<img class="photo" src="/s/{sid}/img.jpg" alt="">'
-                f'<div class="tag"><b style="background:{e(color)}"></b>{e(t["mood"])}</div><h1>{e(emotion)}</h1>')
+        hero = f'<img class="photo" src="/s/{sid}/img.jpg" alt="">'
+        if emotion:
+            hero += (f'<div class="tag"><b style="background:{e(color)}"></b>{e(t["mood"])}</div><h1>{e(emotion)}</h1>')
     else:  # no photo: an outfit card (mood band, then the pieces' colours side by side)
         stripes = "".join(f'<i style="background:{e(i["color_hex"])}"></i>' for i in items)
-        hero = (f'<div class="look"><div class="mood" style="background:{e(color)};color:{_readable(color)}">'
-                f'<small>{e(t["mood"])}</small><strong>{e(emotion)}</strong></div>'
+        band = (f'<div class="mood" style="background:{e(color)};color:{_readable(color)}">'
+                f'<small>{e(t["mood"])}</small><strong>{e(emotion)}</strong></div>') if emotion else ""
+        hero = (f'<div class="look">{band}'
                 f'<div class="stripes">{stripes}</div></div>')
     cards = "".join(f'<div class="pc"><i style="background:{e(i["color_hex"])}"></i><span>{e(i["name"])}</span></div>'
                     for i in items)

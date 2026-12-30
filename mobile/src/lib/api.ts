@@ -2,6 +2,7 @@ import type { RemotePhoto } from './photoSync';
 import { Platform } from 'react-native';
 
 import type {
+  ClosetWarning,
   Cut,
   Fit,
   Coverage,
@@ -40,7 +41,7 @@ export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
-  | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily' | 'render_daily'
+  | 'closet' | 'no_own' | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily' | 'render_daily'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
@@ -54,8 +55,8 @@ export type ApiErrorCode =
   | 'gone'; // an expired "ask friends" page, a removed share
 
 export class ApiError extends Error {
-  /** `subscription`: a closed account whose store subscription still renews */
-  constructor(public code: ApiErrorCode, public subscription = false) {
+  /** `subscription`: a closed account whose store subscription still renews. `closet`: why the wardrobe can't make an outfit */
+  constructor(public code: ApiErrorCode, public subscription = false, public closet?: ClosetWarning) {
     super(code);
   }
 }
@@ -66,6 +67,8 @@ const AUTH_CODES = new Set([
   'ACCOUNT_BLOCKED', 'SIGNUP_REFUSED', 'TRIAL_REFUSED', 'CONSENT_REQUIRED', 'TEXTS_CHANGED', 'NOT_YOUR_ACCOUNT',
   'INVITE_LATE', 'INVITE_GONE', 'INVITE_OWN', 'INVITE_USED',
 ]);
+
+const CLOSET_CODES = new Set(['WARDROBE_MISSING', 'WARDROBE_UNFIT']);
 
 const SHARE_CODES = new Set([
   'SHARE_OWN_PHOTO', 'NAME_MISSING', 'SHARE_REJECTED_IMAGE', 'SHARE_REJECTED_TEXT', 'IMAGE_INVALID', 'SHARE_BANNED', 'SHARE_REMOVED',
@@ -151,6 +154,8 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   if (res.status === 429) throw new ApiError(detail === 'DAILY_LIMIT' ? 'daily' : String(detail).endsWith('_LIMIT') ? 'quota' : 'rate');
   if (res.status === 503 && detail === 'FREE_RENDERS_PAUSED') throw new ApiError('paused');
   if (res.status === 402) throw new ApiError(detail === 'PLUS_REQUIRED' ? 'plus' : 'premium');
+  if (res.status === 409 && CLOSET_CODES.has(detail?.code)) throw new ApiError('closet', false, detail as ClosetWarning);
+  if (res.status === 422 && detail === 'NO_OWN_ALTERNATIVE') throw new ApiError('no_own');
   if (res.status === 422) throw new ApiError(detail === 'NOT_A_GARMENT' ? 'not_garment' : 'invalid');
   if (res.status === 404 && detail === 'NOT_FOUND') throw new ApiError('gone');
   throw new ApiError('server');
@@ -185,10 +190,10 @@ export type Prefs = {
   disliked_types: string[];
 };
 
-export type RecentOutfit = { pieces: { type: string; color_hex: string }[] };
+export type RecentOutfit = { pieces: { type: string; color_hex: string; id?: string }[]; worn_days?: number };
 
 export interface RecommendInput {
-  text: string;
+  text: string; // empty: no feeling, only with a wardrobe
   style: Style;
   styles?: Style[];
   style_weights?: Partial<Record<Style, number>>;
@@ -207,6 +212,10 @@ export interface RecommendInput {
   prefs?: Prefs;
   /** the last outfits suggested, newest first: the new ones don't repeat them */
   recent?: RecentOutfit[];
+  /** only the user's own pieces, no suggested one */
+  own_only?: boolean;
+  /** with own_only: wear them although they don't suit the weather or the occasion */
+  anyway?: boolean;
 }
 
 /** Guest trial before sign-up: one drawing-mode outfit a day per device and network (decided by the server). */
@@ -368,6 +377,9 @@ export interface SwapInput {
   season?: Season;
   prefs?: Prefs;
   wardrobe?: WardrobePayload[];
+  /** an outfit made without a feeling */
+  plain?: boolean;
+  own_only?: boolean;
   seed: number;
 }
 

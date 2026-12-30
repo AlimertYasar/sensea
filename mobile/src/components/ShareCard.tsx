@@ -4,6 +4,7 @@ import { Modal, Platform, Share, StyleSheet, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 
 import { useT } from '@/lib/i18n';
+import { hasFeeling } from '@/lib/journal';
 import { track } from '@/lib/monitoring';
 import { F, S, useColors } from '@/lib/theme';
 import type { Entry, Outfit } from '@/lib/types';
@@ -21,11 +22,12 @@ type CardRef = React.RefObject<React.ComponentRef<typeof View> | null>;
 function Card({ entry, outfit, photos, cutouts, cardRef }: { entry: Entry; outfit: Outfit; photos: Record<string, string>; cutouts: Record<string, string>; cardRef: CardRef }) {
     const t = useT();
     const C = useColors();
+    const felt = hasFeeling(entry);
     return (
       <View ref={cardRef} collapsable={false} style={[styles.card, { backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }]}>
-        <MoodSwatch emotions={entry.rec.emotions} height={150} radius={8} />
+        {felt && <MoodSwatch emotions={entry.rec.emotions} height={150} radius={8} />}
         <Txt v="display" color={C.text} style={{ marginTop: S.lg }}>
-          {t.emotion[entry.rec.dominant]}
+          {felt ? t.emotion[entry.rec.dominant] : t.plainTitle[entry.occasion]}
         </Txt>
         <Txt v="h3" color={C.text} style={{ marginTop: S.xs }} numberOfLines={1}>
           {outfit.title}
