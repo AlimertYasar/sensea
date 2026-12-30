@@ -43,9 +43,10 @@ export function sql(query, ...args) {
 export const newEmail = () => `e2e-${randomUUID().slice(0, 12)}@example.com`;
 
 /** Same values as the app's consent.ts. */
-export const TEXTS = '2026-12-30';
+export const TEXTS = '2026-12-31';
+export const AI = '2026-12-30';
 /** What the sign-up form sends; `ai: false` is an account that didn't allow AI (and was not asked yet). */
-export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: TEXTS } : {}) });
+export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: AI } : {}) });
 
 export async function register({ tier, invite, ip, email = newEmail(), password = PASSWORD, name = '', ai = true } = {}) {
   const r = await api('/v1/auth/register', { ip, body: { email, password, name, ...boxes(ai), ...(invite ? { invite } : {}) } });

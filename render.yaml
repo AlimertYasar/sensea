@@ -68,6 +68,10 @@ services:
         generateValue: true
       - key: SENSEA_IP_SALT      # IP addresses are only stored as salted hashes
         generateValue: true
+      - key: SENSEA_TRACE_KEY    # secret key of the hashes that keep a blocked person from opening a new account; never change it
+        generateValue: true
+      - key: SENSEA_DEVICE_TRACE # "1" = the phone apps send a device ID at sign-up/sign-in and its hash is kept; anything else = off
+        sync: false
       - key: REVENUECAT_SECRET_KEY
         sync: false
       # Accounts. Google: the OAuth client IDs (web, iOS, Android), comma-separated.

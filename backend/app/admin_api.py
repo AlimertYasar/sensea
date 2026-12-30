@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import admin, admin_auth, admin_ops, discover_api, entitlements, main, maintenance
+from . import admin, admin_auth, admin_ops, blocks, discover_api, entitlements, main, maintenance
 from .accounts import Accounts
 from .admin_alerts import Alerts
 from .admin_page import PAGE
@@ -25,6 +25,7 @@ _alerts: Alerts | None = None
 _telling: set[asyncio.Task] = set()
 TICK_S = 60
 ROWS_EVERY = 10  # ticks between two writes of the database's own row counts
+EXPIRE_EVERY = 60  # ticks between two deletions of what has run out (retention.py)
 
 
 def q(sql: str, params: list | tuple = (), alone: bool = False):
@@ -56,8 +57,8 @@ def tell_hidden(share_id: str) -> None:
 
 
 async def clock() -> None:
-    """Runs as long as the server does: the emails, and how many database rows were used."""
-    n = 0
+    """Runs as long as the server does: the emails, how many database rows were used, and what has run out."""
+    n, cleared = 0, False
     while True:
         await asyncio.sleep(TICK_S)
         n += 1
@@ -66,6 +67,15 @@ async def clock() -> None:
                 await main.usage().save_rows()
             except Exception as e:
                 log.warning("row counts not saved: %s", type(e).__name__)
+        if n % EXPIRE_EVERY == 1:
+            try:
+                if not cleared:
+                    await main.usage()._ensure()
+                    await blocks.drop_devices(q)
+                    cleared = True
+                await asyncio.gather(main.usage().expire(), blocks.expire(q))
+            except Exception as e:
+                log.warning("nothing expired: %s", type(e).__name__)
         await alerts().tick()
 
 
@@ -226,6 +236,24 @@ class PlanIn(UserIn):
 
 class BlockIn(UserIn):
     blocked: bool
+    reason: str = Field(default="", max_length=200)
+
+
+class BlockManyIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=50)
+    reason: str = Field(default="", max_length=200)
+
+
+class FreeDeviceIn(UserIn):
+    device: str = Field(max_length=40)
+
+
+class DeleteIn(UserIn):
+    word: str = Field(max_length=10)
+
+
+class TraceIn(BaseModel):
+    who: str = Field(max_length=40)
 
 
 class NameIn(UserIn):
@@ -250,10 +278,10 @@ async def user(body: UserIn):
     limits = {**main.LIMITS[plan["tier"]], "render_month": entitlements.render_limit(plan["tier"])}
     if plan["tier"] != "free":
         limits["render_day"] = main.RENDER_ATTEMPTS_DAY
-    page = await admin_ops.user_page(q, main.usage(), u["id"], plan, limits)
+    page, links = await asyncio.gather(admin_ops.user_page(q, main.usage(), u["id"], plan, limits), admin_ops.linked(q, u["id"]))
     if not page:
         raise HTTPException(status_code=404)
-    return page
+    return {**page, **links, **_trace()}
 
 
 @router.post("/admin/api/users/plan")
@@ -265,11 +293,72 @@ async def plan(body: PlanIn):
     return {"ok": True}
 
 
+async def _block(uid: str, blocked: bool, reason: str = "") -> bool:
+    if not await main.accounts().set_blocked(uid, blocked, reason):
+        return False
+    for sid in await discover_api.store().blocked_changed(uid):
+        tell_hidden(sid)
+    alerts().dirty = True  # reports may have come back into the queue
+    # the reason stays with the account, where it goes when the account is deleted; the record of what was done lasts longer
+    await admin_ops.audit(q, "block" if blocked else "unblock", "user", uid)
+    return True
+
+
+def _trace() -> dict:
+    return {"trace": bool(blocks.KEY), "device": blocks.device_on()}
+
+
 @router.post("/admin/api/block")
 async def block(body: BlockIn):
-    if not await main.accounts().set_blocked(body.id, body.blocked):
+    if not await _block(body.id, body.blocked, body.reason):
         raise HTTPException(status_code=404)
-    await admin_ops.audit(q, "block" if body.blocked else "unblock", "user", body.id)
+    return {"ok": True, **_trace()}
+
+
+@router.post("/admin/api/block/many")
+async def block_many(body: BlockManyIn):
+    """The accounts the owner ticked among the linked ones. The store reviewers' account is never one of them."""
+    review = await admin_ops.review_accounts(q)
+    done = 0
+    for uid in dict.fromkeys(body.ids):
+        done += uid not in review and await _block(uid, True, body.reason)
+    return {"done": done, **_trace()}
+
+
+@router.post("/admin/api/block/device")
+async def free_device(body: FreeDeviceIn):
+    """The account stays blocked; new accounts can be opened on the device again (a family's shared phone)."""
+    if not await blocks.free_device(q, body.id, body.device):
+        raise HTTPException(status_code=404)
+    await admin_ops.audit(q, "device_free", "user", body.id)
+    return {"ok": True}
+
+
+@router.post("/admin/api/users/delete")
+async def delete_user(body: DeleteIn):
+    """What "Delete my account" in the app does, for someone who asked by email and can't sign in."""
+    if body.word.strip() != "SİL":
+        raise HTTPException(status_code=422, detail="CONFIRM")
+    if not await main.accounts().user(body.id):
+        raise HTTPException(status_code=404)
+    await admin_ops.audit(q, "user_delete", "user", body.id)  # first: the deletion takes the account's id out of it
+    blocks.stop(body.id)
+    await main.delete_everything(body.id)
+    return {"ok": True}
+
+
+@router.post("/admin/api/traces/find")
+async def find_trace(body: FindIn):
+    return {"traces": await blocks.find(q, body.email), **_trace()}
+
+
+@router.post("/admin/api/traces/lift")
+async def lift_trace(body: TraceIn):
+    """For an account that no longer exists; one that does is let back in on its own page."""
+    if not body.who.startswith("x:") or not await q("SELECT 1 AS n FROM block_traces WHERE who=? LIMIT 1", (body.who,)):
+        raise HTTPException(status_code=404)
+    await blocks.forget(q, body.who)
+    await admin_ops.audit(q, "trace_lift")
     return {"ok": True}
 
 
@@ -332,5 +421,6 @@ async def review_account(body: ReviewIn):
     pw = "Rv-" + secrets.token_urlsafe(12)
     entries = main.review_entries(body.locale)
     u = await main.accounts().setup_review_account(body.email.strip().lower(), pw, "App Review", entries)
+    await discover_api.store().blocked_changed(u["id"])  # it is let back in when it was blocked
     await admin_ops.audit(q, "review_account", "user", u["id"])
     return {"email": u["email"], "password": pw, "tier": "plus", "entries": len(entries)}

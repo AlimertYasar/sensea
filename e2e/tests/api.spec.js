@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ADMIN_KEY } from '../lib/env.mjs';
-import { DOT, PASSWORD, TEXTS, api, boxes, entryFor, grant, newEmail, outfitFor, piece, register, sql, used } from '../lib/fixtures.mjs';
+import { DOT, PASSWORD, AI, api, boxes, entryFor, grant, newEmail, outfitFor, piece, register, sql, used } from '../lib/fixtures.mjs';
 
 const ip = () => `10.${[0, 0, 0].map(() => 1 + Math.floor(Math.random() * 250)).join('.')}`;
 const PIC = DOT.split(',')[1].padEnd(200, 'A');
@@ -99,7 +99,7 @@ test.describe('kombin ve sınırlar', () => {
   test('misafir denemesi: kurulum ve ağ başına günde 1', async () => {
     const [net, install] = [ip(), randomUUID()];
     const body = { text: 'Bugün çok mutluyum', locale: 'tr' };
-    const headers = { 'X-Ai-Consent': TEXTS };
+    const headers = { 'X-Ai-Consent': AI };
     expect(await api('/v1/trial', { ip: net, install, body }), 'no permission, nothing used up').toMatchObject({ status: 403, detail: 'AI_CONSENT_REQUIRED' });
     const first = await api('/v1/trial', { ip: net, install, body, headers });
     expect(first.json.outfits).toHaveLength(1);

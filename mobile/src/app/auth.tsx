@@ -6,6 +6,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { ConsentBoxes } from '@/components/ConsentBoxes';
+import { DeviceNote } from '@/components/DeviceNote';
 import { PrivacyContent } from '@/components/PrivacyContent';
 import { Button, Screen, Txt, tap } from '@/components/ui';
 import { signedIn } from '@/lib/account';
@@ -103,7 +104,8 @@ export default function Auth() {
 
   const fail = (e: unknown) => {
     const code = e instanceof ApiError ? e.code : 'other';
-    setError(t.authErr[code] ?? t.authErr.other);
+    const paying = e instanceof ApiError && e.subscription; // closed here, but the store goes on charging
+    setError([t.authErr[code] ?? t.authErr.other, paying && t.blockedStore].filter(Boolean).join('\n'));
   };
 
   const submit = async () => {
@@ -432,6 +434,8 @@ export default function Auth() {
           </Pressable>
         )}
       </View>
+
+      <DeviceNote />
 
       {!signup && (
         <Pressable accessibilityRole="link" onPress={() => setPrivacy(true)} style={styles.legal}>

@@ -1,6 +1,6 @@
 // What people agree to, and the app without the permission for AI: nothing may be sent before they said yes.
 import { readFileSync } from 'node:fs';
-import { DOT, PASSWORD, TEXTS, api, btn, entryFor, expect, newEmail, open, photo, piece, register, saved, seed, sql, tab, test, text, throughWelcome, tickBoxes, toFile } from '../lib/fixtures.mjs';
+import { AI, DOT, PASSWORD, TEXTS, api, btn, entryFor, expect, newEmail, open, photo, piece, register, saved, seed, sql, tab, test, text, throughWelcome, tickBoxes, toFile } from '../lib/fixtures.mjs';
 
 const account = async (u) => (await api('/v1/account', { token: u.token })).json;
 /** An account that said no to AI. */
@@ -55,7 +55,7 @@ test('kayıt: yalnızca iki kutu, ikisi de boş gelir ve zorunlu', async ({ page
 });
 
 test('hesapsız denemede verilen izin hesapta bir daha sorulmaz; sürümü ve zamanı saklanır', async ({ page }) => {
-  await seed(page, { profile: { guestAi: { on: true, v: TEXTS, at: Date.now() - 60_000 } } });
+  await seed(page, { profile: { guestAi: { on: true, v: AI, at: Date.now() - 60_000 } } });
   await open(page, '/auth?mode=signup');
   const email = newEmail();
   await signUp(page, email);
@@ -66,12 +66,12 @@ test('hesapsız denemede verilen izin hesapta bir daha sorulmaz; sürümü ve za
   const { id } = sql('SELECT id FROM users WHERE email = ?', email)[0];
   const rows = sql('SELECT kind, version, given, at FROM consents WHERE user_id = ? ORDER BY kind', id);
   expect(rows.map((r) => r.kind)).toEqual(['ai', 'notice', 'terms']);
-  for (const r of rows) expect(r).toMatchObject({ version: TEXTS, given: 1 });
+  for (const r of rows) expect(r).toMatchObject({ version: r.kind === 'ai' ? AI : TEXTS, given: 1 });
   expect(Date.now() / 1000 - rows[0].at, 'the time it was given as a guest').toBeGreaterThan(55);
 });
 
 test('hesapsız denemede "Şimdi değil" diyen, hesap açınca kombin isterken yeniden sorulur', async ({ page }) => {
-  await seed(page, { profile: { guestAi: { on: false, v: TEXTS, at: Date.now() } } });
+  await seed(page, { profile: { guestAi: { on: false, v: AI, at: Date.now() } } });
   await open(page, '/auth?mode=signup');
   const email = newEmail();
   await signUp(page, email);
@@ -150,7 +150,7 @@ test('hesapsız deneme de sorar; izin vermeyene kombin yapılmaz, sonradan verir
   const sent = pageOf(page, '/v1/trial');
   await btn(page, 'Kombinimi göster').click();
   await page.getByTestId('ai-allow').click();
-  expect((await sent).headers()['x-ai-consent']).toBe(TEXTS);
+  expect((await sent).headers()['x-ai-consent']).toBe(AI);
   await expect(btn(page, 'Hesap aç')).toBeVisible({ timeout: 20_000 });
 });
 

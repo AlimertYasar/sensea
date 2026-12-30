@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { IconButton, Screen, Txt } from './ui';
+import { deviceWanted } from '@/lib/api';
 import { useLocale } from '@/lib/i18n';
 import { S, useColors } from '@/lib/theme';
 
@@ -12,6 +14,11 @@ const DATA_CONTACT = 'kvkk@sensea.style'; // personal data requests; same as DAT
 const CONTENT = {
   tr: {
     title: 'Gizlilik',
+    // follows the paragraph marked 'blocked': the first while the server takes device IDs, else the second
+    blocked: [
+      'Hesap açarken, giriş yaparken ve hesapsız denemede uygulama cihazına ait bir kimlik gönderir (iPhone’da rastgele üretilen kimlik, Android’de ANDROID_ID). Kimliğin kendisi saklanmaz; gizli anahtarla üretilen özeti güvenlik kayıtlarında 30 gün tutulur. Yalnızca kötüye kullanımı önlemek için kullanılır, reklam ya da takip için kullanılmaz. Web sitesinde böyle bir kimlik alınmaz. Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin, Google/Apple kimliğinin ve cihaz kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır.',
+      'Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin ve Google/Apple kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır.',
+    ],
     close: 'Kapat',
     contact: 'İletişim',
     dataContact: 'Kişisel veri başvuruları: ',
@@ -29,7 +36,7 @@ const CONTENT = {
       ['Abonelik', 'Ödemeler App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumu RevenueCat ile, yalnızca hesabının rastgele kimlik numarası kullanılarak doğrulanır; böylece aboneliğin tüm cihazlarında geçerli olur.'],
       ['Kullanım istatistikleri ve hata raporları', 'Uygulamayı geliştirmek için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayı olarak kaydedilir; kimlik, metin ya da içerik kaydedilmez. Yaş aralığını profilinde belirtirsen (isteğe bağlı) hesabında saklanır, yalnızca toplam sayılar için kullanılır; önerilerini değiştirmez, yapay zekaya gönderilmez ve başkalarına gösterilmez. İstediğin zaman “Belirtilmedi” yapabilirsin. Giyim bölümü seçimlerine istatistik için yalnızca toplam sayı olarak bakarız. Uygulama çökerse teknik bir hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry’e gönderilir; yazdıkların ve fotoğrafların bu rapora eklenmez.'],
       ['Konum', 'Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) cihazından doğrudan Open-Meteo’ya gönderilir; sunucumuza gelmez.'],
-      ['Kötüye kullanımı önleme', 'Kullanım sınırlarını uygulamak ve kötüye kullanımı engellemek için hesap ya da uygulama kimliğinle birlikte günlük ve aylık sayaçlar tutulur. IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur.'],
+      ['Kötüye kullanımı önleme', 'Kullanım sınırlarını uygulamak ve kötüye kullanımı engellemek için hesap ya da uygulama kimliğinle birlikte günlük ve aylık sayaçlar tutulur. IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur. Engelleme tarihi ve sebebi hesabında tutulur.', 'blocked'],
       ['İndirme ve silme', 'Hesabını Profil > Hesap > Hesabı sil ile silebilirsin. Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir. Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır. Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin. Profil > Geçmişi temizle günlüğünü, Gardırop da parçalarını tüm cihazlarından siler. Çıkış yaptığında verilerin bu cihazdan kaldırılır, hesabında kalır.'],
       ['Sağlık uyarısı', 'Sensea bir stil asistanıdır; tıbbi ya da psikolojik destek yerine geçmez.'],
       ['Değişiklikler', 'Önemli bir değişikliği uygulamada duyururuz.'],
@@ -37,6 +44,10 @@ const CONTENT = {
   },
   en: {
     title: 'Privacy',
+    blocked: [
+      'When you sign up, sign in or try without an account, the app sends an ID for your device (a random one on iPhone, ANDROID_ID on Android). The ID itself is not stored; a hash made with a secret key is kept in security records for 30 days. It is used only to prevent abuse, never for ads or tracking. The website doesn’t collect such an ID. If your account is blocked, hashes of your email address, Google/Apple ID and device ID are kept for 1 year from the day it was blocked, to prevent a new account from being opened; they remain until then even if your account is deleted.',
+      'If your account is blocked, hashes of your email address and Google/Apple ID are kept for 1 year from the day it was blocked, to prevent a new account from being opened; they remain until then even if your account is deleted.',
+    ],
     close: 'Close',
     contact: 'Contact',
     dataContact: 'Personal data requests: ',
@@ -54,7 +65,7 @@ const CONTENT = {
       ['Subscriptions', 'Payments go through the App Store or Google Play; we never see your card details. Subscription status is verified with RevenueCat using only your account’s random ID, so your subscription works on all your devices.'],
       ['Usage statistics and crash reports', 'To improve the app, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If you give your age range in your profile (optional), it is kept in your account and used only for overall totals; it doesn’t change your suggestions, is not sent to AI and is not shown to others. You can set it back to “Not specified” any time. For statistics we look at clothing section choices only as totals. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.'],
       ['Location', 'If you turn on weather, your approximate location (about 10 km) is sent from your device directly to Open-Meteo; it never reaches our server.'],
-      ['Preventing abuse', 'To enforce usage limits and prevent abuse, daily and monthly counters are kept with your account or app identifier. Your IP address itself is not stored; a salted hash of it is kept with usage counters for at most two months, and with security records for 30 days.'],
+      ['Preventing abuse', 'To enforce usage limits and prevent abuse, daily and monthly counters are kept with your account or app identifier. Your IP address itself is not stored; a salted hash of it is kept with usage counters for at most two months, and with security records for 30 days. The date and reason of a block are kept with your account.', 'blocked'],
       ['Downloading and deleting', 'You can delete your account in Profile > Account > Delete account. When you delete your account, your account data is deleted from the app’s database and image storage. It may remain in our database provider’s automatic backups for up to 30 more days. If you made purchases, the store transaction record of extra packs and your purchase records at RevenueCat and the store remain after you delete your account. You can download your data as a single ZIP file in Profile > Privacy. Profile > Clear history removes your journal, and the Wardrobe tab removes pieces, on all your devices. Signing out removes your data from this device; it stays in your account.'],
       ['Health notice', 'Sensea is a style assistant and is not a substitute for medical or psychological support.'],
       ['Changes', 'We announce important changes in the app.'],
@@ -83,6 +94,10 @@ function MailLine({ label, address }: { label: string; address: string }) {
 export function PrivacyContent({ onClose, children }: { onClose: () => void; children?: React.ReactNode }) {
   const C = useColors();
   const c = CONTENT[useLocale()];
+  const [devices, setDevices] = useState(false);
+  useEffect(() => {
+    deviceWanted().then(setDevices);
+  }, []);
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: S.sm }}>
@@ -92,11 +107,11 @@ export function PrivacyContent({ onClose, children }: { onClose: () => void; chi
         {c.title}
       </Txt>
       {children}
-      {c.blocks.map(([h, b]) => (
+      {c.blocks.map(([h, b, more]) => (
         <View key={h} style={{ marginTop: S.xl }}>
           <Txt v="h3">{h}</Txt>
           <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
-            {b}
+            {more ? `${b} ${c.blocked[devices ? 0 : 1]}` : b}
           </Txt>
         </View>
       ))}

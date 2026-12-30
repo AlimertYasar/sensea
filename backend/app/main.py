@@ -20,9 +20,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import consent, images, legal, outfit_text, tryon
+from . import blocks, consent, images, legal, outfit_text, tryon
 from . import admin, admin_auth, billing, guard, maintenance, names
-from .accounts import INVITE_REWARDS, Accounts, AuthError, check_password, in_hashing, public_config, verify_apple, verify_google
+from .accounts import INVITE_REWARDS, Accounts, AuthError, Blocked, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
                            render_limit, resolve_plan, store_cycle)
@@ -147,7 +147,7 @@ def accounts() -> Accounts:
 
 @app.exception_handler(AuthError)
 async def _auth_error(_: Request, e: AuthError):
-    return JSONResponse(status_code=e.status, content={"detail": e.code})
+    return JSONResponse(status_code=e.status, content={"detail": e.code, **e.more})
 
 
 @app.exception_handler(DatabaseBusy)
@@ -265,6 +265,7 @@ async def _signed_in(request: Request, x_sensea_key: str | None, background: boo
     u = await accounts().session_user(_bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    blocks.asks(request, u["id"])
     consent.allow(bool(consent.ai_state(u)))
     await _note(u)
     if background:
@@ -298,6 +299,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     token = _bearer(request)
     acct = await accounts().session_user(token) if token else None
     if acct:
+        blocks.asks(request, acct["id"])
         consent.allow(bool(consent.ai_state(acct)))
         user = f"u:{acct['id']}"
         batch = request.url.path in WARDROBE_BATCH_PATHS
@@ -407,6 +409,11 @@ def _trial_ids(request: Request, x_install_id: str | None) -> tuple[str, str | N
     return f"trial:{install}", client_ip(request)
 
 
+def _device(request: Request) -> str | None:
+    """The hash of the ID the app sends at sign-up, sign-in and the guest trial (older versions and the website send none)."""
+    return blocks.device_hash(request.headers.get(blocks.HEADER))
+
+
 async def _trial_left(user: str, ip: str | None) -> bool:
     u = usage()
     if await u.used(user, "trial_day") >= TRIALS_PER_INSTALL_DAY:
@@ -422,7 +429,8 @@ async def trial_status(request: Request, x_sensea_key: str | None = Header(defau
     """Can this device try one outfit without an account today? (Does not use it up.)"""
     _check_key(x_sensea_key)
     user, ip = _trial_ids(request, x_install_id)
-    return {"eligible": await _trial_left(user, ip)}
+    left, refused = await asyncio.gather(_trial_left(user, ip), blocks.match(accounts().q, blocks.marks(device=_device(request))))
+    return {"eligible": left and not refused, **({"refused": True} if refused else {})}
 
 
 @app.post("/v1/trial", response_model=Recommendation)
@@ -438,7 +446,9 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
     if ip:
         _burst(f"ip:{ip}", IP_BURST_LIMIT)
     _burst(user)
-    u = usage()
+    u, device = usage(), _device(request)
+    if await blocks.match(accounts().q, blocks.marks(device=device)):
+        raise HTTPException(status_code=403, detail="TRIAL_REFUSED")
     # install first (cheap to retry), then network, then the shared budget; undo on a later refusal
     if not await u.take(user, "trial_day", TRIALS_PER_INSTALL_DAY):
         raise HTTPException(status_code=429, detail="TRIAL_USED")
@@ -450,7 +460,7 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
         if ip:
             await u.give_back(f"ip:{ip}", "trial_day")
         raise HTTPException(status_code=503, detail="TRIALS_PAUSED")
-    await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial", "free"))
+    await asyncio.gather(u.log(user, "trial", ip, device), _count("srv_trial", "free"))
     full = RecommendRequest(text=req.text, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
                             style_weights=req.style_weights, fit_pref=req.fit_pref, coverage=req.coverage,
                             weather=req.weather)
@@ -1108,9 +1118,18 @@ def _auth_guard(request: Request, x_sensea_key: str | None) -> str | None:
     return ip
 
 
+async def _closed(e: Blocked, request: Request) -> AuthError:
+    """What someone hears who signs in to a blocked account: also whether a store subscription still renews, because only
+    they can cancel it."""
+    u, now = e.user, time.time()
+    store, _ = await asyncio.gather(resolve_plan(u["id"]), blocks.seen_again(accounts().q, u, e.identity, _device(request)))
+    pays = store.tier != "free" if store.known else bool(u.get("store_tier")) and (u.get("store_until") is None or int(u["store_until"]) > now)
+    return AuthError(e.code, e.status, subscription=pays)
+
+
 async def _session_reply(u: dict, created: bool = False) -> dict:
     if u.get("blocked"):  # every way in (Google/Apple, a reset code), not only the password
-        raise AuthError("ACCOUNT_BLOCKED", 403)
+        raise Blocked(u)
     return {"token": await accounts().new_session(u["id"]), "user": Accounts.public(u), "created": created,
             "password_removed": bool(u.get("password_removed"))}
 
@@ -1138,14 +1157,14 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     try:
-        u = await accounts().register(body.email, body.password, body.name, body.enough())
+        u = await accounts().register(body.email, body.password, body.name, body.enough(), _device(request))
     except AuthError:  # no account was opened (address taken, password too short): the network keeps its turn
         if ip:
             await usage().give_back(f"ip:{ip}", "signup_day")
         raise
     u = await _agreed(u, body)
     await accounts().attach_invite(u["id"], body.invite)
-    await usage().log(f"u:{u['id']}", "signup", ip)
+    await usage().log(f"u:{u['id']}", "signup", ip, _device(request))
     return await _session_reply(u, created=True)
 
 
@@ -1154,8 +1173,11 @@ async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Head
     _auth_guard(request, x_sensea_key)
     if not await usage().take(f"login:{body.email.strip().lower()[:254]}", "login_day", 30):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    u = await accounts().login(body.email, body.password)
-    await usage().log(f"u:{u['id']}", "login", client_ip(request))
+    try:
+        u = await accounts().login(body.email, body.password)
+    except Blocked as e:
+        raise await _closed(e, request) from None
+    await usage().log(f"u:{u['id']}", "login", client_ip(request), _device(request))
     return await _session_reply(u)
 
 
@@ -1166,11 +1188,13 @@ async def _provider(provider: str, info: dict, body: ProviderIn, request: Reques
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     created = False
     try:
-        u, created = await accounts().social(provider, info, body.name, body.enough())
+        u, created = await accounts().social(provider, info, body.name, body.enough(), _device(request))
+    except Blocked as e:
+        raise await _closed(e, request) from None
     finally:
         if counted and not created:  # consent still missing, or an account that was already there: the network keeps its turn
             await usage().give_back(f"ip:{ip}", "signup_day")
-    await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
+    await usage().log(f"u:{u['id']}", "signup" if created else "login", ip, _device(request))
     if created:
         u = await _agreed(u, body)
         await accounts().attach_invite(u["id"], body.invite)
@@ -1201,6 +1225,9 @@ async def forgot(body: ForgotIn, request: Request, x_sensea_key: str | None = He
 async def reset(body: ResetIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
     u = await accounts().finish_reset(body.email, body.code, body.password)
+    if u.get("blocked"):
+        raise await _closed(Blocked(u), request)
+    await usage().log(f"u:{u['id']}", "login", client_ip(request), _device(request))
     return await _session_reply(u)
 
 
@@ -1245,10 +1272,13 @@ async def account_password(body: PasswordIn, request: Request, x_sensea_key: str
 @app.post("/v1/account/delete", status_code=204)
 async def account_delete(request: Request, x_sensea_key: str | None = Header(default=None)):
     """Deletes the account and everything stored with it (sessions, sign-in links, synced data)."""
-    u = await _signed_in(request, x_sensea_key)
-    await discover_api.store().purge_user(u["id"])  # what they shared with everyone, pictures included
-    await look_photos.store().purge_user(u["id"])
-    await accounts().delete_user(u["id"])
+    await delete_everything((await _signed_in(request, x_sensea_key))["id"])
+
+
+async def delete_everything(uid: str) -> None:
+    await discover_api.store().purge_user(uid)  # what they shared with everyone, pictures included
+    await look_photos.store().purge_user(uid)
+    await accounts().delete_user(uid)
 
 
 EXPORTS_PER_DAY = int(os.getenv("SENSEA_EXPORTS_PER_DAY", "3"))
@@ -1429,7 +1459,8 @@ async def share_vote(sid: str, body: VoteIn, request: Request):
 @app.get("/s/{sid}", response_class=HTMLResponse)
 async def share_page(sid: str):
     sh = await accounts().share(sid[:20])
-    return HTMLResponse(admin.share_page(sh, billing.WEB_URL, PUBLIC_API_URL), status_code=200 if sh else 404)
+    expired = not sh and not await accounts().share_paused(sid[:20])
+    return HTMLResponse(admin.share_page(sh, billing.WEB_URL, PUBLIC_API_URL, expired), status_code=200 if sh else 404)
 
 
 @app.get("/s/{sid}/img.jpg")
@@ -1438,7 +1469,7 @@ async def share_image(sid: str):
     if not sh or not sh.get("image"):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
     return Response(content=base64.b64decode(sh["image"]), media_type="image/jpeg",
-                    headers={"Cache-Control": "public, max-age=86400"})
+                    headers={"Cache-Control": "public, max-age=300"})  # short: the page may close any moment
 
 
 def _small_jpeg(uri: str) -> str | None:

@@ -18,6 +18,7 @@ import httpx
 
 from . import accounts as acc
 from . import d1
+from .discover import COUNTS
 
 log = logging.getLogger("sensea")
 
@@ -104,7 +105,7 @@ class Alerts:
             return
         async with self._lock:
             state = await self._load()
-            rows = await self.q("SELECT reason, created FROM share_reports WHERE share_id=? AND resolved=0", (share_id,))
+            rows = await self.q(f"SELECT reason, created FROM share_reports WHERE share_id=? AND resolved=0 AND {COUNTS}", (share_id,))
             if not rows:
                 return
             at, since = now(), min(int(r["created"]) for r in rows)
@@ -130,8 +131,8 @@ class Alerts:
         shares, texts = await asyncio.gather(
             self.q("SELECT r.share_id AS id, MIN(r.created) AS since, GROUP_CONCAT(r.reason) AS why, s.status AS status "
                    "FROM share_reports r JOIN discover_shares s ON s.id=r.share_id WHERE r.resolved=0 AND s.status<>'removed' "
-                   "GROUP BY r.share_id, s.status"),
-            self.q("SELECT reason, created FROM reports WHERE resolved=0"))
+                   f"AND r.{COUNTS} GROUP BY r.share_id, s.status"),
+            self.q(f"SELECT reason, created FROM reports WHERE resolved=0 AND {COUNTS}"))
         told = set(state["told"])
         fresh = lambda t: after < int(t) <= upto  # noqa: E731
         # hidden but never announced (that email failed): said here, also when it was in an earlier summary

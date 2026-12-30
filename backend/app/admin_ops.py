@@ -92,7 +92,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
     first = int(datetime.fromisoformat(days(30)[0]).replace(tzinfo=timezone.utc).timestamp())
     kinds = [c for c in COUNTERS if limits.get(c[2])]
     who, acts, nets, shares, got, sent, ban, credits, *used = await asyncio.gather(
-        q("SELECT id, email, created, providers, blocked, name_hidden, seen_day, granted_tier, granted_until, ref_rewards FROM users WHERE id=?", (uid,)),
+        q("SELECT id, email, created, providers, blocked, name_hidden, seen_day, granted_tier, granted_until, ref_rewards, blocked_at, block_reason FROM users WHERE id=?", (uid,)),
         q("SELECT date(ts, 'unixepoch') AS day, kind, COUNT(*) AS n, MAX(ts) AS last FROM activity WHERE user=? AND ts>=? "
           "GROUP BY day, kind", (user, first)),
         q("SELECT COUNT(DISTINCT ip) AS n FROM activity WHERE user=? AND ts>=? AND ip<>''", (user, first)),
@@ -112,6 +112,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
         k["n"], k["last"] = k["n"] + int(r["n"]), max(k["last"], int(r["last"]))
     count = {r["status"]: int(r["n"]) for r in shares}
     return {"id": u["id"], "email": u["email"], "created": u["created"], "blocked": bool(u["blocked"]), "banned": bool(ban),
+            "blocked_at": u["blocked_at"], "block_reason": u["block_reason"] or "",
             "name_hidden": bool(u["name_hidden"]),
             "providers": [p for p in (u["providers"] or "").split(",") if p], "seen_day": u["seen_day"], "plan": plan,
             "granted": {"tier": u["granted_tier"], "until": u["granted_until"], "invites": bool(u["ref_rewards"])} if u["granted_tier"] else None,
@@ -120,6 +121,42 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
                                              "kinds": [{"kind": k, **v} for k, v in sorted(by_kind.items(), key=lambda x: -x[1]["n"])]},
             "shares": {"live": count.get("live", 0), "pending": count.get("pending", 0), "removed": count.get("removed", 0)},
             "reports": {"sent": int(sent[0]["texts"]) + int(sent[0]["shares"]), "received": int(got[0]["n"])}}
+
+
+async def review_accounts(q) -> set[str]:
+    rows, named = await asyncio.gather(q("SELECT key FROM settings WHERE key>=? AND key<?", (REVIEW_KEY, REVIEW_KEY + "\U0010ffff")),
+                                       q("SELECT id FROM users WHERE email=?", (REVIEW_EMAIL,)))
+    return {r["key"][len(REVIEW_KEY):] for r in rows} | {r["id"] for r in named}
+
+
+async def linked(q, uid: str) -> dict:
+    """Accounts that signed in on the same device, and accounts that came over the same network, with the devices of a blocked
+    account. The owner decides; nothing here blocks anyone by itself."""
+    me = f"u:{uid}"
+    mine = ("(SELECT device FROM activity WHERE user=? AND device IS NOT NULL UNION SELECT hash FROM block_traces WHERE who=? AND kind='device')")
+    device, traced, network, devices, review = await asyncio.gather(
+        q(f"SELECT user, MAX(ts) AS last FROM activity WHERE device IN {mine} AND user<>? AND user LIKE 'u:%' GROUP BY user ORDER BY last DESC LIMIT 50",
+          (me, uid, me)),
+        q(f"SELECT who, MAX(created) AS last FROM block_traces WHERE kind='device' AND hash IN {mine} AND who<>? AND who LIKE 'u_%' GROUP BY who LIMIT 50",
+          (me, uid, uid)),
+        q("SELECT user, MAX(ts) AS last FROM activity WHERE ip<>'' AND ip IN (SELECT DISTINCT ip FROM activity WHERE user=?) AND user<>? "
+          "AND user LIKE 'u:%' GROUP BY user ORDER BY last DESC LIMIT 50", (me, me)),
+        q("SELECT hash, created, expires, lifted FROM block_traces WHERE who=? AND kind='device' AND expires>? ORDER BY hash", (uid, int(time.time()))),
+        review_accounts(q))
+    same = {r["who"]: int(r["last"]) for r in traced} | {r["user"][2:]: int(r["last"]) for r in device}
+    near = {r["user"][2:]: int(r["last"]) for r in network if r["user"][2:] not in same}
+    ids = [*same, *near]
+    who: dict[str, dict] = {}
+    for i in range(0, len(ids), 50):
+        part = ids[i:i + 50]
+        for r in await q(f"SELECT id, email, created, blocked FROM users WHERE id IN ({','.join('?' * len(part))})", part):
+            who[r["id"]] = r
+
+    def rows(group: dict[str, int]) -> list[dict]:
+        return [{"id": i, "email": who[i]["email"] or i, "created": who[i]["created"], "blocked": bool(who[i]["blocked"]),
+                 "review": i in review, "last": last} for i, last in sorted(group.items(), key=lambda x: -x[1]) if i in who]
+    return {"linked": {"device": rows(same), "network": rows(near)},
+            "devices": [{"id": d["hash"], "since": int(d["created"]), "until": int(d["expires"]), "free": bool(d["lifted"])} for d in devices]}
 
 
 async def set_plan(q, uid: str, tier: str | None, for_days: int | None) -> bool:
@@ -200,14 +237,13 @@ async def limits(usage, free_budget: int, trial_budget: int) -> list[dict]:
 async def plans(q) -> dict:
     """Who pays, who is trying, who was given a plan. For statistics only; what an account may do is best_tier's business."""
     now = int(time.time())
-    rows, review = await asyncio.gather(
+    rows, skip = await asyncio.gather(
         q("SELECT id, email, store_tier, store_until, store_trial, stripe_tier, stripe_until, granted_tier, granted_until FROM users "
           "WHERE store_tier IS NOT NULL OR stripe_tier IS NOT NULL OR granted_tier IS NOT NULL"),
-        q("SELECT key FROM settings WHERE key>=? AND key<?", (REVIEW_KEY, REVIEW_KEY + "\U0010ffff")))
-    skip = {r["key"][len(REVIEW_KEY):] for r in review}
+        review_accounts(q))
     out = {k: {"premium": 0, "plus": 0} for k in ("paid", "trial", "gift")}
     for u in rows:
-        if u["id"] in skip or u["email"] == REVIEW_EMAIL:
+        if u["id"] in skip:
             continue
         bought = [(t, trial) for t, until, trial in ((u["store_tier"], u["store_until"], u["store_trial"]),
                                                      (u["stripe_tier"], u["stripe_until"], None)) if _live(t, until, now)]

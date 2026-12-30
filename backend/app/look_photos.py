@@ -18,7 +18,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import discover, discover_api, main
+from . import blocks, discover, discover_api, main
 
 log = logging.getLogger("sensea")
 router = APIRouter()
@@ -163,6 +163,7 @@ async def _user(request: Request, key: str | None) -> dict:
     u = await main.accounts().session_user(main._bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    blocks.asks(request, u["id"])
     main._burst(f"f:{u['id']}", BURST)
     return u
 

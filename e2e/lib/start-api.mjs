@@ -22,6 +22,8 @@ const child = spawn(process.env.E2E_PYTHON || 'python', ['-m', 'uvicorn', 'app.m
     SENSEA_DB: DB_FILE,
     SENSEA_ADMIN_KEY: ADMIN_KEY,
     SENSEA_WEB_URL: WEB,
+    SENSEA_TRACE_KEY: 'e2e-trace-key',
+    SENSEA_DEVICE_TRACE: '1',
     SENSEA_API_URL: API,
     // every test signs up its own user from this one machine
     SENSEA_RATE_LIMIT: '100000',

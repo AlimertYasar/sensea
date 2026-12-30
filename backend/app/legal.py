@@ -6,6 +6,11 @@ checks the numbers in them against the code. Changing what a text means also nee
 """
 import os
 
+from . import blocks, retention
+
+LOG = {lang: retention.said(retention.SECURITY_LOG_DAYS, lang) for lang in ("tr", "en")}
+TRACE = {lang: retention.said(retention.BLOCK_TRACE_DAYS, lang) for lang in ("tr", "en")}
+
 # Personal data requests (KVKK) have their own address; everything else goes to SENSEA_CONTACT_EMAIL.
 DATA_EMAIL = "kvkk@sensea.style"  # same as in the app's PrivacyContent.tsx
 
@@ -21,7 +26,15 @@ SAID = {
         "WEATHER": "Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) cihazından doğrudan Open-Meteo’ya gönderilir; sunucumuza gelmez.",
         "SEEN": "Hesabında uygulamayı en son kullandığın gün ve abonelik planın tutulur.",
         "RECORD": "Kabul ettiğin metinlerin ve yapay zeka izninin sürümü ile zamanı hesabında tutulur.",
-        "IP": "IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur.",
+        "IP": f"IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla {LOG['tr']} tutulur.",
+        "DEVICE": "Hesap açarken, giriş yaparken ve hesapsız denemede uygulama cihazına ait bir kimlik gönderir (iPhone’da rastgele üretilen kimlik, Android’de ANDROID_ID). "
+                  f"Kimliğin kendisi saklanmaz; gizli anahtarla üretilen özeti güvenlik kayıtlarında {LOG['tr']} tutulur. Yalnızca kötüye kullanımı önlemek için kullanılır, "
+                  "reklam ya da takip için kullanılmaz. Web sitesinde böyle bir kimlik alınmaz.",
+        "TRACE": "Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin, Google/Apple kimliğinin ve cihaz kimliğinin özetleri engelleme gününden "
+                 f"itibaren {TRACE['tr']} tutulur; hesabın silinse de bu süre dolana kadar kalır.",
+        "TRACE_PLAIN": "Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin ve Google/Apple kimliğinin özetleri engelleme gününden "
+                       f"itibaren {TRACE['tr']} tutulur; hesabın silinse de bu süre dolana kadar kalır.",
+        "REASON": "Engelleme tarihi ve sebebi hesabında tutulur.",
         "EXPORT": "Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin.",
         "AGE": "Hesap açmak için en az 15 yaşında olmalısın; 18 yaşından küçüksen velinin izni gerekir.",
         "KIDS": "Sensea 15 yaş altı çocuklara yönelik değildir.",
@@ -40,7 +53,15 @@ SAID = {
         "WEATHER": "If you turn on weather, your approximate location (about 10 km) is sent from your device directly to Open-Meteo; it never reaches our server.",
         "SEEN": "Your account holds the last day you used the app and your subscription plan.",
         "RECORD": "The version and time of the texts you accepted and of your AI permission are kept in your account.",
-        "IP": "Your IP address itself is not stored; a salted hash of it is kept with usage counters for at most two months, and with security records for 30 days.",
+        "IP": f"Your IP address itself is not stored; a salted hash of it is kept with usage counters for at most two months, and with security records for {LOG['en']}.",
+        "DEVICE": "When you sign up, sign in or try without an account, the app sends an ID for your device (a random one on iPhone, ANDROID_ID on Android). "
+                  f"The ID itself is not stored; a hash made with a secret key is kept in security records for {LOG['en']}. It is used only to prevent abuse, never for ads or tracking. "
+                  "The website doesn’t collect such an ID.",
+        "TRACE": f"If your account is blocked, hashes of your email address, Google/Apple ID and device ID are kept for {TRACE['en']} from the day it was blocked, "
+                 "to prevent a new account from being opened; they remain until then even if your account is deleted.",
+        "TRACE_PLAIN": f"If your account is blocked, hashes of your email address and Google/Apple ID are kept for {TRACE['en']} from the day it was blocked, "
+                       "to prevent a new account from being opened; they remain until then even if your account is deleted.",
+        "REASON": "The date and reason of a block are kept with your account.",
         "EXPORT": "You can download your data as a single ZIP file in Profile > Privacy.",
         "AGE": "You must be at least 15 to create an account; if you are under 18 you need your parent’s or guardian’s permission.",
         "KIDS": "Sensea is not directed at children under 15.",
@@ -55,13 +76,16 @@ def _fill(html: str) -> str:
     """Turkish sentences up to the line between the two languages, English ones after it."""
     parts = html.split("<hr>")
     for n, lang in enumerate(("tr", "en")):
+        parts[n] = parts[n].replace("[[BLOCKED]]", f"[[BLOCKED:{lang}]]").replace("[[LOG]]", LOG[lang])
         for key, sentence in SAID[lang].items():
             parts[n] = parts[n].replace(f"[[{key}]]", sentence.replace(">", "&gt;"))
     return "<hr>".join(parts)
 
 
 def page(html: str) -> str:
-    """The page as it is sent, with today's contact addresses."""
+    """The page as it is sent, with today's contact addresses, and with what is kept about devices only while it is kept."""
+    for lang, said in SAID.items():
+        html = html.replace(f"[[BLOCKED:{lang}]]", " ".join(said[k] for k in (("DEVICE", "TRACE") if blocks.device_on() else ("TRACE_PLAIN",))))
     return html.replace("DATA_EMAIL", DATA_EMAIL).replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
 
 
@@ -78,7 +102,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <li><b>Hava durumu:</b> izin verirsen sıcaklık ve hava tipi. [[WEATHER]]</li>
 <li><b>Abonelik ve kullanım:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz). [[SEEN]]</li>
 <li><b>Teknik kayıtlar:</b> kullanım sayaçları, kişiye bağlı olmayan olay sayıları, çökme raporları. [[IP]]</li>
-<li><b>Güvenlik kayıtları:</b> hangi işlemi (kombin, parça değiştirme, görsel, giriş, kayıt) ne zaman yaptığın ve IP adresinin tuzlanmış özeti.</li>
+<li><b>Güvenlik kayıtları:</b> hangi işlemi (kombin, parça değiştirme, görsel, giriş, kayıt) ne zaman yaptığın ve IP adresinin tuzlanmış özeti. [[BLOCKED]] [[REASON]]</li>
 <li><b>Bildirimler:</b> yapay zeka içeriğini bildirdiğinde seçtiğin sebep, notun ve kombinin kısa özeti (başlık, parça adları, açıklama); görselin kendisi saklanmaz, 90 gün sonra silinir.</li>
 <li><b>Paylaşılan kombinler:</b> arkadaşlarına oy için paylaştığın kombinin adı, parçaları ve ilk adın; 30 gün sonra silinir.</li>
 <li><b>Keşfet paylaşımları:</b> yalnızca sen “Keşfet'te paylaş” dersen, seçtiğin kombinin şu bilgileri uygulamayı kullanan herkese açık olur: model fotoğrafı ve parça görselleri, parça adları ve renkleri, kombinin adı, duygu etiketi ve oranları, stil, etkinlik, hava özeti (ör. “8°C, yağmurlu”), giyim bölümü ve tarih. Adın yalnızca “Adımla paylaş”ı seçersen görünür. Yazdığın duygu metni, “neden bu kombin” açıklaması, konumun ve orijinal gardırop fotoğrafların paylaşılmaz. Ayrıca Keşfet'te beğendiğin, kaydettiğin, “bunu giyeceğim” dediğin, daha az görmek istediğin, bildirdiğin ve engellediğin paylaşımlar ve kişiler hesabınla birlikte tutulur; diğer kullanıcılar yalnızca toplam sayıları görür.</li>
@@ -103,7 +127,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
 <li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
 </ul><p>[[CHECK]] [[ANTHROPIC]] [[FAL]]</p><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. [[CONSENT]] Açık rıza metni: <a href="/consent">Yapay zeka için açık rıza metni</a>.</p>
-<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır. [[DELETE]] [[LEFT]] [[IMAGES]] Güvenlik kayıtları ve arkadaşlarına oy için paylaştığın kombinler 30 gün sonra kendiliğinden silinir. Yapay zeka içeriği bildirimleri 90 gün sonra silinir. Keşfet'te paylaştığın kombin, sen kaldırana ya da hesabını silene kadar yayında kalır; kaldırdığında kayıt ve görselleri sunucularımızdan silinir. Kurallara aykırı bulunup kaldırılan paylaşımın görselleri silinir, kısa kaydı aynı içeriğin yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur. Başka kullanıcıların kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz.</p>
+<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır. [[DELETE]] [[LEFT]] [[IMAGES]] Güvenlik kayıtları [[LOG]], arkadaşlarına oy için paylaştığın kombinler 30 gün sonra kendiliğinden silinir. Yapay zeka içeriği bildirimleri 90 gün sonra silinir. Keşfet'te paylaştığın kombin, sen kaldırana ya da hesabını silene kadar yayında kalır; kaldırdığında kayıt ve görselleri sunucularımızdan silinir. Kurallara aykırı bulunup kaldırılan paylaşımın görselleri silinir, kısa kaydı aynı içeriğin yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur. Başka kullanıcıların kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz.</p>
 <h2>7. Hakların (KVKK m.11)</h2><p>Verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğradıysan zararın giderilmesini talep etme hakların vardır.</p>
 <p>Başvurularını hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. [[EXPORT]] Hesabını uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
 <p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>
@@ -117,7 +141,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <li><b>Weather:</b> temperature and weather conditions, if you allow it. [[WEATHER]]</li>
 <li><b>Subscription and use:</b> your plan and purchase information (we never see your card details). [[SEEN]]</li>
 <li><b>Technical records:</b> usage counters, event counts not linked to a person, crash reports. [[IP]]</li>
-<li><b>Security records:</b> which action (outfit, piece swap, image, sign-in, sign-up) you took and when, and a salted hash of your IP address.</li>
+<li><b>Security records:</b> which action (outfit, piece swap, image, sign-in, sign-up) you took and when, and a salted hash of your IP address. [[BLOCKED]] [[REASON]]</li>
 <li><b>Reports:</b> when you report AI content, the reason you chose, your note and a short summary of the outfit (title, piece names, description); the image itself is not stored, and the report is deleted after 90 days.</li>
 <li><b>Outfits shared for votes:</b> the name and pieces of an outfit you share with friends for a vote, and your first name; deleted after 30 days.</li>
 <li><b>Discover shares:</b> only if you choose “Share in Discover”, this information about the outfit becomes public to everyone using the app: the model photo and piece pictures, piece names and colours, the outfit's name, the feeling label and its shares, style, occasion, a weather summary (e.g. “8°C, rain”), clothing section and date. Your name appears only if you choose “Share with my name”. What you write about how you feel, the “why this outfit” explanation, your location and your original wardrobe photos are not shared. The shares and people you like, save, mark “I'll wear this”, want to see less of, report or block are kept with your account; other users see only totals.</li>
@@ -142,7 +166,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: subscriptions and sign-in,</li>
 <li><b>Sentry</b>: crash reports (your text and photos are not included).</li>
 </ul><p>[[CHECK]] [[ANTHROPIC]] [[FAL]]</p><p>Transfer abroad is based on your explicit consent under KVKK art. 9. [[CONSENT]] The consent text: <a href="/consent#en">Explicit consent for AI</a>.</p>
-<h2>6. How long we keep it</h2><p>Your account data is kept as long as your account is open. [[DELETE]] [[LEFT]] [[IMAGES]] Security records and outfits shared with friends for a vote are deleted automatically after 30 days. Reports of AI content are deleted after 90 days. An outfit you share in Discover stays there until you remove it or delete your account; when you remove it, the record and its pictures are deleted from our servers. The pictures of a share taken down for breaking the rules are deleted, and a short record is kept while your account is open so the same content can't be shared again. Copies other users saved to their own account earlier may stay with them, without your name.</p>
+<h2>6. How long we keep it</h2><p>Your account data is kept as long as your account is open. [[DELETE]] [[LEFT]] [[IMAGES]] Security records are deleted automatically after [[LOG]], and outfits shared with friends for a vote after 30 days. Reports of AI content are deleted after 90 days. An outfit you share in Discover stays there until you remove it or delete your account; when you remove it, the record and its pictures are deleted from our servers. The pictures of a share taken down for breaking the rules are deleted, and a short record is kept while your account is open so the same content can't be shared again. Copies other users saved to their own account earlier may stay with them, without your name.</p>
 <h2>7. Your rights (KVKK art. 11)</h2><p>You have the right to learn whether your data is processed, to ask for information if it is, to learn whether it is used for its purpose, to know the third parties it is transferred to, to ask for it to be corrected, deleted or destroyed if it is incomplete or wrongly processed, to ask that those it was transferred to are told, to object to a result against you that comes from automated analysis, and to claim compensation if you suffer damage from unlawful processing.</p>
 <p>You can send requests from the email address on your account to DATA_EMAIL. They are answered free of charge within 30 days at the latest. [[EXPORT]] You can delete your account right away in the app: Profile &gt; Account &gt; Delete account.</p>
 <p>For details see the <a href="/privacy#en">Privacy Policy</a>.</p>
@@ -165,7 +189,7 @@ PRIVACY = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <p>Görseller yayınlanmadan önce uygunsuz ya da bozuk içerik için Anthropic'in Claude API'siyle kontrol edilir, fotoğraf bilgileri (EXIF) silinir ve Cloudflare R2'de saklanır. [[CHECK]] Beğenin, kaydetmen ve “bunu giyeceğim” demen paylaşan kişiye yalnızca toplam sayı olarak görünür. “Daha az göster”, bildirme ve engelleme tercihlerin kimseye gösterilmez.</p>
 <p>Paylaşımını Profil &gt; Paylaşımlarım'dan istediğin an kaldırabilirsin; hesabını silersen bütün paylaşımların ve görselleri de silinir. Başkalarının kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz. Kurallara aykırı olduğu için kaldırdığımız paylaşımın görselleri silinir, kısa kaydı yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur.</p>
 <h2>Stil tercihlerin</h2><p>Kombin önerilerini sana göre kişiselleştirmek için stil tercihlerin (stil testinin sonucu ve seçtiğin stiller), giyim bölümü seçimin, kalıp ile dekolte ve etek boyu tercihin ve önerilmesini istemediğin renk ve parçalar hesabında saklanır ve öneri isterken sunucumuza gönderilir. Doğum tarihin, cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz. Bu tercihleri Profil &gt; Stil bölümünden istediğin zaman değiştirebilirsin.</p>
-<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin, tekrar önermemek için son 10 kombininin parça türleri ve renkleri ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, yapay zekaya izin verdiysen öneriyi üretmek için Anthropic'in Claude API'si ile işlenir. İşlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve kullanım sınırlarını uygulamak için hesap kimliğinle birlikte günlük ve aylık sayaçlar tutulur. [[IP]]</p>
+<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin, tekrar önermemek için son 10 kombininin parça türleri ve renkleri ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, yapay zekaya izin verdiysen öneriyi üretmek için Anthropic'in Claude API'si ile işlenir. İşlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve kullanım sınırlarını uygulamak için hesap kimliğinle birlikte günlük ve aylık sayaçlar tutulur. [[IP]] [[BLOCKED]] [[REASON]]</p>
 <h2>Bildirimler</h2><p>Bir kombini ya da görselini “Bildir” ile bildirdiğinde seçtiğin sebep, yazdığın not ve kombinin kısa özeti (başlık, duygu, parça adları, açıklama metni) hesabınla birlikte incelenmek üzere saklanır. Görselin kendisi saklanmaz. Bildirimler 90 gün sonra silinir.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
 <h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel cihazına gelir ve yukarıda anlatıldığı gibi hesabında saklanır; sen Keşfet'te paylaşmadıkça başkası göremez. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle işlenir. Premium Plus'ta fotoğraf, beyaz fonda bir ürün fotoğrafına dönüştürülmek (ya da arka planı temizlenmek) için fal.ai'ye gönderilir; fotoğraftaki kişi (yüz, eller) sonuçtan çıkarılır ve Claude sonucu orijinal fotoğrafla karşılaştırarak kontrol eder. "Model üzerinde dene"de seçtiğin gardırop fotoğrafları, yapay zekayla üretilen bir mankenin üzerinde çizilmek üzere aynı servislere (fal.ai ve Claude) gönderilir; çıkan görsel, denemeyi kaydedersen hesabında saklanır. Bu servislerin fotoğrafı ne kadar tuttuğu yukarıda, “Yapay zeka izni” bölümünde yazar. Hesabında senkron için fotoğrafın küçültülmüş bir kopyası ile ürün fotoğrafı tutulur.</p>
@@ -190,7 +214,7 @@ PRIVACY = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <p>Before publishing, pictures are checked for inappropriate or broken content with Anthropic's Claude API, photo metadata (EXIF) is removed, and they are stored in Cloudflare R2. [[CHECK]] Your likes, saves and “I'll wear this” are shown to the person who shared only as totals. “Show me less”, reports and blocks are never shown to anyone.</p>
 <p>You can remove a share any time in Profile &gt; My shares; deleting your account deletes all your shares and their pictures. Copies other people saved to their own account earlier may stay with them; those copies don't carry your name. When we take down a share that breaks the rules its pictures are deleted, and a short record is kept while your account exists so it can't be shared again.</p>
 <h2>Your style preferences</h2><p>To personalise outfit suggestions, your style preferences (the result of the style quiz and the styles you pick), the clothing section you choose, your preferred cut, neckline and skirt length, and the colours and pieces you never want suggested are stored in your account and sent to our server when you ask for an outfit. We never ask for or store your date of birth, gender, clothing size or body measurements. You can change these preferences any time under Profile &gt; Style.</p>
-<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices, the piece types and colours of your last 10 outfits (so they are not repeated) and (if you allow it) temperature and weather conditions are sent to our server. On Premium Plus the names, types and colours of your wardrobe pieces are sent too. If you allowed AI, the text is processed with Anthropic's Claude API to make the suggestion. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce usage limits, daily and monthly counters are kept with your account identifier. [[IP]]</p>
+<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices, the piece types and colours of your last 10 outfits (so they are not repeated) and (if you allow it) temperature and weather conditions are sent to our server. On Premium Plus the names, types and colours of your wardrobe pieces are sent too. If you allowed AI, the text is processed with Anthropic's Claude API to make the suggestion. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce usage limits, daily and monthly counters are kept with your account identifier. [[IP]] [[BLOCKED]] [[REASON]]</p>
 <h2>Reports</h2><p>When you report an outfit or its photo, the reason you chose, your note and a short summary of the outfit (title, mood, piece names, description) are stored with your account for review. The image itself is not stored. Reports are deleted after 90 days.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
 <h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image comes to your device and is kept with your account as described above; nobody else can see it unless you share it in Discover. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour. On Premium Plus the photo is sent to fal.ai to turn it into a product shot on a white background (or to remove the background); any person in the photo (face, hands) is removed from the result, and Claude checks the result against your photo. With "Try on a model", the wardrobe photos you choose are sent to the same services (fal.ai and Claude) to draw them on an AI-generated model; the resulting image is kept with your account if you save the look. How long those services keep the photo is written above under “AI permission”. Your account keeps a small copy of the photo and the product shot for sync.</p>
@@ -226,12 +250,12 @@ DELETION = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:26px}</style></head><body>
 <h1>Sensea hesabını silme</h1>
 <p><b>Uygulamadan:</b> Profil &gt; Hesap &gt; <b>Hesabı sil</b>. Hesabın ve hesabında saklanan her şey (duygu günlüğü, gardırop parçaları ve fotoğrafları, kombin görselleri, Keşfet paylaşımların ve görselleri, tercihler, oturumlar) silinir. [[DELETE]]</p>
-<p><b>Uygulamaya giremiyorsan:</b> hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine “Hesabımı sil” konulu bir e-posta gönder; hesabın 7 gün içinde silinir ve sana bilgi verilir.</p>
-<p>[[LEFT]] [[IP]] Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.</p>
+<p><b>Uygulamaya giremiyorsan:</b> hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine “Hesabımı sil” konulu bir e-posta gönder; hesabın 7 gün içinde silinir ve sana bilgi verilir.</p>
+<p>[[LEFT]] [[IP]] [[BLOCKED]] Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.</p>
 <hr><h1 id="en">Deleting your Sensea account</h1>
 <p><b>In the app:</b> Profile &gt; Account &gt; <b>Delete account</b>. Your account and everything stored in it (mood journal, wardrobe pieces and photos, outfit images, your Discover shares and their pictures, preferences, sessions) are deleted. [[DELETE]]</p>
-<p><b>If you can't open the app:</b> email CONTACT_EMAIL from the address on your account with the subject “Delete my account”; it is deleted within 7 days and you are notified.</p>
-<p>[[LEFT]] [[IP]] If you have an active subscription, cancel it separately in the App Store or Google Play.</p>
+<p><b>If you can't open the app:</b> email DATA_EMAIL from the address on your account with the subject “Delete my account”; it is deleted within 7 days and you are notified.</p>
+<p>[[LEFT]] [[IP]] [[BLOCKED]] If you have an active subscription, cancel it separately in the App Store or Google Play.</p>
 </body></html>""")
 
 
@@ -271,6 +295,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>Kendi paylaşımını istediğin an Profil &gt; Paylaşımlarım'dan kaldırabilirsin. Paylaştığın kombinin Keşfet'te gösterilmesine ve diğer kullanıcıların onu kendi kombinlerine kaydetmesine izin vermiş olursun; bu izin paylaşımı kaldırdığında sona erer, daha önce kaydedilmiş kopyalar kaydeden kişide kalabilir.</li>
 </ul>
 <h2>8. Hesap engelleme ve sonlandırma</h2><p>Bu koşulların ihlali, kötüye kullanım, otomatik (bot) kullanım veya hizmetin ve diğer kullanıcıların güvenliğini tehdit eden durumlarda hesabını geçici ya da kalıcı olarak engelleyebilir veya kapatabiliriz. Engellenen bir hesabın mağaza aboneliği varsa iptal ve iade işlemleri ilgili mağaza üzerinden yapılır.</p>
+<p>Hesabın engellenirse giriş yapamazsın, paylaşımların görünmez ve yeni hesap açamazsın. Yalnızca başkasıyla aynı internet ağını kullandığın için hesabın engellenmez. İtirazını CONTACT_EMAIL adresine, verilerinin silinmesi isteğini DATA_EMAIL adresine yazabilirsin.</p>
 <h2>9. Sorumluluğun sınırı</h2><p>Hizmet “olduğu gibi” sunulur. Hizmetin kesintisiz veya hatasız çalışacağını, önerilerin ya da görsellerin her zaman doğru veya beğenine uygun olacağını garanti etmeyiz. Yürürlükteki mevzuatın izin verdiği ölçüde, Sensea'nın kullanımından doğan dolaylı zararlardan sorumlu değiliz; doğrudan zararlardaki sorumluluğumuz, son 12 ayda bize ödediğin abonelik bedeliyle sınırlıdır. Tüketici olarak kanundan doğan hakların saklıdır.</p>
 <h2>10. Değişiklikler</h2><p>Bu koşulları zaman zaman güncelleyebiliriz. [[CHANGE]]</p>
 <h2>11. Uygulanacak hukuk</h2><p>Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir.</p>
@@ -301,6 +326,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>You can remove your own share any time in Profile &gt; My shares. By sharing you allow the outfit to be shown in Discover and saved by other users to their own outfits; this ends when you remove the share, though copies saved earlier may stay with the people who saved them.</li>
 </ul>
 <h2>8. Blocking and termination</h2><p>We may suspend or close accounts that break these terms, abuse the service, use it automatically, or threaten the safety of the service or other users.</p>
+<p>If your account is blocked, you can't sign in, your shares are not shown and you can't open a new account. Your account is never blocked only because you use the same network as someone else. You can appeal at CONTACT_EMAIL and ask for your data to be deleted at DATA_EMAIL.</p>
 <h2>9. Limitation of liability</h2><p>The service is provided “as is”. We do not guarantee that it will be uninterrupted or error-free, or that suggestions and images will always be accurate or to your taste. To the extent permitted by law, we are not liable for indirect damages, and our liability for direct damages is limited to the subscription fees you paid us in the last 12 months. Your statutory consumer rights are not affected.</p>
 <h2>10. Changes</h2><p>We may update these terms from time to time. [[CHANGE]]</p>
 <h2>11. Governing law</h2><p>These terms are governed by the laws of the Republic of Türkiye.</p>

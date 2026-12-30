@@ -9,6 +9,8 @@ import os
 import re
 import time
 
+from . import blocks
+
 MAX_BODY = int(os.getenv("SENSEA_MAX_BODY_MB", "16")) * 1024 * 1024  # the server has 512 MB of memory in total
 
 KEY_RE = re.compile(rb"^[A-Za-z0-9_-]{16,64}$")
@@ -85,6 +87,7 @@ class _Answer:
     def __init__(self, task: asyncio.Task):
         self.task, self.at = task, time.monotonic()
         self.messages: list[dict] = []
+        self.asked_by: list[str] = []
 
     @property
     def size(self) -> int:
@@ -94,7 +97,10 @@ class _Answer:
 class KeepResults:
     """A picture takes up to two minutes. When the phone is locked meanwhile, the connection drops, and the finished (paid
     and counted) picture had nowhere to go. A request with an X-Request-Key goes on without its caller, and the same
-    account asking again with the same key gets that answer instead of a second picture."""
+    account asking again with the same key gets that answer instead of a second picture.
+
+    An account that is blocked while its request runs, or while its answer waits here, gets nothing: 401, as for any
+    session that ended. That goes for requests without a key too."""
 
     def __init__(self, app):
         self.app = app
@@ -103,8 +109,10 @@ class KeepResults:
     async def __call__(self, scope, receive, send):
         headers = dict(scope["headers"]) if scope["type"] == "http" else {}
         key, who = headers.get(b"x-request-key", b""), headers.get(b"authorization", b"")
+        if scope["type"] == "http" and who:
+            scope["asked_by"] = []  # filled in once the account is known (blocks.asks)
         if not who or scope["method"] != "POST" or not KEY_RE.match(key):
-            return await self.app(scope, receive, send)
+            return await self.app(scope, receive, self._until_blocked(scope, send) if who and scope["type"] == "http" else send)
         name = hashlib.sha256(b"\n".join([who, scope["path"].encode(), key])).hexdigest()
         self._tidy()
         answer = self._answers.get(name)
@@ -120,17 +128,33 @@ class KeepResults:
                 messages.append(m)
 
             answer = _Answer(asyncio.create_task(self.app(scope, _replay_body(body, _never), collect)))
-            answer.messages = messages
+            answer.messages, answer.asked_by = messages, scope["asked_by"]
             self._answers[name] = answer
         try:
             await asyncio.shield(answer.task)
         except Exception:
             self._answers.pop(name, None)  # a crash is no answer: the next try starts anew
             raise
+        if blocks.refused(answer.asked_by, answer.at):
+            self._answers.pop(name, None)
+            return await _refuse(send, 401, "AUTH_REQUIRED")
         if answer.messages[0]["status"] >= 500:  # nothing was made (and nothing is counted): asking again may work
             self._answers.pop(name, None)
         for m in list(answer.messages):
             await send(m)
+
+    @staticmethod
+    def _until_blocked(scope, send):
+        began, closed = time.monotonic(), False
+
+        async def out(m):
+            nonlocal closed
+            if m["type"] == "http.response.start" and blocks.refused(scope["asked_by"], began):
+                closed = True
+                await _refuse(send, 401, "AUTH_REQUIRED")
+            elif not closed:
+                await send(m)
+        return out
 
     def _tidy(self) -> None:
         now = time.monotonic()
