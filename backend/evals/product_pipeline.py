@@ -44,6 +44,7 @@ async def main() -> None:
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--size", default="l1024", choices=["w768", "l1024"])
     ap.add_argument("--tag-only", action="store_true", help="only the tag and its colour, no product shot (almost free)")
+    ap.add_argument("--read-lines", nargs="+", default=[], metavar="SHOT", help="only read the stripes of these finished shots (almost free)")
     args = ap.parse_args()
     load_env(args.env)
     if not os.getenv("FAL_KEY") or not os.getenv("ANTHROPIC_API_KEY"):
@@ -52,7 +53,13 @@ async def main() -> None:
     logging.getLogger("sensea").setLevel(logging.INFO)  # shows the check's reason for every rejected shot
 
     from app import images
-    from app.llm import check_product, tag_with_llm
+    from app.llm import check_product, shot_lines, tag_with_llm
+
+    if args.read_lines:
+        for name in args.read_lines:
+            for n in range(args.repeat):
+                print(f"{name} #{n + 1}: {await shot_lines(app_photo(Path(name), args.size))}")
+        return
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -76,8 +83,8 @@ async def main() -> None:
 
             async def check(original, shot, *rest, n=n):
                 verdict, problem = await check_product(original, shot, *rest)
-                if verdict == "wrong":
-                    shots.append((f"#{n + 1} rejected", shot, "wrong"))
+                if verdict in ("wrong", "lines"):
+                    shots.append((f"#{n + 1} {verdict}", shot, "wrong"))
                 return verdict, problem
 
             shot, idx = await images.product_photo(before, tag.type, tag.color_hex, tag.color_name, tag.details, tag.slot,

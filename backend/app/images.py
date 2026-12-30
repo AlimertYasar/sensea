@@ -638,14 +638,46 @@ def _bottom_notes(text: str | None) -> str:
     return ", ".join(p for p in parts if p and not _WORN_BELT.search(p) and not _BACK_SIDE.search(p))
 
 
+# How the lines of a stripe or check run on the garment itself, as opposed to in the photo, where folds and the body bend
+# them. Written at the end of the tag's `details`, so every app version sends it back with the product shot request.
+LINE_NOTES = {"straight": "lines straight", "curved": "lines curved by design"}
+LINE_PROMPT = {
+    "straight": ("The lines of its pattern are straight on the real garment and only look bent in the photo because the "
+                 "fabric is folded and worn: do not copy those bends. Draw every line straight, parallel and evenly spaced, "
+                 "running unbroken from seam to seam, with the same direction, number, widths, colours and placement."),
+    "curved": ("The curves of its pattern are the design itself, not creases: keep their shape and rhythm exactly and do not "
+               "straighten them."),
+}
+_LINE_NOTE = re.compile(r"[\s,;.]*\blines (straight|curved by design)\b\.?", re.I)
+_BENT_WORDS = re.compile(r"\b(wavy|curved|curvy|bent|distorted|warped)\s+(?=(?:[\w-]+\s+){0,3}(?:stripes?|lines?|bands?|checks?|pattern)\b)", re.I)
+
+
+def with_lines(details: str | None, lines: str | None) -> str | None:
+    """The tag's notes with the line note added; notes that call straight stripes wavy are put right."""
+    text = _LINE_NOTE.sub("", details or "").strip()
+    if lines == "straight":
+        text = _BENT_WORDS.sub("", text)
+    return "; ".join(p for p in (text.rstrip("."), LINE_NOTES.get(lines or "", "")) if p) or None
+
+
+def split_lines(details: str | None) -> tuple[str, str]:
+    """The notes without the line note, and "straight", "curved" or "" (no lines, or it couldn't be told)."""
+    found = _LINE_NOTE.search(details or "")
+    kind = "" if not found else "straight" if found[1].lower() == "straight" else "curved"
+    return _LINE_NOTE.sub("", details or "").strip(" ,;"), kind
+
+
 def product_prompt(type_: str, color_hex: str, color_name: str = "", details: str | None = None,
                    slot: str = "") -> str:
     """English edit instruction built from the wardrobe tag (type, colour, pattern/logo details)."""
     thing = _garment(type_).lower()
     shoe = slot == "shoes" or any(w in thing for w in SHOE_WORDS)
     colour = (color_name or name_for(color_hex, "en")).lower()
-    details = _bottom_notes(details) if slot == "bottom" else (details or "").strip()
+    details, lines = split_lines(details)
+    details = _bottom_notes(details) if slot == "bottom" else details
     extra = f" Details to keep: {details.rstrip('.')}." if details else ""
+    if lines:
+        extra += " " + LINE_PROMPT[lines]
     keep = "collar, cuffs and length"
     if shoe:
         pose = ("Show a single shoe in clean side profile, toe pointing left, the whole shoe in frame, "
@@ -720,9 +752,10 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
 
     Returns (JPEG data URI, index of the model that made it: 0 = first/cheap, 1 = fallback) or (None, None).
     `check(original_uri, result_uri, garment, colour, details)` is the fidelity check (Claude vision): it returns
-    "ok", "minor", "untidy" or "wrong" and the reason. A "wrong" shot (or a failed request) moves on to the next model,
+    "ok", "minor", "untidy", "lines" or "wrong" and the reason. A "wrong" shot (or a failed request) moves on to the next model,
     which is told the reason; if the last model's shot is also "wrong" it gets one more try. An "untidy" shot (still
-    creased, or the backdrop isn't clean) also goes to the next model, but is kept in case that one does worse.
+    creased, or the backdrop isn't clean) also goes to the next model, but is kept in case that one does worse. So is a
+    shot whose stripes came out bent or broken ("lines"), and that one is worth the last model's extra try too.
     `again`: the user wasn't happy with the last shot, so the stronger model starts. Image data is never logged.
     """
     if not FAL_KEY or not FAL_PRODUCT_MODELS:
@@ -749,6 +782,7 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                 models, max_tries = models[1:], max_tries - 1
             problem, tries, started = "", 0, time.monotonic()
             backup: tuple[str | None, int | None] = (None, None)
+            tidy = False  # the backup only has creases: better than one with bent stripes
             while models and tries < max_tries:
                 if tries and time.monotonic() - started > PRODUCT_NEW_TRY_S:
                     log.warning("product photo: out of time after %s tries", tries)
@@ -775,13 +809,15 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                     log.warning("product check failed: model=%s error=%s", model, type(exc).__name__)
                     return backup
                 if verdict == "untidy" and models:
-                    backup = shot, idx
+                    backup, tidy = (shot, idx), True
+                elif verdict == "lines":
+                    backup = backup if tidy else (shot, idx)
                 elif verdict != "wrong":
                     return shot, idx
                 if slot == "bottom":
                     problem = _bottom_notes(problem)
                 log.info("product photo rejected by check: model=%s try=%s verdict=%s", model, tries, verdict)
-                if not models and backup[0] is None:
+                if not models and not tidy:
                     models.append((idx, model))
             return backup
     except Exception as exc:
