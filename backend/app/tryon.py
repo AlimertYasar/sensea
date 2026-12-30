@@ -284,13 +284,10 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
 
 
 async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[str]) -> str:
-    if not images.FAL_KEY:  # Gemini is the only image provider configured
-        data = await images.gemini_image(client, images.GEMINI_MODEL, prompt, "3:4", uris)
-        return await images.off_loop(images._jpeg, data, 1024)
     r = await images.fal_post(client, model, {
         "prompt": prompt, "image_urls": uris, "image_size": {"width": 768, "height": 1024}, "num_images": 1,
         "output_format": "jpeg", "enable_safety_checker": True,
-        "sync_mode": True})  # the image comes back inline; nothing is stored on fal's side
+        "sync_mode": True})  # the image comes back inline
     if r.status_code >= 300:
         log.warning("try-on failed: model=%s status=%s body=%s", model, r.status_code, images._snippet(r.text))
         r.raise_for_status()

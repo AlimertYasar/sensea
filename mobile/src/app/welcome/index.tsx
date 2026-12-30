@@ -8,6 +8,7 @@ import { FITS } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
+import { goToQuizStep } from '@/lib/quizStore';
 import { useStore } from '@/lib/store';
 import type { Fit } from '@/lib/types';
 
@@ -34,7 +35,7 @@ export default function WelcomeFit() {
     setProfile({ fit });
     if (from) return router.replace({ pathname: '/welcome/quiz', params: { from } });
     track('taste_fit_done');
-    router.push('/welcome/age');
+    goToQuizStep();
   };
 
   return (

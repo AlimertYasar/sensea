@@ -7,7 +7,6 @@ import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandBar } from '@/components/BrandBar';
-import { ConsentCard } from '@/components/ConsentCard';
 import { DyeLoader } from '@/components/DyeLoader';
 import { InstallHint } from '@/components/InstallHint';
 import { MoodLight } from '@/components/MoodLight';
@@ -15,6 +14,7 @@ import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodayStylePicker } from '@/components/OutfitOptions';
 import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Txt } from '@/components/ui';
+import { needAi } from '@/lib/askAi';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { allOutfits, hasFeeling, outfitHref } from '@/lib/journal';
@@ -29,6 +29,7 @@ import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate } from '@/lib/useGenerate';
 import { useNow } from '@/lib/useNow';
 import { autoSeason } from '@/lib/season';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { getWeather, startWeather } from '@/lib/weather';
 
 const MAX = 600;
@@ -39,6 +40,7 @@ export default function Home() {
   const t = useT();
   const locale = useLocale();
   const savedMode = useStore((s) => s.profile.outfitMode ?? 'drawing');
+  const discoverOpen = useDiscoverOpen();
   const useWeather = useStore((s) => s.profile.useWeather);
   const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
@@ -146,6 +148,7 @@ export default function Home() {
     if (!todayPlan) return;
     if (planOutfit) return router.push({ pathname: '/result/[id]', params: { id: planOutfit } });
     const text = planText(todayPlan, { activity: t.planActivity, moodWord: t.emotionWord, today: t.planText });
+    if (!(await needAi('outfit'))) return;
     const id = await generate(text, OCCASION_FOR[todayPlan.activity], null, undefined, mode);
     if (id) {
       markPlanUsed(todayPlan.date, id);
@@ -154,6 +157,7 @@ export default function Home() {
   };
 
   const submit = async () => {
+    if (!(await needAi('outfit'))) return; // no permission, no outfit; what they wrote stays for the next press
     const id = await generate(text, occasion, todayStyle, anchorItem ? [anchorItem.id] : undefined, anchorItem ? 'wardrobe' : mode, pickedSeason);
     if (id) {
       setText('');
@@ -276,9 +280,6 @@ export default function Home() {
           </Pressable>
         </Panel>
       )}
-
-      <ConsentCard />
-
 
       {/* asked once, on the first cool day: should cold-weather outfits get a coat or jacket? */}
       {useWeather && weather && weather.temp_c <= 15 && outerwear == null && (
@@ -443,7 +444,7 @@ export default function Home() {
           </View>
           <Feather name="chevron-right" size={22} color={C.muted} />
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.navigate('/discover')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
+        {discoverOpen && (<Pressable accessibilityRole="button" onPress={() => router.navigate('/discover')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
           <Feather name="compass" size={20} color={C.ink} />
           <View style={{ flex: 1 }}>
             <Txt v="label" color={C.muted}>
@@ -454,7 +455,7 @@ export default function Home() {
             </Txt>
           </View>
           <Feather name="chevron-right" size={22} color={C.muted} />
-        </Pressable>
+        </Pressable>)}
         {last && <ChallengesRow />}
       </View>
       <PlannerSheet visible={planShown} onClose={closePlan} />

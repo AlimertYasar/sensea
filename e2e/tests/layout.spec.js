@@ -1,7 +1,7 @@
 // Every screen on iPhone 13 and iPhone 17 Pro Max, light and dark, Turkish and English: no text sticks out
 // sideways, no errors in the console. Set E2E_SHOTS=<folder> to keep a picture of every screen.
 import path from 'node:path';
-import { btn, entryFor, expect, open, piece, register, seed, test, text } from '../lib/fixtures.mjs';
+import { api, btn, entryFor, expect, open, piece, register, seed, sql, test, text } from '../lib/fixtures.mjs';
 
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 const { E2E_SHOTS } = process.env;
@@ -51,7 +51,6 @@ for (const [device, viewport] of Object.entries(SIZES))
           await page.getByRole('radio', { name: en ? 'Men' : 'Erkek', exact: true }).click();
           await shot('setup-section');
           await btn(page, en ? 'Continue' : 'Devam').click();
-          await btn(page, en ? 'Skip' : 'Atla').click();
           await shot('setup-quiz-offer');
           await btn(page, en ? 'Later' : 'Daha sonra').click();
           await btn(page, en ? 'Skip' : 'Atla').click();
@@ -78,6 +77,64 @@ for (const [device, viewport] of Object.entries(SIZES))
             invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', discover: '/discover', shares: '/discover/mine', notfound: '/yok',
           };
           for (const [name, url] of Object.entries(screens)) await visit(page, name, url, locale);
+        });
+
+        test(`izin ekranları (${locale})`, async ({ page, browser }) => {
+          test.setTimeout(60_000);
+          const account = async (over) => {
+            const u = await register({ ai: false });
+            if (over === 'off') await api('/v1/account/consent', { token: u.token, body: { ai: false } });
+            u.account = (await api('/v1/account', { token: u.token })).json;
+            return u;
+          };
+          await seed(page, { profile: { locale } });
+          await visit(page, 'signup', '/auth?mode=signup', locale);
+          for (const box of ['box-terms', 'box-notice']) expect((await page.getByTestId(box).boundingBox()).height).toBeGreaterThanOrEqual(44);
+          await page.getByTestId('box-notice').scrollIntoViewIfNeeded();
+          if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `signup-boxes-${device}-${colorScheme}-${locale}.png`) });
+          await visit(page, 'permission', '/permission', locale);
+          for (const id of ['ai-allow', 'ai-later']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+          const paid = await register({ tier: 'premium', ai: false });
+          await api('/v1/account/consent', { token: paid.token, body: { ai: false } });
+          paid.account = (await api('/v1/account', { token: paid.token })).json;
+          const c2 = await browser.newContext({ viewport, colorScheme });
+          const q = await c2.newPage();
+          const en = locale === 'en';
+          const shot = async (name) => {
+            await q.waitForTimeout(400);
+            if (E2E_SHOTS) await q.screenshot({ path: path.join(E2E_SHOTS, `${name}-${device}-${colorScheme}-${locale}.png`) });
+            expect(await sticksOut(q), `${name} (${locale})`).toEqual([]);
+          };
+          await seed(q, { user: paid, entries: [await entryFor(paid)], profile: { locale } });
+          await visit(q, 'account-age', '/settings/account', locale);
+          await btn(q, en ? /Age range/ : /Yaş aralığı/).click();
+          await shot('age-sheet');
+          await visit(q, 'permission-again', '/permission?why=outfit', locale);
+          await visit(q, 'permission-why', '/permission?why=render', locale);
+          await visit(q, 'paywall-ai', '/paywall', locale);
+          await visit(q, 'privacy-paid', '/privacy', locale);
+          await btn(q, en ? 'Download my data' : 'Verilerimi indir').click();
+          await shot('export');
+          await expect(q.getByTestId('data-go')).toBeInViewport({ ratio: 1 });
+          await c2.close();
+          // how it really comes up: over Bugün, on the first press
+          const c3 = await browser.newContext({ viewport, colorScheme });
+          const f = await c3.newPage();
+          await seed(f, { user: await register({ ai: false }), profile: { locale } });
+          await open(f);
+          await f.getByRole('textbox').filter({ visible: true }).fill(en ? 'Tired but calm today' : 'Bugün yorgunum ama sakinim');
+          await btn(f, en ? 'Create my outfit' : 'Kombinimi oluştur').click();
+          await expect(f.getByTestId('ai-later')).toBeInViewport({ ratio: 1 });
+          await f.waitForTimeout(400);
+          if (E2E_SHOTS) await f.screenshot({ path: path.join(E2E_SHOTS, `permission-first-${device}-${colorScheme}-${locale}.png`) });
+          await c3.close();
+          for (const [name, url, over] of [['privacy-off', '/privacy', 'off']]) {
+            const context = await browser.newContext({ viewport, colorScheme });
+            const p = await context.newPage();
+            await seed(p, { user: await account(over), profile: { locale } });
+            await visit(p, name, url, locale);
+            await context.close();
+          }
         });
 
         // only a free account gets the offer; a paid one sees the normal plans

@@ -1,4 +1,4 @@
-"""Maintenance mode: a switch and a short text, set from the admin panel and kept in the database."""
+"""Switches set from the admin panel and kept in the database: maintenance mode (with a short text), and Discover."""
 from __future__ import annotations
 
 import json
@@ -39,3 +39,32 @@ async def write(q, on: bool, tr: str, en: str) -> dict:
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(new, ensure_ascii=False),))
     _state, _read_at = new, time.monotonic()
     return new
+
+
+class Switch:
+    """On until the admin turns it off."""
+
+    def __init__(self, key: str):
+        self.key, self._on, self._read_at = key, True, None
+
+    async def on(self, q, fresh: bool = False) -> bool:
+        now = time.monotonic()
+        if fresh or self._read_at is None or now - self._read_at >= CACHE_S:
+            self._read_at = now
+            try:
+                rows = await q("SELECT value FROM settings WHERE key=?", (self.key,))
+                self._on = json.loads(rows[0]["value"]) is not False if rows else True
+            except Exception as exc:
+                log.warning("%s switch not read: %s", self.key, type(exc).__name__)
+                if fresh:
+                    raise
+        return self._on
+
+    async def set(self, q, on: bool) -> bool:
+        await q("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (self.key, json.dumps(on)))
+        self._on, self._read_at = on, time.monotonic()
+        return on
+
+
+discover = Switch("discover")  # off = its endpoints answer 503 and the app hides every way in; nothing is deleted

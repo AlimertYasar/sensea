@@ -8,6 +8,7 @@ import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
 import { Button, Screen, SegmentItem, Txt, useTextScale } from '@/components/ui';
 import { getMe, tryonModelUrl } from '@/lib/api';
+import { needAi } from '@/lib/askAi';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { saveJpeg } from '@/lib/media';
 import { track } from '@/lib/monitoring';
@@ -67,7 +68,11 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
     const free = drawnBefore(to, isOpen, tuck);
     setOut(left === 0 && !free);
     if (left === 0 && !free) return;
-    void dress(to, fit, locale, isOpen, tuck);
+    if (free) void dress(to, fit, locale, isOpen, tuck);
+    else
+      void needAi('tryon').then((ok) => {
+        if (ok) void dress(to, fit, locale, isOpen, tuck);
+      });
   };
   // starts from what is worn, so pieces can be added, swapped and taken off before the drawing
   const wanted = picked ?? look.pieces;

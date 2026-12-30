@@ -87,6 +87,7 @@ export function useGenerate() {
         code === 'network' ? t.errNetwork
         : code === 'rate' ? t.errRate
         : code === 'daily' ? t.errDaily
+        : code === 'AI_CONSENT_REQUIRED' ? t.aiWhy.outfit
         : t.errGeneric,
       );
       return null;

@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { AiNeeded } from '@/components/AiNeeded';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
 import { API_URL, ApiError, authConfig, billingCheckout, billingPortal } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -216,6 +217,7 @@ export default function Paywall() {
             ))}
           </View>
         </View>
+        <AiNeeded />
         <Button label={t.trialOfferCta} onPress={() => startTrial(trial)} loading={busy === 'trial'} style={{ marginTop: S.xl }} />
         <Txt v="small" color={C.textDim} style={{ marginTop: S.md }}>
           {fmt(t.trialOfferTerms, { price: trial.price })}
@@ -250,6 +252,7 @@ export default function Paywall() {
         {t.paywallSub}
       </Txt>
 
+      <AiNeeded />
       <View style={{ gap: S.md, marginTop: S.xl }}>{(['premium', 'plus'] as const).map(card)}</View>
 
       {plans === null && purchasesAvailable && <ActivityIndicator color={C.text} style={{ marginTop: S.xl }} />}

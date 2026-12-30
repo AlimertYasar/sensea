@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { DiscoverClosed } from '@/components/DiscoverClosed';
 import { SharedBoard } from '@/components/DiscoverCard';
 import { LookGallery } from '@/components/LookGallery';
 import { ShareReportSheet } from '@/components/ReportSheet';
@@ -14,6 +15,7 @@ import { outfitOf, savedCopy, shareFromCopy, wornToday, type Share } from '@/lib
 import { block, letGo, like, putShare, removeShare, save, showLess, useDiscover, wear } from '@/lib/discoverStore';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { goBack } from '@/lib/openTab';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { HEART, R, S, lit, makeStyles, rimOf, useColors } from '@/lib/theme';
 import { wornOrder } from '@/lib/tray';
@@ -41,6 +43,7 @@ export default function SharedOutfit() {
   const copy = useMemo(() => entries.find((x) => x.id === e && x.discover) ?? entries.find((x) => x.discover?.id === id), [entries, e, id]);
   const [state, setState] = useState<State>(cached ? 'ready' : 'loading');
   const [round, setRound] = useState(0);
+  const open = useDiscoverOpen();
 
   useEffect(() => {
     let live = true;
@@ -59,6 +62,8 @@ export default function SharedOutfit() {
     };
   }, [id, round]);
 
+  // closed: only what this account keeps itself is still here
+  if (!open) return copy ? <Detail key={copy.id} share={shareFromCopy(copy)} gone={false} offline /> : <DiscoverClosed />;
   const share = state === 'gone' || (state === 'error' && !cached) ? (copy ? shareFromCopy(copy) : null) : cached;
   if (share) return <Detail key={share.id} share={share} gone={state === 'gone'} offline={state !== 'ready'} />;
   return (
@@ -307,7 +312,7 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
           </View>
         </View>
       ))}
-      <ShareReportSheet id={s.id} open={reporting} onClose={() => setReporting(false)} />
+      <ShareReportSheet id={s.id} named={!!s.author} open={reporting} onClose={() => setReporting(false)} />
     </Screen>
   );
 }

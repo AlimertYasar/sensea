@@ -63,6 +63,7 @@ export interface World {
   eveningOn: boolean;
   avoidColors: string[];
   tryonsLeft: number | null; // null: not known
+  discover: boolean; // false: Discover is closed
   now: Date;
 }
 
@@ -209,6 +210,8 @@ function possible(key: ChallengeKey, w: World): boolean {
       return enoughDays(days(week));
     case 'evening3':
       return w.eveningOn && enoughDays(days(week.filter((e) => e.asked)));
+    case 'discoverSave':
+      return w.discover;
     case 'wardrobe2':
       return w.wardrobe.length >= WARDROBE_MIN;
     case 'tryon':
@@ -275,9 +278,9 @@ export function chooseWeek(w: World, s: ChallengeState): WeekList {
   return { week, at: w.now.getTime(), keys: ORDER.map((g) => pick(g, week, prev, w, s)!), prev };
 }
 
-/** Goals only Premium Plus can reach, not begun: what is replaced when the plan ends. */
-export function outOfReach(list: WeekList, now: Challenge[]): ChallengeKey[] {
-  return list.keys.filter((k) => PLUS_ONLY.includes(k) && now.find((c) => c.key === k)?.n === 0);
+/** Goals not begun that can't be reached any more: Plus ones when the plan ended, Discover's while it is closed. They are replaced. */
+export function outOfReach(list: WeekList, now: Challenge[], left: { plus: boolean; discover: boolean }): ChallengeKey[] {
+  return list.keys.filter((k) => ((!left.plus && PLUS_ONLY.includes(k)) || (!left.discover && k === 'discoverSave')) && now.find((c) => c.key === k)?.n === 0);
 }
 
 export function replaceGoals(list: WeekList, gone: ChallengeKey[], w: World, s: ChallengeState): WeekList {

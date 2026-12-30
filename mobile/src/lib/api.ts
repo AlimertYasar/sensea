@@ -2,7 +2,6 @@ import type { RemotePhoto } from './photoSync';
 import { Platform } from 'react-native';
 
 import type {
-  AgeRange,
   Cut,
   Fit,
   Coverage,
@@ -24,7 +23,8 @@ import type {
 import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
 import { TYPES_VERSION } from './garmentTypes';
 import { keepAsking } from './keepAsking';
-import { clearSession, getToken, type Account } from './session';
+import type { Agreed } from './consent';
+import { aiRefused, clearSession, getToken, type Account } from './session';
 
 // Set EXPO_PUBLIC_API_URL in .env (see .env.example). For the Android emulator with
 // a local backend use http://10.0.2.2:8000, for a real phone use your PC's LAN IP.
@@ -43,9 +43,10 @@ export type ApiErrorCode =
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
-  | 'ACCOUNT_BLOCKED'
+  | 'ACCOUNT_BLOCKED' | 'TEXTS_CHANGED' | 'NOT_YOUR_ACCOUNT'
+  | 'AI_CONSENT_REQUIRED'
   // sharing to Discover
-  | 'SHARE_OWN_PHOTO' | 'NAME_MISSING' | 'SHARE_REJECTED_IMAGE' | 'SHARE_REJECTED_TEXT' | 'IMAGE_INVALID' | 'SHARE_BANNED'
+  | 'DISCOVER_CLOSED' | 'NAME_NOT_ALLOWED' | 'NAME_HIDDEN' | 'SHARE_OWN_PHOTO' | 'NAME_MISSING' | 'SHARE_REJECTED_IMAGE' | 'SHARE_REJECTED_TEXT' | 'IMAGE_INVALID' | 'SHARE_BANNED'
   | 'SHARE_REMOVED' | 'SHARING_OFF' | 'SHARE_LIMIT' | 'SHARE_FAILED'
   | 'gone'; // an expired "ask friends" page, a removed share
 
@@ -58,12 +59,12 @@ export class ApiError extends Error {
 const AUTH_CODES = new Set([
   'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
-  'ACCOUNT_BLOCKED',
+  'ACCOUNT_BLOCKED', 'CONSENT_REQUIRED', 'TEXTS_CHANGED', 'NOT_YOUR_ACCOUNT',
 ]);
 
 const SHARE_CODES = new Set([
   'SHARE_OWN_PHOTO', 'NAME_MISSING', 'SHARE_REJECTED_IMAGE', 'SHARE_REJECTED_TEXT', 'IMAGE_INVALID', 'SHARE_BANNED', 'SHARE_REMOVED',
-  'SHARING_OFF', 'SHARE_LIMIT', 'SHARE_FAILED',
+  'SHARING_OFF', 'SHARE_LIMIT', 'SHARE_FAILED', 'NAME_NOT_ALLOWED', 'NAME_HIDDEN',
 ]);
 
 /** Told when a request finds the server unreachable, failing or closed for maintenance (lib/serviceWatch.ts looks closer). */
@@ -72,7 +73,13 @@ export const setTroubleListener = (cb: () => void) => {
   onTrouble = cb;
 };
 
-async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000, signal?: AbortSignal, key?: string): Promise<T> {
+/** Told when Discover was closed from the admin panel (it opens again when the app next asks for the status). */
+let onDiscoverClosed: () => void = () => {};
+export const setDiscoverClosedListener = (cb: () => void) => {
+  onDiscoverClosed = cb;
+};
+
+async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000, signal?: AbortSignal, key?: string, extra?: Record<string, string>): Promise<T> {
   const token = getToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -92,6 +99,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
         ...(APP_KEY ? { 'X-Sensea-Key': APP_KEY } : {}),
         ...(DEV_TIER ? { 'X-Dev-Tier': DEV_TIER } : {}),
         ...(key ? { 'X-Request-Key': key } : {}),
+        ...extra,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
@@ -115,12 +123,20 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
   }
   const detail = data?.detail ?? '';
   if (typeof detail === 'string' && SHARE_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode); // the server answered: no trouble
+  if (detail === 'DISCOVER_CLOSED') {
+    onDiscoverClosed();
+    throw new ApiError(detail);
+  }
   if (detail === 'MAINTENANCE' || res.status === 502 || res.status === 504 || (res.status === 503 && !detail)) onTrouble();
   if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode);
   if (res.status === 401 && detail === 'AUTH_REQUIRED') {
     // (an answer to an earlier session must not end the one signed in since)
     if (token && getToken() === token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)
     throw new ApiError('auth');
+  }
+  if (detail === 'AI_CONSENT_REQUIRED') {
+    aiRefused(); // taken back on another device: this one asks again before the next try
+    throw new ApiError(detail);
   }
   if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
   if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
@@ -173,7 +189,6 @@ export interface RecommendInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   coverage?: Coverage;
-  age_range?: AgeRange;
   all_types?: boolean;
   types_version?: number;
   patterns?: boolean;
@@ -202,8 +217,9 @@ export interface TrialInput {
   weather?: Weather;
 }
 export const trialStatus = (installId: string) => call<{ eligible: boolean }>('/v1/trial', installId, undefined, 60000);
-export const tryOutfit = (input: TrialInput, installId: string) =>
-  call<Recommendation>('/v1/trial', installId, input, 90000);
+/** `aiVersion`: the consent text this guest allowed; without it the server doesn't use AI. */
+export const tryOutfit = (input: TrialInput, installId: string, aiVersion?: string) =>
+  call<Recommendation>('/v1/trial', installId, input, 90000, undefined, undefined, aiVersion ? { 'X-Ai-Consent': aiVersion } : undefined);
 
 export const recommend = (input: RecommendInput, installId: string) =>
   callKept<Recommendation>('/v1/recommend', installId, input, 90000); // room for a sleeping server to wake up
@@ -332,7 +348,6 @@ export interface SwapInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   coverage?: Coverage;
-  age_range?: AgeRange;
   all_types?: boolean;
   types_version?: number;
   patterns?: boolean;
@@ -363,13 +378,14 @@ export interface AuthReply {
 
 export const authConfig = () =>
   call<{ google: boolean; apple: boolean; reset: boolean; billing: boolean }>('/v1/auth/config', '');
-export const register = (email: string, password: string, name: string, invite?: string | null, consent = false) =>
-  call<AuthReply>('/v1/auth/register', '', { email, password, name, invite: invite || undefined, consent });
+export const register = (email: string, password: string, name: string, invite: string | null, agreed: Agreed) =>
+  call<AuthReply>('/v1/auth/register', '', { email, password, name, invite: invite || undefined, ...agreed });
 export const login = (email: string, password: string) => call<AuthReply>('/v1/auth/login', '', { email, password });
-export const loginGoogle = (id_token: string, name?: string, invite?: string | null, consent = false) =>
-  call<AuthReply>('/v1/auth/google', '', { id_token, name, invite: invite || undefined, consent });
-export const loginApple = (id_token: string, nonce?: string, name?: string, invite?: string | null, consent = false) =>
-  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name, invite: invite || undefined, consent });
+/** `agreed` only from the sign-up form; signing in to an account that doesn't exist yet then says CONSENT_REQUIRED. */
+export const loginGoogle = (id_token: string, name?: string, invite?: string | null, agreed?: Agreed) =>
+  call<AuthReply>('/v1/auth/google', '', { id_token, name, invite: invite || undefined, ...agreed });
+export const loginApple = (id_token: string, nonce?: string, name?: string, invite?: string | null, agreed?: Agreed) =>
+  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name, invite: invite || undefined, ...agreed });
 export const forgotPassword = (email: string, locale: Locale) => call<void>('/v1/auth/forgot', '', { email, locale });
 export const resetPassword = (email: string, code: string, password: string) =>
   call<AuthReply>('/v1/auth/reset', '', { email, code, password });
@@ -413,8 +429,16 @@ export const getInvite = () => call<InviteInfo>('/v1/invite', '');
 export const billingCheckout = (plan: 'premium' | 'plus') => call<{ url: string }>('/v1/billing/checkout', '', { plan });
 export const billingPortal = () => call<{ url: string }>('/v1/billing/portal', '', {});
 
-// ---------------------------------------------------------------- KVKK consent
-export const giveConsent = () => call<{ account: Account }>('/v1/account/consent', '', {});
+// ---------------------------------------------------------------- consent and personal data
+/** The texts accepted by an existing account (`version`), and / or its answer about AI. */
+export const saveConsent = (c: { ai: boolean; ai_version?: string }) => call<{ account: Account }>('/v1/account/consent', '', c);
+export type Proof = { password: string } | { provider: 'google' | 'apple'; id_token: string; nonce?: string };
+/** Proves who is asking: the pass opens one download within five minutes. */
+export const exportPass = (proof: Proof) => call<{ pass: string }>('/v1/account/export/pass', '', proof);
+/** Everything in the account as a ZIP; read with `photoHeaders` and the pass. */
+export const exportUrl = `${API_URL}/v1/account/export`;
+/** The public texts, Turkish and English on one page. */
+export const legalUrl = (page: 'terms' | 'kvkk' | 'consent', locale: Locale) => `${API_URL}/${page}${locale === 'en' ? '#en' : ''}`;
 
 // ---------------------------------------------------------------- ask friends
 export interface SharePayload {
@@ -423,6 +447,7 @@ export interface SharePayload {
   color: string;
   items: { name: string; color_hex: string }[];
   name: string;
+  named: boolean; // false: the page shows no name
   locale: Locale;
   image?: string; // model photo as a JPEG data URI
 }
@@ -460,7 +485,7 @@ export interface MyShares {
   left: number; // shares left today
   banned: boolean;
 }
-export type ShareReportReason = 'inappropriate' | 'broken' | 'spam';
+export type ShareReportReason = 'inappropriate' | 'broken' | 'spam' | 'name';
 const share = (id: string, action = '') => `/v1/discover/${encodeURIComponent(id)}${action}`;
 
 export const discoverFeed = (q: FeedInput) => call<FeedPage>('/v1/discover/feed', '', q);

@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
 import type { DidAt, WeekList } from './challenges';
+import type { GuestAi } from './consent';
 import { fitEntries, normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
@@ -10,7 +11,7 @@ import type { CopyChange } from './discover';
 import { atHome } from './media';
 import { STYLES, stylesFor } from './catalog';
 import { inSection } from './styleQuiz';
-import type { AgeRange, Coverage, Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
+import type { Age, Coverage, Entry, Fit, FitPref, Locale, OutfitItem, OutfitMode, Style, Tier, WardrobeItem } from './types';
 
 export interface Profile {
   name: string;
@@ -23,8 +24,8 @@ export interface Profile {
   fitPref: FitPref;
   /** how much outfits show (women's section); null = the feeling and the occasion decide */
   coverage: Coverage | null;
-  /** null = not told; outfits then don't take an age into account */
-  ageRange: AgeRange | null;
+  /** optional, set by themselves in Profil > Hesap; only counted in totals, never sent to AI. null = not given */
+  age: Age | null;
   /** the getting-to-know-you steps: false = a new account still has to go through them, true = done,
       null = an account from before them (never forced; Bugün shows a card instead) */
   tasteDone: boolean | null;
@@ -37,6 +38,8 @@ export interface Profile {
   outerwear: boolean | null;
   /** the guest trial was used or skipped on this device: the sign-in screen opens directly */
   trialDone: boolean;
+  /** a guest's answer about AI (device only); an account keeps its own */
+  guestAi: GuestAi | null;
   /** evening "What do you have tomorrow?" notification (per phone) */
   plannerOn: boolean;
   plannerHour: number;
@@ -142,13 +145,14 @@ export const DEFAULT_PROFILE: Profile = {
   styleWeights: null,
   fitPref: { top: null, bottom: null },
   coverage: null,
-  ageRange: null,
+  age: null,
   tasteDone: null,
   locale: null,
   useWeather: true, // on by default; the first outfit asks for location and turns it off if refused
   locationAsked: false,
   outerwear: null,
   trialDone: false,
+  guestAi: null,
   plannerOn: false,
   plannerHour: 21,
   plannerMinute: 0,
@@ -314,7 +318,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 18,
+      version: 20,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -340,6 +344,7 @@ export const useStore = create<State>()(
           didAt: {},
           outerwear: null,
           trialDone: false,
+          guestAi: null, // v19
           plannerOn: false,
           plannerHour: 21,
           plannerMinute: 0,
@@ -350,7 +355,7 @@ export const useStore = create<State>()(
           styleWeights: null,
           fitPref: { top: null, bottom: null },
           coverage: null, // v15
-          ageRange: null, // v18
+          age: null, // v20
           tasteDone: null,
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
@@ -358,6 +363,7 @@ export const useStore = create<State>()(
           // v16: everyone starts in the dark theme; before, "follow the phone" was the default. An explicit light choice stays
           ...(from < 16 && persisted?.profile?.appearance !== 'light' ? { appearance: 'dark' } : {}),
           styles: persisted?.profile?.styles ?? [persisted?.profile?.style ?? 'casual'],
+          ageRange: undefined, // v20: asked for another purpose; not taken over into `age`
         },
       }),
       merge: (persisted, current) => {

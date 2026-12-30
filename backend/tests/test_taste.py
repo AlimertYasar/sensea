@@ -209,29 +209,3 @@ def test_the_local_swap_only_offers_what_can_be_worn():
 
 def test_every_type_has_a_readable_name():
     assert set(GARMENTS) <= set(weather_rules.NAMES)
-
-
-# --------------------------------------------------------------------------- age range
-def test_age_range_is_optional_and_reaches_the_prompt():
-    from app.llm import _user_prompt
-    from app.schemas import RecommendRequest
-
-    def req(**kw):
-        return RecommendRequest(text="iyiyim", fit="womenswear", **kw)
-
-    assert "Age range" not in _user_prompt(req())
-    assert req(age_range="7").age_range is None, "an unknown range never blocks a request"
-    assert "Age range: 45+." in _user_prompt(req(age_range="45+"))
-    assert "Age range: 25-34." in _user_prompt(req(age_range="25-34"))
-
-
-def test_a_teenager_never_gets_the_open_looks():
-    from app import coverage
-    from app.schemas import RecommendRequest
-
-    def req(**kw):
-        return RecommendRequest(text="iyiyim", fit="womenswear", age_range="13-17", occasion="night_out", **kw)
-
-    assert coverage.limit(req(coverage="bold"), "confident") == 1
-    assert coverage.limit(req(), "confident") == 1
-    assert req(coverage="covered").coverage == "covered"

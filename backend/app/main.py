@@ -12,15 +12,17 @@ import secrets
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import images, outfit_text, tryon
-from . import admin, admin_auth, billing, guard, maintenance
-from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
+from . import consent, images, legal, outfit_text, tryon
+from . import admin, admin_auth, billing, guard, maintenance, names
+from .accounts import INVITE_REWARDS, Accounts, AuthError, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
                            render_limit, resolve_plan, store_cycle)
@@ -89,6 +91,9 @@ async def _gate(request: Request, call_next):
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
     if path.startswith("/v1/") and path not in MAINTENANCE_OPEN and (await maintenance.read(accounts().q))["on"]:
         return JSONResponse(status_code=503, content={"detail": "MAINTENANCE"})
+    if path.startswith("/v1/discover") and not await maintenance.discover.on(accounts().q):
+        return JSONResponse(status_code=503, content={"detail": "DISCOVER_CLOSED"})
+    consent.allow(False)  # until we know who is asking and that they allowed AI
     return await call_next(request)
 
 
@@ -260,12 +265,23 @@ async def _signed_in(request: Request, x_sensea_key: str | None, background: boo
     u = await accounts().session_user(_bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    consent.allow(bool(consent.ai_state(u)))
     await _note(u)
     if background:
         _burst(f"s:{u['id']}", SYNC_BURST_LIMIT)
     else:
         _burst(f"u:{u['id']}")
     return u
+
+
+def _need_ai() -> None:
+    """Before anything is taken or counted: this feature can't work without sending data to an AI provider."""
+    if not consent.allowed():
+        raise HTTPException(status_code=403, detail="AI_CONSENT_REQUIRED")
+
+
+def _guest_ai(request: Request) -> None:
+    consent.allow(request.headers.get(consent.GUEST_HEADER) in consent.AI_OK)
 
 
 WARDROBE_BATCH_PATHS = {"/v1/wardrobe/tag", "/v1/wardrobe/product", "/v1/wardrobe/cutout"}
@@ -282,6 +298,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     token = _bearer(request)
     acct = await accounts().session_user(token) if token else None
     if acct:
+        consent.allow(bool(consent.ai_state(acct)))
         user = f"u:{acct['id']}"
         batch = request.url.path in WARDROBE_BATCH_PATHS
         if not batch:
@@ -297,6 +314,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     if REQUIRE_AUTH and not optional:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    _guest_ai(request)
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
     if user != f"ip:{ip}":
         _burst(user)
@@ -318,9 +336,9 @@ def health():
 
 @app.get("/v1/status")
 async def service_status():
-    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.)"""
-    m = await maintenance.read(accounts().q)
-    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}}
+    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.) Is Discover open?"""
+    m, open_ = await asyncio.gather(maintenance.read(accounts().q), maintenance.discover.on(accounts().q))
+    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}, "discover": open_}
 
 
 @app.get("/v1/me", response_model=MeResponse)
@@ -342,6 +360,7 @@ async def me(request: Request, x_sensea_key: str | None = Header(default=None),
 async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                     x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    _need_ai()
     if not await _take_daily(user, ip, tier, "recommend_day"):
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
     if tier != "plus":
@@ -411,6 +430,10 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
                 x_install_id: str | None = Header(default=None)):
     """A guest's single outfit before sign-up. Eligibility is decided here, never by the app."""
     _check_key(x_sensea_key)
+    _guest_ai(request)
+    _need_ai()
+    if not req.text.strip():
+        raise HTTPException(status_code=422, detail="EMPTY")
     user, ip = _trial_ids(request, x_install_id)
     if ip:
         _burst(f"ip:{ip}", IP_BURST_LIMIT)
@@ -452,6 +475,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if req.index >= len(req.outfit.items):
         raise HTTPException(status_code=422, detail="BAD_INDEX")
+    _need_ai()
     if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
     await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier))
@@ -499,6 +523,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
 async def render(req: RenderRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    _need_ai()
     kind = "render_week" if tier == "free" else "render_month"
     limit = LIMITS[tier][kind] if tier == "free" else render_limit(tier)
     taken: list[tuple[str, str]] = []
@@ -655,6 +680,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
     await asyncio.gather(usage().log(user, "tag", client_ip(request)), _count("srv_tag", tier))
@@ -707,6 +733,7 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     if not _product_on():
         left, credits = await _product_left(user, tier)
         return ProductResponse(product_failed=True, remaining=left, credits=credits)
@@ -767,6 +794,7 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     limit = LIMITS[tier]["cutout_month"]
     if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
         try:
@@ -810,6 +838,7 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     lim, u = LIMITS[tier], usage()
     taken: list[str] = []
 
@@ -901,10 +930,10 @@ EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
-    "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
+    "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report", "ai_allowed", "ai_refused", "ai_withdrawn", "data_export",
     "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
-    "taste_start", "taste_fit_done", "taste_age_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
+    "taste_start", "taste_fit_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
     "tryon_view", "tryon_saved", "tryon_tuck_change",  # done / redrawn / failed are counted by the server itself
     # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
     "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
@@ -1000,12 +1029,34 @@ async def stats(request: Request, days: int = 30, x_admin_key: str | None = Head
 
 
 # ================================================================ accounts
-class RegisterIn(BaseModel):
+class Agreed(BaseModel):
+    """The boxes on the sign-up form. `consent` is the single box of older app versions: it opens an account, but
+    counts neither as reading the new texts nor as allowing AI."""
+    consent: bool = False
+    terms: bool = False
+    notice: bool = False
+    version: str | None = Field(default=None, max_length=20)  # of the texts shown
+    ai: bool = False
+    ai_version: str | None = Field(default=None, max_length=20)
+    ai_at: int | None = Field(default=None, ge=0)  # allowed earlier, as a guest (seconds)
+    ai_refused: bool = False  # said "not now" as a guest: not asked again right after signing up
+
+    def texts(self) -> bool:
+        return self.terms and self.notice
+
+    def enough(self) -> bool:
+        if self.texts():
+            if self.version not in consent.TEXTS_OK or (self.ai and self.ai_version not in consent.AI_OK):
+                raise AuthError("TEXTS_CHANGED", 409)  # an old copy of the app showed old words
+            return True
+        return self.consent
+
+
+class RegisterIn(Agreed):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
     name: str = Field(default="", max_length=40)
     invite: str | None = Field(default=None, max_length=12)
-    consent: bool = False  # KVKK explicit consent ticked
 
 
 class LoginIn(BaseModel):
@@ -1013,12 +1064,11 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=200)
 
 
-class ProviderIn(BaseModel):
+class ProviderIn(Agreed):
     id_token: str = Field(max_length=8000)
     nonce: str | None = Field(default=None, max_length=200)
     name: str | None = Field(default=None, max_length=40)
     invite: str | None = Field(default=None, max_length=12)
-    consent: bool = False
 
 
 class ForgotIn(BaseModel):
@@ -1070,17 +1120,30 @@ def auth_config():
     return public_config()
 
 
+async def _agreed(u: dict, body: Agreed) -> dict:
+    """Writes down what a new account agreed to."""
+    if not body.texts():
+        return u
+    await accounts().accept_texts(u["id"], body.version or "", "signup")
+    if body.ai:
+        await accounts().set_ai(u["id"], True, body.ai_version or "", "guest" if body.ai_at else "signup", body.ai_at)
+    elif body.ai_refused:
+        await accounts().set_ai(u["id"], False, consent.AI_VERSION, "guest")
+    return {**u, **(await accounts().user(u["id"]) or {})}
+
+
 @app.post("/v1/auth/register")
 async def register(body: RegisterIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     ip = _auth_guard(request, x_sensea_key)
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     try:
-        u = await accounts().register(body.email, body.password, body.name, body.consent)
+        u = await accounts().register(body.email, body.password, body.name, body.enough())
     except AuthError:  # no account was opened (address taken, password too short): the network keeps its turn
         if ip:
             await usage().give_back(f"ip:{ip}", "signup_day")
         raise
+    u = await _agreed(u, body)
     await accounts().attach_invite(u["id"], body.invite)
     await usage().log(f"u:{u['id']}", "signup", ip)
     return await _session_reply(u, created=True)
@@ -1103,12 +1166,13 @@ async def _provider(provider: str, info: dict, body: ProviderIn, request: Reques
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     created = False
     try:
-        u, created = await accounts().social(provider, info, body.name, body.consent)
+        u, created = await accounts().social(provider, info, body.name, body.enough())
     finally:
         if counted and not created:  # consent still missing, or an account that was already there: the network keeps its turn
             await usage().give_back(f"ip:{ip}", "signup_day")
     await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
     if created:
+        u = await _agreed(u, body)
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
 
@@ -1157,8 +1221,16 @@ async def account(request: Request, x_sensea_key: str | None = Header(default=No
 async def account_update(body: AccountPatch, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
     if body.name is not None:
-        await accounts().update_name(u["id"], body.name)
+        await _rename(u, body.name)
     return Accounts.public(await accounts().user(u["id"]) or u)
+
+
+async def _rename(u: dict, name: str) -> None:
+    """The account's new name, also on what was shared under the old one. An emptied field changes nothing."""
+    name = " ".join(name.split())[:40]
+    if name and name != (u.get("name") or ""):
+        await accounts().update_name(u["id"], name)
+        await discover_api.store().refresh_name({**u, "name": name})
 
 
 @app.post("/v1/account/password", status_code=204)
@@ -1179,6 +1251,69 @@ async def account_delete(request: Request, x_sensea_key: str | None = Header(def
     await accounts().delete_user(u["id"])
 
 
+EXPORTS_PER_DAY = int(os.getenv("SENSEA_EXPORTS_PER_DAY", "3"))
+
+
+# A phone left open, or a stolen session, must not be enough to take everything: the person proves again who they are and gets
+# a pass for one download. {hash of the pass: (account, until)}; in memory, like the other short-lived things here.
+_passes: dict[str, tuple[str, float]] = {}
+PASS_S = 300
+FRESH_S = 900  # how old a Google or Apple sign-in may be
+
+
+class ProveIn(BaseModel):
+    password: str | None = Field(default=None, max_length=200)
+    provider: Literal["google", "apple"] | None = None
+    id_token: str = Field(default="", max_length=8000)
+    nonce: str | None = Field(default=None, max_length=200)
+
+
+async def _proved(u: dict, body: ProveIn) -> None:
+    if body.provider:
+        info = await (asyncio.to_thread(verify_google, body.id_token) if body.provider == "google"
+                      else asyncio.to_thread(verify_apple, body.id_token, body.nonce))
+        if time.time() - info.get("iat", 0) > FRESH_S or await accounts().identity_owner(body.provider, info["sub"]) != u["id"]:
+            raise AuthError("NOT_YOUR_ACCOUNT", 403)  # another Google / Apple account, or an old sign-in
+        return
+    if not await usage().take(f"login:{(u.get('email') or u['id']).lower()}", "login_day", 30):  # guesses count as sign-ins do
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    if not await in_hashing(check_password, body.password or "", u.get("pw")):
+        raise AuthError("LOGIN_FAILED", 401)
+
+
+@app.post("/v1/account/export/pass")
+async def export_pass(body: ProveIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    u = await _signed_in(request, x_sensea_key)
+    await _proved(u, body)
+    now = time.monotonic()
+    for k in [k for k, (_, until) in _passes.items() if until < now]:
+        del _passes[k]
+    token = secrets.token_urlsafe(24)
+    _passes[hashlib.sha256(token.encode()).hexdigest()] = (u["id"], now + PASS_S)
+    return {"pass": token}
+
+
+@app.get("/v1/account/export")
+async def account_export(request: Request, x_sensea_key: str | None = Header(default=None),
+                         x_export_pass: str = Header(default="")):
+    """Everything kept about the account, as one ZIP. Needs a pass from /v1/account/export/pass."""
+    u = await _signed_in(request, x_sensea_key)
+    owner, until = _passes.pop(hashlib.sha256(x_export_pass.encode()).hexdigest(), ("", 0.0))
+    if owner != u["id"] or until < time.monotonic():
+        raise HTTPException(status_code=403, detail="PROVE_FIRST")
+    who = f"u:{u['id']}"
+    if not await usage().take(who, "export_day", EXPORTS_PER_DAY):
+        raise HTTPException(status_code=429, detail="EXPORT_LIMIT")
+    try:
+        path = await export.build(accounts(), usage(), discover_api.store(), look_photos.store(), u)
+    except Exception as exc:
+        await usage().give_back(who, "export_day")
+        log.warning("export failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="EXPORT_FAILED") from exc
+    return FileResponse(path, media_type="application/zip", filename="sensea-verilerim.zip",
+                        headers={"Cache-Control": "no-store"}, background=BackgroundTask(os.unlink, path))
+
+
 @app.get("/v1/sync")
 async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key, background=True)
@@ -1190,6 +1325,8 @@ async def sync_pull(request: Request, since: int = 0, x_sensea_key: str | None =
 async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key, background=True)
     stored = await accounts().push(u["id"], [i.model_dump() for i in body.items])
+    if any(i.k == "profile" and i.v for i in body.items):  # the name typed in the settings arrives with the profile
+        await _rename(u, await accounts().profile_name(u["id"]))
     deleted = [i.k[2:] for i in body.items if i.k.startswith("e:") and i.v is None]
     if deleted:
         try:
@@ -1201,117 +1338,29 @@ async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = H
 
 PUBLIC_API_URL = os.getenv("SENSEA_API_URL", "https://sensea-api.onrender.com").rstrip("/")
 
-# Personal data requests (KVKK) have their own address; everything else goes to SENSEA_CONTACT_EMAIL.
-DATA_EMAIL = "kvkk@sensea.style"  # same as in the app's PrivacyContent.tsx
+
+# ================================================================ consents
+class ConsentIn(BaseModel):
+    """`ai` = allowed (true) or refused / taken back (false)."""
+    ai: bool | None = None
+    ai_version: str | None = Field(default=None, max_length=20)
 
 
-def _with_addresses(html: str) -> str:
-    return html.replace("DATA_EMAIL", DATA_EMAIL).replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
-
-
-KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sensea KVKK Aydınlatma Metni</title>
-<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#141414;background:#F5F2ED}h1{font-size:28px}h2{font-size:18px;margin-top:28px}li{margin:4px 0}</style></head><body>
-<h1>KVKK Aydınlatma Metni</h1>
-<p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") madde 10 uyarınca, Sensea uygulamasını kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
-<h2>1. Veri sorumlusu</h2><p>Sensea, Alimert Yaşar tarafından geliştirilen bir uygulamadır. Veri sorumlusu Alimert Yaşar'dır. Kişisel veri başvuruları: DATA_EMAIL. Genel destek: CONTACT_EMAIL.</p>
-<h2>2. İşlenen veriler</h2><ul>
-<li><b>Kimlik ve iletişim:</b> adın, e-posta adresin, Google/Apple ile girdiysen o hesabın kimlik numarası.</li>
-<li><b>Hesap güvenliği:</b> şifrenin geri çevrilemez özeti, oturum anahtarının özeti, şifre sıfırlama kodları.</li>
-<li><b>Uygulama içeriği:</b> nasıl hissettiğine dair yazdığın metinler, bu metinlerden çıkarılan duygu dağılımı, önerilen kombinler, beğeni/giydim işaretlerin, stil tercihlerin (stil testinin sonucu, giyim bölümü, verdiysen yaş aralığın, kalıp ile dekolte ve etek boyu tercihin, önerilmesini istemediğin renkler ve parçalar), gardırop parçaların ve fotoğrafları, kombinlerin için oluşturulan gerçekçi görseller. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz.</li>
-<li><b>Hava durumu:</b> izin verirsen sıcaklık ve hava tipi (konumun sunucumuza gönderilmez).</li>
-<li><b>Abonelik:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz).</li>
-<li><b>Teknik kayıtlar:</b> IP adresinin tuzlanmış özeti ile günlük kullanım sayaçları, anonim olay sayıları, çökme raporları.</li>
-<li><b>Güvenlik kayıtları:</b> hangi işlemi (kombin, parça değiştirme, görsel, giriş, kayıt) ne zaman yaptığın ve IP adresinin geri çevrilemez (tuzlanmış) özeti. Ham IP adresin saklanmaz.</li>
-<li><b>Bildirimler:</b> yapay zeka içeriğini bildirdiğinde seçtiğin sebep, notun ve kombinin kısa özeti (başlık, parça adları, açıklama); görselin kendisi saklanmaz, 90 gün sonra silinir.</li>
-<li><b>Paylaşılan kombinler:</b> arkadaşlarına oy için paylaştığın kombinin adı, parçaları ve ilk adın; 30 gün sonra silinir.</li>
-<li><b>Keşfet paylaşımları:</b> yalnızca sen “Keşfet'te paylaş” dersen, seçtiğin kombinin şu bilgileri uygulamayı kullanan herkese açık olur: model fotoğrafı ve parça görselleri, parça adları ve renkleri, kombinin adı, duygu etiketi ve oranları, stil, etkinlik, hava özeti (ör. “8°C, yağmurlu”), giyim bölümü ve tarih. Adın yalnızca “Adımla paylaş”ı seçersen görünür. Yazdığın duygu metni, “neden bu kombin” açıklaması, konumun ve orijinal gardırop fotoğrafların paylaşılmaz. Ayrıca Keşfet'te beğendiğin, kaydettiğin, “bunu giyeceğim” dediğin, daha az görmek istediğin, bildirdiğin ve engellediğin paylaşımlar ve kişiler hesabınla birlikte tutulur; diğer kullanıcılar yalnızca toplam sayıları görür.</li>
-</ul>
-<p>Yazdığın metinler ruh haline dair bilgi içerebilir. Sensea bir sağlık uygulaması değildir; bu bilgiler teşhis için değil, yalnızca kıyafet önerisi için kullanılır. Lütfen metinlerine sağlık bilgisi yazmamaya özen göster.</p>
-<h2>3. İşleme amaçları</h2><ul>
-<li>Hesabını oluşturmak, girişini ve hesap güvenliğini sağlamak,</li>
-<li>Hislerine ve tercihlerine uygun kombin önerisi ve görsel üretmek,</li>
-<li>Günlüğünü, gardırobunu ve tercihlerini cihazların arasında senkronlamak ve yedeklemek,</li>
-<li>Aboneliğini ve davet ödüllerini yönetmek,</li>
-<li>Senin isteğinle, seçtiğin kombinleri Keşfet'te yayınlamak ve kurallara aykırı paylaşımları incelemek,</li>
-<li>Kötüye kullanımı önlemek, kullanım sınırlarını uygulamak, hataları gidermek ve uygulamayı geliştirmek.</li>
-<li>Bot ve otomatik saldırıları tespit etmek, hizmetin ve diğer kullanıcıların güvenliğini korumak; gerekirse kötüye kullanılan hesapları engellemek.</li>
-</ul>
-<h2>4. Toplama yöntemi ve hukuki sebepler</h2><p>Veriler, uygulamaya ve web sitesine girdiğin bilgilerle elektronik ortamda toplanır. Hukuki sebepler: bir sözleşmenin kurulması ve ifası için gerekli olması (KVKK m.5/2-c), hukuki yükümlülüklerin yerine getirilmesi (m.5/2-ç), temel hak ve özgürlüklerine zarar vermemek kaydıyla meşru menfaat (m.5/2-f) ve yurt dışına aktarım ile duygu analizi için açık rızan (m.5/1, m.9).</p>
-<h2>5. Aktarım (yurt içi ve yurt dışı)</h2><p>Hizmeti sunabilmek için verilerin, yalnızca gereken kadarıyla, aşağıdaki hizmet sağlayıcılarla paylaşılır. Bu sağlayıcıların sunucuları Türkiye dışındadır (ağırlıklı olarak ABD ve AB):</p><ul>
-<li><b>Render</b> (uygulama sunucusu) ve <b>Cloudflare</b> (veritabanı D1 ve görsel deposu R2): hesap ve senkron verileri, kombinlerinin gerçekçi görselleri, Keşfet'te paylaştığın görseller,</li>
-<li><b>Anthropic</b> (Claude API): kombin önerisi için yazdığın metin ve tercihler, gardırop fotoğrafının tanınması, Keşfet'te paylaşmak istediğin görsellerin yayından önce uygunluk kontrolü,</li>
-<li><b>Google</b> (Gemini API): gerçekçi model ve parça fotoğraflarının üretimi,</li>
-<li><b>fal.ai</b>: görsel üretimi, gardırop fotoğrafının ürün fotoğrafına dönüştürülmesi ve arka planının temizlenmesi (fotoğraf orada saklanmaz; geçici yükleme bir saat içinde silinir),</li>
-<li><b>Resend</b>: şifre sıfırlama e-postaları,</li>
-<li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
-<li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
-</ul><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. Açık rızanı uygulamada kayıt olurken verirsin; rıza vermeden hesap oluşturulamaz, çünkü hizmet bu sağlayıcılar olmadan sunulamaz. Rızanı istediğin zaman hesabını silerek geri alabilirsin.</p>
-<h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır; hesabını sildiğinde anında ve kalıcı olarak silinir. Kullanım sayaçları en geç iki ay, güvenlik kayıtları ve paylaşılan kombinler 30 gün sonra kendiliğinden silinir. Yapay zeka içeriği bildirimleri 90 gün sonra silinir. Keşfet'te paylaştığın kombin, sen kaldırana ya da hesabını silene kadar yayında kalır; kaldırdığında kayıt ve görselleri sunucularımızdan silinir. Kurallara aykırı bulunup kaldırılan paylaşımın görselleri silinir, kısa kaydı aynı içeriğin yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur. Başka kullanıcıların kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz.</p>
-<h2>7. Hakların (KVKK m.11)</h2><p>Verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, silinmesini ya da yok edilmesini isteme, bu işlemlerin aktarıldığı kişilere bildirilmesini isteme, otomatik analiz sonucu aleyhine bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğradıysan zararın giderilmesini talep etme hakların vardır.</p>
-<p>Başvurularını hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. Hesabını ve tüm verilerini uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
-<p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>
-</body></html>"""
-
-
-PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sensea Gizlilik Politikası / Privacy Policy</title>
-<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body>
-<h1>Sensea Gizlilik Politikası</h1>
-<p>Sensea'yı kullanmak için bir hesap oluşturursun. KVKK kapsamındaki bilgilendirme için <a href="/kvkk">KVKK Aydınlatma Metni</a>'ne bak.</p>
-<h2>Arkadaşına sor</h2><p>Bir kombini arkadaşlarına oylatmak için paylaştığında kombinin adı, parçaları, duygu etiketi ve ilk adın, bağlantıya sahip herkesin görebileceği bir sayfada 30 gün tutulur. Oy verenlerden hesap istenmez; aynı kişinin tekrar oy vermesini önlemek için IP adresinin tuzlanmış özeti günlük sayaçla tutulur.</p>
-<h2>Hesap</h2><p>Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin scrypt ile üretilmiş geri çevrilemez özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur. Şifrenin kendisi saklanmaz. Google veya Apple ile girişte bu şirketler bize yalnızca adını ve e-posta adresini iletir. Oturumun, cihazında saklanan rastgele bir anahtarla sürer; sunucuda bu anahtarın yalnızca özeti tutulur. Şifre sıfırlama kodları Resend aracılığıyla e-postana gönderilir.</p>
-<h2>Senkron ve yedek</h2><p>Duygu günlüğün (yazdığın metinler ve önerilen kombinler dahil), gardırop parçaların ve bu parçaların küçültülmüş fotoğrafları ile tercihlerin, tüm cihazlarında görünsün ve kaybolmasın diye hesabınla birlikte Cloudflare D1 veritabanında saklanır. Hatırlatma ayarları yalnızca cihazında kalır.</p>
-<p><b>Gerçekçi görseller:</b> kombinlerin için oluşturulan model ve parça görselleri (“Model üzerinde dene” ile kaydettiklerin dahil) Cloudflare R2'de, herkese kapalı bir alanda hesabınla birlikte saklanır; yalnızca kendi hesabınla açılabilir. Favorilerine eklemediğin kombinin görselleri yaklaşık bir hafta sonra hesabından ve cihazlarından silinir, kombinin kendisi kalır. Favorilerindekiler, sen favoriden çıkarana, kombini ya da hesabını silene kadar saklanır.</p>
-<h2>Keşfet</h2><p>Keşfet, kullanıcıların kombinlerini paylaştığı <b>herkese açık</b> bir akıştır. Hiçbir kombin kendiliğinden paylaşılmaz; yalnızca “Keşfet'te paylaş”a basıp onayladığın kombin yayınlanır. Yayınlanan bilgiler şunlardır: model fotoğrafı ve parça görselleri, parça adları ve renkleri, kombinin adı, duygu etiketi ve oranları, stil, etkinlik, hava özeti (ör. “8°C, yağmurlu”), giyim bölümü ve tarih. Paylaşım varsayılan olarak anonimdir; adın yalnızca “Adımla paylaş”ı seçersen görünür.</p>
-<p><b>Asla paylaşılmayanlar:</b> yazdığın duygu metni, “neden bu kombin” açıklaması, konumun, orijinal gardırop fotoğrafların ve kendi fotoğraflarından üretilen model görselleri (“Model üzerinde dene” dahil). Gardırop parçası içeren bir kombinde yalnızca parçanın temizlenmiş görseli yayınlanır.</p>
-<p>Görseller yayınlanmadan önce uygunsuz ya da bozuk içerik için Anthropic'in Claude API'siyle kontrol edilir, fotoğraf bilgileri (EXIF) silinir ve Cloudflare R2'de saklanır. Beğenin, kaydetmen ve “bunu giyeceğim” demen paylaşan kişiye yalnızca toplam sayı olarak görünür. “Daha az göster”, bildirme ve engelleme tercihlerin kimseye gösterilmez.</p>
-<p>Paylaşımını Profil &gt; Paylaşımlarım'dan istediğin an kaldırabilirsin; hesabını silersen bütün paylaşımların ve görselleri de silinir. Başkalarının kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz. Kurallara aykırı olduğu için kaldırdığımız paylaşımın görselleri silinir, kısa kaydı yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur.</p>
-<h2>Stil tercihlerin</h2><p>Kombin önerilerini sana göre kişiselleştirmek için stil tercihlerin (stil testinin sonucu ve seçtiğin stiller), giyim bölümü seçimin, kalıp ile dekolte ve etek boyu tercihin ve önerilmesini istemediğin renk ve parçalar hesabında saklanır ve öneri isterken sunucumuza gönderilir. Yaş aralığın (ör. 25-34) isteğe bağlıdır: verirsen hesabında saklanır ve kombinlerini yaşına uygun kurmak için öneri isteğiyle birlikte sunucumuza ve Anthropic'in Claude API'sine gönderilir; doğum tarihin sorulmaz. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz. Bu tercihleri Profil &gt; Stil bölümünden istediğin zaman değiştirebilirsin.</p>
-<h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin, tekrar önermemek için son 10 kombininin parça türleri ve renkleri ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
-<h2>Bildirimler</h2><p>Bir kombini ya da görselini “Bildir” ile bildirdiğinde seçtiğin sebep, yazdığın not ve kombinin kısa özeti (başlık, duygu, parça adları, açıklama metni) hesabınla birlikte incelenmek üzere saklanır. Görselin kendisi saklanmaz. Bildirimler 90 gün sonra silinir.</p>
-<h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
-<h2>Premium özellikler</h2><p>Gerçekçi görsel oluşturduğunda kombin açıklaması (ve Premium Plus'ta seçtiğin gardırop fotoğrafları) görseli üretmek için fal.ai'ye gönderilir; görsel cihazına gelir ve yukarıda anlatıldığı gibi hesabında saklanır; sen Keşfet'te paylaşmadıkça başkası göremez. Gardıroba fotoğraf eklediğinde fotoğraf, türünü ve rengini belirlemek için Anthropic'in Claude API'siyle işlenir. Premium Plus'ta fotoğraf, beyaz fonda bir ürün fotoğrafına dönüştürülmek (ya da arka planı temizlenmek) için fal.ai'ye gönderilir; fotoğraftaki kişi (yüz, eller) sonuçtan çıkarılır ve Claude sonucu orijinal fotoğrafla karşılaştırarak kontrol eder. "Model üzerinde dene"de seçtiğin gardırop fotoğrafları, yapay zekayla üretilen bir mankenin üzerinde çizilmek üzere aynı servislere (fal.ai ve Claude) gönderilir; çıkan görsel, denemeyi kaydedersen hesabında saklanır. Fotoğraf bu servislerde saklanmaz (fal.ai'ye geçici yükleme bir saat içinde silinir); senkron için yalnızca küçültülmüş bir kopyası ile ürün fotoğrafı hesabında tutulur.</p>
-<h2>Abonelikler ve ek paketler</h2><p>Ödemeler (abonelikler ve Premium Plus'taki tek seferlik ek ürün fotoğrafı paketleri) Apple App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu ve paket satın alımlarını doğrulamak için RevenueCat kullanılır ve ona yalnızca hesabının rastgele kimlik numarası ile satın alma bilgisi iletilir.</p>
-<h2>Kullanım istatistikleri ve hata raporları</h2><p>Uygulamanın nasıl kullanıldığını anlamak için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayılar olarak kaydedilir; kimlik, metin veya içerik kaydedilmez. Uygulama çökerse, teknik hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry'e gönderilir; yazdığın metinler ve fotoğraflar bu rapora eklenmez.</p>
-<h2>Konum</h2><p>Hava durumu özelliği açıksa yaklaşık konumun yalnızca cihazından Open-Meteo'ya hava durumu sorgusu için kullanılır; sunucumuza gönderilmez.</p>
-<h2>Silme</h2><p>Uygulamadaki Profil &gt; Hesabı sil ile hesabını ve hesabında saklanan tüm verileri anında ve kalıcı olarak silebilirsin. Ayrıca DATA_EMAIL adresine yazarak da silme talep edebilirsin. Kullanım sayaçları en geç iki ay sonra kendiliğinden silinir.</p>
-<h2>Çocuklar</h2><p>Sensea 13 yaş altı çocuklara yönelik değildir.</p>
-<h2>İletişim</h2><p>Kişisel veri başvuruları: DATA_EMAIL<br>Genel destek: CONTACT_EMAIL</p>
-<hr><h1>Privacy Policy (English)</h1>
-<p>You create an account to use Sensea.</p>
-<h2>Account</h2><p>Your account holds your email address, your name, (if you signed up with email) an irreversible scrypt hash of your password, and, if you signed in with Google or Apple, that account's ID. Your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email address with us. Your session uses a random key stored on your device; the server keeps only a hash of it. Password reset codes are emailed to you through Resend.</p>
-<h2>Sync and backup</h2><p>Your mood journal (including the text you wrote and the suggested outfits), your wardrobe pieces with small copies of their photos, and your preferences are stored with your account in a Cloudflare D1 database so they appear on all your devices and aren't lost. Reminder settings stay on your device only.</p>
-<p><b>Realistic images:</b> the model and piece images made for your outfits (including saved “Try on a model” looks) are kept with your account in a private area of Cloudflare R2; only your own account can open them. Images of an outfit you haven't added to your favourites are deleted from your account and your devices after about a week; the outfit itself stays. Those of your favourites are kept until you take the outfit out of your favourites, or delete the outfit or your account.</p>
-<h2>Discover</h2><p>Discover is a <b>public</b> feed where people share their outfits. Nothing is shared by itself; only an outfit you confirm with “Share in Discover” is published. What is published: the model photo and piece pictures, piece names and colours, the outfit's name, the feeling label and its shares, style, occasion, a weather summary (e.g. “8°C, rain”), clothing section and date. Sharing is anonymous by default; your name appears only if you choose “Share with my name”.</p>
-<p><b>Never shared:</b> the text you write about how you feel, the “why this outfit” explanation, your location, your original wardrobe photos, and model images made from your own photos (including “Try on a model”). For an outfit with wardrobe pieces, only the cleaned picture of the piece is published.</p>
-<p>Before publishing, pictures are checked for inappropriate or broken content with Anthropic's Claude API, photo metadata (EXIF) is removed, and they are stored in Cloudflare R2. Your likes, saves and “I'll wear this” are shown to the person who shared only as totals. “Show me less”, reports and blocks are never shown to anyone.</p>
-<p>You can remove a share any time in Profile &gt; My shares; deleting your account deletes all your shares and their pictures. Copies other people saved to their own account earlier may stay with them; those copies don't carry your name. When we take down a share that breaks the rules its pictures are deleted, and a short record is kept while your account exists so it can't be shared again.</p>
-<h2>Your style preferences</h2><p>To personalise outfit suggestions, your style preferences (the result of the style quiz and the styles you pick), the clothing section you choose, your preferred cut, neckline and skirt length, and the colours and pieces you never want suggested are stored in your account and sent to our server when you ask for an outfit. Your age range (e.g. 25-34) is optional: if you give it, it is stored in your account and sent with the request to our server and Anthropic's Claude API so outfits suit your age; we never ask for your date of birth. We never ask for or store your gender, clothing size or body measurements. You can change these preferences any time under Profile &gt; Style.</p>
-<h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices, the piece types and colours of your last 10 outfits (so they are not repeated) and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce daily limits, your account identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
-<h2>Reports</h2><p>When you report an outfit or its photo, the reason you chose, your note and a short summary of the outfit (title, mood, piece names, description) are stored with your account for review. The image itself is not stored. Reports are deleted after 90 days.</p>
-<h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>
-<h2>Premium features</h2><p>When you create a realistic image, the outfit description (and, on Premium Plus, the wardrobe photos you choose) is sent to fal.ai to generate it; the image comes to your device and is kept with your account as described above; nobody else can see it unless you share it in Discover. When you add a wardrobe photo, it is processed with Anthropic's Claude API to detect its type and colour. On Premium Plus the photo is sent to fal.ai to turn it into a product shot on a white background (or to remove the background); any person in the photo (face, hands) is removed from the result, and Claude checks the result against your photo. With "Try on a model", the wardrobe photos you choose are sent to the same services (fal.ai and Claude) to draw them on an AI-generated model; the resulting image is kept with your account if you save the look. The photo is not stored by those services (the temporary upload to fal.ai is deleted within an hour); only a small copy and the product shot are kept in your account for sync.</p>
-<h2>Subscriptions and extra packs</h2><p>Payments (subscriptions and the one-time extra product photo packs on Premium Plus) are handled by the Apple App Store or Google Play; we never see your card details. RevenueCat is used to verify subscription status and pack purchases and receives only your account's random ID and purchase information.</p>
-<h2>Usage statistics and crash reports</h2><p>To understand how the app is used, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.</p>
-<h2>Location</h2><p>If weather is on, your approximate location is used on your device only to request the weather from Open-Meteo; it is never sent to our server.</p>
-<h2>Deletion</h2><p>Profile &gt; Delete account in the app deletes your account and everything stored in it, immediately and permanently. You can also request deletion by writing to DATA_EMAIL. Usage counters are deleted automatically after at most two months.</p>
-<h2>Children</h2><p>Sensea is not directed at children under 13.</p>
-<h2>Contact</h2><p>Personal data requests: DATA_EMAIL<br>General support: CONTACT_EMAIL</p>
-</body></html>"""
-
-
-# ================================================================ KVKK consent
 @app.post("/v1/account/consent")
-async def give_consent(request: Request, x_sensea_key: str | None = Header(default=None)):
+async def give_consent(request: Request, body: ConsentIn | None = None, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
-    await accounts().give_consent(u["id"])
+    if body is None or body.ai is None:  # the one-tap card of older app versions
+        await accounts().give_consent(u["id"])
+    else:
+        if body.ai and body.ai_version not in consent.AI_OK:
+            raise HTTPException(status_code=409, detail="TEXTS_CHANGED")
+        await accounts().set_ai(u["id"], body.ai, body.ai_version or consent.AI_VERSION, "app")
     return {"account": Accounts.public(await accounts().user(u["id"]) or u)}
 
 
 @app.get("/kvkk", response_class=HTMLResponse)
 def kvkk():
-    return _with_addresses(KVKK_HTML)
+    return legal.page(legal.KVKK)
 
 
 # ================================================================ ask friends (shared outfits)
@@ -1325,7 +1374,8 @@ class ShareIn(BaseModel):
     emotion: str = Field(max_length=30)  # label, already translated
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # the emotion's colour
     items: list[ShareItem] = Field(min_length=1, max_length=8)
-    name: str = Field(default="", max_length=40)  # first name shown to friends
+    name: str = Field(default="", max_length=40)  # the app's current name for this account; its first word is shown to friends
+    named: bool | None = None  # asked for with the name or without; None = an older app, which can't offer a choice
     locale: str = Field(default="tr", pattern="^(tr|en)$")
     image: str | None = Field(default=None, max_length=600_000)  # the model photo (JPEG data URI), optional
 
@@ -1337,12 +1387,20 @@ class VoteIn(BaseModel):
 @app.post("/v1/share")
 async def create_share(body: ShareIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
+    named = bool(body.name.strip()) and body.named is not False
+    if named:
+        await _rename(u, body.name)
+        u = {**u, "name": body.name}
+        no = names.refusal(u)
+        if no and body.named:
+            raise HTTPException(*no)
+        named = not no
     if not await usage().take(f"u:{u['id']}", "share_day", 20):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     ref = await accounts().invite_code(u["id"])
     data = body.model_dump()
     data["image"] = await asyncio.to_thread(_small_jpeg, body.image) if body.image else None
-    sid = await accounts().create_share(u["id"], {**data, "name": body.name.split(" ")[0], "ref": ref})
+    sid = await accounts().create_share(u["id"], {**data, "named": named, "name": "", "ref": ref})
     return {"id": sid, "url": f"{PUBLIC_API_URL}/s/{sid}"}
 
 
@@ -1458,110 +1516,28 @@ async def billing_webhook(request: Request):
                 await accounts().set_stripe(user, clear=True)
 
 
-DELETE_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sensea hesap silme / Account deletion</title>
-<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:26px}</style></head><body>
-<h1>Sensea hesabını silme</h1>
-<p><b>Uygulamadan:</b> Profil &gt; Hesap &gt; <b>Hesabı sil</b>. Hesabın ve hesabında saklanan her şey (duygu günlüğü, gardırop parçaları ve fotoğrafları, kombin görselleri, Keşfet paylaşımların ve görselleri, tercihler, oturumlar) anında ve kalıcı olarak silinir.</p>
-<p><b>Uygulamaya giremiyorsan:</b> hesabına kayıtlı e-posta adresinden CONTACT_EMAIL adresine “Hesabımı sil” konulu bir e-posta gönder; hesabın 7 gün içinde silinir ve sana bilgi verilir.</p>
-<p>Kötüye kullanımı önlemek için tutulan günlük kullanım sayaçları en geç iki ay sonra kendiliğinden silinir. Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.</p>
-<hr><h1>Deleting your Sensea account</h1>
-<p><b>In the app:</b> Profile &gt; Account &gt; <b>Delete account</b>. Your account and everything stored in it (mood journal, wardrobe pieces and photos, outfit images, your Discover shares and their pictures, preferences, sessions) are deleted immediately and permanently.</p>
-<p><b>If you can't open the app:</b> email CONTACT_EMAIL from the address on your account with the subject “Delete my account”; it is deleted within 7 days and you are notified.</p>
-<p>Daily usage counters kept to prevent abuse are deleted automatically after at most two months. If you have an active subscription, cancel it separately in the App Store or Google Play.</p>
-</body></html>"""
+@app.get("/consent", response_class=HTMLResponse)
+def consent_text():
+    return legal.page(legal.CONSENT)
 
 
 @app.get("/account-deletion", response_class=HTMLResponse)
 def account_deletion():
-    return _with_addresses(DELETE_HTML)
+    return legal.page(legal.DELETION)
 
 
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
-    return _with_addresses(PRIVACY_HTML)
-
-
-TERMS_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sensea Kullanım Koşulları / Terms of Use</title>
-<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body>
-<h1>Sensea Kullanım Koşulları</h1>
-<p>Bu koşullar Sensea mobil uygulamasını ve web sürümünü (“Sensea”, “hizmet”) kullanımını düzenler. Hesap oluşturarak veya hizmeti kullanarak bu koşulları kabul etmiş olursun.</p>
-<h2>1. Hizmetin tanımı</h2><p>Sensea, nasıl hissettiğini yazdığında bu hisse uygun bir renk paleti ve kombin önerileri sunan bir stil uygulamasıdır. İsteğe bağlı olarak kombinlerin yapay zekayla üretilmiş gerçekçi görsellerini oluşturabilir, bir duygu günlüğü ve dijital gardırop tutabilirsin.</p>
-<p><b>Sensea bir sağlık uygulaması değildir.</b> Tıbbi, psikolojik ya da terapötik destek, teşhis veya tedavi sunmaz ve bunların yerine geçmez. Kendini kötü hissediyorsan ya da desteğe ihtiyacın varsa bir sağlık profesyoneline başvur; acil bir durumda 112'yi ara.</p>
-<h2>2. Hesap</h2><p>Hizmeti kullanmak için bir hesap oluşturman gerekir. Hesap açmak için en az 13 yaşında olmalısın; 18 yaşından küçüksen velinin iznini almış olmalısın. Verdiğin bilgilerin doğru olmasından ve şifrenin güvenliğinden sen sorumlusun. Hesabını istediğin zaman uygulamada Profil &gt; Hesap &gt; Hesabı sil ile silebilirsin. Verilerinin nasıl işlendiği <a href="/privacy">Gizlilik Politikası</a> ve <a href="/kvkk">KVKK Aydınlatma Metni</a>'nde anlatılır.</p>
-<h2>3. Abonelik ve otomatik yenileme</h2><ul>
-<li>Sensea'nın ücretli planları (Premium ve Premium Plus) aylık aboneliklerdir. Güncel fiyat, satın almadan önce uygulamada ve mağaza ekranında gösterilir.</li>
-<li>Ödeme, satın alma onayıyla birlikte Google Play veya Apple App Store hesabından alınır. Kart bilgilerin bize ulaşmaz.</li>
-<li>Abonelik, mevcut dönem bitmeden en az 24 saat önce iptal edilmezse her ay aynı fiyattan <b>otomatik olarak yenilenir</b>.</li>
-<li>Aboneliğini istediğin zaman <b>mağaza hesabının abonelik ayarlarından</b> yönetebilir veya iptal edebilirsin (Google Play: Profil &gt; Ödemeler ve abonelikler; iPhone: Ayarlar &gt; adın &gt; Abonelikler). İptal, içinde bulunulan dönemin sonunda geçerli olur; o döneme kadar ücretli özellikleri kullanmaya devam edersin.</li>
-<li>Uygulamayı silmek veya Sensea hesabını kapatmak aboneliği iptal etmez; aboneliği mağazadan ayrıca iptal etmelisin.</li>
-<li>İade talepleri ilgili mağazanın (Google Play, Apple) iade kurallarına göre mağaza üzerinden değerlendirilir.</li>
-<li>Fiyat değişiklikleri mağazanın kurallarına uygun şekilde önceden bildirilir.</li>
-</ul>
-<h2>4. Ücretsiz plan ve kullanım sınırları</h2><p>Ücretsiz planda günde sınırlı sayıda kombin önerisi ve haftada sınırlı sayıda gerçekçi görsel hakkın vardır. Ücretli planlarda da makul kullanım için günlük ve aylık sınırlar bulunur; güncel sınırlar uygulamada gösterilir. Hizmeti korumak için ağ başına hesap açma ve görsel sınırları uygulanabilir; yoğunluk durumunda ücretsiz görsel üretimi geçici olarak durdurulabilir. Arkadaş davetleriyle kazanılan ödüller, davet edilen kişi gerçekten uygulamayı kullandığında verilir.</p>
-<h2>5. Yapay zeka içeriği</h2><p>Kombin önerileri, açıklamalar ve görseller yapay zeka (Anthropic Claude ve görsel üretim modelleri) tarafından otomatik olarak üretilir. Bu içerikler <b>hatalı, eksik veya beklediğinden farklı olabilir</b>; örneğin bir görselde parça yanlış çizilebilir. Öneriler yalnızca <b>tavsiye niteliğindedir</b>; ne giyeceğine sen karar verirsin. Uygunsuz ya da hatalı bir içerik görürsen kombin ekranındaki “Bildir” seçeneğiyle bize iletebilirsin. Üretilen görselleri kişisel amaçla kullanabilir ve paylaşabilirsin; görsellerde yer alan modeller gerçek kişiler değildir.</p>
-<h2>6. Kabul edilemez kullanım</h2><p>Sensea'yı kullanırken şunları yapmamayı kabul edersin:</p><ul>
-<li>Yasalara aykırı, nefret söylemi, taciz, şiddet veya cinsel içerik üretmeye çalışmak,</li>
-<li>Başkalarına ait fotoğrafları izinsiz yüklemek ya da başkalarının haklarını ihlal etmek,</li>
-<li>Botlar, betikler veya çok sayıda hesapla hizmeti otomatik kullanmak, sınırları aşmaya çalışmak,</li>
-<li>Hizmetin güvenliğini test etmek, aşmaya veya bozmaya çalışmak, tersine mühendislik yapmak,</li>
-<li>Hizmeti ya da ürettiği içeriği, izin almadan ticari amaçla yeniden satmak.</li>
-</ul>
-<h2>7. Keşfet kuralları</h2><p>Keşfet'te paylaştığın kombinler Sensea kullanan herkese açıktır. Uygunsuz içeriğe ve başkalarını rahatsız eden davranışlara hoşgörümüz yoktur. Paylaşırken şunları kabul edersin:</p><ul>
-<li>Çıplaklık, cinsel içerik, şiddet, nefret söylemi, taciz, yasa dışı içerik ve spam paylaşılamaz.</li>
-<li>Gerçek kişilerin fotoğrafları ve kendi fotoğrafından üretilen model görselleri paylaşılamaz.</li>
-<li>Adında ya da paylaşımında reklam, bağlantı veya iletişim bilgisi yer alamaz; başkasının adını kullanamazsın.</li>
-<li>Görseller yayınlanmadan önce otomatik olarak kontrol edilir; uygun olmayan paylaşım reddedilebilir.</li>
-<li>Her paylaşımı “Bildir” ile bize iletebilir, adıyla paylaşan bir kullanıcıyı engelleyebilirsin. Birden çok kişinin bildirdiği paylaşım, biz inceleyene kadar gizlenir. Bildirimleri 24 saat içinde incelemeye çalışırız.</li>
-<li>Kurallara aykırı paylaşımları önceden haber vermeden kaldırabilir, paylaşan kişinin Keşfet'te paylaşımını ya da hesabını kapatabiliriz.</li>
-<li>Kendi paylaşımını istediğin an Profil &gt; Paylaşımlarım'dan kaldırabilirsin. Paylaştığın kombinin Keşfet'te gösterilmesine ve diğer kullanıcıların onu kendi kombinlerine kaydetmesine izin vermiş olursun; bu izin paylaşımı kaldırdığında sona erer, daha önce kaydedilmiş kopyalar kaydeden kişide kalabilir.</li>
-</ul>
-<h2>8. Hesap engelleme ve sonlandırma</h2><p>Bu koşulların ihlali, kötüye kullanım, otomatik (bot) kullanım veya hizmetin ve diğer kullanıcıların güvenliğini tehdit eden durumlarda hesabını geçici ya da kalıcı olarak engelleyebilir veya kapatabiliriz. Engellenen bir hesabın mağaza aboneliği varsa iptal ve iade işlemleri ilgili mağaza üzerinden yapılır.</p>
-<h2>9. Sorumluluğun sınırı</h2><p>Hizmet “olduğu gibi” sunulur. Hizmetin kesintisiz veya hatasız çalışacağını, önerilerin ya da görsellerin her zaman doğru veya beğenine uygun olacağını garanti etmeyiz. Yürürlükteki mevzuatın izin verdiği ölçüde, Sensea'nın kullanımından doğan dolaylı zararlardan sorumlu değiliz; doğrudan zararlardaki sorumluluğumuz, son 12 ayda bize ödediğin abonelik bedeliyle sınırlıdır. Tüketici olarak kanundan doğan hakların saklıdır.</p>
-<h2>10. Değişiklikler</h2><p>Bu koşulları zaman zaman güncelleyebiliriz. Önemli değişiklikleri uygulamada duyururuz. Güncellemeden sonra hizmeti kullanmaya devam etmen yeni koşulları kabul ettiğin anlamına gelir.</p>
-<h2>11. Uygulanacak hukuk</h2><p>Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir.</p>
-<h2>12. İletişim</h2><p>Soruların ve talepler için: CONTACT_EMAIL</p>
-<hr><h1>Sensea Terms of Use (English)</h1>
-<p>These terms govern your use of the Sensea app and website. By creating an account or using the service you accept them.</p>
-<h2>1. The service</h2><p>Sensea is a style app: you write how you feel and it suggests a colour palette and outfits that match the mood. You can optionally create AI-generated realistic images of outfits and keep a mood journal and a digital wardrobe.</p>
-<p><b>Sensea is not a health app.</b> It does not provide medical, psychological or therapeutic support, diagnosis or treatment, and it is no substitute for them. If you are struggling, please talk to a health professional; in an emergency call your local emergency number.</p>
-<h2>2. Account</h2><p>You need an account to use the service. You must be at least 13 years old, and if you are under 18 you need a parent's permission. You are responsible for the accuracy of your details and for keeping your password safe. You can delete your account at any time in Profile &gt; Account &gt; Delete account. See the <a href="/privacy">Privacy Policy</a> for how your data is handled.</p>
-<h2>3. Subscriptions and auto-renewal</h2><ul>
-<li>Sensea's paid plans (Premium and Premium Plus) are monthly subscriptions. The current price is shown in the app and on the store sheet before you buy.</li>
-<li>Payment is charged to your Google Play or Apple App Store account when you confirm the purchase. We never see your card details.</li>
-<li>Subscriptions <b>renew automatically</b> each month at the same price unless cancelled at least 24 hours before the end of the current period.</li>
-<li>You can manage or cancel your subscription at any time <b>in your store account's subscription settings</b>. Cancellation takes effect at the end of the current period; you keep paid features until then.</li>
-<li>Deleting the app or your Sensea account does not cancel the subscription; cancel it in the store as well.</li>
-<li>Refunds are handled by the store (Google Play, Apple) under its own refund rules.</li>
-</ul>
-<h2>4. Free plan and usage limits</h2><p>The free plan includes a limited number of outfit suggestions per day and realistic images per week. Paid plans also have daily and monthly fair-use limits, shown in the app. To protect the service, sign-up and image limits per network may apply, and free image generation may be paused temporarily under heavy load.</p>
-<h2>5. AI-generated content</h2><p>Suggestions, descriptions and images are generated automatically by AI. They <b>may be wrong, incomplete or not what you expected</b>. Suggestions are <b>for guidance only</b>; you decide what to wear. If you see inappropriate or broken content, use “Report” on the outfit screen. You may use and share generated images for personal purposes; the models in them are not real people.</p>
-<h2>6. Unacceptable use</h2><p>You agree not to: try to generate unlawful, hateful, harassing, violent or sexual content; upload other people's photos without permission or infringe others' rights; use bots, scripts or many accounts to use the service automatically or get around limits; probe, bypass or disrupt the service's security or reverse-engineer it; resell the service or its output commercially without permission.</p>
-<h2>7. Discover rules</h2><p>Outfits you share in Discover are public to everyone using Sensea. There is no tolerance for objectionable content or abusive behaviour. By sharing you agree that:</p><ul>
-<li>Nudity, sexual content, violence, hate speech, harassment, illegal content and spam are not allowed.</li>
-<li>Photos of real people, and model images made from your own photos, can't be shared.</li>
-<li>Your name and share may not contain advertising, links or contact details, and you may not use someone else's name.</li>
-<li>Pictures are checked automatically before they are published, and an unsuitable share may be refused.</li>
-<li>You can report any share with “Report” and block a person who shares under a name. A share reported by several people is hidden until we have looked at it. We aim to review reports within 24 hours.</li>
-<li>We may remove shares that break these rules without notice, and turn off sharing for the person or close their account.</li>
-<li>You can remove your own share any time in Profile &gt; My shares. By sharing you allow the outfit to be shown in Discover and saved by other users to their own outfits; this ends when you remove the share, though copies saved earlier may stay with the people who saved them.</li>
-</ul>
-<h2>8. Blocking and termination</h2><p>We may suspend or close accounts that break these terms, abuse the service, use it automatically, or threaten the safety of the service or other users.</p>
-<h2>9. Limitation of liability</h2><p>The service is provided “as is”. We do not guarantee that it will be uninterrupted or error-free, or that suggestions and images will always be accurate or to your taste. To the extent permitted by law, we are not liable for indirect damages, and our liability for direct damages is limited to the subscription fees you paid us in the last 12 months. Your statutory consumer rights are not affected.</p>
-<h2>10. Changes</h2><p>We may update these terms and will announce significant changes in the app.</p>
-<h2>11. Governing law</h2><p>These terms are governed by the laws of the Republic of Türkiye.</p>
-<h2>12. Contact</h2><p>CONTACT_EMAIL</p>
-</body></html>"""
+    return legal.page(legal.PRIVACY)
 
 
 @app.get("/terms", response_class=HTMLResponse)
 def terms():
-    return _with_addresses(TERMS_HTML)
+    return legal.page(legal.TERMS)
 
 
 # ================================================================ Discover (its own module; it uses the helpers above)
-from . import admin_api, discover_api, look_photos  # noqa: E402
+from . import admin_api, discover_api, export, look_photos  # noqa: E402
 from .discover import DiscoverError  # noqa: E402
 
 app.include_router(admin_api.router)

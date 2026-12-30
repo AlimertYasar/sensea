@@ -3,24 +3,30 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { DiscoverClosed } from '@/components/DiscoverClosed';
 import { SharedBoard } from '@/components/DiscoverCard';
 import { shortDate } from '@/components/OutfitCard';
 import { Row, Section } from '@/components/settings';
 import { Button, Screen, TopBar, Txt } from '@/components/ui';
-import { discoverMine, discoverUnblock, type MyShare, type MyShares } from '@/lib/api';
+import { discoverMine, discoverUnblock, type MyShare, type MyShares as Mine } from '@/lib/api';
 import { removeShare } from '@/lib/discoverStore';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { goBack, openTab } from '@/lib/openTab';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 
 const THUMB = { width: 76, height: 101 };
 
 /** "My shares": what each outfit got back, taking one down, and the people blocked. */
 export default function MySharesScreen() {
+  return useDiscoverOpen() ? <MyShares /> : <DiscoverClosed />;
+}
+
+function MyShares() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
-  const [data, setData] = useState<MyShares | null>(null);
+  const [data, setData] = useState<Mine | null>(null);
   const [error, setError] = useState(false);
   const load = useCallback(
     () =>
@@ -92,7 +98,7 @@ export default function MySharesScreen() {
               {data.blocked.map((b) => (
                 <Row
                   key={b.n}
-                  label={b.name}
+                  label={b.name || t.discoverNoName}
                   right={
                     <Button
                       small

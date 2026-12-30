@@ -84,7 +84,7 @@ function schedule(ms = 2500) {
 
 // ---------------------------------------------------------------- what gets stored remotely
 // Reminders and what was already asked are per phone. So is the theme: signing in must not change the look of the screen.
-const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['appearance', 'reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked', 'trialDone', 'plannerOn', 'plannerHour', 'plannerMinute', 'trialOfferWeek', 'inTrial'];
+const LOCAL_ONLY_PROFILE: (keyof Profile)[] = ['appearance', 'reminderOn', 'reminderHour', 'reminderMinute', 'weeklyOn', 'eveningOn', 'locationAsked', 'trialDone', 'plannerOn', 'plannerHour', 'plannerMinute', 'trialOfferWeek', 'inTrial', 'guestAi'];
 
 function profilePayload(p: Profile) {
   const out: Partial<Profile> = { ...p };
@@ -243,10 +243,11 @@ function applyRemote(items: SyncItem[], first: boolean) {
     if (it.k === 'profile' && it.v) {
       const keep: Partial<Profile> = {};
       for (const k of LOCAL_ONLY_PROFILE) (keep as any)[k] = profile[k];
-      const theirs = it.v as Partial<Profile>;
+      const { ageRange: oldAge, ...theirs } = it.v as Partial<Profile> & { ageRange?: unknown };
       // a profile saved before the welcome quiz existed belongs to an existing user: don't send them through it
       profile = ownStyles({ ...profile, ...theirs, ...keep, ...together, tasteDone: theirs.tasteDone ?? profile.tasteDone ?? true, onboarded: true });
       if (together && addsTo(together, theirs)) mark('profile'); // the account doesn't have all of it yet
+      if (oldAge !== undefined) mark('profile'); // an age range kept by an earlier version: written over without it
     } else if (it.k.startsWith('e:')) {
       const rest = entries.filter((e) => e.id !== id);
       if (it.v) {

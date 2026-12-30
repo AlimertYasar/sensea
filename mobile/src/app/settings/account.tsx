@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Platform, StyleSheet, TextInput, View } from 'react-native';
 
 import { Row, Section } from '@/components/settings';
-import { Button, Screen, TopBar, Txt } from '@/components/ui';
+import { Button, Chip, Screen, Sheet, TopBar, Txt } from '@/components/ui';
 import { deleteMyAccount, refreshAccount, signOut } from '@/lib/account';
 import { ApiError, changePassword } from '@/lib/api';
 import { useLocale, useT } from '@/lib/i18n';
@@ -10,6 +10,7 @@ import { updateAccount, useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { syncNow, useSyncStatus } from '@/lib/sync';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
+import { AGES, type Age } from '@/lib/types';
 
 function confirm(title: string, message: string, action: string, cancel: string, onYes: () => void) {
   if (Platform.OS === 'web') {
@@ -29,9 +30,11 @@ export default function AccountSettings() {
   const locale = useLocale();
   const account = useSession((s) => s.account);
   const profileName = useStore((s) => s.profile.name);
+  const age = useStore((s) => s.profile.age);
   const setProfile = useStore((s) => s.setProfile);
   const sync = useSyncExternalStore(useSyncStatus.subscribe, useSyncStatus.get, useSyncStatus.get);
   const [name, setName] = useState(profileName);
+  const [ageOpen, setAgeOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -44,6 +47,7 @@ export default function AccountSettings() {
 
   if (!account) return null;
 
+  const ageText = (a: Age | null) => a?.replace('-', '–') ?? t.ageUnset;
   const time = sync.last
     ? new Date(sync.last).toLocaleTimeString(locale === 'tr' ? 'tr-TR' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
     : '';
@@ -93,6 +97,7 @@ export default function AccountSettings() {
             accessibilityLabel={t.yourName}
           />
         </View>
+        <Row label={t.ageLabel} value={ageText(age)} onPress={() => setAgeOpen(true)} />
         <Row label={t.authEmail} value={account.email ?? '—'} />
         <Row label={t.signInWith} value={account.providers.map((p) => t.accountVia[p] ?? p).join(', ')} />
         <Row
@@ -195,6 +200,24 @@ export default function AccountSettings() {
           }
         />
       </Section>
+      <Sheet visible={ageOpen} onClose={() => setAgeOpen(false)} title={t.ageLabel}>
+        <Txt v="small" color={C.muted}>
+          {t.ageHint}
+        </Txt>
+        <View style={styles.ages} accessibilityRole="radiogroup" accessibilityLabel={t.ageLabel}>
+          {[null, ...AGES].map((a) => (
+            <Chip
+              key={a ?? 'none'}
+              label={ageText(a)}
+              selected={a === age}
+              onPress={() => {
+                setProfile({ age: a });
+                setAgeOpen(false);
+              }}
+            />
+          ))}
+        </View>
+      </Sheet>
     </Screen>
   );
 }
@@ -203,6 +226,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line },
     nameInput: { flex: 1, height: 44, color: C.text, fontFamily: F.body, fontSize: 16, textAlign: 'right' },
+    ages: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: S.lg, marginBottom: S.md },
     pw: { gap: S.sm, paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.line },
     input: {
       height: 48,

@@ -35,8 +35,8 @@ export default function WelcomeAvoid() {
   const offered = TYPES.filter((g) => fit !== 'menswear' || !womensOnly(g));
   return (
     <WelcomeFrame
-      step={short ? 1 : 5}
-      of={short ? 1 : 5}
+      step={short ? 1 : 4}
+      of={short ? 1 : 4}
       onBack={short ? undefined : () => goBack('/welcome/cut')}
       skip={{ label: t.tasteSkip, onPress: () => router.push('/welcome/ready') }}
       title={t.dislikeTitle}

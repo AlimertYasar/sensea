@@ -24,7 +24,9 @@ import { HangerIcon } from '@/components/HangerIcon';
 import { reportError, track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { useClearCuts } from '@/lib/clearCuts';
+import { needAi } from '@/lib/askAi';
 import { renderKey, renderLook, useRenders } from '@/lib/renderStore';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { shouldOfferTrial } from '@/lib/trialOffer';
 import { lit, makeStyles, MAX_SCALE, rimOf, R, S, useColors } from '@/lib/theme';
@@ -65,6 +67,7 @@ export default function Result() {
   const textScale = Math.min(useTextScale(), MAX_SCALE.smallSemi);
   const replaceItem = useStore((s) => s.replaceItem);
   const { generate, loading, error } = useGenerate();
+  const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
   const fit = useStore((s) => s.profile.fit);
   const installId = useStore((s) => s.installId);
@@ -102,9 +105,12 @@ export default function Result() {
   const { rec } = entry;
   const outfit = rec.outfits[Math.min(idx, rec.outfits.length - 1)];
   const saved = isSaved(entry, idx);
-  const sharable = canShare(entry);
+  const sharable = discoverOpen && canShare(entry);
   const published = entry.published?.[idx];
-  const openShare = () => (published ? router.push({ pathname: '/discover/[id]', params: { id: published } }) : setPublishing(true));
+  const openShare = async () => {
+    if (published) router.push({ pathname: '/discover/[id]', params: { id: published } });
+    else if (await needAi('share')) setPublishing(true); // its pictures are checked by AI first
+  };
   const fb = entry.feedback?.[idx];
   const worn = entry.worn === idx;
   const shown = rec.emotions.filter((e) => e.score >= 0.06).slice(0, 4);
@@ -170,6 +176,7 @@ export default function Result() {
   const doRender = async () => {
     setShowDraw(false);
     if (auto) router.setParams({ auto: undefined }); // made once: not again when the page is reloaded
+    if (!(await needAi('render'))) return;
     const code = await renderLook(entry.id, idx, locale);
     if (!navigation.isFocused()) return; // they have gone on: no paywall over another screen
     if (code === 'premium') router.push('/paywall');
@@ -185,6 +192,7 @@ export default function Result() {
 
   const swap = async (itemIndex: number) => {
     tap();
+    if (!(await needAi('outfit'))) return;
     setSwapping(itemIndex);
     setSwapMsg(null);
     try {
@@ -224,6 +232,7 @@ export default function Result() {
   const again = async () => {
     // the same request: that day's style, the piece it was built around and the way it is shown
     const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
+    if (!(await needAi('outfit'))) return;
     const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };

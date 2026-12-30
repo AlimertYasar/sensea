@@ -3,6 +3,7 @@ import { router, usePathname } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useT } from '@/lib/i18n';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { S, T, useColors } from '@/lib/theme';
 import { IconButton, Txt } from './ui';
 
@@ -10,10 +11,11 @@ import { IconButton, Txt } from './ui';
 export function BrandBar({ right, tint }: { right?: ReactNode; /** nightInk on the night */ tint?: string }) {
   const C = useColors();
   const t = useT();
+  const open = useDiscoverOpen();
   const here = usePathname() === '/discover';
   return (
     <View style={styles.bar}>
-      {!here && (
+      {open && !here && (
         <View style={styles.left}>
           <IconButton icon="compass" label={t.discoverOpen} color={tint} onPress={() => router.navigate('/discover')} />
         </View>

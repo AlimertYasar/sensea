@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from . import discover_feed
 from .catalog import GARMENTS
+from . import names
 from .schemas import (EmotionKey, EmotionScore, Fit, Locale, Occasion, Pattern, Slot, Style, StyleMix, WardrobeItem, Prefs, Weather,
                       _norm_hex)
 
@@ -188,7 +189,7 @@ def payload_of(body: ShareOutfitIn) -> dict:
         "season": discover_feed.season(time.gmtime().tm_mon),
         "items": [{"slot": i.slot, "type": i.type, "name": i.name.strip(), "color_hex": i.color_hex,
                    "color_name": i.color_name.strip(), "own": i.own, "image": bool(i.image), **({"pattern": i.pattern} if i.pattern else {})} for i in body.items],
-        "model": bool(body.image),
+        "model": bool(body.image), "named": body.named,
     }
 
 
@@ -199,9 +200,10 @@ def keys_of(sid: str, p: dict) -> list[str]:
 
 
 def _row(r: dict) -> dict:
-    p = json.loads(r["payload"])
+    p, author = json.loads(r["payload"]), r["author"] or ""
     return {**p, "id": r["id"], "user_id": r["user_id"], "created": int(r["created"]), "status": r["status"],
-            "author": r["author"] or "", "emotion": p["emotions"][0]["key"],
+            # named = shared with the name, also while the name can't be shown (unsuitable, or hidden by the admin)
+            "author": author if names.ok(author) else "", "named": bool(author) or bool(p.get("named")), "emotion": p["emotions"][0]["key"],
             "likes": int(r["likes"]), "saves": int(r["saves"]), "wears": int(r["wears"])}
 
 
@@ -256,7 +258,7 @@ class Discover:
     def visible(s: dict, v: dict) -> bool:
         """Blocking covers what a person shared under their name. Their anonymous shares stay, otherwise blocking
         would tell who is behind them."""
-        return s["id"] not in v["hide"] and s["id"] not in v["report"] and not (s["author"] and s["user_id"] in v["block"])
+        return s["id"] not in v["hide"] and s["id"] not in v["report"] and not (s["named"] and s["user_id"] in v["block"])
 
     async def feed(self, user_id: str, body: FeedIn, limit: int) -> tuple[list[dict], bool, list[dict], dict]:
         pool, v = await self.pool(), await self.viewer(user_id)
@@ -307,6 +309,15 @@ class Discover:
         self._pool = None
         return await self.share(sid)
 
+    async def refresh_name(self, u: dict) -> None:
+        """The account's name changed, or the admin hid it: what was shared with the name follows, anonymous ones stay so."""
+        now = names.shown(u)
+        await self.q("UPDATE discover_shares SET author=?, payload=json_set(payload, '$.named', 1) WHERE user_id=? "
+                     "AND (author<>'' OR json_extract(payload, '$.named')=1)", (now, u["id"]))
+        if not now:
+            await self.q("UPDATE share_blocks SET name='' WHERE author_id=?", (u["id"],))
+        self._pool = None
+
     async def _discard(self, keys: list[str]) -> None:
         """Delete pictures; what the storage can't delete now is written down and tried again later."""
         await self._to_trash(keys)
@@ -349,8 +360,8 @@ class Discover:
 
     async def purge_user(self, user_id: str) -> None:
         """The account is being deleted: its shares, their pictures, and every trace of it on other people's shares."""
-        for s in await self.mine(user_id):
-            await self.remove(s)
+        for r in await self.q("SELECT * FROM discover_shares WHERE user_id=?", (user_id,)):  # all of them: `mine` stops at 300
+            await self.remove(_row(r))
         for table, col in MARKS.values():
             if col:
                 await self.q(f"UPDATE discover_shares SET {col}=MAX(0, {col}-1) WHERE id IN "
@@ -396,7 +407,7 @@ class Discover:
     async def blocks(self, user_id: str) -> list[dict]:
         """The people someone blocked: a number to unblock them by and the name, never their account id."""
         rows = await self.q("SELECT rowid AS n, name FROM share_blocks WHERE user_id=? ORDER BY created DESC", (user_id,))
-        return [{"n": int(r["n"]), "name": r["name"]} for r in rows]
+        return [{"n": int(r["n"]), "name": r["name"] if names.ok(r["name"] or "") else ""} for r in rows]
 
     async def unblock(self, user_id: str, n: int) -> None:
         await self.q("DELETE FROM share_blocks WHERE user_id=? AND rowid=?", (user_id, n))
@@ -405,7 +416,8 @@ class Discover:
     def _seen_by_admin(self, r: dict) -> dict:
         s, why = _row(r), [w for w in (r["why"] or "").split(",") if w]
         pic = keys_of(s["id"], s)
-        return {"id": s["id"], "user_id": s["user_id"], "email": r["email"], "author": s["author"], "status": s["status"],
+        return {"id": s["id"], "user_id": s["user_id"], "email": r["email"], "author": s["author"], "named": s["named"],
+                "name_hidden": bool(r["name_hidden"]), "status": s["status"],
                 "created": s["created"], "since": int(r["since"]), "title": s["title"], "emotion": s["emotion"], "likes": s["likes"],
                 "saves": s["saves"], "wears": s["wears"], "items": [i["name"] or i["type"] for i in s["items"]],
                 "reasons": {w: why.count(w) for w in dict.fromkeys(why)},
@@ -414,7 +426,7 @@ class Discover:
     async def reported(self) -> list[dict]:
         """Shares waiting for the admin, the longest waiting first. `since` = the oldest report that is still open."""
         rows = await self.q(
-            "SELECT s.*, u.email AS email, (SELECT GROUP_CONCAT(reason) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0) AS why, "
+            "SELECT s.*, u.email AS email, u.name_hidden AS name_hidden, (SELECT GROUP_CONCAT(reason) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0) AS why, "
             "COALESCE((SELECT MIN(created) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0), s.created) AS since "
             "FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id WHERE s.status='pending' OR (s.status='live' AND s.id IN "
             "(SELECT share_id FROM share_reports WHERE resolved=0)) ORDER BY since, s.id LIMIT 200")
@@ -423,7 +435,7 @@ class Discover:
     async def admin_list(self) -> dict:
         reported, recent, bans, total, trash = await asyncio.gather(
             self.reported(),
-            self.q("SELECT s.*, u.email AS email, '' AS why, s.created AS since FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id "
+            self.q("SELECT s.*, u.email AS email, u.name_hidden AS name_hidden, '' AS why, s.created AS since FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id "
                    "WHERE s.status='live' ORDER BY s.created DESC LIMIT 24"),
             self.q("SELECT b.user_id AS id, b.created AS created, u.email AS email FROM share_bans b "
                    "LEFT JOIN users u ON u.id=b.user_id ORDER BY b.created DESC LIMIT 200"),

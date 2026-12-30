@@ -10,6 +10,8 @@ import { MoodSwatch } from '@/components/MoodSwatch';
 import { OutfitBoard } from '@/components/OutfitBoard';
 import { Button, Screen, Txt } from '@/components/ui';
 import { ApiError, trialStatus, tryOutfit } from '@/lib/api';
+import { needAi } from '@/lib/askAi';
+import { AI_VERSION } from '@/lib/consent';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { styleRequest } from '@/lib/prefs';
@@ -57,17 +59,18 @@ export default function Trial() {
 
   const submit = async () => {
     const clean = text.trim();
-    if (!clean || busy) return;
+    if (busy || !clean) return;
+    if (!(await needAi('outfit'))) return; // no permission, no outfit
     setBusy(true);
     setBlocked(null);
     try {
       const { profile, installId, addEntry } = useStore.getState();
       const weather = await outfitWeather();
-      // the age range stays on the phone until there is an account
       const { style, styles, style_weights, fit_pref, coverage } = styleRequest(profile);
       const rec = await tryOutfit(
         { text: clean, style, styles, style_weights, fit_pref, coverage, fit: profile.fit, locale, ...(weather ? { weather } : {}) },
         installId,
+        AI_VERSION,
       );
       addEntry({
         id: rec.id,

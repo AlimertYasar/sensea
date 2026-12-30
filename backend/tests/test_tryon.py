@@ -17,6 +17,7 @@ import app.images as images
 import app.llm as llm
 import app.main as m
 import app.tryon as tryon
+from tests.agreed import AGREED
 from app.catalog import GARMENTS
 from app.schemas import (NO_TUCK, SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, tryon_layer, tuck_default)
 from tests.test_cutout import _photo_b64
@@ -616,7 +617,7 @@ def _early(use, reports, second=SHOTS[1], ask=True, other=False):
         tryon._client = lambda: httpx.AsyncClient(transport=httpx.MockTransport(slow))
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
             async def signed():
-                r = await c.post("/v1/auth/register", json={"consent": True, "email": f"{uuid.uuid4().hex}@sensea.app", "password": "correct horse"})
+                r = await c.post("/v1/auth/register", json={**AGREED, "email": f"{uuid.uuid4().hex}@sensea.app", "password": "correct horse"})
                 return {"Authorization": f"Bearer {r.json()['token']}", "X-Dev-Tier": "plus"}
             me = await signed()
             asked = asyncio.create_task(c.post("/v1/wardrobe/tryon", headers=me, json={

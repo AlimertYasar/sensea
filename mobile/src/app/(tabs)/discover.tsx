@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { BrandBar } from '@/components/BrandBar';
+import { DiscoverClosed } from '@/components/DiscoverClosed';
 import { DiscoverCard } from '@/components/DiscoverCard';
 import { Button, Chip, IconButton, Screen, Sheet, Txt } from '@/components/ui';
 import { EMOTION_COLOR, EMOTIONS, FITS, OCCASIONS, STYLES } from '@/lib/catalog';
@@ -11,6 +12,7 @@ import { relaxed, startFilter, toggled, type FeedFilter, type Share } from '@/li
 import { like, loadFeed, save, useDiscover } from '@/lib/discoverStore';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
+import { useDiscoverOpen } from '@/lib/serviceWatch';
 import { useStore } from '@/lib/store';
 import { S, makeStyles, useColors } from '@/lib/theme';
 import type { Weather } from '@/lib/types';
@@ -21,6 +23,10 @@ type Pick = 'feeling' | 'style' | 'occasion' | 'fit';
 
 /** Keşfet: outfits other people shared, found by how they felt. */
 export default function Discover() {
+  return useDiscoverOpen() ? <Feed /> : <DiscoverClosed />;
+}
+
+function Feed() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();

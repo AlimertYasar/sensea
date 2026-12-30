@@ -28,7 +28,7 @@ async def stats(q) -> dict:
     now = int(time.time())
     line = admin_ops.days(30)
     start = int(datetime.fromisoformat(line[0]).replace(tzinfo=timezone.utc).timestamp())
-    users, new, seen, ref, top, events, plans = await asyncio.gather(
+    users, new, seen, ref, top, events, plans, people = await asyncio.gather(
         q("SELECT COUNT(*) AS n FROM users", ()),
         q("SELECT date(created, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created >= ? GROUP BY day", (start,)),
         q("SELECT SUM(seen_day >= ?) AS wau, SUM(seen_day >= ?) AS mau, SUM(seen_day >= ? AND seen_day > date(created, 'unixepoch')) AS back "
@@ -37,7 +37,7 @@ async def stats(q) -> dict:
         q("SELECT r.inviter AS id, u.email AS email, COUNT(*) AS n, SUM(r.qualified) AS qn FROM referrals r "
           "LEFT JOIN users u ON u.id = r.inviter GROUP BY r.inviter ORDER BY qn DESC, n DESC LIMIT 5", ()),
         q("SELECT day, name, SUM(n) AS n FROM events WHERE day >= ? GROUP BY day, name", (line[0],)),
-        admin_ops.plans(q))
+        admin_ops.plans(q), admin_ops.people(q))
     signups = {d: 0 for d in line} | {r["day"]: int(r["n"]) for r in new if r["day"] in line}
     outfits, week, prod = {d: 0 for d in line}, {}, {}
     for e in events:
@@ -63,6 +63,7 @@ async def stats(q) -> dict:
         "outfits_30d": sum(outfits.values()),
         "series": [{"day": d, "signups": signups[d], "active": active[d], "outfits": outfits[d]} for d in line],
         "plans": plans,
+        **people,
         **more,
         "costs": admin_ops.costs(events),
         "invites": {"total": int(ref[0]["n"] or 0), "qualified": int(ref[0]["qn"] or 0),

@@ -16,8 +16,10 @@ export interface Account {
   granted_tier?: 'premium' | 'plus' | null;
   /** pays on the website (Stripe) */
   web_billing?: boolean;
-  /** KVKK explicit consent given */
-  consent?: boolean;
+  /** AI allowed (true), refused or taken back (false), never answered (null) */
+  ai?: boolean | null;
+  /** when it was allowed, in seconds */
+  ai_at?: number | null;
 }
 
 interface SessionState {
@@ -88,6 +90,12 @@ export async function updateAccount(account: Account) {
   if (!token) return;
   useSession.setState({ account });
   await write(JSON.stringify({ token, account }));
+}
+
+/** The server says AI isn't allowed (any more). An answer that was never given stays open. */
+export function aiRefused() {
+  const { account } = useSession.getState();
+  if (account?.ai) void updateAccount({ ...account, ai: false, ai_at: null });
 }
 
 export async function clearSession() {

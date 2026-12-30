@@ -66,7 +66,7 @@ export default function WelcomeDay() {
 
   return (
     <WelcomeFrame
-      step={5}
+      step={4}
       switches
       onBack={() => goBack('/welcome/cut')}
       title={t.obTitle4}

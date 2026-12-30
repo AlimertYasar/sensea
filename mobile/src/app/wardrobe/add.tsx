@@ -12,6 +12,7 @@ import { PieceCut } from '@/components/PieceCut';
 import { TypeSheet } from '@/components/TypeSheet';
 import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
+import { aiNow, needAi, openPermission, useAi } from '@/lib/askAi';
 import { BATCH_MAX } from '@/lib/batch';
 import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
@@ -57,6 +58,8 @@ export default function AddPiece() {
   const [fetching, setFetching] = useState(false); // the gallery is open, or still handing over the chosen photos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ai = useAi();
+  const [read, setRead] = useState(false); // the new photo was read by AI; without permission type and colour are picked by hand
   const [unread, setUnread] = useState(false); // the photo couldn't be read (busy, offline): nothing is known about the piece yet
   const [review, setReview] = useState(false);
   const [type, setType] = useState(existing?.type ?? 'tshirt');
@@ -135,14 +138,18 @@ export default function AddPiece() {
     const res = await ImagePicker.launchImageLibraryAsync({
       // the files are copied as they are: re-encoding opens every photo at full size (see wardrobePhoto)
       quality: 1, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-      mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: BATCH_MAX, orderedSelection: true,
+      mediaTypes: ['images'], allowsMultipleSelection: ai !== 'off', selectionLimit: BATCH_MAX, orderedSelection: true,
     }).catch(() => null);
     setFetching(false);
     if (!res) return setError(t.photosNotFetched);
     if (res.canceled || !res.assets?.length) return;
-    if (res.assets.length > 1) setBatch(res.assets.map((a) => a.uri));
+    // several at once are read by AI one after another; without it they are added one by one
+    if (res.assets.length > 1 && (await allowed())) setBatch(res.assets.map((a) => a.uri));
     else await addOne(res.assets[0].uri);
   };
+
+  /** Asked once, with the first photo; a later no is explained on the form. */
+  const allowed = async () => aiNow() === 'on' || (aiNow() === 'ask' && (await needAi('piece')));
 
   const addOne = async (uri: string) => {
     job.current?.abort();
@@ -169,10 +176,13 @@ export default function AddPiece() {
     setBusy(true);
     setError(null);
     setUnread(false);
+    setRead(false);
     setPhoto(small);
+    if (!(await allowed())) return setBusy(false);
     try {
       // Tag first (the product shot prompt needs it); the product shot follows as its own, cancellable step.
       const tag = await tagGarment(small.base64, locale, installId, false, false);
+      setRead(true);
       setType(tag.type);
       setLead(tag.type);
       setShadesOf(null);
@@ -235,6 +245,7 @@ export default function AddPiece() {
   // Wardrobe photo -> product shot on white. A new photo falls back to background removal when it fails.
   const makeProduct = async (src?: { b64: string; type: string; hex: string; name: string; details: string | null }, again = false) => {
     if (!src && !photo && !existing) return;
+    if (!(await needAi('piece'))) return;
     job.current?.abort();
     const ctrl = new AbortController();
     job.current = ctrl;
@@ -419,9 +430,10 @@ export default function AddPiece() {
   const ready = !!shownPhoto && !busy;
   const badge = photo ? (cutKind === 'product' ? t.productBadge : cutKind === 'bg' ? t.cutoutReady : null) : null;
   // offer a product shot: an older piece, or a new photo that didn't end with one (cancelled, failed, original kept)
-  const offerProduct = ready && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && !unread && (!!photo || !!existing);
+  const byHand = !!photo && !busy && !read && !unread && ai !== 'on';
+  const offerProduct = ready && !byHand && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && !unread && (!!photo || !!existing);
   // product shots used up and the background still there: background removal stays available
-  const offerCut = ready && limitHit && !cutting && (photo ? !cutout && !kept && cutFailed : !!existing && !existing.cutoutUri && !existing.cleanUri);
+  const offerCut = ready && !byHand && limitHit && !cutting && (photo ? !cutout && !kept && cutFailed : !!existing && !existing.cutoutUri && !existing.cleanUri);
   const left =
     productsLeft !== null
       ? [t.productLeft.replace('{n}', String(productsLeft)), today !== null && today <= 10 ? fmt(t.productToday, { n: today }) : null, credits > 0 ? t.productCredits.replace('{n}', String(credits)) : null]
@@ -529,6 +541,15 @@ export default function AddPiece() {
         <Txt v="small" color={C.muted} style={{ marginTop: S.md }} accessibilityLiveRegion="polite" testID="product-note">
           {note}
         </Txt>
+      )}
+
+      {byHand && (
+        <Panel style={{ marginTop: S.md, gap: S.md }}>
+          <Txt v="small">{t.aiWhy.piece}</Txt>
+          <Button small kind="ghost" label={t.aiOpen} onPress={() => void openPermission().then((ok) => {
+            if (ok && photo) void identify(photo);
+          })} />
+        </Panel>
       )}
 
       {unread && ready && (

@@ -220,6 +220,11 @@ function RootLayout() {
             <Stack.Screen name="trial" />
             <Stack.Screen name="auth" />
           </Stack.Protected>
+          {/* asked before anything goes to AI, as a guest too */}
+          <Stack.Screen
+            name="permission"
+            options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}
+          />
 
         </Stack>
       </WebFrame>

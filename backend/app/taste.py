@@ -20,13 +20,6 @@ _CUTS = {
 }
 
 
-AGE_NOTE = {
-    "13-17": "A teenager: comfortable, age-appropriate pieces, nothing revealing or overly formal.",
-    "45+": "Well-cut, current pieces that sit well; never dated or old-fashioned.",
-    None: "Let the cuts and proportions feel natural and current for that age.",
-}
-
-
 # --------------------------------------------------------------------------- style mix
 def style_shares(req) -> list[tuple[str, int]]:
     """The styles to blend with their shares in percent (sum 100), biggest first; empty without weights."""
@@ -58,8 +51,6 @@ def prompt_lines(req) -> list[str]:
         lines.append(f"Fit preference (cut of the pieces you suggest): {', '.join(cuts)}. Say the cut in the name when it helps.")
     if lines:
         lines.append("Style and fit only decide garment types, cuts and fabrics: the colours come from the style colours and the feeling's palette.")
-    if age := getattr(req, "age_range", None):
-        lines.append(f"Age range: {age}. {AGE_NOTE.get(age, AGE_NOTE[None])} Style, feeling and occasion still lead. Never mention age in any text.")
     return lines
 
 
