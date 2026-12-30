@@ -23,12 +23,11 @@ from typing import NamedTuple
 
 import httpx
 
+from . import blocks, retention
 from .d1 import D1
 
 RC_SECRET = os.getenv("REVENUECAT_SECRET_KEY", "")
 DEV_TIERS = os.getenv("SENSEA_DEV_TIERS", "") == "1"  # lets the X-Dev-Tier header choose a tier (testing only!)
-
-ACTIVITY_DAYS = int(os.getenv("SENSEA_ACTIVITY_DAYS", "30"))
 
 LIMITS = {
     # free: a few outfits a day and a few realistic photos a week, so people see the real thing
@@ -214,14 +213,19 @@ class Usage:
         "CREATE TABLE IF NOT EXISTS usage (user TEXT, kind TEXT, period TEXT, n INTEGER, PRIMARY KEY (user, kind, period))",
         # Anonymous product analytics: daily counts per event name and tier. No user ids, no content.
         "CREATE TABLE IF NOT EXISTS events (day TEXT, name TEXT, tier TEXT, n INTEGER, PRIMARY KEY (day, name, tier))",
-        # security log: who did what when (30 days, IP only as a salted hash) - for spotting bots and abuse
-        "CREATE TABLE IF NOT EXISTS activity (ts INTEGER, user TEXT, kind TEXT, ip TEXT)",
+        # security log: who did what when (30 days, IP only as a salted hash) - for spotting bots and abuse.
+        # device: only at sign-up, sign-in and the guest trial, as a keyed hash (blocks.py)
+        "CREATE TABLE IF NOT EXISTS activity (ts INTEGER, user TEXT, kind TEXT, ip TEXT, device TEXT)",
         "CREATE INDEX IF NOT EXISTS activity_ts ON activity (ts)",
         "CREATE INDEX IF NOT EXISTS activity_user ON activity (user, ts)",
         # bought product shot credits (never expire) and the store transactions already credited (no double credit)
         "CREATE TABLE IF NOT EXISTS product_credits (user TEXT PRIMARY KEY, n INTEGER)",
         "CREATE TABLE IF NOT EXISTS credit_purchases (tx TEXT PRIMARY KEY, user TEXT, product TEXT, n INTEGER, ts INTEGER)",
     ]
+
+    # `device` came after launch
+    HAS_DEVICE = "SELECT COUNT(*) AS n FROM pragma_table_info('activity') WHERE name='device'"
+    ADD_DEVICE = "ALTER TABLE activity ADD COLUMN device TEXT"
 
     def __init__(self, path: str | None = None):
         self.d1 = None
@@ -237,6 +241,8 @@ class Usage:
             self._lock = threading.Lock()
             for stmt in self.SCHEMA:
                 self._db.execute(stmt)
+            if not self._db.execute(self.HAS_DEVICE).fetchone()[0]:
+                self._db.execute(self.ADD_DEVICE)
         self._ready = self.d1 is None
         self._setting_up = asyncio.Lock()
         self._takes = 0
@@ -279,6 +285,11 @@ class Usage:
             async with self._setting_up:  # many people can be waiting for the server to wake up: once is enough
                 if not self._ready:
                     await self.setup(self.SCHEMA)
+                    if not int((await self._q(self.HAS_DEVICE))[0]["n"]):
+                        try:
+                            await self._q(self.ADD_DEVICE)
+                        except Exception:  # "duplicate column": added a moment ago
+                            pass
                     self._ready = True
 
     @staticmethod
@@ -296,8 +307,8 @@ class Usage:
         return int(rows[0]["n"]) if rows else 0
 
     async def take(self, user: str, kind: str, limit: int) -> bool:
-        """Atomically consume one unit; False if the limit is reached."""
-        if limit <= 0:
+        """Atomically consume one unit; False if the limit is reached, or if the account was blocked while its request ran."""
+        if limit <= 0 or blocks.stopped(user):
             return False
         await self._ensure()
         rows = await self._q(
@@ -335,6 +346,8 @@ class Usage:
         return True
 
     async def spend_credit(self, user: str) -> bool:
+        if blocks.stopped(user):
+            return False
         await self._ensure()
         return bool(await self._q("UPDATE product_credits SET n = n - 1 WHERE user=? AND n > 0 RETURNING n", (user,)))
 
@@ -350,14 +363,19 @@ class Usage:
         await self._q("DELETE FROM usage WHERE period < ? AND period NOT LIKE '%-W%'", (prev,))
         old_week = (datetime.now(timezone.utc) - timedelta(weeks=9)).strftime("%G-W%V")
         await self._q("DELETE FROM usage WHERE period LIKE '%-W%' AND period < ?", (old_week,))
-        await self._q("DELETE FROM activity WHERE ts < ?", (int(time.time()) - ACTIVITY_DAYS * 86400,))
+        await self.expire()
 
-    async def log(self, user: str, kind: str, ip: str | None) -> None:
-        """One line in the security log (never blocks the request if it fails)."""
+    async def expire(self) -> None:
+        """The security log after its days (retention.py). Every hour, from the server's clock."""
+        await self._ensure()
+        await self._q("DELETE FROM activity WHERE ts < ?", (int(time.time()) - retention.SECURITY_LOG_DAYS * 86400,))
+
+    async def log(self, user: str, kind: str, ip: str | None, device: str | None = None) -> None:
+        """One line in the security log (never blocks the request if it fails). `device`: a hash (blocks.device_hash)."""
         try:
             await self._ensure()
-            await self._q("INSERT INTO activity (ts, user, kind, ip) VALUES (?, ?, ?, ?)",
-                          (int(time.time()), user[:80], kind[:24], (ip or "")[:32]))
+            await self._q("INSERT INTO activity (ts, user, kind, ip, device) VALUES (?, ?, ?, ?, ?)",
+                          (int(time.time()), user[:80], kind[:24], (ip or "")[:32], device))
         except Exception:
             pass
 

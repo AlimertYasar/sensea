@@ -5,6 +5,7 @@ import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { DeviceNote } from '@/components/DeviceNote';
 import { DyeLoader } from '@/components/DyeLoader';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { OutfitBoard } from '@/components/OutfitBoard';
@@ -40,9 +41,9 @@ export default function Trial() {
     track('trial_view');
     const { installId } = useStore.getState();
     trialStatus(installId)
-      .then((r) => !r.eligible && setBlocked(t.trialUsed))
+      .then((r) => !r.eligible && setBlocked(r.refused ? t.trialRefused : t.trialUsed))
       .catch(() => {}); // offline or asleep: the button will tell
-  }, [skipped, done, entry, t.trialUsed]);
+  }, [skipped, done, entry, t.trialUsed, t.trialRefused]);
 
   if (skipped || (done && !entry)) return <Redirect href="/auth" />;
 
@@ -87,7 +88,7 @@ export default function Trial() {
       track('trial_outfit');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
-      setBlocked(code === 'trial_used' ? t.trialUsed : code === 'paused' ? t.trialPaused : code === 'network' ? t.errNetwork : t.errGeneric);
+      setBlocked(code === 'TRIAL_REFUSED' ? t.trialRefused : code === 'trial_used' ? t.trialUsed : code === 'paused' ? t.trialPaused : code === 'network' ? t.errNetwork : t.errGeneric);
     } finally {
       setBusy(false);
     }
@@ -181,6 +182,7 @@ export default function Trial() {
           {t.trialLogin}
         </Txt>
       </Pressable>
+      <DeviceNote />
     </Screen>
   );
 }

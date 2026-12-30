@@ -207,7 +207,7 @@ def test_linking_keeps_the_password_once_the_address_is_proven(fake_google, monk
 
 
 def test_auth_config():
-    assert set(client.get("/v1/auth/config").json()) == {"google", "apple", "reset", "billing"}
+    assert set(client.get("/v1/auth/config").json()) == {"google", "apple", "reset", "billing", "device"}
 
 
 def test_account_deletion_page():

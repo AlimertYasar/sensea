@@ -13,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import admin_api, consent, discover, images, llm, main, names, storage
+from . import admin_api, blocks, consent, discover, images, llm, main, names, storage
 from .discover import CONTACT_RE, Discover, DiscoverError, FeedIn, ShareOutfitIn
 
 log = logging.getLogger("sensea")
@@ -42,6 +42,7 @@ async def _viewer(request: Request, key: str | None) -> dict:
     u = await main.accounts().session_user(main._bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    blocks.asks(request, u["id"])
     consent.allow(bool(consent.ai_state(u)))
     main._burst(f"d:{u['id']}", BURST)
     return u
@@ -102,7 +103,8 @@ async def media(path: str):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
     s = await store().share(path.split("/")[1])
     local = store().store.name == "folder"  # there the owner's and the admin's links come here as well
-    if not s or s["status"] not in (("live", "pending") if local else ("live",)) or path not in discover.keys_of(s["id"], s):
+    if not s or s["status"] not in (("live", "pending") if local else ("live",)) or path not in discover.keys_of(s["id"], s) \
+            or await store().owner_blocked(s):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
     data = await store().store.get(path)
     if data is None:

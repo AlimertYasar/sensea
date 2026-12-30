@@ -52,7 +52,7 @@ async def _account(accounts, usage, u: dict) -> dict:
     consents, counters, activity, credits, purchases, reports, shares, invites = await asyncio.gather(
         accounts.consents(uid),
         q("SELECT kind, period, n FROM usage WHERE user=? ORDER BY period, kind", (key,)),
-        q("SELECT ts, kind, ip FROM activity WHERE user=? ORDER BY ts", (key,)),
+        q("SELECT ts, kind, ip, device FROM activity WHERE user=? ORDER BY ts", (key,)),
         usage.credits(key),
         q("SELECT product, n, ts FROM credit_purchases WHERE user=? ORDER BY ts", (key,)),
         q("SELECT created, target, reason, note, summary FROM reports WHERE user_id=? ORDER BY created", (uid,)),
@@ -68,7 +68,7 @@ async def _account(accounts, usage, u: dict) -> dict:
                       "where": c["via"]} for c in consents],
         "older_consent_at": _when(u.get("consent_at")),
         "usage_counters": counters,
-        "security_log": [{"at": _when(a["ts"]), "what": a["kind"], "network_hash": a["ip"]} for a in activity],
+        "security_log": [{"at": _when(a["ts"]), "what": a["kind"], "network_hash": a["ip"], "device_hash": a["device"]} for a in activity],
         "product_photo_credits": credits,
         "product_photo_purchases": [{"product": p["product"], "photos": p["n"], "at": _when(p["ts"])} for p in purchases],
         "content_reports": [{**r, "created": _when(r["created"]), "summary": json.loads(r["summary"] or "{}")} for r in reports],

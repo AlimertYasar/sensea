@@ -1,6 +1,6 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
 import { createHash } from 'node:crypto';
-import { TEXTS, PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome, tickBoxes } from '../lib/fixtures.mjs';
+import { AI, PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome, tickBoxes } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
@@ -344,7 +344,7 @@ test('hesapsız deneme isteğe bağlı: "Şimdi değil" hesap açmaya geçer, so
 
 test('denemesi bitmiş misafir hesap açmaya yönlendirilir', async ({ page }) => {
   const { installId } = await seed(page, { profile: { trialDone: false } });
-  expect((await api('/v1/trial', { install: installId, headers: { 'X-Ai-Consent': TEXTS }, body: { text: 'Mutluyum', locale: 'tr' } })).status).toBe(200);
+  expect((await api('/v1/trial', { install: installId, headers: { 'X-Ai-Consent': AI }, body: { text: 'Mutluyum', locale: 'tr' } })).status).toBe(200);
   await open(page);
   await expect(text(page, /Bugünkü deneme hakkın kullanılmış/)).toBeVisible();
   await btn(page, /Hesap aç/).click();
@@ -439,7 +439,7 @@ test('engellenen hesap girişte bunu görür', async ({ page }) => {
   await page.getByLabel('E-posta', { exact: true }).fill(u.email);
   await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
   await btn(page, 'Giriş yap').click();
-  await expect(text(page, /Bu hesap kapatıldı/)).toBeVisible();
+  await expect(text(page, /^Hesabın kapatıldı\. İtiraz için destek@sensea\.style/)).toBeVisible();
 });
 
 test('oturum sunucuda kapanınca giriş ekranı gelir, yazılanlar kaybolmaz', async ({ page }) => {

@@ -24,6 +24,7 @@ import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } fr
 import { TYPES_VERSION } from './garmentTypes';
 import { keepAsking } from './keepAsking';
 import type { Agreed } from './consent';
+import { deviceId } from './deviceId';
 import { aiRefused, clearSession, getToken, type Account } from './session';
 
 // Set EXPO_PUBLIC_API_URL in .env (see .env.example). For the Android emulator with
@@ -43,7 +44,7 @@ export type ApiErrorCode =
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
-  | 'ACCOUNT_BLOCKED' | 'TEXTS_CHANGED' | 'NOT_YOUR_ACCOUNT'
+  | 'ACCOUNT_BLOCKED' | 'SIGNUP_REFUSED' | 'TRIAL_REFUSED' | 'TEXTS_CHANGED' | 'NOT_YOUR_ACCOUNT'
   | 'AI_CONSENT_REQUIRED'
   // sharing to Discover
   | 'DISCOVER_CLOSED' | 'NAME_NOT_ALLOWED' | 'NAME_HIDDEN' | 'SHARE_OWN_PHOTO' | 'NAME_MISSING' | 'SHARE_REJECTED_IMAGE' | 'SHARE_REJECTED_TEXT' | 'IMAGE_INVALID' | 'SHARE_BANNED'
@@ -51,7 +52,8 @@ export type ApiErrorCode =
   | 'gone'; // an expired "ask friends" page, a removed share
 
 export class ApiError extends Error {
-  constructor(public code: ApiErrorCode) {
+  /** `subscription`: a closed account whose store subscription still renews */
+  constructor(public code: ApiErrorCode, public subscription = false) {
     super(code);
   }
 }
@@ -59,7 +61,7 @@ export class ApiError extends Error {
 const AUTH_CODES = new Set([
   'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
-  'ACCOUNT_BLOCKED', 'CONSENT_REQUIRED', 'TEXTS_CHANGED', 'NOT_YOUR_ACCOUNT',
+  'ACCOUNT_BLOCKED', 'SIGNUP_REFUSED', 'TRIAL_REFUSED', 'CONSENT_REQUIRED', 'TEXTS_CHANGED', 'NOT_YOUR_ACCOUNT',
 ]);
 
 const SHARE_CODES = new Set([
@@ -128,7 +130,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
     throw new ApiError(detail);
   }
   if (detail === 'MAINTENANCE' || res.status === 502 || res.status === 504 || (res.status === 503 && !detail)) onTrouble();
-  if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode);
+  if (typeof detail === 'string' && AUTH_CODES.has(detail)) throw new ApiError(detail as ApiErrorCode, data?.subscription === true);
   if (res.status === 401 && detail === 'AUTH_REQUIRED') {
     // (an answer to an earlier session must not end the one signed in since)
     if (token && getToken() === token) await clearSession(); // the session ended (signed out elsewhere, password reset, account deleted)
@@ -216,10 +218,15 @@ export interface TrialInput {
   locale: Locale;
   weather?: Weather;
 }
-export const trialStatus = (installId: string) => call<{ eligible: boolean }>('/v1/trial', installId, undefined, 60000);
+/** `refused`: this phone belongs to a closed account */
+export const trialStatus = async (installId: string) =>
+  call<{ eligible: boolean; refused?: boolean }>('/v1/trial', installId, undefined, 60000, undefined, undefined, await fromDevice());
 /** `aiVersion`: the consent text this guest allowed; without it the server doesn't use AI. */
-export const tryOutfit = (input: TrialInput, installId: string, aiVersion?: string) =>
-  call<Recommendation>('/v1/trial', installId, input, 90000, undefined, undefined, aiVersion ? { 'X-Ai-Consent': aiVersion } : undefined);
+export const tryOutfit = async (input: TrialInput, installId: string, aiVersion?: string) =>
+  call<Recommendation>('/v1/trial', installId, input, 90000, undefined, undefined, {
+    ...(aiVersion ? { 'X-Ai-Consent': aiVersion } : {}),
+    ...(await fromDevice()),
+  });
 
 export const recommend = (input: RecommendInput, installId: string) =>
   callKept<Recommendation>('/v1/recommend', installId, input, 90000); // room for a sleeping server to wake up
@@ -376,19 +383,40 @@ export interface AuthReply {
   password_removed?: boolean;
 }
 
-export const authConfig = () =>
-  call<{ google: boolean; apple: boolean; reset: boolean; billing: boolean }>('/v1/auth/config', '');
+type AuthConfig = { google: boolean; apple: boolean; reset: boolean; billing: boolean; device?: boolean };
+let config: Promise<AuthConfig> | null = null; // the last answer, for `deviceWanted`
+export const authConfig = () => {
+  const asked = call<AuthConfig>('/v1/auth/config', '');
+  config = asked;
+  asked.catch(() => config === asked && (config = null));
+  return asked;
+};
+/** Whether the server takes the phone's code at all (one switch there turns it off everywhere). */
+export const deviceWanted = async () => {
+  try {
+    return (await (config ?? authConfig())).device === true;
+  } catch {
+    return false;
+  }
+};
+const wantedDevice = async () => ((await deviceWanted()) ? await deviceId() : null);
+export const sendsDevice = async () => !!(await wantedDevice());
+const fromDevice = async (): Promise<Record<string, string>> => {
+  const id = await wantedDevice();
+  return id ? { 'X-Device-Id': id } : {};
+};
+const signIn = async (path: string, body: unknown) => call<AuthReply>(path, '', body, undefined, undefined, undefined, await fromDevice());
 export const register = (email: string, password: string, name: string, invite: string | null, agreed: Agreed) =>
-  call<AuthReply>('/v1/auth/register', '', { email, password, name, invite: invite || undefined, ...agreed });
-export const login = (email: string, password: string) => call<AuthReply>('/v1/auth/login', '', { email, password });
+  signIn('/v1/auth/register', { email, password, name, invite: invite || undefined, ...agreed });
+export const login = (email: string, password: string) => signIn('/v1/auth/login', { email, password });
 /** `agreed` only from the sign-up form; signing in to an account that doesn't exist yet then says CONSENT_REQUIRED. */
 export const loginGoogle = (id_token: string, name?: string, invite?: string | null, agreed?: Agreed) =>
-  call<AuthReply>('/v1/auth/google', '', { id_token, name, invite: invite || undefined, ...agreed });
+  signIn('/v1/auth/google', { id_token, name, invite: invite || undefined, ...agreed });
 export const loginApple = (id_token: string, nonce?: string, name?: string, invite?: string | null, agreed?: Agreed) =>
-  call<AuthReply>('/v1/auth/apple', '', { id_token, nonce, name, invite: invite || undefined, ...agreed });
+  signIn('/v1/auth/apple', { id_token, nonce, name, invite: invite || undefined, ...agreed });
 export const forgotPassword = (email: string, locale: Locale) => call<void>('/v1/auth/forgot', '', { email, locale });
 export const resetPassword = (email: string, code: string, password: string) =>
-  call<AuthReply>('/v1/auth/reset', '', { email, code, password });
+  signIn('/v1/auth/reset', { email, code, password });
 export const logoutRemote = () => call<void>('/v1/auth/logout', '', {});
 export const getAccount = () => call<Account>('/v1/account', '');
 export const renameAccount = (name: string) => call<Account>('/v1/account', '', { name });

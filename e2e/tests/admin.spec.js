@@ -81,6 +81,7 @@ test('kullanıcı bulunur, plan verilip geri alınır, engellenip açılır', as
   await expect(card.locator('#plan')).toContainText('Ücretsiz');
   expect(await tier()).toBe('free');
   await card.getByRole('button', { name: 'Hesabı engelle' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Engelle' }).click();
   await expect(card.getByText('engelli', { exact: true })).toBeVisible();
   expect((await api('/v1/account', { token: u.token })).status).toBe(401);
   await card.getByRole('button', { name: 'Engeli kaldır' }).click();
@@ -98,7 +99,7 @@ test('işlemi olmayan engelli hesap da listede kalır, engeli kaldırılabilir',
   yes(page);
   await go(page, 'Güvenlik');
   await page.locator(`#act [data-user="${u.id}"]`).getByRole('button', { name: 'Engeli kaldır' }).click();
-  await expect.poll(async () => (await api('/v1/account', { token: u.token })).status).toBe(200);
+  await expect.poll(async () => (await api('/v1/auth/login', { body: { email: u.email, password: u.password } })).status).toBe(200);
 });
 
 test('mağaza inceleme hesabı kurulur ve girilebilir', async ({ page }) => {

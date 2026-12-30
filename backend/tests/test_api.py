@@ -975,7 +975,8 @@ def test_data_requests_and_support_have_their_own_addresses(monkeypatch):
     pages = {p: client.get(p).text for p in ("/kvkk", "/privacy", "/terms", "/account-deletion")}
     for path, html in pages.items():
         assert "DATA_EMAIL" not in html and "CONTACT_EMAIL" not in html, path
-        assert "help@example.com" in html, path
+        assert ("help@example.com" in html) == (path != "/account-deletion"), path  # deleting data is asked for at the other address
+    assert "kvkk@sensea.style" in pages["/account-deletion"]
     assert "adresinden kvkk@sensea.style adresine gönderebilirsin" in pages["/kvkk"]
     assert "Kişisel veri başvuruları: kvkk@sensea.style" in pages["/privacy"]
     assert "Personal data requests: kvkk@sensea.style" in pages["/privacy"]

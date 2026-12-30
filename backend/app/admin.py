@@ -239,7 +239,7 @@ try{if(localStorage.getItem(KEY))fetch("/v1/share/"+SID).then(r=>r.json()).then(
 """
 
 
-def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
+def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool = True) -> str:
     import json
     from html import escape as e
     loc = (sh or {}).get("locale", "tr") if (sh or {}).get("locale") in SHARE_TEXT else "tr"
@@ -261,8 +261,8 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '') -> str:
                    '<meta name="twitter:card" content="summary_large_image">')
     head = head.replace("OGTAGS", og)
     if not sh:
-        return head + (f'<div class="cta" style="text-align:left"><b>{e(t["gone"])}</b><p style="margin:6px 0 0">'
-                       f'{e(t["gone_hint"])}</p></div><div class="cta"><a class="btn" href="{e(web_url)}">'
+        hint = f'<p style="margin:6px 0 0">{e(t["gone_hint"])}</p>' if expired else ""  # its days aren't over: say nothing untrue
+        return head + (f'<div class="cta" style="text-align:left"><b>{e(t["gone"])}</b>{hint}</div><div class="cta"><a class="btn" href="{e(web_url)}">'
                        f'{e(t["cta_btn"])}</a></div></main></body></html>')
     color = sh.get("color") or "#999999"
     items = sh.get("items", [])

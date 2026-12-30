@@ -57,6 +57,9 @@ SCHEMA = [
 MARKS = {"like": ("share_likes", "likes"), "save": ("share_saves", "saves"), "wear": ("share_wears", "wears"),
          "hide": ("share_hidden", None)}
 
+# what blocked accounts did stays in the tables but counts for nothing, so it is back when the block is taken back
+COUNTS = "user_id NOT IN (SELECT id FROM users WHERE blocked=1)"
+
 # a name or title is no place for an address, a handle or a phone number
 CONTACT_RE = re.compile(r"https?:|www\.|@|\b\w+\.(com|net|org|io|co|me|tr|app)\b|(?:\d[\s().-]?){7,}", re.IGNORECASE)
 
@@ -269,6 +272,9 @@ class Discover:
         page = ranked[body.offset:body.offset + limit]
         return page, len(ranked) > body.offset + limit, [] if ranked else discover_feed.relax(seen, f), v
 
+    async def owner_blocked(self, s: dict) -> bool:
+        return bool(await self.q("SELECT 1 AS n FROM users WHERE id=? AND blocked=1", (s["user_id"],)))
+
     async def share(self, sid: str) -> dict | None:
         rows = await self.q("SELECT * FROM discover_shares WHERE id=?", (sid,))
         return _row(rows[0]) if rows else None
@@ -362,15 +368,31 @@ class Discover:
         """The account is being deleted: its shares, their pictures, and every trace of it on other people's shares."""
         for r in await self.q("SELECT * FROM discover_shares WHERE user_id=?", (user_id,)):  # all of them: `mine` stops at 300
             await self.remove(_row(r))
-        for table, col in MARKS.values():
-            if col:
-                await self.q(f"UPDATE discover_shares SET {col}=MAX(0, {col}-1) WHERE id IN "
-                             f"(SELECT share_id FROM {table} WHERE user_id=?)", (user_id,))
+        await self._recount(user_id, without=user_id)
+        for table, _ in MARKS.values():
             await self.q(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
         await self.q("DELETE FROM share_reports WHERE user_id=?", (user_id,))
         await self.q("DELETE FROM share_blocks WHERE user_id=? OR author_id=?", (user_id, user_id))
         await self.q("DELETE FROM share_bans WHERE user_id=?", (user_id,))
         self._pool = None
+
+    async def _recount(self, user_id: str, without: str = "") -> None:
+        """The numbers on everything this account liked, saved or marked, counted anew. `without`: leaves that account out."""
+        await asyncio.gather(*(self.q(
+            f"UPDATE discover_shares SET {col}=(SELECT COUNT(*) FROM {t} m WHERE m.share_id=discover_shares.id AND m.user_id<>? AND m.{COUNTS}) "
+            f"WHERE id IN (SELECT share_id FROM {t} WHERE user_id=?)", (without, user_id)) for t, col in MARKS.values() if col))
+        self._pool = None
+
+    async def blocked_changed(self, user_id: str) -> list[str]:
+        """An account was blocked or let back in: its shares leave or return, the numbers follow. Returns the shares that its
+        reports, counting again, hide."""
+        await self._recount(user_id)
+        hidden = await self.q(
+            f"UPDATE discover_shares SET status='pending' WHERE status='live' AND id IN (SELECT share_id FROM share_reports WHERE user_id=? AND resolved=0) "
+            f"AND (SELECT COUNT(*) FROM share_reports r WHERE r.share_id=discover_shares.id AND r.resolved=0 AND r.{COUNTS}) >= CAST(? AS INTEGER) "
+            "RETURNING id", (user_id, HIDE_AT))
+        self._pool = None
+        return [r["id"] for r in hidden]
 
     # -- what viewers do
     async def mark(self, kind: str, s: dict, user_id: str, on: bool) -> tuple[bool, dict]:
@@ -382,7 +404,7 @@ class Discover:
         else:
             changed = await self.q(f"DELETE FROM {table} WHERE share_id=? AND user_id=? RETURNING share_id", (s["id"], user_id))
         if col and changed:
-            await self.q(f"UPDATE discover_shares SET {col}=(SELECT COUNT(*) FROM {table} WHERE share_id=?) WHERE id=?", (s["id"], s["id"]))
+            await self.q(f"UPDATE discover_shares SET {col}=(SELECT COUNT(*) FROM {table} WHERE share_id=? AND {COUNTS}) WHERE id=?", (s["id"], s["id"]))
             self._pool = None
             s = await self.share(s["id"]) or s
         return bool(changed), s
@@ -393,7 +415,7 @@ class Discover:
         new = await self.q("INSERT INTO share_reports (share_id, user_id, reason, created, resolved) VALUES (?, ?, ?, ?, 0) "
                            "ON CONFLICT(share_id, user_id) DO NOTHING RETURNING share_id", (s["id"], user_id, reason, int(time.time())))
         hidden = await self.q("UPDATE discover_shares SET status='pending' WHERE id=? AND status='live' AND "
-                              "(SELECT COUNT(*) FROM share_reports WHERE share_id=? AND resolved=0) >= CAST(? AS INTEGER) RETURNING id",
+                              f"(SELECT COUNT(*) FROM share_reports WHERE share_id=? AND resolved=0 AND {COUNTS}) >= CAST(? AS INTEGER) RETURNING id",
                               (s["id"], s["id"], HIDE_AT))
         self._pool = None
         return bool(new), bool(hidden)
@@ -424,13 +446,21 @@ class Discover:
                 "image": self.store.url(pic[1 if s["model"] else 0]) if pic and self.store else None}
 
     async def reported(self) -> list[dict]:
-        """Shares waiting for the admin, the longest waiting first. `since` = the oldest report that is still open."""
+        """Shares waiting for the admin, the longest waiting first. `since` = the oldest report that is still open.
+
+        Reports of blocked accounts don't count. A share that was hidden with their help stays hidden and is looked at again
+        (`short`): its 24 hours start anew with the block."""
         rows = await self.q(
-            "SELECT s.*, u.email AS email, u.name_hidden AS name_hidden, (SELECT GROUP_CONCAT(reason) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0) AS why, "
-            "COALESCE((SELECT MIN(created) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0), s.created) AS since "
+            f"SELECT s.*, u.email AS email, u.name_hidden AS name_hidden, (SELECT GROUP_CONCAT(reason) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0 AND r.{COUNTS}) AS why, "
+            f"COALESCE((SELECT MIN(created) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0 AND r.{COUNTS}), s.created) AS since, "
+            "(SELECT MAX(COALESCE(b.blocked_at, r.created)) FROM share_reports r JOIN users b ON b.id=r.user_id WHERE r.share_id=s.id AND r.resolved=0 AND b.blocked=1) AS lost "
             "FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id WHERE s.status='pending' OR (s.status='live' AND s.id IN "
-            "(SELECT share_id FROM share_reports WHERE resolved=0)) ORDER BY since, s.id LIMIT 200")
-        return [self._seen_by_admin(r) for r in rows]
+            f"(SELECT share_id FROM share_reports WHERE resolved=0 AND {COUNTS})) ORDER BY since, s.id LIMIT 200")
+        out = []
+        for r in rows:
+            short = r["status"] == "pending" and r["lost"] is not None and sum(bool(w) for w in (r["why"] or "").split(",")) < HIDE_AT
+            out.append({**self._seen_by_admin({**r, "since": r["lost"] if short else r["since"]}), "short": short})
+        return sorted(out, key=lambda s: (s["since"], s["id"]))
 
     async def admin_list(self) -> dict:
         reported, recent, bans, total, trash = await asyncio.gather(

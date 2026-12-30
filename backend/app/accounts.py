@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 import jwt
 
-from . import consent, names
+from . import blocks, consent, names
 from .entitlements import StorePlan, Usage
 
 SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
@@ -69,6 +69,8 @@ ADDED_COLUMNS = [
     "stripe_until INTEGER",
     "consent_at INTEGER",  # when the KVKK explicit consent was given (NULL = not yet)
     "blocked INTEGER",  # 1 = blocked by the admin (abuse / bots)
+    "blocked_at INTEGER",  # when, and the reason if one was written; both go when the block is taken back
+    "block_reason TEXT",
     # What the store said last, for the admin's statistics only (never for what an account may do: that is best_tier).
     # NULL = no paid plan; test purchases are not written.
     "store_tier TEXT",
@@ -84,6 +86,8 @@ ADDED_COLUMNS = [
     "email_verified INTEGER",  # 1 = the owner of the address proved it (Google/Apple, or a reset code sent to it)
 ]
 LATER_SCHEMA = [
+    # "is it blocked?" is asked with every like and every page of Discover: this keeps it from reading all accounts
+    "CREATE INDEX IF NOT EXISTS users_blocked ON users (id) WHERE blocked=1",
     "CREATE UNIQUE INDEX IF NOT EXISTS users_ref ON users (ref_code)",
     # invitee is unique: an account can be invited once. qualified = made their first outfit.
     "CREATE TABLE IF NOT EXISTS referrals (invitee TEXT PRIMARY KEY, inviter TEXT, created INTEGER, qualified INTEGER)",
@@ -104,6 +108,7 @@ LATER_SCHEMA = [
     # what the admin did, to which account / share / report (kept a year; see admin_ops.audit)
     "CREATE TABLE IF NOT EXISTS admin_audit (ts INTEGER, action TEXT, kind TEXT, target TEXT, detail TEXT)",
     "CREATE INDEX IF NOT EXISTS admin_audit_ts ON admin_audit (ts)",
+    *blocks.SCHEMA,
 ]
 SHARE_DAYS = 30
 REVIEW_KEY = "review:"  # settings key + account id: made for store reviewers, left out of the statistics
@@ -133,9 +138,17 @@ PAGE_CHARS = 3_000_000  # a page of changes must reach a phone on a slow connect
 
 
 class AuthError(Exception):
-    def __init__(self, code: str, status: int = 400):
+    def __init__(self, code: str, status: int = 400, **more):
         super().__init__(code)
-        self.code, self.status = code, status
+        self.code, self.status, self.more = code, status, more
+
+
+class Blocked(AuthError):
+    """The person proved who they are, but the account is blocked."""
+
+    def __init__(self, user: dict, identity: tuple[str, str] | None = None):
+        super().__init__("ACCOUNT_BLOCKED", 403)
+        self.user, self.identity = user, identity
 
 
 def _now() -> int:
@@ -329,12 +342,19 @@ class Accounts:
         await self.end_all_sessions(u["id"])
         return {**u, "pw": "", "providers": have, "email_verified": 1, "password_removed": had_pw}
 
-    async def register(self, email: str, pw: str, name: str, agreed: bool = False) -> dict:
+    async def _welcome(self, **known) -> None:
+        """A new account is refused when the address, the Google/Apple ID or the device belongs to a blocked one."""
+        if await blocks.match(self.q, blocks.marks(**known)):
+            raise AuthError("SIGNUP_REFUSED", 403)
+
+    async def register(self, email: str, pw: str, name: str, agreed: bool = False, device: str | None = None) -> dict:
         if not agreed:
             raise AuthError("CONSENT_REQUIRED", 400)
         email, pw = valid_email(email), valid_password(pw)
         if email.rsplit("@", 1)[-1] in DISPOSABLE:  # throwaway inboxes are how bots farm free quotas
             raise AuthError("EMAIL_INVALID", 400)
+        if not await self.user_by_email(email):  # an address that has an account is told so, blocked or not
+            await self._welcome(email=email, device=device)
         return await self._create(email, await in_hashing(hash_password, pw), (name or "").strip(), "password")
 
     async def login(self, email: str, pw: str) -> dict:
@@ -343,15 +363,17 @@ class Accounts:
         if not await in_hashing(check_password, pw or "", (u or {}).get("pw")):
             raise AuthError("LOGIN_FAILED", 401)
         if (u or {}).get("blocked"):
-            raise AuthError("ACCOUNT_BLOCKED", 403)
+            raise Blocked(u)
         return u  # type: ignore[return-value]
 
     async def social(self, provider: str, info: dict, name: str | None = None,
-                     agreed: bool = False) -> tuple[dict, bool]:
+                     agreed: bool = False, device: str | None = None) -> tuple[dict, bool]:
         """Sign in with a verified provider identity; links to an existing account with the same verified email."""
         rows = await self.q("SELECT user_id FROM identities WHERE provider=? AND subject=?", (provider, info["sub"]))
         if rows:
             u = await self.user(rows[0]["user_id"])
+            if u and u.get("blocked"):
+                raise Blocked(u, (provider, info["sub"]))
             if u:
                 return u, False
         u = await self.user_by_email(info["email"]) if info.get("email") else None
@@ -361,6 +383,7 @@ class Accounts:
                 u = await self._claim_email(u)
             u = await self._add_provider(u, provider)
         else:
+            await self._welcome(email=info.get("email"), identity=(provider, info["sub"]), device=device)
             if not agreed:  # a new account needs the terms and the notice first
                 raise AuthError("CONSENT_REQUIRED", 400)
             u = await self._create(info.get("email"), None, (name or info.get("name") or "").strip(), provider)
@@ -368,7 +391,7 @@ class Accounts:
         await self.q("INSERT OR REPLACE INTO identities (provider, subject, user_id) VALUES (?, ?, ?)",
                      (provider, info["sub"], u["id"]))
         if u.get("blocked"):
-            raise AuthError("ACCOUNT_BLOCKED", 403)
+            raise Blocked(u, (provider, info["sub"]))
         return u, created
 
     async def update_name(self, user_id: str, name: str) -> None:
@@ -397,10 +420,24 @@ class Accounts:
     async def has_identity(self, provider: str, subject: str) -> bool:
         return bool(await self.q("SELECT 1 FROM identities WHERE provider=? AND subject=?", (provider, subject)))
 
-    async def set_blocked(self, user_id: str, blocked: bool) -> bool:
-        rows = await self.q("UPDATE users SET blocked=? WHERE id=? RETURNING id", (1 if blocked else 0, user_id))
+    async def set_blocked(self, user_id: str, blocked: bool, reason: str = "") -> bool:
+        """Nothing of the account is deleted but its sessions: whoever reads looks at `blocked`, so taking the block back
+        brings everything back. The rewards friends earned for them meanwhile are given then."""
         if blocked:
-            await self.q("DELETE FROM sessions WHERE user_id=?", (user_id,))  # signs them out everywhere
+            now = _now()
+            rows = await self.q("UPDATE users SET blocked=1, blocked_at=CASE WHEN blocked=1 AND blocked_at IS NOT NULL THEN blocked_at ELSE ? END, "
+                                "block_reason=? WHERE id=? RETURNING *", (now, reason.strip()[:200] or None, user_id))
+            if rows:
+                blocks.stop(user_id)  # what is running for them right now gives and takes nothing any more
+                await asyncio.gather(self.q("DELETE FROM sessions WHERE user_id=?", (user_id,)),  # signs them out everywhere
+                                     blocks.keep(self.q, rows[0], int(rows[0]["blocked_at"])))
+            return bool(rows)
+        # a sign-in that crossed with the block may have left a session: it doesn't come back to life
+        await self.q("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        rows = await self.q("UPDATE users SET blocked=0, blocked_at=NULL, block_reason=NULL WHERE id=? RETURNING id", (user_id,))
+        if rows:
+            blocks.resume(user_id)
+            await asyncio.gather(blocks.forget(self.q, user_id), self.reward(user_id))
         return bool(rows)
 
     async def note_store_plan(self, u: dict, plan: StorePlan) -> None:
@@ -456,7 +493,7 @@ class Accounts:
 
     async def share(self, sid: str) -> dict | None:
         rows = await self.q("SELECT s.*, u.name AS who, u.name_hidden AS name_hidden FROM shares s LEFT JOIN users u ON u.id=s.user_id "
-                            "WHERE s.id=? AND s.created>=?", (sid, _now() - SHARE_DAYS * 86400))
+                            "WHERE s.id=? AND s.created>=? AND COALESCE(u.blocked, 0)=0", (sid, _now() - SHARE_DAYS * 86400))
         if not rows:
             return None
         r, p = rows[0], json.loads(rows[0]["payload"] or "{}")
@@ -464,6 +501,11 @@ class Accounts:
         name = names.shown({"name": r["who"], "name_hidden": r["name_hidden"]}) if p.get("named", bool(p.get("name"))) else ""
         return {"id": r["id"], "user_id": r["user_id"], "created": r["created"], "up": r["up"] or 0,
                 "down": r["down"] or 0, **p, "name": name.split(" ")[0]}
+
+    async def share_paused(self, sid: str) -> bool:
+        """Closed because its owner is blocked, not because its days are over."""
+        return bool(await self.q("SELECT 1 AS n FROM shares s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.created>=? AND u.blocked=1",
+                                 (sid, _now() - SHARE_DAYS * 86400)))
 
     async def vote(self, sid: str, up: bool) -> None:
         col = "up" if up else "down"
@@ -481,8 +523,8 @@ class Accounts:
             await self.set_password(u["id"], pw)
             await self.end_all_sessions(u["id"])
         await self.q("INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING", (REVIEW_KEY + u["id"],))
-        await self.q("UPDATE users SET granted_tier='plus', granted_until=NULL, blocked=0, "
-                     "consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), u["id"]))
+        await self.q("UPDATE users SET granted_tier='plus', granted_until=NULL, consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), u["id"]))
+        await self.set_blocked(u["id"], False)  # its trace goes too: reviewers must get in
         now_ms = _now() * 1000
         await self.push(u["id"], [{"k": f"e:{e['id']}", "v": e, "mtime": now_ms} for e in entries])
         return (await self.user(u["id"]))  # type: ignore[return-value]
@@ -508,8 +550,8 @@ class Accounts:
         return await self._reports("1=1", "r.resolved ASC, r.created DESC", limit)
 
     async def open_reports(self, limit: int = 200) -> list[dict]:
-        """What still waits for the admin, the oldest first."""
-        return await self._reports("r.resolved=0", "r.created ASC", limit)
+        """What still waits for the admin, the oldest first. Those of a blocked account wait until it is let back in."""
+        return await self._reports("r.resolved=0 AND COALESCE(u.blocked, 0)=0", "r.created ASC", limit)
 
     async def resolve_report(self, rid: str, resolved: bool) -> bool:
         if not await self.q("SELECT id FROM reports WHERE id=?", (rid,)):
@@ -520,6 +562,9 @@ class Accounts:
     async def delete_user(self, user_id: str) -> None:
         u = await self.user(user_id)
         email = (u or {}).get("email") or ""
+        if u and u.get("blocked"):  # deleting must not be a way around the block
+            await blocks.keep(self.q, u, int(u.get("blocked_at") or _now()))
+            await blocks.let_go(self.q, user_id)
         # An invite this person already earned for a friend stays counted there, with nothing left that points to them.
         await self.q("UPDATE referrals SET invitee=?, created=NULL WHERE invitee=? AND qualified=1",
                      ("gone:" + secrets.token_urlsafe(9), user_id))
@@ -559,11 +604,11 @@ class Accounts:
         raise AuthError("SERVER", 500)
 
     async def attach_invite(self, invitee_id: str, code: str | None) -> None:
-        """Remember who invited a new account (ignored if the code is unknown or their own)."""
+        """Remember who invited a new account (ignored if the code is unknown, their own, or of a blocked account)."""
         code = (code or "").strip().upper()[:12]
         if not code:
             return
-        rows = await self.q("SELECT id FROM users WHERE ref_code=?", (code,))
+        rows = await self.q("SELECT id FROM users WHERE ref_code=? AND COALESCE(blocked, 0)=0", (code,))
         if not rows or rows[0]["id"] == invitee_id:
             return
         await self.q("INSERT OR IGNORE INTO referrals (invitee, inviter, created, qualified) VALUES (?, ?, ?, 0)",
@@ -575,35 +620,34 @@ class Accounts:
         return {"invited": int(rows[0]["n"] or 0), "qualified": int(rows[0]["q"] or 0)}
 
     async def qualify(self, invitee_id: str) -> None:
-        """The invited account made its first outfit: count it for the inviter and hand out rewards."""
+        """The invited account made its first outfit: count it for the inviter and hand out rewards. It counts for a blocked
+        inviter too, whose reward waits until the block is taken back."""
         rows = await self.q("UPDATE referrals SET qualified=1 WHERE invitee=? AND qualified=0 RETURNING inviter",
                             (invitee_id,))
         if not rows:
             return
-        inviter = rows[0]["inviter"]
-        q = (await self.invite_stats(inviter))["qualified"]
-        u = await self.user(inviter)
-        if not u:
-            return
-        done = set((u.get("ref_rewards") or "").split(",")) - {""}
-        for need, tier, days in INVITE_REWARDS:
-            if q < need or str(need) in done:
-                continue
-            done.add(str(need))
+        await self.reward(rows[0]["inviter"])
+
+    async def reward(self, inviter: str) -> None:
+        """Gives what the inviter earned and hasn't got yet. Each milestone is taken in the statement that gives its plan,
+        and only while the account isn't blocked: friends qualifying at the same moment, or a block in between, can neither
+        double a reward nor slip one through."""
+        for _ in range(8):
+            u, stats = await asyncio.gather(self.user(inviter), self.invite_stats(inviter))
+            if not u or u.get("blocked"):
+                return
+            had = u.get("ref_rewards") or ""
+            done = set(had.split(",")) - {""}
+            need, tier, days = next((r for r in INVITE_REWARDS if stats["qualified"] >= r[0] and str(r[0]) not in done), (0, "", None))
+            if not need:
+                return
             cur, until = u.get("granted_tier"), u.get("granted_until")
-            cur_valid = cur in TIER_RANK and (until is None or int(until) > _now())
-            if cur_valid and TIER_RANK[cur] > TIER_RANK[tier]:
-                continue  # already has something better
-            if days is None:
-                new_until = None
-            else:
-                start = int(until) if cur_valid and cur == tier and until is not None else _now()
-                new_until = start + days * 86400
-            if cur_valid and cur == tier and until is None:
-                continue  # already has it for good
-            await self.q("UPDATE users SET granted_tier=?, granted_until=? WHERE id=?", (tier, new_until, inviter))
-            u = {**u, "granted_tier": tier, "granted_until": new_until}
-        await self.q("UPDATE users SET ref_rewards=? WHERE id=?", (",".join(sorted(done, key=int)), inviter))
+            valid = cur in TIER_RANK and (until is None or int(until) > _now())
+            better = valid and (TIER_RANK[cur] > TIER_RANK[tier] or (cur == tier and until is None))  # they keep what they have
+            start = int(until) if valid and cur == tier and until is not None else _now()
+            new = (cur, until) if better else (tier, None if days is None else start + days * 86400)
+            await self.q("UPDATE users SET ref_rewards=?, granted_tier=?, granted_until=? WHERE id=? AND COALESCE(ref_rewards, '')=? "
+                         "AND COALESCE(blocked, 0)=0", (",".join(sorted(done | {str(need)}, key=int)), *new, inviter, had))
 
     # -- web subscriptions (Stripe)
     async def set_stripe(self, user_id: str, customer: str | None = None, tier: str | None = None,
@@ -766,4 +810,5 @@ async def send_reset_mail(email: str, code: str, locale: str) -> None:
 def public_config() -> dict[str, Any]:
     from . import billing
     return {"google": bool(GOOGLE_CLIENT_IDS), "apple": bool(APPLE_CLIENT_IDS), "reset": bool(RESEND_KEY),
-            "billing": billing.enabled()}
+            "billing": billing.enabled(),
+            "device": blocks.device_on()}  # may the app send its device ID?

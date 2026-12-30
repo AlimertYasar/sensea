@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app import accounts, consent, entitlements, images, legal, look_photos
+from app import accounts, blocks, consent, images, legal, look_photos, retention
 
 ROOT = Path(__file__).resolve().parents[2]
 MOBILE = ROOT / "mobile"
@@ -15,12 +15,13 @@ PATHS = ("/kvkk", "/privacy", "/terms", "/consent", "/account-deletion")
 
 # Which sentence must stand in which text. Terms and the deletion page only repeat what belongs to them.
 EVERYTHING = set(legal.SAID["tr"])
+DEVICE = {"DEVICE", "TRACE"}  # on the pages only while the server takes device IDs, then instead of TRACE_PLAIN
 CARRIES = {
-    "/kvkk": EVERYTHING - {"CHANGE"},
-    "/privacy": EVERYTHING,
+    "/kvkk": EVERYTHING - {"CHANGE"} - DEVICE,
+    "/privacy": EVERYTHING - DEVICE,
     "/terms": {"CONSENT", "AGE", "CHANGE"},
     "/consent": {"ANTHROPIC", "FAL"},
-    "/account-deletion": {"DELETE", "LEFT", "IP"},
+    "/account-deletion": {"DELETE", "LEFT", "IP", "TRACE_PLAIN"},
     "app": EVERYTHING,
     "store": EVERYTHING - {"CHANGE"},
 }
@@ -85,10 +86,26 @@ def test_the_numbers_are_the_ones_in_the_code(lang):
     assert images.FAL_UPLOAD_KEEP_S == 3600 and ("bir saat" if lang == "tr" else "one hour") in said["FAL"]
     assert images.FAL_PRIVATE["X-Fal-Store-IO"] == "0"
     assert look_photos.KEEP_S == 7 * 86400 and ("bir hafta" if lang == "tr" else "about a week") in said["IMAGES"]
-    assert entitlements.ACTIVITY_DAYS == 30 and "30" in said["IP"]
+    log, trace = (retention.said(d, lang) for d in (retention.SECURITY_LOG_DAYS, retention.BLOCK_TRACE_DAYS))
+    assert log in said["IP"] and log in said["DEVICE"] and trace in said["TRACE"] and trace in said["TRACE_PLAIN"]
     assert accounts.REPORT_DAYS == 90 and accounts.SHARE_DAYS == 30
     for path in ("/kvkk", "/privacy"):
         assert "90" in texts()[path, lang] and "30" in texts()[path, lang], path
+
+
+def test_the_device_is_mentioned_exactly_while_it_is_taken(monkeypatch):
+    for on in (False, True):
+        monkeypatch.setattr(blocks, "KEY", "k")
+        monkeypatch.setattr(blocks, "DEVICE", on)
+        for path in ("/kvkk", "/privacy", "/account-deletion"):
+            for lang in ("tr", "en"):
+                said, text = legal.SAID[lang], plain(client.get(path).text)
+                assert [said[k] in text for k in ("DEVICE", "TRACE", "TRACE_PLAIN")] == [on, on, not on], (path, lang, on)
+
+
+def test_periods_are_said_the_way_people_say_them():
+    assert [retention.said(d, "tr") for d in (30, 90, 365, 730)] == ["30 gün", "90 gün", "1 yıl", "2 yıl"]
+    assert [retention.said(d, "en") for d in (30, 365, 730)] == ["30 days", "1 year", "2 years"]
 
 
 def test_app_and_server_ask_for_the_same_versions():

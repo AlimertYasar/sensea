@@ -171,6 +171,8 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Kısmen: ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki kayıtlar kalır |
 | Uygulama bilgileri ve performans > Kilitlenme günlükleri, Teşhis | Sentry çökme raporu (cihaz modeli, sistem sürümü, hata); metin ve fotoğraf eklenmez | Uygulama işlevi, hata ayıklama | Zorunlu | Sentry'de süre dolunca silinir |
 | Cihaz veya diğer kimlikler | Rastgele uygulama kurulum kimliği (kullanım sınırları ve abonelik eşleşmesi) | Uygulama işlevi, kötüye kullanımı önleme | Zorunlu | Evet |
+| Cihaz veya diğer kimlikler | Hesap güvenliği için cihaz kimliği (iPhone'da rastgele üretilir, Android'de ANDROID_ID); kayıt, giriş ve hesapsız denemede gider, sunucuda yalnızca özeti durur (30 gün; hesap engellenirse 1 yıl). Yalnızca `SENSEA_DEVICE_TRACE` açıkken; reklam ya da takip için kullanılmaz | Kötüye kullanımı önleme, güvenlik | Zorunlu | Süre dolunca kendiliğinden; engelli hesapta hesap silinse de süre dolana kadar kalır |
+| Kişisel bilgiler > E-posta adresi, Kullanıcı kimlikleri | Hesap engellenirse e-posta ile Google/Apple kimliğinin özeti (1 yıl), engelleme tarihi ve sebebi | Kötüye kullanımı önleme, güvenlik | Zorunlu | Özetler süre dolunca kendiliğinden, tarih ve sebep hesap silinince |
 
 Notlar:
 - Aşağıdaki cümleler dört gizlilik metniyle aynıdır (`backend/app/legal.py`, test eder):
@@ -184,6 +186,10 @@ Notlar:
   - Hesabında uygulamayı en son kullandığın gün ve abonelik planın tutulur.
   - Kabul ettiğin metinlerin ve yapay zeka izninin sürümü ile zamanı hesabında tutulur.
   - IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur.
+  - Hesap açarken, giriş yaparken ve hesapsız denemede uygulama cihazına ait bir kimlik gönderir (iPhone’da rastgele üretilen kimlik, Android’de ANDROID_ID). Kimliğin kendisi saklanmaz; gizli anahtarla üretilen özeti güvenlik kayıtlarında 30 gün tutulur. Yalnızca kötüye kullanımı önlemek için kullanılır, reklam ya da takip için kullanılmaz. Web sitesinde böyle bir kimlik alınmaz. (Yalnızca sunucuda `SENSEA_DEVICE_TRACE` açıkken; web sitesindeki metinlerde de o zaman görünür.)
+  - Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin, Google/Apple kimliğinin ve cihaz kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır.
+  - Cihaz izi kapalıyken: Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin ve Google/Apple kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır.
+  - Engelleme tarihi ve sebebi hesabında tutulur.
   - Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin.
   - Sensea 15 yaş altı çocuklara yönelik değildir.
   - Hesap açmak için en az 15 yaşında olmalısın; 18 yaşından küçüksen velinin izni gerekir.
