@@ -118,14 +118,14 @@ export default function Wardrobe() {
   useClearCuts();
   const missing = missingSlots(items);
 
-  // "?tab=try" opens the try-on tab; the screen stays mounted, so every new request is followed, not just the first
+  // "?tab=try" opens the try-on tab, "?tab=pieces" the pieces; the screen stays mounted, so every new request is followed, not just the first
   const { tab: asked, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
   const [tab, setTab] = useState<'pieces' | 'try'>(asked === 'try' ? 'try' : 'pieces');
   const request = `${asked ?? ''}:${at ?? ''}`;
   const [seen, setSeen] = useState(request);
   if (request !== seen) {
     setSeen(request);
-    if (asked === 'try') setTab('try');
+    if (asked === 'try' || asked === 'pieces') setTab(asked);
   }
 
   if (tier !== 'plus') return <Locked />;

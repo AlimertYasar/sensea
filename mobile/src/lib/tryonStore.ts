@@ -155,6 +155,7 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?:
     useTryon.setState({ target: null, left: r.remaining });
     const drawn: Look = { pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen, tuck, ...(r.fixing ? { fixing: true } : {}) };
     show(drawn);
+    useStore.getState().markDid('tryon');
     if (r.fixing) void awaitFix(drawn, r.fixing, installId);
   } catch (e) {
     if (run !== mine) return;
