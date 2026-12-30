@@ -70,6 +70,28 @@ def tartan(u, v, s):
     return colour, np.clip(a + twill * (1 - a), 0, 1)
 
 
+def argyle(u, v, s):
+    """Knitted diamonds, one row dark and the next one pale, with a thin line crossing them."""
+    w, h = 118 * s, 168 * s
+    a_, b_ = u / w + v / h, u / w - v / h
+    i, j = np.floor(a_), np.floor(b_)
+    inside = lambda x: step(0, 0.03, x % 1) * step(1, 0.97, x % 1)
+    solid = ((i + j) % 2 == 0) * inside(a_) * inside(b_)
+    row = (i - j) % 4 < 2
+    line = np.maximum(band(a_ * 100 + 50, 100, 48.9, 51.1), band(b_ * 100 + 50, 100, 48.9, 51.1))
+    knit = 0.9 + 0.1 * ((v % 4) < 2)
+    dark, pale = solid * row * 0.62 * knit, solid * ~row * 0.5 * knit
+    a = np.maximum(dark + pale, line * 0.75)
+    white = pale * (1 - line)
+    colour = np.where((white > 0.02)[..., None], rgb("#F0E2C0"), rgb("#14181A"))
+    return colour, a
+
+
+def breton(u, v, s):
+    """Even horizontal sailor stripes."""
+    return np.ones((*u.shape, 3)), band(v, 34 * s, 10, 21) * 0.92
+
+
 def leopard_print(s: float) -> np.ndarray:
     rng, nrg = random.Random(5), np.random.default_rng(21)
 
@@ -190,7 +212,7 @@ def layer(kind: str, pattern: str) -> Image.Image:
                 c, sn = math.cos(lean), math.sin(lean)
                 turned = (u * c - v * sn, u * sn + v * c)
                 u, v = np.where(part, turned[0], u), np.where(part, turned[1], v)
-        colour, a = {"pinstripe": pinstripe, "dots": dots, "tartan": tartan}[pattern](u, v, s)
+        colour, a = {"pinstripe": pinstripe, "dots": dots, "tartan": tartan, "argyle": argyle, "breton": breton}[pattern](u, v, s)
     px = np.dstack([colour, a * alpha])
     im = Image.fromarray((px.clip(0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
     return im.resize((N // 2, N // 2), Image.LANCZOS)
