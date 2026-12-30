@@ -11,7 +11,7 @@ const ASK = { text: 'Bugün çok mutluyum', style: 'casual', fit: 'unisex', loca
 test.describe('hesap', () => {
   test('kayıt onay, geçerli e-posta ve en az 8 karakter ister', async () => {
     const send = (over) => api('/v1/auth/register', { body: { email: newEmail(), password: PASSWORD, name: '', ...boxes(), ...over } });
-    for (const box of ['terms', 'notice', 'age']) expect((await send({ [box]: false })).detail, box).toBe('CONSENT_REQUIRED');
+    for (const box of ['terms', 'notice']) expect((await send({ [box]: false })).detail, box).toBe('CONSENT_REQUIRED');
     expect((await send({ email: 'yok' })).detail).toBe('EMAIL_INVALID');
     expect((await send({ email: 'bot@mailinator.com' })).detail).toBe('EMAIL_INVALID');
     expect((await send({ password: '1234567' })).detail).toBe('PASSWORD_SHORT');

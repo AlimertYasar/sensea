@@ -371,7 +371,7 @@ test('"Uygunsuz ad" yalnızca adla paylaşımda bildirilir; panelden ad gizlenin
   p.on('dialog', (d) => d.accept());
   await enterPanel(p);
   const item = p.locator('#queue [data-item]', { hasText: withName });
-  await expect(item).toContainText('Uygunsuz ad');
+  await expect(item).toContainText('uygunsuz ad');
   await item.getByRole('button', { name: 'Adı gizle' }).click();
   await expect.poll(() => sql('SELECT name_hidden FROM users WHERE id = ?', owner.id)[0].name_hidden).toBeTruthy();
   await open(page, `/discover/${id}`);

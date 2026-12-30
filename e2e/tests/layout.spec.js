@@ -117,6 +117,17 @@ for (const [device, viewport] of Object.entries(SIZES))
           await shot('export');
           await expect(q.getByTestId('data-go')).toBeInViewport({ ratio: 1 });
           await c2.close();
+          // how it really comes up: over Bugün, on the first press
+          const c3 = await browser.newContext({ viewport, colorScheme });
+          const f = await c3.newPage();
+          await seed(f, { user: await register({ ai: false }), profile: { locale } });
+          await open(f);
+          await f.getByRole('textbox').filter({ visible: true }).fill(en ? 'Tired but calm today' : 'Bugün yorgunum ama sakinim');
+          await btn(f, en ? 'Create my outfit' : 'Kombinimi oluştur').click();
+          await expect(f.getByTestId('ai-later')).toBeInViewport({ ratio: 1 });
+          await f.waitForTimeout(400);
+          if (E2E_SHOTS) await f.screenshot({ path: path.join(E2E_SHOTS, `permission-first-${device}-${colorScheme}-${locale}.png`) });
+          await c3.close();
           for (const [name, url, over] of [['texts', '/', 'old'], ['picking', '/', 'off'], ['privacy-off', '/privacy', 'off']]) {
             const context = await browser.newContext({ viewport, colorScheme });
             const p = await context.newPage();

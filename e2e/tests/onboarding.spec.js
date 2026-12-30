@@ -143,11 +143,9 @@ test('tanıtımdan sonra stil testi: çözülür ya da yarıda bırakılır, ad�
   await expect(btn(page, 'Hemen stilini bul')).toBeVisible();
   // back to the section, where the earlier choice is marked; the models follow a new one
   await btn(page, 'Geri').click();
-  await btn(page, 'Geri').click();
   await expect(page.getByRole('radio', { name: 'Kadın' })).toBeChecked();
   await page.getByRole('radio', { name: 'Erkek' }).click();
   await btn(page, 'Devam').click();
-  await btn(page, 'Atla').click();
   await btn(page, 'Hemen stilini bul').click();
   for (let n = 1; n <= 16; n++) {
     await expect(card).toHaveAccessibleName(new RegExp(` ${n}/16: `));
