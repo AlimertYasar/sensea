@@ -306,7 +306,7 @@ async def view(q, u: dict, subscribed: bool) -> dict:
         elif not counted:
             days = int(r["days"] or 0)
             why = "none" if not days else "one" if days < OUTFIT_DAYS else "email" if not r["proven"] else "network"
-        return {"n": n, "at": r["created"] and int(r["created"]), "counted": counted, "why": why, "images": int(r["images"] or 0)}
+        return {"n": n, "at": int(r["created"] or 0) or None, "counted": counted, "why": why, "images": int(r["images"] or 0)}
 
     friends = [line(n, r) for n, r in enumerate(rows, 1)]
     counted = sum(f["counted"] for f in friends)
@@ -330,7 +330,7 @@ async def view(q, u: dict, subscribed: bool) -> dict:
 async def for_export(q, u: dict) -> dict:
     uid = u["id"]
     sent, joined, rewards, traces, left = await asyncio.gather(
-        q("SELECT created, qualified, days, counted_at FROM referrals WHERE inviter=? ORDER BY rowid", (uid,)),
+        q("SELECT NULLIF(created, 0) AS created, qualified, days, counted_at FROM referrals WHERE inviter=? ORDER BY rowid", (uid,)),
         q("SELECT created, qualified, days, last_day, net, counted_at FROM referrals WHERE invitee=?", (uid,)),
         q("SELECT kind, n, given, started, until FROM invite_rewards WHERE user=? ORDER BY created", (uid,)),
         q("SELECT kind, hash, expires FROM invite_traces WHERE who=?", (uid,)), images_left(q, uid))
@@ -348,7 +348,7 @@ async def leave(q, u: dict) -> None:
         q("DELETE FROM invite_traces WHERE who=? AND NOT EXISTS (SELECT 1 FROM referrals WHERE invitee=? AND qualified=1)", (uid, uid)),
         q("UPDATE invite_traces SET who=? WHERE who=?", (me, uid)),
         q("DELETE FROM referrals WHERE invitee=? AND qualified=0", (uid,)),
-        q("UPDATE referrals SET invitee=?, created=NULL WHERE invitee=?", (me, uid)),
+        q("UPDATE referrals SET invitee=?, created=0 WHERE invitee=?", (me, uid)),  # the column can't be NULL
         # as the inviter: friends who have joined still get their own images
         q("UPDATE referrals SET inviter=? WHERE inviter=?", (him, uid)),
         q("UPDATE users SET invited_by=NULL WHERE invited_by=?", (uid,)),
@@ -361,7 +361,7 @@ async def expire(q) -> None:
     old = now - retention.INVITE_TRACE_DAYS * 86400
     await asyncio.gather(
         q("DELETE FROM invite_traces WHERE expires<=?", (now,)),
-        q("UPDATE referrals SET net=NULL WHERE net IS NOT NULL AND COALESCE(created, counted_at, 0)<=CAST(? AS INTEGER)", (old,)),
+        q("UPDATE referrals SET net=NULL WHERE net IS NOT NULL AND COALESCE(NULLIF(created, 0), counted_at, 0)<=CAST(? AS INTEGER)", (old,)),
         q("UPDATE referrals SET counted_at=NULL, counted_day=NULL, last_day=NULL WHERE invitee LIKE 'gone:%' AND counted_at<=?", (old,)),
         # a deleted inviter's invites are only needed while one of the friends can still earn their own images
         q("DELETE FROM referrals WHERE inviter LIKE 'gone:%' AND qualified=1 AND COALESCE(counted_at, 0)<=CAST(? AS INTEGER) "

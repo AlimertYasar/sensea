@@ -90,7 +90,7 @@ LATER_SCHEMA = [
     "CREATE INDEX IF NOT EXISTS users_blocked ON users (id) WHERE blocked=1",
     "CREATE UNIQUE INDEX IF NOT EXISTS users_ref ON users (ref_code)",
     # invitee is unique: an account can be invited once. qualified = the invite counts (invites.py, with the columns added later)
-    "CREATE TABLE IF NOT EXISTS referrals (invitee TEXT PRIMARY KEY, inviter TEXT, created INTEGER, qualified INTEGER)",
+    "CREATE TABLE IF NOT EXISTS referrals (invitee TEXT PRIMARY KEY, inviter TEXT NOT NULL, created INTEGER NOT NULL, qualified INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS referrals_inviter ON referrals (inviter)",
     # an outfit shared for friends to vote on (no sign-in needed to vote)
     "CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT, created INTEGER, payload TEXT, "

@@ -368,7 +368,7 @@ def test_a_friend_who_leaves_still_counts_but_can_no_longer_be_recognised():
     inv = client.get("/v1/invite", headers=h).json()
     assert (inv["invited"], inv["qualified"]) == (1, 1)
     row, = db("SELECT * FROM referrals WHERE inviter=?", u["id"])
-    assert row["invitee"] not in ids and row["created"] is None
+    assert row["invitee"] not in ids and not row["created"]
 
 
 def test_more_than_300_shares_go_too():
