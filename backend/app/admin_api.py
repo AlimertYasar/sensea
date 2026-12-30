@@ -1,0 +1,304 @@
+"""The owner's panel over HTTP. Who may call these is decided before they run (main._gate, admin_auth.allowed); every change
+is written to admin_audit."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+import time
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from . import admin, admin_auth, admin_ops, discover_api, entitlements, main, maintenance
+from .accounts import Accounts
+from .admin_alerts import Alerts
+from .admin_page import PAGE
+
+log = logging.getLogger("sensea")
+router = APIRouter(include_in_schema=False)
+
+_alerts: Alerts | None = None
+_telling: set[asyncio.Task] = set()
+TICK_S = 60
+ROWS_EVERY = 10  # ticks between two writes of the database's own row counts
+
+
+def q(sql: str, params: list | tuple = (), alone: bool = False):
+    return main.accounts().q(sql, params, alone)
+
+
+async def _limits() -> list[dict]:
+    return await admin_ops.limits(main.usage(), main.FREE_RENDERS_DAILY_BUDGET, main.TRIALS_DAILY_BUDGET)
+
+
+def alerts() -> Alerts:
+    global _alerts
+    if _alerts is None:
+        _alerts = Alerts(q, _limits, f"{main.PUBLIC_API_URL}/admin")
+    return _alerts
+
+
+def tell_hidden(share_id: str) -> None:
+    """In the background: the person who reported doesn't wait for an email."""
+    async def tell():
+        try:
+            await alerts().hidden(share_id)
+        except Exception as e:
+            alerts().dirty = True
+            log.warning("hidden share not announced: %s", type(e).__name__)
+    t = asyncio.create_task(tell())
+    _telling.add(t)
+    t.add_done_callback(_telling.discard)
+
+
+async def clock() -> None:
+    """Runs as long as the server does: the emails, and how many database rows were used."""
+    n = 0
+    while True:
+        await asyncio.sleep(TICK_S)
+        n += 1
+        if n % ROWS_EVERY == 0:
+            try:
+                await main.usage().save_rows()
+            except Exception as e:
+                log.warning("row counts not saved: %s", type(e).__name__)
+        await alerts().tick()
+
+
+# ---------------------------------------------------------------- the door
+class KeyIn(BaseModel):
+    key: str = Field(default="", max_length=300)
+
+
+@router.get("/admin", response_class=HTMLResponse)
+async def page(request: Request):
+    if not main.ADMIN_KEY:
+        raise HTTPException(status_code=404)
+    inside = await admin_auth.session_ok(main.ADMIN_KEY, request, q)
+    return HTMLResponse(PAGE if inside else admin_auth.LOGIN_PAGE, headers=admin_auth.PAGE_HEADERS)
+
+
+@router.post("/admin/api/login", status_code=204)
+async def login(body: KeyIn, request: Request, response: Response):
+    if not admin_auth.from_the_panel(request) or not admin_auth.key_ok(main.ADMIN_KEY, body.key, main.client_ip(request)):
+        raise HTTPException(status_code=404)
+    admin_auth.set_cookie(response, admin_auth.new_session(main.ADMIN_KEY))
+    try:
+        await admin_ops.audit(q, "login")
+    except Exception as e:  # a full database must not keep the owner out
+        log.warning("sign-in not recorded: %s", type(e).__name__)
+
+
+@router.post("/admin/api/logout", status_code=204)
+async def logout(request: Request, response: Response):
+    await admin_auth.end_session(main.ADMIN_KEY, request, q)
+    admin_auth.drop_cookie(response)
+    await admin_ops.audit(q, "logout")
+
+
+# ---------------------------------------------------------------- looking
+@router.get("/admin/api/stats")
+async def stats():
+    await main.usage()._ensure()
+    numbers, limits = await asyncio.gather(admin.stats(q), _limits())
+    return {**numbers, "limits": limits}
+
+
+@router.get("/admin/api/activity")
+async def activity():
+    await main.usage()._ensure()
+    return await admin.activity(q, main.FREE_RENDERS_DAILY_BUDGET)
+
+
+@router.get("/admin/api/audit")
+async def audit():
+    return {"audit": await admin_ops.audit_list(q)}
+
+
+# ---------------------------------------------------------------- reports
+@router.get("/admin/api/queue")
+async def queue():
+    return await admin_ops.queue(main.accounts(), discover_api.store())
+
+
+class QueueItem(BaseModel):
+    kind: Literal["share", "report"]
+    id: str = Field(max_length=40)
+
+
+class QueueIn(BaseModel):
+    action: Literal["approve", "remove"]
+    items: list[QueueItem] = Field(min_length=1, max_length=100)
+
+
+async def _share(sid: str, action: str) -> bool:
+    d = discover_api.store()
+    s = await d.share(sid)
+    if not s or s["status"] == "removed":
+        return False
+    await (d.remove(s, by_admin=True) if action == "remove" else d.approve(s))
+    await admin_ops.audit(q, f"share_{action}", "share", sid)
+    return True
+
+
+async def _report(rid: str, resolved: bool) -> bool:
+    if not await main.accounts().resolve_report(rid, resolved):
+        return False
+    await admin_ops.audit(q, "report_resolve" if resolved else "report_reopen", "report", rid)
+    return True
+
+
+@router.post("/admin/api/queue")
+async def queue_act(body: QueueIn):
+    """"No problem" for anything, "take down" for shares only: reported AI content is in nobody else's view."""
+    if body.action == "remove" and any(i.kind != "share" for i in body.items):
+        raise HTTPException(status_code=422, detail="ONLY_SHARES")
+    done = 0
+    for i in {(i.kind, i.id): i for i in body.items}.values():
+        done += await (_share(i.id, body.action) if i.kind == "share" else _report(i.id, True))
+    return {"done": done}
+
+
+@router.get("/admin/api/reports")
+async def reports():
+    return {"reports": await main.accounts().reports()}
+
+
+class ResolveIn(BaseModel):
+    id: str = Field(max_length=40)
+    resolved: bool = True
+
+
+@router.post("/admin/api/reports/resolve")
+async def resolve(body: ResolveIn):
+    if not await _report(body.id, body.resolved):
+        raise HTTPException(status_code=404)
+    return {"ok": True}
+
+
+@router.get("/admin/api/discover")
+async def discover():
+    await discover_api.store().empty_trash()
+    return await discover_api.store().admin_list()
+
+
+class ShareIn(BaseModel):
+    id: str = Field(max_length=40)
+    action: Literal["remove", "approve"]
+
+
+@router.post("/admin/api/discover/share")
+async def discover_share(body: ShareIn):
+    if not await _share(body.id, body.action):
+        raise HTTPException(status_code=404)
+    return {"ok": True}
+
+
+class BanIn(BaseModel):
+    id: str = Field(max_length=40)
+    banned: bool
+
+
+@router.post("/admin/api/discover/ban")
+async def discover_ban(body: BanIn):
+    await discover_api.store().ban(body.id, body.banned)
+    await admin_ops.audit(q, "ban" if body.banned else "unban", "user", body.id)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- accounts
+class FindIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class UserIn(BaseModel):
+    id: str = Field(max_length=40)
+
+
+class PlanIn(UserIn):
+    tier: Literal["premium", "plus"] | None  # None = take it back
+    days: int | None = Field(default=None, ge=1, le=3650)  # None = no end
+
+
+class BlockIn(UserIn):
+    blocked: bool
+
+
+@router.post("/admin/api/users/find")
+async def find(body: FindIn):  # POST: an address must not end up in the server's log of requests
+    return {"users": await admin_ops.find_users(q, body.email)}
+
+
+@router.post("/admin/api/users/open")
+async def user(body: UserIn):
+    u = await main.accounts().user(body.id)
+    if not u:
+        raise HTTPException(status_code=404)
+    store = await entitlements.resolve_plan(u["id"])
+    plan = admin_ops.plan_of(u, store, int(time.time()))
+    # the monthly counters run from this person's own renewal day, as in main._context
+    entitlements.cycle.set(entitlements.store_cycle(store) if plan["source"] == "store"
+                           else entitlements.granted_cycle(Accounts.server_plan(u)[1]))
+    limits = {**main.LIMITS[plan["tier"]], "render_month": entitlements.render_limit(plan["tier"])}
+    if plan["tier"] != "free":
+        limits["render_day"] = main.RENDER_ATTEMPTS_DAY
+    page = await admin_ops.user_page(q, main.usage(), u["id"], plan, limits)
+    if not page:
+        raise HTTPException(status_code=404)
+    return page
+
+
+@router.post("/admin/api/users/plan")
+async def plan(body: PlanIn):
+    if not await admin_ops.set_plan(q, body.id, body.tier, body.days):
+        raise HTTPException(status_code=404)
+    length = f"{body.days} gün" if body.days else "süresiz"
+    await admin_ops.audit(q, "plan_give" if body.tier else "plan_take", "user", body.id, f"{body.tier} · {length}" if body.tier else "")
+    return {"ok": True}
+
+
+@router.post("/admin/api/block")
+async def block(body: BlockIn):
+    if not await main.accounts().set_blocked(body.id, body.blocked):
+        raise HTTPException(status_code=404)
+    await admin_ops.audit(q, "block" if body.blocked else "unblock", "user", body.id)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- the app
+class MaintenanceIn(BaseModel):
+    on: bool
+    tr: str = Field(default="", max_length=200)
+    en: str = Field(default="", max_length=200)
+
+
+@router.get("/admin/api/maintenance")
+async def maintenance_state():
+    return await maintenance.read(q, fresh=True)
+
+
+@router.post("/admin/api/maintenance")
+async def set_maintenance(body: MaintenanceIn):
+    state = await maintenance.write(q, body.on, body.tr, body.en)
+    await admin_ops.audit(q, "maintenance_on" if body.on else "maintenance_off")
+    return state
+
+
+class ReviewIn(BaseModel):
+    email: str = Field(default="review@example.com", max_length=200)
+    locale: Literal["tr", "en"] = "tr"
+
+
+@router.post("/admin/api/review-account")
+async def review_account(body: ReviewIn):
+    """Creates or resets the account store reviewers sign in with. The new password is returned once, to the
+    admin only; it is never stored in plain text."""
+    pw = "Rv-" + secrets.token_urlsafe(12)
+    entries = main.review_entries(body.locale)
+    u = await main.accounts().setup_review_account(body.email.strip().lower(), pw, "App Review", entries)
+    await admin_ops.audit(q, "review_account", "user", u["id"])
+    return {"email": u["email"], "password": pw, "tier": "plus", "entries": len(entries)}

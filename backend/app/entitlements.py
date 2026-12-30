@@ -101,6 +101,9 @@ class StorePlan(NamedTuple):
     tier: str = "free"
     since: datetime | None = None
     trial: bool = False
+    until: datetime | None = None  # when the paid time ends (None = no end)
+    counts: bool = True  # False: a store test purchase or one given in RevenueCat, so nobody paid
+    known: bool = False  # the store really answered (not "no key" or "unreachable")
 
 
 class Cycle(NamedTuple):
@@ -180,13 +183,18 @@ async def resolve_plan(user_id: str | None, dev_tier: str | None = None) -> Stor
                 exp = e.get("expires_date")
                 return exp is None or _date(exp) > now
 
+            until, counts = None, True
             tier = "plus" if active("plus") else "premium" if active("premium") else "free"
             if tier != "free":
                 bought = (sub.get("subscriptions") or {}).get(ents[tier].get("product_identifier")) or {}
                 start = bought.get("purchase_date") or ents[tier].get("purchase_date")
                 # test purchases renew every few minutes; their quotas stay on calendar months
                 since = _date(start) if start and not bought.get("is_sandbox") else None
+                exp = ents[tier].get("expires_date")
+                until = _date(exp) if exp else None
+                counts = bool(bought) and not bought.get("is_sandbox") and bought.get("store") != "promotional"
                 plan = StorePlan(tier, since, bought.get("period_type") == "trial")
+            plan = plan._replace(until=until, counts=counts, known=True)
     except httpx.HTTPError:
         # RevenueCat unreachable: keep the last known tier rather than locking paying users out
         return hit[1] if hit else StorePlan()
@@ -353,14 +361,24 @@ class Usage:
         except Exception:
             pass
 
-    async def count_event(self, name: str, tier: str) -> None:
+    async def count_event(self, name: str, tier: str, n: int = 1, day: str | None = None) -> None:
         await self._ensure()
-        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
         await self._q(
-            "INSERT INTO events (day, name, tier, n) VALUES (?, ?, ?, 1) "
-            "ON CONFLICT(day, name, tier) DO UPDATE SET n = n + 1",
-            (day, name, tier),
+            "INSERT INTO events (day, name, tier, n) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(day, name, tier) DO UPDATE SET n = n + excluded.n",
+            (day, name, tier, n),
         )
+
+    async def save_rows(self) -> None:
+        """Adds the database rows used since the last time to the day's counters (`d1_read`, `d1_write`). What can't be
+        written now stays counted in memory."""
+        waiting = [(k, n) for k, n in self._d1.rows.items() if n]
+        for (day, what), n in waiting:
+            await self.count_event(f"d1_{what}", "", n, day)
+            self._d1.rows[day, what] -= n
+        for k in [k for k, n in self._d1.rows.items() if not n]:
+            del self._d1.rows[k]
 
     async def event_stats(self, days: int = 30) -> list[dict]:
         await self._ensure()

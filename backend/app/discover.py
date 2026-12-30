@@ -376,14 +376,16 @@ class Discover:
             s = await self.share(s["id"]) or s
         return bool(changed), s
 
-    async def report(self, s: dict, user_id: str, reason: str) -> bool:
-        """One report per person and share. The third person hides it until the admin decides. False = said before."""
+    async def report(self, s: dict, user_id: str, reason: str) -> tuple[bool, bool]:
+        """One report per person and share. The third person hides it until the admin decides. (is it new, did it hide
+        the share just now)"""
         new = await self.q("INSERT INTO share_reports (share_id, user_id, reason, created, resolved) VALUES (?, ?, ?, ?, 0) "
                            "ON CONFLICT(share_id, user_id) DO NOTHING RETURNING share_id", (s["id"], user_id, reason, int(time.time())))
-        await self.q("UPDATE discover_shares SET status='pending' WHERE id=? AND status='live' AND "
-                     "(SELECT COUNT(*) FROM share_reports WHERE share_id=? AND resolved=0) >= CAST(? AS INTEGER)", (s["id"], s["id"], HIDE_AT))
+        hidden = await self.q("UPDATE discover_shares SET status='pending' WHERE id=? AND status='live' AND "
+                              "(SELECT COUNT(*) FROM share_reports WHERE share_id=? AND resolved=0) >= CAST(? AS INTEGER) RETURNING id",
+                              (s["id"], s["id"], HIDE_AT))
         self._pool = None
-        return bool(new)
+        return bool(new), bool(hidden)
 
     async def block(self, s: dict, user_id: str) -> None:
         if not s["author"] or s["user_id"] == user_id:
@@ -400,28 +402,34 @@ class Discover:
         await self.q("DELETE FROM share_blocks WHERE user_id=? AND rowid=?", (user_id, n))
 
     # -- admin
-    async def admin_list(self) -> dict:
-        reported = await self.q(
-            "SELECT s.*, u.email AS email, (SELECT GROUP_CONCAT(reason) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0) AS why "
+    def _seen_by_admin(self, r: dict) -> dict:
+        s, why = _row(r), [w for w in (r["why"] or "").split(",") if w]
+        pic = keys_of(s["id"], s)
+        return {"id": s["id"], "user_id": s["user_id"], "email": r["email"], "author": s["author"], "status": s["status"],
+                "created": s["created"], "since": int(r["since"]), "title": s["title"], "emotion": s["emotion"], "likes": s["likes"],
+                "saves": s["saves"], "wears": s["wears"], "items": [i["name"] or i["type"] for i in s["items"]],
+                "reasons": {w: why.count(w) for w in dict.fromkeys(why)},
+                "image": self.store.url(pic[1 if s["model"] else 0]) if pic and self.store else None}
+
+    async def reported(self) -> list[dict]:
+        """Shares waiting for the admin, the longest waiting first. `since` = the oldest report that is still open."""
+        rows = await self.q(
+            "SELECT s.*, u.email AS email, (SELECT GROUP_CONCAT(reason) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0) AS why, "
+            "COALESCE((SELECT MIN(created) FROM share_reports r WHERE r.share_id=s.id AND r.resolved=0), s.created) AS since "
             "FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id WHERE s.status='pending' OR (s.status='live' AND s.id IN "
-            "(SELECT share_id FROM share_reports WHERE resolved=0)) ORDER BY s.status DESC, s.created DESC LIMIT 100")
-        recent = await self.q("SELECT s.*, u.email AS email, '' AS why FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id "
-                              "WHERE s.status='live' ORDER BY s.created DESC LIMIT 24")
-        bans = await self.q("SELECT b.user_id AS id, b.created AS created, u.email AS email FROM share_bans b "
-                            "LEFT JOIN users u ON u.id=b.user_id ORDER BY b.created DESC LIMIT 200")
-        total = await self.q("SELECT status, COUNT(*) AS n FROM discover_shares GROUP BY status")
-        trash = await self.q("SELECT COUNT(*) AS n FROM share_trash")
+            "(SELECT share_id FROM share_reports WHERE resolved=0)) ORDER BY since, s.id LIMIT 200")
+        return [self._seen_by_admin(r) for r in rows]
 
-        def view(r: dict) -> dict:
-            s, why = _row(r), [w for w in (r["why"] or "").split(",") if w]
-            pic = keys_of(s["id"], s)
-            return {"id": s["id"], "user_id": s["user_id"], "email": r["email"], "author": s["author"], "status": s["status"],
-                    "created": s["created"], "title": s["title"], "emotion": s["emotion"], "likes": s["likes"], "saves": s["saves"],
-                    "wears": s["wears"], "items": [i["name"] or i["type"] for i in s["items"]],
-                    "reasons": {w: why.count(w) for w in dict.fromkeys(why)},
-                    "image": self.store.url(pic[1 if s["model"] else 0]) if pic and self.store else None}
-
-        return {"reported": [view(r) for r in reported], "recent": [view(r) for r in recent],
+    async def admin_list(self) -> dict:
+        reported, recent, bans, total, trash = await asyncio.gather(
+            self.reported(),
+            self.q("SELECT s.*, u.email AS email, '' AS why, s.created AS since FROM discover_shares s LEFT JOIN users u ON u.id=s.user_id "
+                   "WHERE s.status='live' ORDER BY s.created DESC LIMIT 24"),
+            self.q("SELECT b.user_id AS id, b.created AS created, u.email AS email FROM share_bans b "
+                   "LEFT JOIN users u ON u.id=b.user_id ORDER BY b.created DESC LIMIT 200"),
+            self.q("SELECT status, COUNT(*) AS n FROM discover_shares GROUP BY status"),
+            self.q("SELECT COUNT(*) AS n FROM share_trash"))
+        return {"reported": reported, "recent": [self._seen_by_admin(r) for r in recent],
                 "bans": [{"id": b["id"], "email": b["email"] or b["id"], "created": b["created"]} for b in bans],
                 "counts": {r["status"]: int(r["n"]) for r in total}, "trash": int(trash[0]["n"]),
                 "storage": self.store.name if self.store else None}

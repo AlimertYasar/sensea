@@ -317,7 +317,7 @@ def test_admin_stats(monkeypatch):
     d = client.get("/admin/api/stats", headers={"X-Admin-Key": "secret-key"}).json()
     assert d["users"] >= 1 and d["outfits_today"] >= 1 and len(d["series"]) == 30
     assert "@" not in str(d["invites"]["top"]).replace("…@", "")  # emails are masked
-    assert "Kullanım paneli" in client.get("/admin").text
+    assert client.get("/admin").status_code == 200  # the sign-in form, tests/test_admin.py
 
 
 def test_consent_is_required_for_new_accounts(fake_google):
