@@ -20,6 +20,7 @@ from PIL import Image
 from .catalog import BASIC, CUT_TYPES, EMOTIONS, GARMENTS, MENSWEAR_BLOCK, OCCASIONS, SLOTS, STYLE_BRIEFS, garments_for, photo_level
 from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
+from .garment_types import basic, family
 from .images import tag_locally
 from . import coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
@@ -446,8 +447,13 @@ TAG_TOOL = {
         "type": "object",
         "properties": {
             "is_garment": {"type": "boolean", "description": "False if the photo does not show a clothing item/accessory."},
-            "type": {"type": "string", "enum": list(BASIC)},
+            # what is seen comes before the type: picked first, the type of a half-zip sweater was "sweater_vest" and only
+            # its name said sweater
             "name": {"type": "string", "description": "Short specific name, e.g. 'Cropped denim jacket'. Max 40 chars."},
+            "sleeves": {"type": "string", "enum": ["none", "short", "long", "unclear"], "description":
+                        "Sleeves of this garment itself, not of a shirt worn under it. Rolled up or partly outside the "
+                        "photo still counts. unclear = can't be seen, or not a top, jacket or dress."},
+            "type": {"type": "string", "enum": list(BASIC)},  # its description comes from TYPE_NOTES (_tag_tool)
             "color_hex": {"type": "string", "description": "Main fabric colour as #RRGGBB: the shade this fabric would have in "
                                                            "daylight. Look closely (petrol, steel blue and navy are "
                                                            "different colours); ignore background and logos."},
@@ -475,9 +481,50 @@ TAG_TOOL = {
                                                          "or patches. "
                                                          "Empty if plain."},
         },
-        "required": ["is_garment", "type", "name", "color_hex", "color_name", "patterned", "fabric_points", "warmth", "cut"],
+        "required": ["is_garment", "name", "sleeves", "type", "color_hex", "color_name", "patterned", "fabric_points", "warmth", "cut"],
     },
 }
+
+
+# What a type covers, where its bare name can be read as another garment. The rest say it themselves.
+TYPE_NOTES = {
+    "knit": "sweater or pullover with sleeves", "half_zip": "sweater with sleeves and a short zip at the neck",
+    "sweater_vest": "knitted vest WITHOUT sleeves, never a sweater", "vneck_knit": "V-neck sweater with sleeves",
+    "cable_knit": "sweater with thick braids", "turtleneck": "sweater with a high folded collar",
+    "sweatshirt": "jersey pullover without a hood", "hoodie": "pullover with a hood", "zip_hoodie": "hood and a full-length zip",
+    "cardigan": "knit that opens all the way down", "jersey": "sports team shirt, not a sweater",
+    "waistcoat": "tailored suit vest, no sleeves", "gilet": "padded vest, no sleeves", "tank": "undershirt or tank top, no sleeves",
+    "high_neck_tank": "no sleeves, high collar", "longsleeve": "long-sleeved T-shirt", "layered_tee": "short sleeves over long ones",
+    "polo": "short-sleeved polo", "knit_polo": "long-sleeved knitted polo", "striped_polo": "short-sleeved striped knitted polo",
+    "rugby_shirt": "long sleeves, broad stripes, woven collar", "henley": "collarless with a few buttons",
+    "zip_training_top": "fitted full-zip sports top", "shirt": "button-up shirt", "overshirt": "thick shirt worn as a jacket",
+    "flannel_shirt": "checked brushed-cotton shirt", "track_jacket": "zip-up tracksuit top", "work_jacket": "canvas chore jacket",
+    "jacket": "any other short jacket", "puffer": "padded jacket with sleeves", "coat": "long wool coat", "parka": "long hooded coat with pockets",
+    "trousers": "straight tailored trousers", "chinos": "cotton twill trousers", "joggers": "sweatpants with cuffed ankles",
+    "wide_joggers": "sweatpants with open hems", "leggings": "skin-tight sports bottoms", "tights": "hosiery with feet",
+    "jumpsuit": "one piece with legs", "overalls": "denim bib and straps", "wrap_skort": "shorts that look like a skirt",
+    "sneakers": "any other low sneaker", "loafers": "slip-on leather shoe", "oxfords": "lace-up dress shoe", "chelsea": "ankle boot with elastic sides",
+    "work_boots": "lace-up combat boot", "boots": "any other ankle boot", "mules": "backless, closed toe", "slides": "backless, one wide strap",
+    "beanie": "knitted hat", "cap": "baseball cap", "scarf": "long winter scarf", "silk_scarf": "small neckerchief",
+    "sunglasses": "dark lenses", "eyeglasses": "clear lenses", "bag": "handbag", "duffel": "gym bag",
+}
+
+# Types that never have sleeves, and types that always do. A photo that says otherwise was read wrong.
+_NO_SLEEVES = {"tank", "sweater_vest", "waistcoat", "camisole", "lace_cami", "high_neck_tank", "gilet"}
+_SLEEVED = family({"knit", "hoodie", "puffer"}) | {"tshirt", "longsleeve", "cardigan"}
+
+
+def _tag_tool(level: int) -> dict:
+    types = garments_for(level)
+    tool = with_types(TAG_TOOL, types)
+    tool["input_schema"]["properties"]["type"]["description"] = (
+        "The type that fits the name and the sleeves you just gave. " + "; ".join(f"{t} = {n}" for t, n in TYPE_NOTES.items() if t in types))
+    return tool
+
+
+def _sleeves_clash(r: dict) -> bool:
+    t, seen = r.get("type"), r.get("sleeves")
+    return (t in _NO_SLEEVES and seen in ("short", "long")) or (t in _SLEEVED - _NO_SLEEVES and seen == "none")
 
 
 def cut_for(gtype: str, cut) -> str | None:
@@ -487,16 +534,31 @@ def cut_for(gtype: str, cut) -> str | None:
 async def tag_with_llm(image_b64: str, locale: str, level: int = 0) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
-    r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=with_types(TAG_TOOL, garments_for(level)), max_tokens=700, retries=PHOTO_RETRIES,
-        content=[
-            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
-            {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
-                                     "details always in English."},
-        ],
-    )
+
+    async def read(note: str = "") -> dict:
+        return (await call_tool(
+            model=VISION_MODEL, system=None, tool=_tag_tool(level), max_tokens=700, retries=PHOTO_RETRIES,
+            content=[
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
+                {"type": "text", "text": f"Tag this clothing item for a wardrobe app. Write name and color_name in {lang}, "
+                                         f"details always in English.{note}"},
+            ],
+        ))[0]
+
+    r = await read()
     if not r.get("is_garment", True):
         return None
+    if _sleeves_clash(r):  # a sweater called a sleeveless vest: look once more
+        log.info("tag: %s with sleeves=%s, reading again", r.get("type"), r.get("sleeves"))
+        try:
+            again = await read(f" Look closely at the sleeves: {r.get('type')} was answered before, with sleeves = {r.get('sleeves')}, "
+                               "and one of the two is wrong.")
+            if again.get("is_garment", True) and again.get("type") in GARMENTS:
+                r = again
+        except Exception as exc:  # the first reading is still worth having
+            log.warning("tag not read again: %s", type(exc).__name__)
+        if _sleeves_clash(r) and not _sleeves_clash({**r, "type": basic(r["type"])}):
+            r = {**r, "type": basic(r["type"])}
     gtype = r.get("type") if r.get("type") in GARMENTS else "tshirt"
     hx = _hex(r.get("color_hex"))
     cname = str(r.get("color_name", ""))[:24]

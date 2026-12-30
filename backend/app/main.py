@@ -719,7 +719,7 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
             fresh = await tag_with_llm(req.image_b64, "en")
             if fresh and fresh.slot == GARMENTS[gtype]:
                 details = fresh.details
-                if delta_e(fresh.color_hex, colour) < 0.2:  # same colour, read better; a colour the user chose stays
+                if not req.colour_chosen and delta_e(fresh.color_hex, colour) < 0.2:  # same colour, read better; a colour the user chose stays
                     colour = fresh.color_hex
         except Exception as exc:
             log.warning("re-reading the piece failed: %s", type(exc).__name__)

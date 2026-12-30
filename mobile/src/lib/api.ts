@@ -245,6 +245,7 @@ export interface ProductInput {
   color_name?: string;
   details?: string | null;
   again?: boolean; // the user didn't like the last shot: start with the stronger model
+  colour_chosen?: boolean; // picked by hand: the server doesn't read it from the photo again
 }
 
 export interface ProductResult {

@@ -413,6 +413,7 @@ class ProductRequest(BaseModel):
     color_name: str = Field(default="", max_length=40)
     details: Optional[str] = Field(default=None, max_length=200)
     again: bool = False  # "try again" on a shot the user didn't like: start with the stronger model
+    colour_chosen: bool = False  # picked by hand in the app: never replaced by a new reading of the photo
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
 

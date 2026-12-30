@@ -7,7 +7,9 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, 
 
 import { BatchAdd } from '@/components/BatchAdd';
 import { Garment } from '@/components/garments';
+import { PaletteIcon } from '@/components/PaletteIcon';
 import { PieceCut } from '@/components/PieceCut';
+import { TypeSheet } from '@/components/TypeSheet';
 import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
 import { BATCH_MAX } from '@/lib/batch';
@@ -17,7 +19,9 @@ import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
 import { buyPack, getPacks, type Pack } from '@/lib/purchases';
+import { isShade, nearShades } from '@/lib/shades';
 import { newId, useStore } from '@/lib/store';
+import { wardrobeTypes } from '@/lib/styleQuiz';
 import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
 import type { Cut, Slot, Warmth, WardrobeItem } from '@/lib/types';
 
@@ -67,10 +71,20 @@ export default function AddPiece() {
   const [pickedPlace, setPlace] = useState<Slot | null>(null);
   const place = pickedPlace ?? GARMENT_SLOTS[type];
   const [lead, setLead] = useState(existing?.type ?? null); // the kind read from the photo (or saved) opens the list, in sight
-  const types = useMemo(() => {
-    const all = Object.keys(GARMENT_SLOTS).filter((g) => GARMENT_SLOTS[g] === place);
-    return lead && all.includes(lead) ? [lead, ...all.filter((g) => g !== lead)] : all;
-  }, [place, lead]);
+  const fit = useStore((s) => s.profile.fit);
+  const types = useMemo(() => wardrobeTypes(place, fit, lead), [place, fit, lead]);
+  const [allTypes, setAllTypes] = useState(false); // the full list with a search field is open
+  const everyType = useMemo(() => PLACES.flatMap((s) => wardrobeTypes(s, fit, lead)), [fit, lead]);
+  const [shadesOf, setShadesOf] = useState<string | null>(null); // the colour whose close shades are shown; stays while trying them
+  const shades = useMemo(() => (shadesOf ? nearShades(shadesOf) : []), [shadesOf]);
+  const dots: [string, string][] = [...(detected ? [[detected.name, detected.hex] as [string, string]] : []), ...PRESETS.map(([k, hx]) => [t.colorNames[k], hx] as [string, string])];
+  if (color.name && !dots.some(([, hx]) => hx === color.hex)) dots.unshift([color.name, color.hex]); // a close shade, or a saved piece's own colour
+  const pickType = (g: string) => {
+    // "baggy" was said about trousers: it doesn't carry over to a top
+    if (GARMENT_SLOTS[g] !== GARMENT_SLOTS[type]) setCut(null);
+    setType(g);
+  };
+  const places = PLACES.filter((s) => s === place || wardrobeTypes(s, fit, lead).length > 0);
   // product shot: the candidate waiting for "use this / try again / original", progress, notes and the monthly count
   const [details, setDetails] = useState<string | null>(null);
   const [candidate, setCandidate] = useState<string | null>(null);
@@ -161,6 +175,7 @@ export default function AddPiece() {
       const tag = await tagGarment(small.base64, locale, installId, false, false);
       setType(tag.type);
       setLead(tag.type);
+      setShadesOf(null);
       setPlace(null);
       setName(tag.name);
       setColor({ hex: tag.color_hex, name: tag.color_name });
@@ -234,7 +249,7 @@ export default function AddPiece() {
     try {
       const b64 = src?.b64 ?? photo?.base64 ?? (await wardrobePhoto(existing!.photoUri)).base64;
       const res = await productGarment(
-        { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details, again },
+        { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details, again, colour_chosen: !src && isShade(color.hex) },
         installId,
         ctrl.signal,
       );
@@ -609,12 +624,31 @@ export default function AddPiece() {
               {t.needsReview}
             </Txt>
           )}
-          <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-            {t.pieceType}
-          </Txt>
+          <View style={styles.typeHead}>
+            <Txt v="smallSemi" color={C.textDim}>
+              {t.pieceType}
+            </Txt>
+            <Pressable accessibilityRole="button" onPress={() => setAllTypes(true)} hitSlop={{ left: 12, right: 12 }} style={styles.seeAll} testID="type-all">
+              <Feather name="search" size={16} color={C.ink} />
+              <Txt v="smallSemi">{t.seeAll}</Txt>
+            </Pressable>
+          </View>
+          <TypeSheet
+            visible={allTypes}
+            onClose={() => setAllTypes(false)}
+            types={everyType}
+            value={type}
+            color={color.hex}
+            onPick={(g) => {
+              pickType(g);
+              setLead(g); // first in the row below, in sight
+              setPlace(null);
+              setAllTypes(false);
+            }}
+          />
           {/* too many types for one row: the place in the outfit first */}
           <View style={styles.places}>
-            {PLACES.map((s) => (
+            {places.map((s) => (
               <Chip key={s} label={t.slot[s]} selected={s === place} onPress={() => setPlace(s)} />
             ))}
           </View>
@@ -625,14 +659,10 @@ export default function AddPiece() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: g === type }}
                 aria-checked={g === type}
-                onPress={() => {
-                  // "baggy" was said about trousers: it doesn't carry over to a top
-                  if (GARMENT_SLOTS[g] !== GARMENT_SLOTS[type]) setCut(null);
-                  setType(g);
-                }}
+                onPress={() => pickType(g)}
                 style={[styles.typeChip, g === type && styles.typeOn]}>
                 <Garment type={g} color={color.hex} size={40} />
-                <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={2} style={styles.typeName}>
+                <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={3} style={styles.typeName}>
                   {t.garment[g]}
                 </Txt>
               </Pressable>
@@ -658,24 +688,61 @@ export default function AddPiece() {
           </Txt>
           <TextInput keyboardAppearance={C.scheme} accessibilityLabel={t.pieceName} value={name} onChangeText={setName} maxLength={48} autoComplete="off" style={styles.input} placeholderTextColor={C.textFaint} />
 
-          <Txt v="smallSemi" color={C.textDim} style={styles.label}>
-            {t.pieceColor}: {color.name}
-          </Txt>
+          <View style={styles.typeHead}>
+            <Txt v="smallSemi" color={C.textDim} style={{ flexShrink: 1 }}>
+              {t.pieceColor}: {color.name}
+            </Txt>
+            {/* poor light turns navy into black: only the shades it can be mixed up with */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: !!shadesOf }}
+              aria-expanded={!!shadesOf}
+              onPress={() => setShadesOf(shadesOf ? null : color.hex)}
+              hitSlop={{ left: 12, right: 12 }}
+              style={styles.seeAll}
+              testID="shades-btn">
+              <PaletteIcon size={18} color={C.ink} />
+              <Txt v="smallSemi">{t.pieceShades}</Txt>
+            </Pressable>
+          </View>
+          {shadesOf && (
+            <View style={styles.shades} testID="shades">
+              {shades.map(([k, hx]) => {
+                const on = color.hex === hx;
+                return (
+                  <Pressable
+                    key={k}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t.shadeNames[k]}
+                    accessibilityState={{ checked: on }}
+                    aria-checked={on}
+                    onPress={() => setColor({ hex: hx, name: t.shadeNames[k] })}
+                    style={styles.shade}>
+                    <View style={[styles.colorDot, { backgroundColor: hx }, rimOf(C, hx), on && styles.colorOn]} />
+                    <Txt v="tiny" color={on ? C.text : C.textDim} numberOfLines={2} style={styles.typeName}>
+                      {t.shadeNames[k]}
+                    </Txt>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           <View style={styles.colors}>
-            {[...(detected ? [[detected.name, detected.hex] as [string, string]] : []), ...PRESETS.map(([k, hx]) => [t.colorNames[k], hx] as [string, string])].map(
-              ([label, hx]) => (
-                <Pressable
-                  key={label + hx}
-                  accessibilityRole="radio"
-                  accessibilityLabel={label}
-                  accessibilityState={{ checked: color.hex === hx }}
-                  aria-checked={color.hex === hx}
-                  onPress={() => setColor({ hex: hx, name: label })}
-                  style={[styles.colorDot, { backgroundColor: hx }, rimOf(C, hx), color.hex === hx && styles.colorOn]}>
-                  {detected && hx === detected.hex && <Feather name="zap" size={12} color="#fff" />}
-                </Pressable>
-              ),
-            )}
+            {dots.map(([label, hx]) => (
+              <Pressable
+                key={label + hx}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityState={{ checked: color.hex === hx }}
+                aria-checked={color.hex === hx}
+                onPress={() => {
+                  setColor({ hex: hx, name: label });
+                  if (shadesOf) setShadesOf(hx);
+                }}
+                style={[styles.colorDot, { backgroundColor: hx }, rimOf(C, hx), color.hex === hx && styles.colorOn]}>
+                {detected && hx === detected.hex && <Feather name="zap" size={12} color="#fff" />}
+              </Pressable>
+            ))}
           </View>
 
           <Txt v="smallSemi" color={C.textDim} style={styles.label}>
@@ -744,12 +811,16 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },
+  typeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: S.lg },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   places: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: S.md },
   typeChip: { width: 76, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 2, borderColor: C.surface },
   typeName: { textAlign: 'center', paddingHorizontal: 2 },
   typeOn: { borderColor: C.brandSoft },
   input: { height: 52, paddingHorizontal: 16, borderRadius: R.input, backgroundColor: C.surface, color: C.text, fontFamily: F.body, fontSize: 16 },
   colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  shades: { flexDirection: 'row', flexWrap: 'wrap', rowGap: S.md, paddingVertical: S.md, marginBottom: S.lg, borderRadius: R.input, backgroundColor: C.surface },
+  shade: { width: '25%', alignItems: 'center', gap: 6 },
   colorDot: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   colorOn: { borderWidth: 3, borderColor: C.text },
 }));

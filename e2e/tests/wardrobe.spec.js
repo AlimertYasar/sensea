@@ -106,6 +106,62 @@ test('kalıp: fotoğraftan gelen tahmin değiştirilir, tişörtte ayrı adlarla
   await expect.poll(async () => (await saved(page)).wardrobe[0]).toMatchObject({ type: 'tshirt', cut: null });
 });
 
+test('erkek bölümünde kadın parçaları tür listesinde yok; kadın bölümünde var', async ({ page }) => {
+  await start(page, { profile: { fit: 'menswear' } });
+  await photoService(page);
+  await page.route('**/v1/wardrobe/tag', (r) => r.fulfill({ json: { ...TAG, type: 'half_zip', name: 'Çizgili fermuarlı kazak' } }));
+  await open(page, '/wardrobe/add');
+  await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
+  await page.getByTestId('product-use').click();
+  const kind = (name) => page.getByRole('radio', { name, exact: true });
+  await expect(kind('Yarım fermuarlı kazak')).toBeChecked();
+  await expect(kind('Süveter')).toHaveCount(1);
+  for (const name of ['Bluz', 'Askılı üst', 'Dantelli askılı üst', 'Bodysuit', 'Omuzları açık üst', 'Fırfırlı bluz']) await expect(kind(name)).toHaveCount(0);
+  await expect(btn(page, 'Elbise / tulum')).toHaveCount(0);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/erkek-tur.png` });
+  await open(page, '/settings/avoid');
+  await expect(text(page, 'Gömlek')).toBeVisible();
+  await expect(text(page, 'Elbise', { exact: true })).toHaveCount(0);
+});
+
+test('tümünü gör: tür aranır, seçilen tür kaydedilir', async ({ page }) => {
+  await start(page, { profile: { fit: 'menswear' }, wardrobe: [piece({ id: 'w-top', type: 'sweater_vest', name: 'Çizgili kazak' })] });
+  await open(page, '/wardrobe/add?id=w-top');
+  await page.getByTestId('type-all').click();
+  const list = page.getByTestId('type-list');
+  const kind = (name) => list.getByRole('radio', { name, exact: true });
+  await expect(kind('Süveter')).toBeChecked();
+  await page.getByTestId('type-search').fill('bluz'); // women's piece, men's section
+  await expect(text(page, 'Bu aramaya uyan tür yok.')).toBeVisible();
+  await page.getByTestId('type-search').fill('KAZAK');
+  await expect(kind('Triko')).toBeVisible();
+  await expect(kind('Süveter')).toHaveCount(0);
+  await kind('Yarım fermuarlı kazak').click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Yarım fermuarlı kazak', exact: true })).toBeChecked();
+  await page.getByTestId('type-all').click();
+  await page.getByTestId('type-search').fill('postal');
+  await kind('Postal').click();
+  await expect(btn(page, 'Ayakkabı', { exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await btn(page, 'Kaydet').click();
+  await expect.poll(async () => (await saved(page)).wardrobe[0]).toMatchObject({ type: 'work_boots', slot: 'shoes' });
+});
+
+test('yakın tonlar: siyah okunan kazak lacivert yapılır, sarı önerilmez', async ({ page }) => {
+  await start(page, { wardrobe: [piece({ id: 'w-top', type: 'knit', name: 'Kazak', color_hex: '#16171A', color_name: 'Siyah' })] });
+  await open(page, '/wardrobe/add?id=w-top');
+  await expect(page.getByTestId('shades')).toHaveCount(0);
+  await page.getByTestId('shades-btn').click();
+  const shade = (name) => page.getByTestId('shades').getByRole('radio', { name, exact: true });
+  for (const name of ['Sarı', 'Kırmızı', 'Beyaz']) await expect(shade(name)).toHaveCount(0);
+  await shade('Bordo').click();
+  await shade('Lacivert').click(); // the same shades stay while trying them
+  await expect(shade('Lacivert')).toBeChecked();
+  await expect(text(page, 'Renk: Lacivert')).toBeVisible();
+  await btn(page, 'Kaydet').click();
+  await expect.poll(async () => (await saved(page)).wardrobe[0]).toMatchObject({ color_hex: '#1F2A44', color_name: 'Lacivert' });
+});
+
 test('toplu eklemede kalıp kartta seçilir, seçmeden de eklenir', async ({ page }) => {
   await start(page);
   await photoService(page);
