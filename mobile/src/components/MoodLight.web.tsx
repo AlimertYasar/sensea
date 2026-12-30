@@ -2,7 +2,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 
-import { buildRibbons, frameDue, ribbonY, type Ribbon } from '@/lib/moodLight';
+import { buildIntroRibbons, buildRibbons, frameDue, ribbonY, type Ribbon } from '@/lib/moodLight';
 import { useColors } from '@/lib/theme';
 import { moodColors, type MoodLightProps } from './MoodLight.shared';
 
@@ -42,7 +42,31 @@ function trace(ctx: CanvasRenderingContext2D, r: Ribbon, w: number, h: number, t
   }
 }
 
-function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: number, t: number) {
+function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: number, t: number, fourLayer: boolean) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  if (fourLayer) {
+    for (const r of ribbons) {
+      trace(ctx, r, w, h, t);
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = 0.05 * r.alpha;
+      ctx.lineWidth = r.haze;
+      ctx.stroke();
+      ctx.globalAlpha = 0.07 * r.alpha;
+      ctx.lineWidth = r.haze * 0.4;
+      ctx.stroke();
+      ctx.globalAlpha = 0.18 * r.alpha;
+      ctx.lineWidth = r.width * 3.2;
+      ctx.stroke();
+      ctx.globalAlpha = r.alpha;
+      ctx.lineWidth = r.width;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    return;
+  }
   soft.clearRect(0, 0, w, h);
   soft.globalCompositeOperation = 'lighter';
   // only the shadows belong here: the lines themselves run beside the canvas
@@ -59,8 +83,6 @@ function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, rib
     soft.stroke();
   }
   soft.restore();
-  ctx.clearRect(0, 0, w, h);
-  ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = 1;
   ctx.drawImage(soft.canvas, 0, 0, w, h);
   for (const r of ribbons) {
@@ -81,7 +103,22 @@ function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, rib
  * The feeling drawn as light: a night-blue sky with each feeling's ribbons moving very slowly over it.
  * Capped at 30 fps, stopped off screen, under another tab or page and in a background tab, one still frame under "reduce motion".
  */
-export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
+export function MoodLight({
+  moods,
+  colors,
+  fourLayer = false,
+  transparent = false,
+  noGrain = false,
+  seed,
+  horizon = 0.62,
+  height,
+  fadeTo,
+  solid,
+  animate = true,
+  paused = false,
+  radius = 0,
+  style,
+}: MoodLightProps) {
   const C = useColors();
   const canvas = useRef<HTMLCanvasElement | null>(null);
   // tabs and pages under the open one stay mounted, and the browser still counts them as on screen
@@ -93,7 +130,10 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
     hold.current = rest;
     if (!rest) wake.current();
   }, [rest]);
-  const ribbons = useMemo(() => buildRibbons(moodColors(moods), seed, horizon), [moods, seed, horizon]);
+  const ribbons = useMemo(() => {
+    const palette = colors ?? moodColors(moods);
+    return fourLayer ? buildIntroRibbons(palette, seed, horizon) : buildRibbons(palette, seed, horizon);
+  }, [colors, moods, fourLayer, seed, horizon]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -118,7 +158,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
       soft.canvas.width = Math.max(1, Math.round(w * SOFT));
       soft.canvas.height = Math.max(1, Math.round(h * SOFT));
       soft.setTransform(SOFT, 0, 0, SOFT, 0, 0);
-      draw(ctx, soft, ribbons, w, h, t);
+      draw(ctx, soft, ribbons, w, h, t, fourLayer);
     };
     const loop = (now: number) => {
       raf = 0;
@@ -126,7 +166,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
       if (frameDue(last, now)) {
         t += now - last > 200 ? 1000 / 30 : now - last;
         last = now;
-        draw(ctx, soft, ribbons, w, h, t);
+        draw(ctx, soft, ribbons, w, h, t, fourLayer);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -151,13 +191,13 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
       io.disconnect();
       document.removeEventListener('visibilitychange', start);
     };
-  }, [ribbons, animate]);
+  }, [ribbons, animate, fourLayer]);
 
   const mask = fadeTo ? `linear-gradient(180deg, black ${(solid ?? 0.66) * 100}%, transparent)` : undefined;
   const sky = fadeTo
     ? `linear-gradient(180deg, ${C.nightTop}, ${C.nightLow} ${(solid ?? 0.78) * 100}%, ${fadeTo})`
     : `linear-gradient(180deg, ${C.nightTop}, ${C.nightLow})`;
-  const g = grain();
+  const g = noGrain ? null : grain();
   return (
     <View
       style={[{ height, borderRadius: radius, overflow: 'hidden' }, style]}
@@ -165,7 +205,7 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
       aria-hidden
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
-      <div style={{ position: 'absolute', inset: 0, background: sky }} />
+      {!transparent && <div style={{ position: 'absolute', inset: 0, background: sky }} />}
       <canvas
         ref={canvas}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', maskImage: mask, WebkitMaskImage: mask }}

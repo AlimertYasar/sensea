@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, PixelRatio, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { makeMutable, useAnimatedReaction, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
-import { buildRibbons, FRAME_MS, ribbonY, type Ribbon } from '@/lib/moodLight';
+import { buildIntroRibbons, buildRibbons, FRAME_MS, ribbonY, type Ribbon } from '@/lib/moodLight';
 import { useColors, withAlpha } from '@/lib/theme';
 import { moodColors, type MoodLightProps } from './MoodLight.shared';
 
@@ -64,11 +64,29 @@ function useInWindow(watching: boolean) {
  * 30 fps at most, stopped while the screen is out of view, the light is scrolled away or the app is in the background,
  * a single still frame when Reduce Motion is on. Hidden from screen readers: it only decorates.
  */
-export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, animate = true, paused = false, radius = 0, style }: MoodLightProps) {
+export function MoodLight({
+  moods,
+  colors,
+  fourLayer = false,
+  transparent = false,
+  noGrain = false,
+  seed,
+  horizon = 0.62,
+  height,
+  fadeTo,
+  solid,
+  animate = true,
+  paused = false,
+  radius = 0,
+  style,
+}: MoodLightProps) {
   const C = useColors();
   const [w, setW] = useState(0);
   const h = height;
-  const ribbons = useMemo(() => buildRibbons(moodColors(moods), seed, horizon), [moods, seed, horizon]);
+  const ribbons = useMemo(() => {
+    const palette = colors ?? moodColors(moods);
+    return fourLayer ? buildIntroRibbons(palette, seed, horizon) : buildRibbons(palette, seed, horizon);
+  }, [colors, moods, fourLayer, seed, horizon]);
 
   const reduced = useReducedMotion();
   const [focused, setFocused] = useState(true);
@@ -104,23 +122,25 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
 
   const fade = !!fadeTo;
   const sky = fade ? [C.nightTop, C.nightLow, fadeTo!] : [C.nightTop, C.nightLow];
-  const tile = w > 0 ? grain() : null;
+  const tile = !noGrain && w > 0 ? grain() : null;
 
   return (
     <View
       ref={box}
       collapsable={false}
-      style={[{ height, borderRadius: radius, overflow: 'hidden', backgroundColor: fade ? 'transparent' : C.nightTop }, style]}
+      style={[{ height, borderRadius: radius, overflow: 'hidden', backgroundColor: fade || transparent ? 'transparent' : C.nightTop }, style]}
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
       {w > 0 && (
         <Canvas style={{ width: w, height: h }}>
-          <Rect x={0} y={0} width={w} height={h}>
-            <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={sky} positions={fade ? [0, solid ?? 0.78, 1] : [0, 1]} />
-          </Rect>
-          <Ribbons ribbons={ribbons} w={w} h={h} t={t} />
+          {!transparent && (
+            <Rect x={0} y={0} width={w} height={h}>
+              <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={sky} positions={fade ? [0, solid ?? 0.78, 1] : [0, 1]} />
+            </Rect>
+          )}
+          <Ribbons ribbons={ribbons} w={w} h={h} t={t} fourLayer={fourLayer} />
           {tile && (
             <Rect x={0} y={0} width={w} height={h} blendMode="softLight" opacity={0.45}>
               <ImageShader
@@ -151,8 +171,8 @@ export function MoodLight({ moods, seed, horizon = 0.62, height, fadeTo, solid, 
 
 const STEP = 20; // px between the points of a ribbon; the curve through them is smooth
 
-/** The ribbons: each a wide faint haze and a thin bright line, with one soft glow under all the lines. */
-function Ribbons({ ribbons, w, h, t }: { ribbons: Ribbon[]; w: number; h: number; t: SharedValue<number> }) {
+/** The ribbons: each a wide faint haze and a thin bright line, with one soft glow under all the lines (or 4 additive strokes when `fourLayer`). */
+function Ribbons({ ribbons, w, h, t, fourLayer }: { ribbons: Ribbon[]; w: number; h: number; t: SharedValue<number>; fourLayer: boolean }) {
   const paths = useMemo(() => ribbons.map(() => makeMutable(Skia.Path.Make())), [ribbons]);
   // Not Skia's usePathValue: it listens to the path it writes itself, so it runs again on every screen refresh for as
   // long as the app is open, even while the light is stopped. This one runs only when `t` moves.
@@ -176,6 +196,20 @@ function Ribbons({ ribbons, w, h, t }: { ribbons: Ribbon[]; w: number; h: number
     },
     [ribbons, paths, w, h, t],
   );
+  if (fourLayer) {
+    return (
+      <Group>
+        {ribbons.map((r, i) => (
+          <Group key={i}>
+            <Path path={paths[i]} style="stroke" strokeWidth={r.haze} strokeCap="round" color={r.color} opacity={0.05 * r.alpha} blendMode="plus" />
+            <Path path={paths[i]} style="stroke" strokeWidth={r.haze * 0.4} strokeCap="round" color={r.color} opacity={0.07 * r.alpha} blendMode="plus" />
+            <Path path={paths[i]} style="stroke" strokeWidth={r.width * 3.2} strokeCap="round" color={r.color} opacity={0.18 * r.alpha} blendMode="plus" />
+            <Path path={paths[i]} style="stroke" strokeWidth={r.width} strokeCap="round" color={r.color} opacity={r.alpha} blendMode="plus" />
+          </Group>
+        ))}
+      </Group>
+    );
+  }
   const lines = ribbons.map((r, i) => (
     <Path key={i} path={paths[i]} style="stroke" strokeWidth={r.width} strokeCap="round" color={r.color} opacity={r.alpha} blendMode="plus" />
   ));

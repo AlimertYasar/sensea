@@ -15,6 +15,7 @@ export default function Onboarding() {
       page={page}
       onPage={setPage}
       onDone={() => router.push('/welcome?intro=1')}
+      onQuiz={() => router.push('/welcome?intro=1')}
       onLogin={
         signedIn
           ? undefined
