@@ -115,15 +115,19 @@ const PICKED: PieceKey[] = ['kaban', 'kazak', 'pantolon', 'loafer'];
 export function Intro({
   page,
   onPage,
-  onDone,
+  onSkip,
   onQuiz,
+  onLater,
   onLogin,
 }: {
   page: number;
   onPage: (n: number) => void;
-  onDone: () => void;
-  /** "Find my style" on page 3; falls back to `onDone` if omitted */
-  onQuiz?: () => void;
+  /** "Skip" on the first pages */
+  onSkip: () => void;
+  /** "Find my style" on page 3 */
+  onQuiz: () => void;
+  /** "Later" on page 3: the quiz is not offered again */
+  onLater: () => void;
   /** "Log in" in the top right; hidden when signed in */
   onLogin?: () => void;
 }) {
@@ -411,7 +415,7 @@ export function Intro({
           accessibilityRole="button"
           onPress={() => {
             tap();
-            if (last) (onQuiz ?? onDone)();
+            if (last) onQuiz();
             else go(page + 1);
           }}
           style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.88 }]}>
@@ -424,7 +428,8 @@ export function Intro({
           accessibilityRole="button"
           onPress={() => {
             tap();
-            onDone();
+            if (last) onLater();
+            else onSkip();
           }}
           style={({ pressed }) => [styles.skipBtn, pressed && { opacity: 0.65 }]}>
           <Txt style={styles.textBtnTxt} color={INK2} maxFontSizeMultiplier={1.2}>
