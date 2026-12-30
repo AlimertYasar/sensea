@@ -33,8 +33,8 @@ export default function WelcomeStyle() {
       hint={t.introStyleBody}
       footer={
         <View style={{ gap: 10 }}>
-          <Button label={taken ? t.next : t.introStyleGo} onPress={taken ? goOn : quiz} />
           <Button kind="ghost" label={taken ? t.quizAgain : t.introStyleLater} onPress={taken ? quiz : goOn} />
+          <Button label={taken ? t.next : t.introStyleGo} onPress={taken ? goOn : quiz} />
         </View>
       }>
       <Panel padded={false} style={[styles.looks, { height: Math.max(200, Math.min(340, height - 520)) }]}>

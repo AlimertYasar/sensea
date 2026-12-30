@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import { tap, Txt } from './ui';
 
-/** One answer out of a few, as large rows (the welcome steps); more than three rows are lower, so they fit a phone. */
+/** One answer out of a few, one row each (the welcome steps). */
 export function ChoiceList<T extends string>({
   label,
   options,
@@ -18,9 +18,8 @@ export function ChoiceList<T extends string>({
 }) {
   const C = useColors();
   const styles = useStyles();
-  const many = options.length > 3;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ gap: many ? 10 : 12 }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ gap: 10 }}>
       {options.map((o) => {
         const on = o.key === value;
         return (
@@ -33,11 +32,11 @@ export function ChoiceList<T extends string>({
               tap();
               onChange(o.key);
             }}
-            style={({ pressed }) => [styles.option, many && styles.low, on && styles.optionOn, pressed && !on && { opacity: 0.8 }]}>
-            <Txt v={many ? 'h3' : 'h2'} style={{ flex: 1 }}>
+            style={({ pressed }) => [styles.option, on && styles.optionOn, pressed && !on && { opacity: 0.8 }]}>
+            <Txt v="title" style={{ flex: 1 }}>
               {o.label}
             </Txt>
-            <View style={[styles.check, on && styles.checkOn]}>{on && <Feather name="check" size={16} color={C.accentInk} />}</View>
+            <View style={[styles.check, on && styles.checkOn]}>{on && <Feather name="check" size={14} color={C.accentInk} />}</View>
           </Pressable>
         );
       })}
@@ -50,16 +49,15 @@ const useStyles = makeStyles((C) =>
     option: {
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: 84,
-      paddingHorizontal: S.lg,
-      borderRadius: R.panel,
-      borderWidth: 2,
+      minHeight: 56,
+      paddingHorizontal: S.md,
+      borderRadius: R.input,
+      borderWidth: 1,
       borderColor: C.rule,
       backgroundColor: C.paper2,
     },
-    low: { minHeight: 64 },
     optionOn: { borderColor: C.accent, backgroundColor: C.accentSoft },
-    check: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: C.muted, alignItems: 'center', justifyContent: 'center' },
+    check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: C.muted, alignItems: 'center', justifyContent: 'center' },
     checkOn: { backgroundColor: C.accent, borderColor: C.accent },
   }),
 );

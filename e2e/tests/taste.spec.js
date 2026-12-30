@@ -223,15 +223,15 @@ test('yeni cihazda giriş yapan eski kullanıcı akışı görmez, yarım bırak
   await other.close();
 });
 
-test('yaka, kol ve boy tercihi: tanışmada ve ayarlarda seçilir, isteğe girer, kombin ona uyar', async ({ page }) => {
+test('dekolte ve etek boyu tercihi: tanışmada ve ayarlarda seçilir, isteğe girer, kombin ona uyar', async ({ page }) => {
   await mockWeather(page, { temp: 27 });
   await seed(page, { user: await register(), profile: NEW });
   await open(page);
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
   await skipToCut(page);
-  await page.getByRole('radio', { name: 'Yaka, kol ve boy: Ölçülü' }).click();
-  await expect(text(page, /Kollu üstler/)).toBeVisible();
+  await page.getByRole('radio', { name: 'Dekolte ve etek boyu: Ölçülü' }).click();
+  await expect(text(page, /kollu üstler/)).toBeVisible();
   await btn(page, 'Devam').click();
   await expect.poll(async () => (await profileOf(page)).coverage).toBe('covered');
   await btn(page, 'Devam').click();
@@ -254,23 +254,23 @@ test('yaka, kol ve boy tercihi: tanışmada ve ayarlarda seçilir, isteğe girer
   for (const o of outfits.filter((x) => x.items.every((i) => i.slot !== 'one_piece'))) expect(now).not.toContain(main(o));
 
   await open(page, '/settings/style');
-  await page.getByRole('radio', { name: 'Yaka, kol ve boy: İddialı' }).click();
+  await page.getByRole('radio', { name: 'Dekolte ve etek boyu: İddialı' }).click();
   await expect.poll(async () => (await profileOf(page)).coverage).toBe('bold');
-  await btn(page, 'Yaka, kol ve boy: Duyguma göre').click();
+  await btn(page, 'Dekolte ve etek boyu: Duyguma göre').click();
   await expect.poll(async () => (await profileOf(page)).coverage).toBe(null);
   await page.getByRole('radio', { name: 'Erkek' }).or(page.getByRole('tab', { name: 'Erkek' })).click();
-  await expect(text(page, 'Yaka, kol ve boy'), 'only in the women’s section').toHaveCount(0);
+  await expect(text(page, 'Dekolte ve etek boyu'), 'only in the women’s section').toHaveCount(0);
 });
 
 test('yaş aralığı: ayarlardan seçilir ve kaldırılır; 13–17 için "İddialı" sunulmaz', async ({ page }) => {
   await seed(page, { user: await register(), profile: { fit: 'womenswear', coverage: 'bold' } });
   await open(page, '/settings/style');
-  const bold = page.getByRole('radio', { name: 'Yaka, kol ve boy: İddialı' });
+  const bold = page.getByRole('radio', { name: 'Dekolte ve etek boyu: İddialı' });
   await expect(bold).toBeChecked();
   await btn(page, '13–17').click();
   await expect.poll(async () => (await profileOf(page)).ageRange).toBe('13-17');
   await expect(bold).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: 'Yaka, kol ve boy: Dengeli' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Dekolte ve etek boyu: Dengeli' })).toBeChecked();
   await btn(page, '13–17').click();
   await expect.poll(async () => (await profileOf(page)).ageRange).toBe(null);
   await expect(bold).toBeChecked();
@@ -312,7 +312,7 @@ for (const [device, viewport] of Object.entries(SIZES))
         await page.getByRole('radio', { name: en ? 'Top: Relaxed' : 'Üst: Bol' }).click();
         await look('2-cut');
         await next();
-        await btn(page, en ? 'Skirt' : 'Etek').click();
+        await btn(page, en ? 'Skirt' : 'Etek', { exact: true }).click();
         await btn(page, en ? 'Yellow' : 'Sarı').click();
         await look('3-avoid');
         await next();
@@ -322,7 +322,7 @@ for (const [device, viewport] of Object.entries(SIZES))
         await expect(tab(page, 'index')).toBeVisible();
         await open(page, '/settings/style');
         await look('5-settings');
-        await btn(page, en ? /^Necklines and lengths: / : /^Yaka, kol ve boy: /).scrollIntoViewIfNeeded();
+        await btn(page, en ? /^Neckline and skirt length: / : /^Dekolte ve etek boyu: /).scrollIntoViewIfNeeded();
         await look('5b-coverage');
         await btn(page, en ? 'Start the quiz' : 'Testi çözmeye başla').click();
         await next();
