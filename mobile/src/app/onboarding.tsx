@@ -145,6 +145,7 @@ export default function Onboarding() {
             {t.yourName}
           </Txt>
           <TextInput
+            keyboardAppearance={C.scheme}
             value={name}
             onChangeText={setName}
             placeholder={t.namePlaceholder}

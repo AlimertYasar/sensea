@@ -232,6 +232,7 @@ export default function Auth() {
         {signup && (
           <Field label={t.yourName}>
             <TextInput
+              keyboardAppearance={C.scheme}
               value={name}
               onChangeText={setName}
               placeholder={t.namePlaceholder}
@@ -248,6 +249,7 @@ export default function Auth() {
         )}
         <Field label={t.authEmail}>
           <TextInput
+            keyboardAppearance={C.scheme}
             value={email}
             onChangeText={setEmail}
             placeholder="ornek@mail.com"
@@ -268,6 +270,7 @@ export default function Auth() {
         {mode === 'reset' && (
           <Field label={t.authCode}>
             <TextInput
+              keyboardAppearance={C.scheme}
               value={code}
               onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000"
@@ -286,6 +289,7 @@ export default function Auth() {
             hint={mode === 'login' ? undefined : t.authPasswordHint}>
             <View>
               <TextInput
+                keyboardAppearance={C.scheme}
                 ref={pwRef}
                 value={password}
                 onChangeText={setPassword}
@@ -327,6 +331,7 @@ export default function Auth() {
           <View style={{ marginTop: S.md }}>
             <Field label={t.inviteCode}>
               <TextInput
+                keyboardAppearance={C.scheme}
                 value={invite ?? ''}
                 onChangeText={(v) => useSession.setState({ invite: v.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12) || null })}
                 placeholder="ABC234"

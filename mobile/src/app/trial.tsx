@@ -153,6 +153,7 @@ export default function Trial() {
         {t.trialHint}
       </Txt>
       <TextInput
+        keyboardAppearance={C.scheme}
         value={text}
         onChangeText={(v) => setText(v.replace(/\n/g, ' ').slice(0, MAX))}
         placeholder={t.trialPlaceholder}

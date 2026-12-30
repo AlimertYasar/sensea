@@ -57,13 +57,47 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true, fit: 'womenswear', styleWeights: null });
 });
 
+// the phone is in its light theme in these (playwright.config.js)
+const NIGHT = 'rgb(4, 8, 16)';
+const DAY = 'rgb(252, 249, 243)';
+const background = (page) => page.evaluate(() => document.body.style.backgroundColor);
+
+test('ilk açılış, telefon açık temada olsa da koyu', async ({ page }) => {
+  await page.goto('/');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'before the app paints').toBe(NIGHT);
+  await ready(page);
+  await expect(btn(page, 'Açık temaya geç')).toBeVisible();
+  expect(await background(page)).toBe(NIGHT);
+  expect((await saved(page)).profile.appearance).toBe('dark');
+});
+
+test('güncelleme: telefona uyan eski kurulum koyuya geçer, sonra seçilen "Sistem" kalır', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u, version: 15, profile: { appearance: 'system' } });
+  await open(page, '/profile');
+  await expect.poll(() => background(page)).toBe(NIGHT);
+  await btn(page, /^Görünüm/).click();
+  await page.getByRole('tab', { name: 'Sistem' }).click();
+  await expect.poll(() => background(page)).toBe(DAY);
+  await page.reload();
+  await ready(page);
+  expect(await background(page)).toBe(DAY);
+  expect((await saved(page)).profile.appearance).toBe('system');
+});
+
+test('güncelleme: açık temayı seçmiş olan açıkta kalır', async ({ page }) => {
+  await seed(page, { version: 15, profile: { appearance: 'light' } });
+  await open(page);
+  expect(await background(page)).toBe(DAY);
+});
+
 test('tanıtımda ay-güneş düğmesi temayı değiştirir; açık sayfa ve seçim kalır', async ({ page }) => {
   await seed(page, fresh);
   await open(page);
   const background = () => page.evaluate(() => document.body.style.backgroundColor);
   await btn(page, 'Tanıtım sayfası 2').click();
   await expect(text(page, 'Dolabından kombin.')).toBeInViewport();
-  const day = await background(); // untouched, it follows the phone (light here)
+  const day = await background(); // the tests seed "follow the phone", which is light here
   await btn(page, 'Koyu temaya geç').click();
   await expect(btn(page, 'Açık temaya geç')).toBeVisible();
   expect(await background()).not.toBe(day);

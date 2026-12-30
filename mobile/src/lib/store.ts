@@ -144,7 +144,7 @@ export const DEFAULT_PROFILE: Profile = {
   inTrial: false,
   useWardrobe: true,
   outfitMode: 'drawing',
-  appearance: 'system',
+  appearance: 'dark',
   avoidColors: [],
   avoidTypes: [],
   reminderOn: false,
@@ -295,7 +295,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 15,
+      version: 16,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -308,7 +308,7 @@ export const useStore = create<State>()(
         profile: {
           useWardrobe: true,
           outfitMode: 'drawing',
-          appearance: 'system',
+          appearance: 'dark',
           avoidColors: [],
           avoidTypes: [],
           reminderOn: false,
@@ -333,8 +333,8 @@ export const useStore = create<State>()(
           // older installs asked for location during the welcome steps
           locationAsked: from < 9,
           ...(persisted?.profile ?? {}),
-          // v7 redesign: the old default (dark) becomes "follow the phone"; an explicit light choice stays
-          ...(from < 7 && persisted?.profile?.appearance !== 'light' ? { appearance: 'system' } : {}),
+          // v16: everyone starts in the dark theme; before, "follow the phone" was the default. An explicit light choice stays
+          ...(from < 16 && persisted?.profile?.appearance !== 'light' ? { appearance: 'dark' } : {}),
           styles: persisted?.profile?.styles ?? [persisted?.profile?.style ?? 'casual'],
         },
       }),

@@ -100,6 +100,7 @@ function PlannerForm({ onClose }: { onClose: () => void }) {
           {t.planNote}
         </Txt>
         <TextInput
+          keyboardAppearance={C.scheme}
           value={note}
           onChangeText={(v) => setNote(v.slice(0, NOTE_MAX))}
           placeholder={t.planNotePh}
