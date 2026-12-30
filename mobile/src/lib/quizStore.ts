@@ -36,8 +36,11 @@ export function saveAnswer(fit: Fit, before: Answered[], card: QuizCard, answer:
 
 export const undoTo = (fit: Fit, answers: Answered[]) => useQuiz.setState((s) => ({ fit, answers, edited: null, turn: s.turn + 1 }));
 
-/** Takes the quiz (from the end of the intro or the settings) and comes back to `from`. The clothing section is always asked first. */
-export function openQuiz(from: '/onboarding' | '/settings/style') {
+/** The welcome step that offers the quiz; the quiz goes on to the step after it. */
+export const QUIZ_STEP = '/welcome/style';
+
+/** Takes the quiz. From the settings the clothing section is asked first and it comes back there; in the welcome steps it was just chosen. */
+export function openQuiz(from: typeof QUIZ_STEP | '/settings/style') {
   resetQuiz();
-  router.push({ pathname: '/welcome', params: { from } });
+  router.push({ pathname: from === QUIZ_STEP ? '/welcome/quiz' : '/welcome', params: { from } });
 }

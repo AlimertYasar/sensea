@@ -12,6 +12,7 @@ import { Button, Screen, Txt } from '@/components/ui';
 import { ApiError, trialStatus, tryOutfit } from '@/lib/api';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
+import { styleRequest } from '@/lib/prefs';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
@@ -62,8 +63,10 @@ export default function Trial() {
     try {
       const { profile, installId, addEntry } = useStore.getState();
       const weather = await outfitWeather();
+      // the age range stays on the phone until there is an account
+      const { style, styles, style_weights, fit_pref, coverage } = styleRequest(profile);
       const rec = await tryOutfit(
-        { text: clean, style: profile.style, styles: profile.styles, fit: profile.fit, locale, ...(weather ? { weather } : {}) },
+        { text: clean, style, styles, style_weights, fit_pref, coverage, fit: profile.fit, locale, ...(weather ? { weather } : {}) },
         installId,
       );
       addEntry({

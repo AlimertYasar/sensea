@@ -1,5 +1,5 @@
 import { MORE_TYPES } from './garmentTypes.ts';
-import type { EmotionKey, Fit, Occasion, Slot, Style } from './types';
+import type { AgeRange, EmotionKey, Fit, Occasion, Slot, Style } from './types';
 
 export const EMOTIONS: EmotionKey[] = ['happy', 'excited', 'calm', 'confident', 'tired', 'sad', 'anxious', 'angry'];
 
@@ -53,6 +53,7 @@ export const stylesFor = (fit: Fit): Style[] => {
   return STYLES.filter((s) => !hidden.includes(s));
 };
 /** The sections people choose from. 'unisex' stays a valid value: nothing chosen yet, or an older account. */
+export const AGE_RANGES: AgeRange[] = ['13-17', '18-24', '25-34', '35-44', '45+'];
 export const FITS: Fit[] = ['womenswear', 'menswear'];
 export const OCCASIONS: Occasion[] = ['everyday', 'work', 'date', 'sport', 'night_out', 'travel'];
 

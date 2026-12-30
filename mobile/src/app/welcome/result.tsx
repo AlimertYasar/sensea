@@ -10,7 +10,7 @@ import { STYLES, stylesFor } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
-import { resetQuiz, useAnswers, useQuiz } from '@/lib/quizStore';
+import { QUIZ_STEP, resetQuiz, useAnswers, useQuiz } from '@/lib/quizStore';
 import { useStore } from '@/lib/store';
 import { percentages, QUIZ_LENGTH, topStyles, toWeights, withStyles } from '@/lib/styleQuiz';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
@@ -44,6 +44,7 @@ export default function QuizResult() {
     setSaved(true);
     resetQuiz();
     router.dismissTo(from as Href);
+    if (from === QUIZ_STEP) router.push('/welcome/cut'); // back from there: the step that offers the quiz
   };
 
   return (
@@ -53,7 +54,7 @@ export default function QuizResult() {
       hint={t.quizResultHint}
       footer={
         <View style={{ gap: 10 }}>
-          <Button label={from === '/onboarding' ? t.next : t.save} onPress={save} />
+          <Button label={from === QUIZ_STEP ? t.next : t.save} onPress={save} />
           <Button kind="ghost" label={t.quizEdit} onPress={() => setPicking(top)} />
         </View>
       }>

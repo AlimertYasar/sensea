@@ -19,7 +19,7 @@ import { fmt, useLocale, useT } from '@/lib/i18n';
 import { LOOK_PHOTOS } from '@/lib/lookPhotos';
 import type { Mood } from '@/lib/moodLight';
 import { useStore } from '@/lib/store';
-import { BUTTON_H, inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
+import { inkOn, R, S, makeStyles, useColors, withAlpha } from '@/lib/theme';
 import type { EmotionKey } from '@/lib/types';
 import { Garment } from './garments';
 import { MoodLight } from './MoodLight';
@@ -27,12 +27,11 @@ import { ThemeSwitch } from './ThemeSwitch';
 import { Tray } from './Tray';
 import { Button, GlowDot, Panel, tap, Txt } from './ui';
 
-// The first thing a new user sees: four pages to swipe through (feeling -> outfit, wardrobe, journal,
-// style quiz).
+// The first thing a new user sees: three pages to swipe through (feeling -> outfit, wardrobe, journal). Nothing is
+// asked here; the questions come after them (app/welcome).
 // The night and its light stay still behind them; only the pages move.
 
-const PAGES = 4;
-const LATER = BUTTON_H + S.sm; // the second button of the last page
+const PAGES = 3;
 const BAR = 56; // language, theme and skip
 
 const MIX: Mood[] = [
@@ -44,14 +43,11 @@ export function Intro({
   page,
   onPage,
   onDone,
-  onQuiz,
   onLogin,
 }: {
   page: number;
   onPage: (n: number) => void;
   onDone: () => void;
-  /** "Find my style now" on the last page */
-  onQuiz: () => void;
   /** "I already have an account"; hidden when signed in */
   onLogin?: () => void;
 }) {
@@ -110,10 +106,8 @@ export function Intro({
     { title: t.obTitle1, body: t.obBody1, art: <FeelingArt height={artH} /> },
     { title: t.introWardrobeTitle, body: t.introWardrobeBody, note: t.plus, art: <WardrobeArt height={artH} /> },
     { title: t.introJournalTitle, body: t.introJournalBody, art: <JournalArt height={artH} /> },
-    { title: t.introStyleTitle, body: t.introStyleBody, note: t.introStyleNote, art: <StyleArt height={artH - LATER} /> },
   ];
   const last = page === PAGES - 1;
-  const extra = last ? LATER : 0; // the footer is taller there
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
@@ -142,7 +136,7 @@ export function Intro({
 
         <View style={{ flex: 1 }} onLayout={(e) => {
             setW(e.nativeEvent.layout.width);
-            setRoom(Math.round(e.nativeEvent.layout.height + extra));
+            setRoom(Math.round(e.nativeEvent.layout.height));
           }}>
           {w > 0 && (
             <ScrollView
@@ -202,8 +196,7 @@ export function Intro({
               </Pressable>
             ))}
           </View>
-          <Button label={last ? t.introStyleGo : t.next} onPress={() => (last ? onQuiz() : go(page + 1))} />
-          {last && <Button label={t.introStyleLater} kind="ghost" onPress={onDone} style={{ marginTop: S.sm }} />}
+          <Button label={t.next} onPress={() => (last ? onDone() : go(page + 1))} />
           {onLogin && (
             <Pressable accessibilityRole="button" onPress={onLogin} style={styles.login}>
               <Txt v="smallSemi" color={C.accent}>
@@ -351,20 +344,6 @@ function JournalArt({ height }: { height: number }) {
             );
           })}
         </View>
-      ))}
-    </Panel>
-  );
-}
-
-const LOOKS = ['w-casual-cardigan', 'm-street-hoodie', 'w-old-knit'];
-
-/** Three outfits of the style quiz, side by side; lower than the others, for the second button under it. */
-function StyleArt({ height }: { height: number }) {
-  const styles = useStyles();
-  return (
-    <Panel padded={false} style={[styles.art, { height, flexDirection: 'row' }]}>
-      {LOOKS.map((k) => (
-        <Image key={k} source={LOOK_PHOTOS[k]} style={{ flex: 1, height: '100%' }} contentFit="cover" />
       ))}
     </Panel>
   );

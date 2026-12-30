@@ -12,7 +12,7 @@ import { FITS } from '@/lib/catalog';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
-import { resetQuiz, saveAnswer, undoTo, upcomingCard, useAnswers, useQuiz } from '@/lib/quizStore';
+import { QUIZ_STEP, resetQuiz, saveAnswer, undoTo, upcomingCard, useAnswers, useQuiz } from '@/lib/quizStore';
 import { useStore } from '@/lib/store';
 import { photoKey, QUIZ_LENGTH, type Answer, type QuizCard } from '@/lib/styleQuiz';
 import { lit, R, S, makeStyles, useColors } from '@/lib/theme';
@@ -64,6 +64,7 @@ export default function StyleQuiz() {
   const later = () => {
     track('taste_quiz_skip');
     resetQuiz();
+    if (from === QUIZ_STEP) return router.replace('/welcome/cut');
     goBack(from); // their styles stay as they are ("casual" unless they chose some before)
   };
 

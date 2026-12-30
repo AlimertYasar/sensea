@@ -159,6 +159,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 |---|---|---|---|---|
 | Kişisel bilgiler > E-posta adresi | Hesap e-postası | Hesap yönetimi, şifre sıfırlama | Zorunlu | Evet, hesap silinince |
 | Kişisel bilgiler > Ad | Kullanıcının yazdığı ad | Hesap yönetimi, kişiselleştirme | İsteğe bağlı | Evet |
+| Kişisel bilgiler > Diğer bilgiler | Yaş aralığı (ör. 25-34; doğum tarihi değil) | Kişiselleştirme | İsteğe bağlı | Evet |
 | Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası | Hesap yönetimi | Zorunlu | Evet |
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |

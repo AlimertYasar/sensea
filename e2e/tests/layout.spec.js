@@ -41,14 +41,22 @@ for (const [device, viewport] of Object.entries(SIZES))
           await seed(page, { profile: { onboarded: false, trialDone: false, locale } });
           await visit(page, 'intro', '/', locale);
           const en = locale === 'en';
-          await btn(page, en ? 'Intro page 4' : 'Tanıtım sayfası 4').click();
-          await page.waitForTimeout(900);
-          if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `intro-style-${device}-${colorScheme}-${locale}.png`) });
-          await expect(btn(page, en ? 'Later' : 'Daha sonra')).toBeInViewport({ ratio: 1 });
-          await expect(page.getByText(en ? 'Optional, about 1 minute' : 'İsteğe bağlı, yaklaşık 1 dakika')).toBeInViewport({ ratio: 1 });
+          const shot = async (name) => {
+            await page.waitForTimeout(500);
+            if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `${name}-${device}-${colorScheme}-${locale}.png`) });
+            expect(await sticksOut(page), `${name} (${locale})`).toEqual([]);
+          };
+          // the other steps are the ones of a new account (taste.spec.js)
+          await btn(page, en ? 'Skip' : 'Geç', { exact: true }).click();
+          await page.getByRole('radio', { name: en ? 'Men' : 'Erkek', exact: true }).click();
+          await shot('setup-section');
+          await btn(page, en ? 'Continue' : 'Devam').click();
+          await btn(page, en ? 'Skip' : 'Atla').click();
+          await shot('setup-quiz-offer');
           await btn(page, en ? 'Later' : 'Daha sonra').click();
-          await page.waitForTimeout(500);
-          if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `setup-${device}-${colorScheme}-${locale}.png`) });
+          await btn(page, en ? 'Skip' : 'Atla').click();
+          await shot('setup-day');
+          await expect(btn(page, en ? 'Read the privacy notice' : 'Gizlilik bilgilendirmesini oku').or(page.getByRole('link', { name: en ? 'Read the privacy notice' : 'Gizlilik bilgilendirmesini oku' }))).toBeInViewport();
           for (const [name, profile] of [['trial', { trialDone: false }], ['auth', {}]]) {
             const p = await browser.newPage({ viewport, colorScheme });
             await seed(p, { profile: { ...profile, locale } });

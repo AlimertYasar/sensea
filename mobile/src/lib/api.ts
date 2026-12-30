@@ -2,6 +2,7 @@ import type { RemotePhoto } from './photoSync';
 import { Platform } from 'react-native';
 
 import type {
+  AgeRange,
   Cut,
   Fit,
   Coverage,
@@ -172,6 +173,7 @@ export interface RecommendInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   coverage?: Coverage;
+  age_range?: AgeRange;
   all_types?: boolean;
   types_version?: number;
   patterns?: boolean;
@@ -192,6 +194,9 @@ export interface TrialInput {
   text: string;
   style: Style;
   styles: Style[];
+  style_weights?: Partial<Record<Style, number>>;
+  fit_pref?: FitPref;
+  coverage?: Coverage;
   fit: Fit;
   locale: Locale;
   weather?: Weather;
@@ -327,6 +332,7 @@ export interface SwapInput {
   style_weights?: Partial<Record<Style, number>>;
   fit_pref?: FitPref;
   coverage?: Coverage;
+  age_range?: AgeRange;
   all_types?: boolean;
   types_version?: number;
   patterns?: boolean;
