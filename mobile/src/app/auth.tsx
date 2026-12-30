@@ -7,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { ConsentBoxes } from '@/components/ConsentBoxes';
 import { DeviceNote } from '@/components/DeviceNote';
+import { InviteCode } from '@/components/InviteCode';
 import { PrivacyContent } from '@/components/PrivacyContent';
 import { Button, Screen, Txt, tap } from '@/components/ui';
 import { signedIn } from '@/lib/account';
@@ -59,7 +60,6 @@ export default function Auth() {
   const initialMode = useSession((s) => s.authMode);
   const skippedWelcome = useSession((s) => s.skippedWelcome);
   const invite = useSession((s) => s.invite);
-  const [inviteOpen, setInviteOpen] = useState(false);
   const setProfile = useStore((s) => s.setProfile);
   const profileName = useStore((s) => s.profile.name);
   const trialDone = useStore((s) => s.profile.trialDone);
@@ -327,40 +327,11 @@ export default function Auth() {
         )}
       </View>
 
-      {signup &&
-        (invite && !inviteOpen ? (
-          <Pressable accessibilityRole="button" onPress={() => setInviteOpen(true)} style={styles.inviteOk} hitSlop={6}>
-            <Feather name="gift" size={15} color={C.text} />
-            <Txt v="small">
-              {t.inviteCode}: <Txt v="smallSemi">{invite}</Txt>
-            </Txt>
-          </Pressable>
-        ) : inviteOpen ? (
-          <View style={{ marginTop: S.md }}>
-            <Field label={t.inviteCode}>
-              <TextInput
-                keyboardAppearance={C.scheme}
-                value={invite ?? ''}
-                onChangeText={(v) => useSession.setState({ invite: v.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12) || null })}
-                placeholder="ABC234"
-                placeholderTextColor={C.textFaint}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={12}
-                autoComplete="off"
-                style={[styles.input, { letterSpacing: 2 }]}
-                accessibilityLabel={t.inviteCode}
-              />
-            </Field>
-          </View>
-        ) : (
-          <Pressable accessibilityRole="button" onPress={() => setInviteOpen(true)} style={styles.inviteOk} hitSlop={6}>
-            <Feather name="gift" size={15} color={C.textDim} />
-            <Txt v="small" color={C.textDim} style={{ textDecorationLine: 'underline' }}>
-              {t.inviteHave}
-            </Txt>
-          </Pressable>
-        ))}
+      {signup && (
+        <View style={{ marginTop: S.md }}>
+          <InviteCode value={invite ?? ''} onChange={(v) => useSession.setState({ invite: v || null })} gone={t.inviteGoneSignup} />
+        </View>
+      )}
 
       {note && (
         <Txt v="small" color={C.textDim} style={{ marginTop: S.md }} accessibilityLiveRegion="polite">
@@ -499,7 +470,6 @@ const useStyles = makeStyles((C) =>
     },
     showBtn: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
     error: { flexDirection: 'row', gap: 8, marginTop: S.md },
-    inviteOk: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: S.md, alignSelf: 'flex-start' },
     link: { alignSelf: 'center', marginTop: S.lg },
     switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: S.lg },
     legal: { flexDirection: 'row', gap: 8, marginTop: S.xl, marginBottom: S.md },

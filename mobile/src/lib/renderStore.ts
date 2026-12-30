@@ -11,7 +11,7 @@ import type { Locale } from './types';
 // coming back must show it still being made, not offer (and charge for) a second one.
 
 /** What the last try ended with, for the line under the outfit. */
-export type RenderNote = { left: number } | { error: ApiErrorCode } | { changed: true };
+export type RenderNote = { left: number; extra: number } | { error: ApiErrorCode } | { changed: true };
 
 interface RenderState {
   busy: Record<string, boolean>;
@@ -89,5 +89,5 @@ async function make(entryId: string, index: number, locale: Locale): Promise<Ren
   });
   useStore.getState().setRender(entryId, index, saveJpeg('renders', `${entryId}-${index}-${stamp}`, r.image), shots);
   track('render');
-  return { left: r.remaining };
+  return { left: r.remaining, extra: r.extra ?? 0 };
 }

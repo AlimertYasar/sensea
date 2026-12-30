@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app import accounts, blocks, consent, images, legal, look_photos, retention
+from app import accounts, blocks, consent, images, invites, legal, look_photos, retention
 
 ROOT = Path(__file__).resolve().parents[2]
 MOBILE = ROOT / "mobile"
@@ -15,15 +15,16 @@ PATHS = ("/kvkk", "/privacy", "/terms", "/consent", "/account-deletion")
 
 # Which sentence must stand in which text. Terms and the deletion page only repeat what belongs to them.
 EVERYTHING = set(legal.SAID["tr"])
-DEVICE = {"DEVICE", "TRACE"}  # on the pages only while the server takes device IDs, then instead of TRACE_PLAIN
+DEVICE = {"DEVICE", "TRACE", "INVITE"}  # on the pages only while the server takes device IDs, then instead of the _PLAIN ones
+RULES = {"RULES"}  # of the invites: they belong to the terms
 CARRIES = {
-    "/kvkk": EVERYTHING - {"CHANGE"} - DEVICE,
-    "/privacy": EVERYTHING - DEVICE,
-    "/terms": {"CONSENT", "AGE", "CHANGE"},
+    "/kvkk": EVERYTHING - {"CHANGE"} - DEVICE - RULES,
+    "/privacy": EVERYTHING - DEVICE - RULES,
+    "/terms": {"CONSENT", "AGE", "CHANGE"} | RULES,
     "/consent": {"ANTHROPIC", "FAL"},
-    "/account-deletion": {"DELETE", "LEFT", "IP", "TRACE_PLAIN"},
-    "app": EVERYTHING,
-    "store": EVERYTHING - {"CHANGE"},
+    "/account-deletion": {"DELETE", "LEFT", "IP", "TRACE_PLAIN", "INVITE_PLAIN"},
+    "app": EVERYTHING - RULES,
+    "store": EVERYTHING - {"CHANGE"} - RULES,
 }
 
 
@@ -88,6 +89,11 @@ def test_the_numbers_are_the_ones_in_the_code(lang):
     assert look_photos.KEEP_S == 7 * 86400 and ("bir hafta" if lang == "tr" else "about a week") in said["IMAGES"]
     log, trace = (retention.said(d, lang) for d in (retention.SECURITY_LOG_DAYS, retention.BLOCK_TRACE_DAYS))
     assert log in said["IP"] and log in said["DEVICE"] and trace in said["TRACE"] and trace in said["TRACE_PLAIN"]
+    invited = retention.said(retention.INVITE_TRACE_DAYS, lang)
+    assert retention.INVITE_TRACE_DAYS == 90 and invited in said["INVITE"] and invited in said["INVITE_PLAIN"]
+    for n in (invites.IMAGE_INVITES, invites.IMAGES, *invites.GOALS.values()):
+        assert re.search(rf"\b{n}\b", said["RULES"]), n
+    assert (invites.IMAGES, invites.IMAGE_INVITES, invites.MONTH_DAYS, invites.GOALS) == (2, 10, 30, {"premium": 3, "plus": 10})
     assert accounts.REPORT_DAYS == 90 and accounts.SHARE_DAYS == 30
     for path in ("/kvkk", "/privacy"):
         assert "90" in texts()[path, lang] and "30" in texts()[path, lang], path
@@ -100,7 +106,7 @@ def test_the_device_is_mentioned_exactly_while_it_is_taken(monkeypatch):
         for path in ("/kvkk", "/privacy", "/account-deletion"):
             for lang in ("tr", "en"):
                 said, text = legal.SAID[lang], plain(client.get(path).text)
-                assert [said[k] in text for k in ("DEVICE", "TRACE", "TRACE_PLAIN")] == [on, on, not on], (path, lang, on)
+                assert [said[k] in text for k in ("DEVICE", "TRACE", "INVITE", "TRACE_PLAIN", "INVITE_PLAIN")] == [on, on, on, not on, not on], (path, lang, on)
 
 
 def test_periods_are_said_the_way_people_say_them():

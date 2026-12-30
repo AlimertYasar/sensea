@@ -139,6 +139,11 @@ def granted_cycle(until: int | None) -> Cycle:
     return Cycle(_cycle_key(end - timedelta(days=CYCLE_DAYS) * (ahead + 1)))
 
 
+def started_cycle(since: int) -> Cycle:
+    """A month earned with invites: one period from its start, also when it was stopped in between."""
+    return Cycle(_cycle_key(datetime.fromtimestamp(since, timezone.utc)))
+
+
 def render_limit(tier: str) -> int:
     """Realistic images in the running period."""
     limit = LIMITS[tier]["render_month"]

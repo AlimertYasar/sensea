@@ -22,6 +22,7 @@ import { morningTime, planLine, upcoming } from "@/lib/planner";
 import { getForecast } from "@/lib/weather";
 import { listenForTaps, syncReminders } from "@/lib/notifications";
 import { initPurchases } from "@/lib/purchases";
+import { InviteLink } from "@/components/InviteLink";
 import { LaunchScreen } from "@/components/LaunchScreen";
 import { ServiceScreen } from "@/components/ServiceScreen";
 import { WebFrame } from "@/components/WebFrame";
@@ -81,6 +82,7 @@ function RootLayout() {
   }, []);
   const sessionReady = useSession((s) => s.ready);
   const signedIn = useSession((s) => !!s.token);
+  const invited = useSession((s) => s.invited);
   useEffect(() => {
     loadSession();
     captureInvite();
@@ -181,7 +183,7 @@ function RootLayout() {
     <ThemeProvider value={theme}>
       <StatusBar style={C.scheme === "light" ? "dark" : "light"} />
       <WebFrame>
-        <Stack
+        {invited && !signedIn ? <InviteLink /> : <Stack
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: C.bg },
@@ -226,7 +228,7 @@ function RootLayout() {
             options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}
           />
 
-        </Stack>
+        </Stack>}
       </WebFrame>
     </ThemeProvider>
   );

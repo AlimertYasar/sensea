@@ -9,7 +9,7 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import d1
+from . import d1, invites
 from .accounts import REVIEW_EMAIL, REVIEW_KEY, TIER_RANK
 
 AUDIT_S = 365 * 86400
@@ -59,8 +59,8 @@ async def find_users(q, text: str) -> list[dict]:
     text = text.strip().lower()
     if len(text) < 2:
         return []
-    rows = await q("SELECT id, email, created, blocked, granted_tier, granted_until, stripe_tier, stripe_until, store_tier, store_until "
-                   "FROM users WHERE email>=? AND email<? ORDER BY email LIMIT 20", (text, text + "\U0010ffff"))
+    rows = await q(f"SELECT id, email, created, blocked, granted_tier, granted_until, stripe_tier, stripe_until, store_tier, store_until, {invites.MONTHS} "
+                   "FROM users u WHERE email>=? AND email<? ORDER BY email LIMIT 20", (text, text + "\U0010ffff"))
     return [{"id": r["id"], "email": r["email"], "created": r["created"], "blocked": bool(r["blocked"]),
              "tier": best(r, int(time.time()))[0]} for r in rows]
 
@@ -74,7 +74,8 @@ def best(u: dict, now: int, store: str | None = None) -> tuple[str, str | None]:
     offers = [(store, "store")] if store in ("premium", "plus") else \
         [(u["store_tier"], "store")] if store is None and _live(u.get("store_tier"), u.get("store_until"), now) else []
     offers += [(t, src) for t, until, src in ((u.get("stripe_tier"), u.get("stripe_until"), "web"),
-                                              (u.get("granted_tier"), u.get("granted_until"), "gift")) if _live(t, until, now)]
+                                              (u.get("granted_tier"), u.get("granted_until"), "gift"),
+                                              *((m.tier, m.until, "invite") for m in invites.months(u) if m.started is not None)) if _live(t, until, now)]
     return max(offers, key=lambda o: TIER_RANK[o[0]], default=("free", None))
 
 
@@ -91,7 +92,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
     user, now = f"u:{uid}", int(time.time())
     first = int(datetime.fromisoformat(days(30)[0]).replace(tzinfo=timezone.utc).timestamp())
     kinds = [c for c in COUNTERS if limits.get(c[2])]
-    who, acts, nets, shares, got, sent, ban, credits, *used = await asyncio.gather(
+    who, acts, nets, shares, got, sent, ban, credits, extra, *used = await asyncio.gather(
         q("SELECT id, email, created, providers, blocked, name_hidden, seen_day, granted_tier, granted_until, ref_rewards, blocked_at, block_reason FROM users WHERE id=?", (uid,)),
         q("SELECT date(ts, 'unixepoch') AS day, kind, COUNT(*) AS n, MAX(ts) AS last FROM activity WHERE user=? AND ts>=? "
           "GROUP BY day, kind", (user, first)),
@@ -101,7 +102,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
         q("SELECT (SELECT COUNT(*) FROM reports WHERE user_id=?) AS texts, (SELECT COUNT(*) FROM share_reports WHERE user_id=?) AS shares",
           (uid, uid)),
         q("SELECT 1 AS n FROM share_bans WHERE user_id=?", (uid,)),
-        usage.credits(user), *(usage.used(user, k) for *_, k in kinds))
+        usage.credits(user), invites.images_left(q, uid), *(usage.used(user, k) for *_, k in kinds))
     if not who:
         return None
     u, line, by_kind = who[0], {d: 0 for d in days(30)}, {}
@@ -117,7 +118,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
             "providers": [p for p in (u["providers"] or "").split(",") if p], "seen_day": u["seen_day"], "plan": plan,
             "granted": {"tier": u["granted_tier"], "until": u["granted_until"], "invites": bool(u["ref_rewards"])} if u["granted_tier"] else None,
             "counters": [{"label": a, "period": b, "used": n, "limit": limits[k]} for (a, b, k), n in zip(kinds, used)],
-            "credits": credits, "activity": {"days": [{"day": d, "n": n} for d, n in line.items()], "networks": int(nets[0]["n"]),
+            "credits": credits, "extra_images": extra, "activity": {"days": [{"day": d, "n": n} for d, n in line.items()], "networks": int(nets[0]["n"]),
                                              "kinds": [{"kind": k, **v} for k, v in sorted(by_kind.items(), key=lambda x: -x[1]["n"])]},
             "shares": {"live": count.get("live", 0), "pending": count.get("pending", 0), "removed": count.get("removed", 0)},
             "reports": {"sent": int(sent[0]["texts"]) + int(sent[0]["shares"]), "received": int(got[0]["n"])}}
@@ -238,8 +239,8 @@ async def plans(q) -> dict:
     """Who pays, who is trying, who was given a plan. For statistics only; what an account may do is best_tier's business."""
     now = int(time.time())
     rows, skip = await asyncio.gather(
-        q("SELECT id, email, store_tier, store_until, store_trial, stripe_tier, stripe_until, granted_tier, granted_until FROM users "
-          "WHERE store_tier IS NOT NULL OR stripe_tier IS NOT NULL OR granted_tier IS NOT NULL"),
+        q(f"SELECT id, email, store_tier, store_until, store_trial, stripe_tier, stripe_until, granted_tier, granted_until, {invites.MONTHS} FROM users u "
+          "WHERE store_tier IS NOT NULL OR stripe_tier IS NOT NULL OR granted_tier IS NOT NULL OR id IN (SELECT user FROM invite_rewards WHERE until>unixepoch())"),
         review_accounts(q))
     out = {k: {"premium": 0, "plus": 0} for k in ("paid", "trial", "gift")}
     for u in rows:
@@ -250,8 +251,8 @@ async def plans(q) -> dict:
         if bought:
             tier, trial = max(bought, key=lambda b: TIER_RANK[b[0]])
             out["trial" if trial and int(trial) else "paid"][tier] += 1
-        elif _live(u["granted_tier"], u["granted_until"], now):
-            out["gift"][u["granted_tier"]] += 1
+        elif (free := best({**u, "stripe_tier": None}, now, "free")[0]) != "free":
+            out["gift"][free] += 1
     return out
 
 
@@ -298,7 +299,7 @@ def plan_of(u: dict, store, now: int) -> dict:
     """The plan the app works with, and why (`store`: entitlements.StorePlan, asked just now)."""
     tier, source = best(u, now, store.tier if store.known or store.tier != "free" else None)
     until = {"store": store.until.timestamp() if store.until else u.get("store_until"), "web": u.get("stripe_until"),
-             "gift": u.get("granted_until")}.get(source or "")
+             "gift": u.get("granted_until"), "invite": next((m.until for m in invites.months(u) if m.started is not None and m.tier == tier), None)}.get(source or "")
     return {"tier": tier, "source": source, "until": int(until) if until else None, "trial": bool(source == "store" and store.trial),
             "test": bool(source == "store" and not store.counts)}
 

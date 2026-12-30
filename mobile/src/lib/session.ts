@@ -20,6 +20,8 @@ export interface Account {
   ai?: boolean | null;
   /** when it was allowed, in seconds */
   ai_at?: number | null;
+  /** an invited friend whose gift waits for a confirmed address */
+  verify_email?: boolean;
 }
 
 interface SessionState {
@@ -33,6 +35,8 @@ interface SessionState {
   skippedWelcome: boolean;
   /** invite code from a shared link (?ref=CODE) or typed at sign-up */
   invite: string | null;
+  /** Website: just opened from an invite link, so the page about it comes first. */
+  invited: boolean;
 }
 
 const KEY = 'sensea.session';
@@ -46,6 +50,7 @@ export const useSession = create<SessionState>(() => ({
   authMode: 'signup',
   skippedWelcome: false,
   invite: null,
+  invited: false,
 }));
 
 export const getToken = () => useSession.getState().token;
@@ -99,7 +104,7 @@ export function aiRefused() {
 }
 
 export async function clearSession() {
-  useSession.setState({ token: null, account: null, arriving: false });
+  useSession.setState({ token: null, account: null, arriving: false, invited: false });
   await write(null);
 }
 
@@ -107,14 +112,22 @@ export async function clearSession() {
 export async function captureInvite() {
   try {
     let code: string | null = null;
+    let invited = false;
     if (web && typeof window !== 'undefined') {
       code = new URLSearchParams(window.location.search).get('ref');
       if (code) {
+        invited = true;
         await AsyncStorage.setItem('sensea.invite', code);
         window.history.replaceState(null, '', window.location.pathname); // tidy the address bar
       }
     }
     code ??= await AsyncStorage.getItem('sensea.invite');
-    if (code) useSession.setState({ invite: code.trim().toUpperCase().slice(0, 12) });
+    if (code) useSession.setState({ invite: code.trim().toUpperCase().slice(0, 12), invited });
   } catch {}
+}
+
+/** The code has been used (or the account is older): it isn't offered again. */
+export async function forgetInvite() {
+  useSession.setState({ invite: null, invited: false });
+  await AsyncStorage.removeItem('sensea.invite').catch(() => {});
 }

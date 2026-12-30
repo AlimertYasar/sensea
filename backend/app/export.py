@@ -15,7 +15,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from . import discover, look_photos
+from . import discover, invites, look_photos
 
 log = logging.getLogger("sensea")
 PAGE = 40
@@ -49,7 +49,7 @@ def _lift(z: zipfile.ZipFile, value, name: str):
 
 async def _account(accounts, usage, u: dict) -> dict:
     uid, key, q = u["id"], f"u:{u['id']}", accounts.q
-    consents, counters, activity, credits, purchases, reports, shares, invites = await asyncio.gather(
+    consents, counters, activity, credits, purchases, reports, shares, invited = await asyncio.gather(
         accounts.consents(uid),
         q("SELECT kind, period, n FROM usage WHERE user=? ORDER BY period, kind", (key,)),
         q("SELECT ts, kind, ip, device FROM activity WHERE user=? ORDER BY ts", (key,)),
@@ -57,13 +57,13 @@ async def _account(accounts, usage, u: dict) -> dict:
         q("SELECT product, n, ts FROM credit_purchases WHERE user=? ORDER BY ts", (key,)),
         q("SELECT created, target, reason, note, summary FROM reports WHERE user_id=? ORDER BY created", (uid,)),
         q("SELECT id, created, up, down FROM shares WHERE user_id=? ORDER BY created", (uid,)),
-        accounts.invite_stats(uid))
+        invites.for_export(q, u))
     return {
         "id": uid, "email": u.get("email"), "name": u.get("name"), "created": _when(u.get("created")),
         "sign_in_with": [p for p in (u.get("providers") or "").split(",") if p], "last_used_day": u.get("seen_day"),
         "plan": {"store": u.get("store_tier"), "store_until": _when(u.get("store_until")),
                  "given": u.get("granted_tier"), "given_until": _when(u.get("granted_until"))},
-        "invites": {"code": u.get("ref_code"), **invites, "you_were_invited": bool(u.get("invited_by"))},
+        "invites": invited,
         "consents": [{"text": c["kind"], "version": c["version"], "given": bool(int(c["given"])), "at": _when(c["at"]),
                       "where": c["via"]} for c in consents],
         "older_consent_at": _when(u.get("consent_at")),

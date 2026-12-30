@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { AiNeeded } from '@/components/AiNeeded';
+import { InviteOffer } from '@/components/InviteOffer';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
 import { API_URL, ApiError, authConfig, billingCheckout, billingPortal } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -26,7 +27,7 @@ export default function Paywall() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
-  const { focus, offer } = useLocalSearchParams<{ focus?: 'premium' | 'plus'; offer?: 'trial' }>();
+  const { focus, offer, images } = useLocalSearchParams<{ focus?: 'premium' | 'plus'; offer?: 'trial'; images?: 'out' }>();
   const tier = useStore((s) => s.tier);
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -222,6 +223,7 @@ export default function Paywall() {
         <Txt v="small" color={C.textDim} style={{ marginTop: S.md }}>
           {fmt(t.trialOfferTerms, { price: trial.price })}
         </Txt>
+        {images === 'out' && <InviteOffer />}
         <Button label={t.trialOfferAll} kind="ghost" onPress={() => setTrial(null)} style={{ marginTop: S.lg }} />
         <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.sm }} />
         <View style={styles.links}>
@@ -253,6 +255,7 @@ export default function Paywall() {
       </Txt>
 
       <AiNeeded />
+      {images === 'out' && <InviteOffer />}
       <View style={{ gap: S.md, marginTop: S.xl }}>{(['premium', 'plus'] as const).map(card)}</View>
 
       {plans === null && purchasesAvailable && <ActivityIndicator color={C.text} style={{ marginTop: S.xl }} />}

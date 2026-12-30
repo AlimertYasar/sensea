@@ -7,6 +7,7 @@ import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-nat
 
 import { BrandBar } from '@/components/BrandBar';
 import { Row, Section } from '@/components/settings';
+import { VerifyEmail } from '@/components/VerifyEmail';
 import { Screen, Segmented, Toggle, Txt } from '@/components/ui';
 import { API_URL } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
@@ -36,6 +37,7 @@ export default function Profile() {
   const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
   const account = useSession((s) => s.account);
+  const [verifying, setVerifying] = useState(false);
   const [weatherNote, setWeatherNote] = useState(false);
   const [open, setOpen] = useState<null | 'language' | 'appearance'>(null);
 
@@ -143,6 +145,7 @@ export default function Profile() {
         <Row icon="grid" label={t.myOutfits} value={outfitsN ? String(outfitsN) : undefined} onPress={() => router.push('/saved')} />
         {discoverOpen && <Row icon="compass" label={t.myShares} onPress={() => router.push('/discover/mine')} />}
         <Row icon="gift" label={t.inviteRow} onPress={() => router.push('/settings/invite')} />
+        {(account?.verify_email || verifying) && <Row icon="mail" label={t.verifyRow} onPress={() => setVerifying(true)} />}
       </Section>
 
       <Section title={t.secStyle}>
@@ -230,6 +233,7 @@ export default function Profile() {
       <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.xl, textAlign: 'center' }}>
         Sensea {t.version} {Constants.expoConfig?.version ?? ''}
       </Txt>
+      {verifying && <VerifyEmail onClose={() => setVerifying(false)} />}
     </Screen>
   );
 }

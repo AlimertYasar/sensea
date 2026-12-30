@@ -1,5 +1,5 @@
-// Profile, settings, plans, the account itself, invites and sharing.
-import { API, WEB } from '../lib/env.mjs';
+// Profile, settings, plans, the account itself and sharing.
+import { API } from '../lib/env.mjs';
 import { PASSWORD, api, btn, entryFor, expect, grant, open, ready, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
 
 test('stil, kesim ve önerilmeyecekler kombine yansır', async ({ page }) => {
@@ -127,18 +127,6 @@ test('ödeme ekranı yenilenince de kapatılabilir', async ({ page }) => {
     await btn(page, 'Kapat').click();
     await expect(tab(page, 'index'), path).toBeVisible();
   }
-});
-
-test('davet bağlantısı kopyalanır', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const u = await register();
-  await seed(page, { user: u });
-  await open(page, '/settings/invite');
-  const { code } = (await api('/v1/invite', { token: u.token })).json;
-  await expect(text(page, code, { exact: true })).toBeVisible();
-  await btn(page, /Bağlantıyı paylaş/).click();
-  await expect(text(page, 'Kopyalandı')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${WEB}/?ref=${code}`);
 });
 
 test('arkadaşlara sor: bağlantı açılır, oy verilir, sonuç uygulamada görünür', async ({ page, context, browser }) => {

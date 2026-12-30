@@ -1,5 +1,6 @@
-// A code that stands for this phone, sent only when signing up, signing in or trying without an account, so a closed account
-// can't simply be opened again (blocks.py on the server keeps a hash of it, never the code). Not used for anything else.
+// A code that stands for this phone, sent only when signing up, signing in, trying without an account or on the invite screen, so a
+// closed account can't simply be opened again and an invite counts once per phone (blocks.py and invites.py on the server keep a
+// hash of it, never the code). Not used for anything else.
 // It has nothing to do with `installId`, which starts anew with every install.
 import * as Application from 'expo-application';
 import { randomUUID } from 'expo-crypto';

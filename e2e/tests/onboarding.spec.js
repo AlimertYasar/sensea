@@ -4,13 +4,9 @@ import { AI, PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, read
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
-async function signUp(page, email, { invite } = {}) {
+async function signUp(page, email) {
   await page.getByLabel('E-posta', { exact: true }).fill(email);
   await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
-  if (invite) {
-    await btn(page, /Davet kodun var mı/).click();
-    await page.getByLabel('Davet kodu').fill(invite);
-  }
   await tickBoxes(page);
   await btn(page, 'Hesap oluştur').click();
 }
@@ -357,21 +353,6 @@ test('kayıt formu yanlış bilgiyi açıklar', async ({ page }) => {
   await open(page);
   await signUp(page, other.email);
   await expect(text(page, 'Bu e-postayla zaten bir hesap var. Giriş yapmayı dene.')).toBeVisible();
-});
-
-test('davet koduyla kayıt sayılır', async ({ page }) => {
-  const host = await register();
-  const { code } = (await api('/v1/invite', { token: host.token })).json;
-  await seed(page);
-  await open(page, `/?ref=${code}`);
-  await expect(text(page, `Davet kodu: ${code}`), 'the code of the link is filled in').toBeVisible();
-  await page.getByLabel('E-posta', { exact: true }).fill(newEmail());
-  await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
-  await tickBoxes(page);
-  await btn(page, 'Hesap oluştur').click();
-  await throughWelcome(page);
-  const stats = (await api('/v1/invite', { token: host.token })).json;
-  expect(stats.invited).toBe(1);
 });
 
 for (const [here, there] of [['dark', 'light'], ['light', 'dark'], ['system', 'dark']]) {

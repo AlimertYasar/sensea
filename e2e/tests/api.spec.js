@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ADMIN_KEY } from '../lib/env.mjs';
-import { DOT, PASSWORD, AI, api, boxes, entryFor, grant, newEmail, outfitFor, piece, register, sql, used } from '../lib/fixtures.mjs';
+import { DOT, PASSWORD, AI, api, boxes, entryFor, grant, inviteCounts, newEmail, outfitFor, piece, register, sql, used } from '../lib/fixtures.mjs';
 
 const ip = () => `10.${[0, 0, 0].map(() => 1 + Math.floor(Math.random() * 250)).join('.')}`;
 const PIC = DOT.split(',')[1].padEnd(200, 'A');
@@ -197,7 +197,7 @@ test.describe('senkron', () => {
 });
 
 test.describe('davet', () => {
-  test('3 davet 1 ay Premium, 20 davet Plus kazandırır; ilk kombin şart', async () => {
+  test('3 davet 1 ay Premium, 10 davet Plus kazandırır; iki farklı gün kombin şart', async () => {
     const host = await register();
     const { code } = (await api('/v1/invite', { token: host.token })).json;
     const tier = async () => (await api('/v1/me', { token: host.token })).json.tier;
@@ -205,8 +205,10 @@ test.describe('davet', () => {
     for (let i = 0; i < 3; i++) friends.push(await register({ invite: code }));
     expect(await tier(), 'signing up alone does not count').toBe('free');
     for (const f of friends) await outfitFor(f);
+    expect(await tier(), 'one day is not enough').toBe('free');
+    for (const f of friends) await inviteCounts(f);
     expect(await tier()).toBe('premium');
-    for (let i = 0; i < 17; i++) await outfitFor(await register({ invite: code }));
+    for (let i = 0; i < 7; i++) await inviteCounts(await register({ invite: code }));
     expect(await tier()).toBe('plus');
   });
 });
