@@ -10,6 +10,7 @@ import json
 import logging
 import time
 import os
+import re
 import uuid
 from functools import lru_cache
 
@@ -819,7 +820,8 @@ TRYON_DESCRIBE_TOOL = {
         "required": ["garments", "fronts"],
     },
 }
-TRYON_BROKEN = ["missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves", "logo_or_print", "cut", "detail", "none"]
+TRYON_BROKEN = ["missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves", "logo_or_print", "added_label", "cut",
+                "detail", "none"]
 TRYON_CHECK_TOOL = {
     "name": "compare_try_on",
     "description": "How faithful each garment on the generated model is to the user's own photo.",
@@ -842,7 +844,8 @@ TRYON_CHECK_TOOL = {
                                  "items": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
                                            "required": ["x", "y"]}},
                 "problem": {"type": "string", "description": "English, max 120 chars: what differs, or 'none'"},
-                "broken": {"type": "string", "enum": TRYON_BROKEN, "description": "the most serious difference"},
+                "broken": {"type": "string", "enum": TRYON_BROKEN, "description": "the most serious difference. "
+                           "added_label = a label, tag, logo or lettering where the photo has none"},
                 "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"]},
                 "note": {"type": "string", "description": "The same difference for the user, in their language, plain "
                                                           "words, max 60 characters; empty when ok"},
@@ -895,18 +898,21 @@ def _opened(p: dict) -> bool:
     return p.get("front_photo") in ("closed", "half_zip") and p.get("front_drawn") == "full_opening"
 
 
+_COLOUR_WORD = re.compile(r"reng|siyah|beyaz|gri|krem|antrasit|colou?r|black|white|gr[ea]y|cream|charcoal", re.I)
+
+
 def _outermost(pieces) -> int | None:
     order = ["base", "shirt", "one_piece", "mid", "outer"]
     upper = [(order.index(x), n) for n, p in enumerate(pieces) if (x := tryon_layer(p.slot, p.type)) in order]
     return max(upper)[1] if upper else None
 
 
-async def _other_hue(wanted: str, image: str, points) -> bool:
+async def _drawn_colour(image: str, points) -> str | None:
     try:
-        return garment_color.other_hue(wanted, await images.off_loop(garment_color.measure, image, points))
+        return await images.off_loop(garment_color.measure, image, points)
     except Exception as exc:
         log.warning("try-on colour not measured: %s", type(exc).__name__)
-        return False
+        return None
 
 
 def _by_number(raw, count: int) -> dict[int, dict] | None:
@@ -952,7 +958,7 @@ async def _shirt_front(image: str, pieces) -> str:
         r, _ = await call_tool(
             model=VISION_MODEL, system=None, tool=SHIRT_FRONT_TOOL, max_tokens=150,
             content=[_image_block(image), {"type": "text", "text": "Look only at the front of the "
-                                           f"{name_for(shirt.color_hex, 'en').lower()} shirt this person wears, from the collar to the hem."}])
+                                           f"{garment_color.colour_name(shirt.color_hex)} shirt this person wears, from the collar to the hem."}])
     except Exception as exc:
         log.warning("shirt front not read: %s", type(exc).__name__)
         return ""
@@ -971,9 +977,11 @@ WAIST_TOOL = {
                                          "runs across the front in plain sight; partly: only a part of it shows; covered: the "
                                          "top's fabric hangs over it, so none of it shows; unclear: a coat, arm or hand is in "
                                          "front, or the two garments can't be told apart"},
-            "hem": {"type": "string", "enum": ["hanging", "partly", "none", "unclear"],
-                    "description": "The bottom edge of the top. hanging: it can be seen lying loose over the hips, below the waist, "
-                                   "all along the front; partly: one side or the back hangs out, the rest is tucked in; none: no "
+            "hem": {"type": "string", "enum": ["hanging", "blousing", "partly", "none", "unclear"],
+                    "description": "The bottom edge of the top. hanging: the free edge itself can be seen lying loose over the "
+                                   "hips, below the waist, all along the front; blousing: loose fabric puffs or folds over the "
+                                   "waist and turns back in under itself, a soft rounded fold and no free edge; partly: one side or the "
+                                   "back hangs out, the rest is tucked in; none: no "
                                    "such edge, the top ends at the waistband; unclear: can't be told"},
         },
         "required": ["seen", "waistband", "hem"],
@@ -994,7 +1002,8 @@ def _waist_crop(uri: str) -> str:
 def _tucked(r: dict) -> str:
     """Asked outright, the model called a shirt with its belt in full view "out" (first real trial, Dec 2026). It says what
     it sees instead. The waistband settles it: on 7 real drawings it was read right in every answer shown, while "hanging"
-    was also said of tucked shirts."""
+    was also said of tucked shirts. "out" takes a top that clearly falls free: a full blouse puffing over a skirt was once read
+    as outside and redrawn for nothing, so fabric folded over the waist, or tucked in part, never counts as outside."""
     waistband, hem = r.get("waistband"), r.get("hem")
     if hem != "partly" and (waistband == "visible" or (waistband, hem) == ("partly", "none")):  # fabric may blouse over it
         return "in"
@@ -1076,15 +1085,17 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
         "the other way round: always wrong. A shirt, blouse or jacket photographed open and worn "
         "buttoned is right. A lining or zip the photo does not have is wrong too. colour = a clearly different "
         "shade a person would notice at once, such as dark brown turned light tan.\n"
-        "wrong = a person would say it is not the same garment, or a logo or pattern is missing, invented or garbled; "
-        "wrong_logo = another brand's logo, or one that belongs to another garment: always wrong; "
-        "minor = a small difference; ok = the same. Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
+        "wrong = a person would say it is not the same garment, or its logo or pattern is missing or garbled; "
+        "wrong_logo = its own logo became another brand's, or it carries the logo of another of these garments: always wrong; "
+        "minor = a small difference: also a black garment that came out charcoal, a white one that came out cream, and "
+        "a label, logo or lettering added where the photo has none (added_label); ok = the same. "
+        "Ignore lighting, wrinkles, a belt that was left out, and parts hidden "
         "under another garment. A plain grey tank top, plain grey shorts or bare feet where nothing is worn are expected.\n"
         + (f"Garment {is_open} is meant to be worn open over garment {layers.index('base') + 1}: that is not a fault. Compare the "
            "colour, print and logo of the one underneath as far as it shows between the front edges; what the open shirt "
            "covers is not missing.\n" if is_open else "") +
         (f"Garment {tucked} is tucked in on purpose: a hem that can't be seen, or looking shorter than in its photo, is not a "
-         "fault.\n" if tucked else "") +
+         "fault, nor is loose fabric puffing over the waistband or a hem that is only partly tucked.\n" if tucked else "") +
         ("The top hangs over the waist on purpose: a waistband, belt or fly that can't be seen is not a fault.\n" if untucked else "") +
         f"Write each note in {'Turkish' if locale == 'tr' else 'English'}. Garments: {names}"
     )
@@ -1112,6 +1123,14 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
         # a fault only counts as one when the verdict agrees
         broken = p.get("broken") if verdict == "wrong" and p.get("broken") in TRYON_BROKEN else "none"
         note, problem = p.get("note"), p.get("problem")
+        drawn = await _drawn_colour(image, p.get("drawn_points"))
+        faded = garment_color.faded(piece.color_hex, drawn)
+        # told, never redrawn (the owner's choice, Dec 2026)
+        if broken == "colour" and garment_color.nearly(piece.color_hex, drawn):
+            verdict, broken = "minor", "none"
+        if p.get("broken") == "added_label":
+            verdict, broken = "minor", "none"
+            note = note or ("Fotoğrafta olmayan bir etiket eklendi" if tr else "A label the photo doesn't have was added")
         # what can be settled from single answers and pixels doesn't wait for the verdict
         if broken == "missing" and untucked and piece.type in ("belt", "wide_belt"):
             verdict, broken, problem, note = None, "none", "", ""  # under the top that hangs over it: nothing to compare
@@ -1139,10 +1158,18 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
             verdict, broken = "wrong", "closure"
             problem = "it was worn open down the front; button it up from the chest to the hem"
             note = "Önü açık bırakıldı" if tr else "Left open down the front"
-        elif broken in ("none", "detail", "cut") and await _other_hue(piece.color_hex, image, p.get("drawn_points")):
+        elif broken in ("none", "detail", "cut") and garment_color.other_hue(piece.color_hex, drawn):
             verdict, broken = "wrong", "colour"
-            problem = f"its colour was off; it must be {name_for(piece.color_hex, 'en').lower()} {piece.color_hex}"
+            problem = f"its colour was off; it must be {garment_color.colour_name(piece.color_hex)} {piece.color_hex}"
             note = "Rengi farklı çıktı" if tr else "The colour came out different"
+        if faded and verdict and broken in ("none", "detail", "cut", "logo_or_print"):
+            told = _clean(note, 200) if verdict != "ok" else ""
+            if not _COLOUR_WORD.search(told):
+                black = garment_color.black_or_white(piece.color_hex) == "black"
+                shade = (("Siyahı antrasit gibi çıktı" if black else "Beyazı tam beyaz çıkmadı") if tr else
+                         ("The black came out charcoal" if black else "The white isn't quite white"))
+                note = f"{shade}. {told}" if told else shade
+            verdict = "minor" if verdict == "ok" else verdict
         out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
                     "problem": _clean(problem, 160), "note": "" if verdict == "ok" else _short(_clean(note, 200), 90)})
     return {"pieces": out, "body": _clean(r.get("body"), 160)}
