@@ -44,7 +44,7 @@ export async function loadFeed(filter: FeedFilter, weather: Weather | null, next
   if (!next) useDiscover.setState({ phase: 'loading' });
   const { profile } = useStore.getState();
   try {
-    const { fit_pref: _cut, ...style } = styleRequest(profile);
+    const { fit_pref: _cut, age_range: _age, ...style } = styleRequest(profile);
     const offset = next ? useDiscover.getState().ids.length : 0;
     const page = await discoverFeed({ ...feedQuery(filter, weather, offset), ...style });
     if (mine !== round) return;

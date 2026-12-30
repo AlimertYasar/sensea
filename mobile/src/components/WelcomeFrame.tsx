@@ -6,7 +6,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LanguageSwitch } from '@/components/Intro';
 import { MoodLight } from '@/components/MoodLight';
+import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { Screen, tap, Txt } from '@/components/ui';
 import { fmt, useT } from '@/lib/i18n';
 import { CALM_MOODS } from '@/lib/moodLight';
@@ -15,10 +17,11 @@ import { S, makeStyles, useColors, withAlpha } from '@/lib/theme';
 /** One step of the welcome flow: the night with calm light, progress, back and skip; the content rides on a panel. */
 export function WelcomeFrame({
   step,
-  of = 3,
+  of = 5,
   part = 1,
   onBack,
   skip,
+  switches,
   title,
   hint,
   footer,
@@ -33,6 +36,8 @@ export function WelcomeFrame({
   part?: number;
   onBack?: () => void;
   skip?: { label: string; onPress: () => void };
+  /** language and theme, on the steps without a skip */
+  switches?: boolean;
   title: string;
   hint: string;
   footer?: React.ReactNode;
@@ -99,6 +104,12 @@ export function WelcomeFrame({
               {skip.label}
             </Txt>
           </Pressable>
+        ) : null}
+        {switches ? (
+          <>
+            <LanguageSwitch night />
+            <ThemeSwitch night />
+          </>
         ) : null}
       </View>
       <Txt v="h1" color={C.nightInk} accessibilityRole="header" style={{ marginTop: compact ? S.md : S.xl }}>

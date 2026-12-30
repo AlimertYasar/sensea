@@ -1,7 +1,7 @@
-// Getting to know a new user: clothing section, cut, what never to suggest; and the optional style quiz from the settings
-// (from the intro: onboarding.spec.js).
+// Getting to know a new user who skipped the intro: clothing section, age range, quiz offer, cut, what never to suggest; and
+// the style quiz from the settings (the same steps after the intro: onboarding.spec.js).
 import path from 'node:path';
-import { DAY, PASSWORD, api, btn, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, tab, test, text } from '../lib/fixtures.mjs';
+import { DAY, PASSWORD, api, btn, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, skipToCut, tab, test, text } from '../lib/fixtures.mjs';
 
 const { E2E_SHOTS } = process.env;
 const NEW = { tasteDone: false };
@@ -28,7 +28,10 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   await expect(btn(page, 'Devam'), 'has to be chosen').toBeDisabled();
   await page.getByRole('radio', { name: 'Erkek' }).click();
   await btn(page, 'Devam').click();
-  await expect(text(page, 'Nasıl giyinmeyi seversin?'), 'no quiz here').toBeVisible();
+  await page.getByRole('radio', { name: '45 ve üstü' }).click();
+  await btn(page, 'Devam').click();
+  await btn(page, 'Daha sonra').click(); // the quiz is optional
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
 
   await page.getByRole('radio', { name: 'Üst: Bol' }).click();
   await page.getByRole('radio', { name: 'Alt: Dar' }).click();
@@ -75,11 +78,11 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   await expect(btn(page, 'Testi yeniden çöz')).toBeVisible();
 
   const p = await profileOf(page);
-  expect(p).toMatchObject({ fit: 'menswear', fitPref: { top: 'relaxed', bottom: 'slim' }, avoidTypes: ['shorts', 'cap'], avoidColors: ['yellow'] });
+  expect(p).toMatchObject({ fit: 'menswear', ageRange: '45+', fitPref: { top: 'relaxed', bottom: 'slim' }, avoidTypes: ['shorts', 'cap'], avoidColors: ['yellow'] });
   expect(p.styles[0]).toBe('classic');
   expect(p.styles).toContain('minimal');
   expect(Object.values(p.styleWeights).every((w) => w >= 0 && w <= 1)).toBe(true);
-  expect(events).toEqual(expect.arrayContaining(['taste_start', 'taste_fit_done', 'taste_quiz_done', 'taste_fitpref_done', 'taste_avoid_done', 'taste_done']));
+  expect(events).toEqual(expect.arrayContaining(['taste_start', 'taste_fit_done', 'taste_age_done', 'taste_quiz_done', 'taste_fitpref_done', 'taste_avoid_done', 'taste_done']));
 
   await expect
     .poll(async () => (await api('/v1/sync', { token: u.token })).json.items.find((i) => i.k === 'profile')?.v, { timeout: 15_000 })
@@ -90,6 +93,7 @@ test('yeni hesap bütün adımlardan geçer; tercihler kaydolur, senkronlanır v
   await page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true }).fill('Bugün çok mutluyum');
   await btn(page, 'Kombinimi oluştur').click();
   expect((await asked).postDataJSON()).toMatchObject({
+    age_range: '45+',
     styles: p.styles, style_weights: p.styleWeights, fit_pref: { top: 'relaxed', bottom: 'slim' }, prefs: { avoid_types: ['shorts', 'cap'], avoid_colors: ['yellow'] },
   });
   await page.waitForURL(/\/result\//, { timeout: 20_000 });
@@ -145,14 +149,13 @@ test('kartlar kaydırılır, geri alınır; hepsine "Giymem" casual verir', asyn
   await expect(text(page, 'Casual')).toBeVisible();
 });
 
-test('bölümü tanıtımda seçen yeni hesap iki isteğe bağlı adım görür', async ({ page }) => {
+test('bölümü kayıttan önce seçen yeni hesap yalnız sevmediklerini görür, kalıp sorulmaz', async ({ page }) => {
   await seed(page, { user: await register(), profile: { ...NEW, fit: 'womenswear' } });
   await open(page);
-  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
-  await expect(page.getByLabel('Adım 1/2').filter({ visible: true })).toBeVisible();
-  await expect(btn(page, 'Geri')).toHaveCount(0);
-  await btn(page, 'Atla').click();
   await expect(text(page, 'Bunları sana hiç önermeyelim')).toBeVisible();
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toHaveCount(0);
+  await expect(page.getByLabel('Adım 1/1').filter({ visible: true })).toBeVisible();
+  await expect(btn(page, 'Geri')).toHaveCount(0);
   await btn(page, 'Atla').click();
   await btn(page, 'İlk kombinimi oluştur').click();
   await expect(tab(page, 'index')).toBeVisible();
@@ -216,15 +219,17 @@ test('yeni cihazda giriş yapan eski kullanıcı akışı görmez, yarım bırak
   await api('/v1/sync', { token: half.token, body: { items: [{ k: 'profile', v: { ...v, tasteDone: false }, mtime: Date.now() - DAY }] } });
   const other = await browser.newPage({ locale: 'tr-TR' });
   await login(other, half);
-  await expect(text(other, 'Nasıl giyinmeyi seversin?')).toBeVisible({ timeout: 20_000 });
+  await expect(text(other, 'Bunları sana hiç önermeyelim')).toBeVisible({ timeout: 20_000 });
   await other.close();
 });
 
 test('yaka, kol ve boy tercihi: tanışmada ve ayarlarda seçilir, isteğe girer, kombin ona uyar', async ({ page }) => {
   await mockWeather(page, { temp: 27 });
-  await seed(page, { user: await register(), profile: { ...NEW, fit: 'womenswear' } });
+  await seed(page, { user: await register(), profile: NEW });
   await open(page);
-  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+  await page.getByRole('radio', { name: 'Kadın' }).click();
+  await btn(page, 'Devam').click();
+  await skipToCut(page);
   await page.getByRole('radio', { name: 'Yaka, kol ve boy: Ölçülü' }).click();
   await expect(text(page, /Kollu üstler/)).toBeVisible();
   await btn(page, 'Devam').click();
@@ -257,6 +262,20 @@ test('yaka, kol ve boy tercihi: tanışmada ve ayarlarda seçilir, isteğe girer
   await expect(text(page, 'Yaka, kol ve boy'), 'only in the women’s section').toHaveCount(0);
 });
 
+test('yaş aralığı: ayarlardan seçilir ve kaldırılır; 13–17 için "İddialı" sunulmaz', async ({ page }) => {
+  await seed(page, { user: await register(), profile: { fit: 'womenswear', coverage: 'bold' } });
+  await open(page, '/settings/style');
+  const bold = page.getByRole('radio', { name: 'Yaka, kol ve boy: İddialı' });
+  await expect(bold).toBeChecked();
+  await btn(page, '13–17').click();
+  await expect.poll(async () => (await profileOf(page)).ageRange).toBe('13-17');
+  await expect(bold).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Yaka, kol ve boy: Dengeli' })).toBeChecked();
+  await btn(page, '13–17').click();
+  await expect.poll(async () => (await profileOf(page)).ageRange).toBe(null);
+  await expect(bold).toBeChecked();
+});
+
 // ---------------------------------------------------------------- how every step looks
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 for (const [device, viewport] of Object.entries(SIZES))
@@ -283,6 +302,13 @@ for (const [device, viewport] of Object.entries(SIZES))
         await page.getByRole('radio', { name: en ? 'Women' : 'Kadın' }).click();
         await look('1-section');
         await next();
+        await page.getByRole('radio', { name: '25–34' }).click();
+        await look('1b-age');
+        await expect(page.getByRole('radio').last(), 'every range without scrolling').toBeInViewport({ ratio: 1 });
+        await next();
+        await look('1c-quiz-offer');
+        await expect(text(page, en ? 'Optional, about 1 minute' : 'İsteğe bağlı, yaklaşık 1 dakika')).toBeInViewport({ ratio: 1 });
+        await btn(page, en ? 'Later' : 'Daha sonra').click();
         await page.getByRole('radio', { name: en ? 'Top: Relaxed' : 'Üst: Bol' }).click();
         await look('2-cut');
         await next();

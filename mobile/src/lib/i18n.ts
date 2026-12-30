@@ -1,7 +1,7 @@
 import { getLocales } from 'expo-localization';
 
 import { useStore } from './store';
-import type { Condition, Coverage, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
+import type { AgeRange, Condition, Coverage, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
 
 const tr = {
   appName: 'Sensea',
@@ -163,6 +163,11 @@ const tr = {
   tasteSkip: 'Atla',
   tasteFitTitle: 'Kombinlerini hangi bölümden kuralım?',
   tasteFitHint: 'Önereceğimiz parçaları buna göre seçeriz. Sonra Ayarlar > Stil’den değiştirebilirsin.',
+  tasteAgeTitle: 'Hangi yaş aralığındasın?',
+  tasteAgeHint: 'Kombinlerini yaşına uygun kurarız. Söylemek istemezsen atlayabilirsin.',
+  ageSettings: 'Yaş aralığın',
+  ageSettingsHint: 'İsteğe bağlı. Seçimini kaldırmak için üzerine tekrar dokun.',
+  ageRange: { '13-17': '13–17', '18-24': '18–24', '25-34': '25–34', '35-44': '35–44', '45+': '45 ve üstü' } as Record<AgeRange, string>,
   quizTitle: 'Bunu giyer miydin?',
   quizHint: 'Renge değil, genel tarzına bak.',
   quizCard: 'Kombin {n}/{total}: {pieces}',
@@ -213,8 +218,6 @@ const tr = {
 
   obTitle1: 'Nasıl hissettiğini giy.',
   obBody1: 'Duygunu yaz; Sensea onu bir renk hikâyesine ve sana özel bir kombine dönüştürsün.',
-  obTitle3: 'Kombinleri kime göre kuralım?',
-  obBody3: 'Giyim bölümünü seç; istersen adını da yaz.',
   next: 'Devam',
   start: 'Başla',
   privacyNote: 'Verilerin hesabında saklanır; dilediğin an tamamen silebilirsin.',
@@ -504,12 +507,10 @@ const tr = {
   introSkip: 'Geç',
   introPage: 'Tanıtım sayfası {n}',
   introStyleTitle: 'Stilini bul.',
-  introStyleBody: '12 kombine bak, hangisini giyeceğini söyle. Önerilerin en baştan sana göre olsun.',
+  introStyleBody: '16 kombine bak, hangisini giyeceğini söyle. Önerilerin en baştan sana göre olsun.',
   introStyleNote: 'İsteğe bağlı, yaklaşık 1 dakika',
   introStyleGo: 'Hemen stilini bul',
   introStyleLater: 'Daha sonra',
-  obNameTitle: 'Sana nasıl seslenelim?',
-  obNameBody: 'İstersen adını yaz, boş da bırakabilirsin.',
   helpRow: 'Yardım ve iletişim',
   helpContact: 'Bize yaz',
   helpContactBody: 'Sorun, önerin ya da bir hata mı var? E-posta gönder.',
@@ -615,7 +616,6 @@ const tr = {
   passwordRemovedBody: 'Bu e-postayla daha önce şifreyle hesap açılmıştı, ama e-posta doğrulanmamıştı. Güvenliğin için o şifreyi kapattık ve diğer cihazlardaki oturumları sonlandırdık. İstersen Profil > Hesap bölümünden yeni şifre belirleyebilirsin.',
   obPrivacyLink: 'Gizlilik bilgilendirmesini oku',
   obReady: 'Hazırsın',
-  obNameHello: 'Merhaba {name}',
   weatherDenied: 'Konum izni verilmedi. Hava durumu olmadan devam ediyoruz.',
   weatherLater: 'Hava durumu açıldı ama şu an alınamadı. Birazdan yeniden deneriz.',
 
@@ -1200,6 +1200,11 @@ const en: Dict = {
   tasteSkip: 'Skip',
   tasteFitTitle: 'Which section should we dress you from?',
   tasteFitHint: 'We pick the pieces we suggest from here. You can change it later under Settings > Style.',
+  tasteAgeTitle: 'What’s your age range?',
+  tasteAgeHint: 'We build outfits that suit your age. Skip this if you’d rather not say.',
+  ageSettings: 'Your age range',
+  ageSettingsHint: 'Optional. Tap your choice again to remove it.',
+  ageRange: { '13-17': '13–17', '18-24': '18–24', '25-34': '25–34', '35-44': '35–44', '45+': '45 and over' },
   quizTitle: 'Would you wear this?',
   quizHint: 'Look at the overall style, not the colour.',
   quizCard: 'Outfit {n}/{total}: {pieces}',
@@ -1250,8 +1255,6 @@ const en: Dict = {
 
   obTitle1: 'Wear how you feel.',
   obBody1: 'Write your mood; Sensea turns it into a colour story and an outfit made for you.',
-  obTitle3: 'Who are we dressing?',
-  obBody3: 'Pick your clothing section, and add your name if you like.',
   next: 'Continue',
   start: 'Start',
   privacyNote: 'Your data is kept in your account; you can delete all of it any time.',
@@ -1545,8 +1548,6 @@ const en: Dict = {
   introStyleNote: 'Optional, about 1 minute',
   introStyleGo: 'Find my style now',
   introStyleLater: 'Later',
-  obNameTitle: 'What should we call you?',
-  obNameBody: 'Add your name if you like, or leave it empty.',
   helpRow: 'Help and contact',
   helpContact: 'Write to us',
   helpContactBody: 'A question, an idea or something broken? Send an email.',
@@ -1563,7 +1564,6 @@ const en: Dict = {
   passwordRemovedBody: 'An account with this email was opened earlier with a password, but the email was never confirmed. To keep you safe we turned that password off and signed out other devices. You can set a new one in Profile > Account.',
   obPrivacyLink: 'Read the privacy notice',
   obReady: "You're all set",
-  obNameHello: 'Hi {name}',
   weatherDenied: 'Location permission was not given. We will go on without weather.',
   weatherLater: 'Weather is on, but it couldn’t be read just now. We will try again shortly.',
 

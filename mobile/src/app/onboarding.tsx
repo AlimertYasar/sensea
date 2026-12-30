@@ -1,266 +1,29 @@
-import Feather from '@expo/vector-icons/Feather';
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Intro, LanguageSwitch } from '@/components/Intro';
-import { ThemeSwitch } from '@/components/ThemeSwitch';
-import { PrivacyContent } from '@/components/PrivacyContent';
-import { Button, Screen, Segmented, Toggle, Txt } from '@/components/ui';
-import { FITS } from '@/lib/catalog';
-import { useT } from '@/lib/i18n';
-import { track } from '@/lib/monitoring';
-import { ensurePermission } from '@/lib/notifications';
-import { openQuiz } from '@/lib/quizStore';
+import { Intro } from '@/components/Intro';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
-import { BUTTON_H, F, R, S, makeStyles, useColors } from '@/lib/theme';
-import { askLocation } from '@/lib/weather';
 
-const STEPS = 2; // after the intro pages (step 0)
-
+/** The first opening: the intro pages, then the questions (app/welcome, up to its `day` step). */
 export default function Onboarding() {
-  const C = useColors();
-  const styles = useStyles();
-  const t = useT();
   const setProfile = useStore((s) => s.setProfile);
-  const saved = useStore((s) => s.profile);
   const signedIn = useSession((s) => !!s.token);
-  const [step, setStep] = useState(saved.styleWeights ? 1 : 0);
-  const [introPage, setIntroPage] = useState(0);
-  const [viaQuiz, setViaQuiz] = useState(!!saved.styleWeights);
-  const sectionKnown = viaQuiz && FITS.includes(saved.fit); // chosen on the way into the quiz: not asked twice
-  const [name, setName] = useState(saved.name ?? '');
-  const [weather, setWeather] = useState(saved.useWeather);
-  const [askedLocation, setAskedLocation] = useState(false);
-  const [reminder, setReminder] = useState(saved.reminderOn);
-  const [note, setNote] = useState<string | null>(null);
-  const [showPrivacy, setShowPrivacy] = useState(false);
-
-  const go = (n: number) => {
-    setNote(null);
-    setStep(n);
-  };
-
-  const finish = async () => {
-    track('onboarding_done');
-    // Weather is on by default; location is asked when they ask for their first outfit, not here.
-    useSession.setState({ authMode: 'signup', skippedWelcome: false });
-    setProfile({
-      name: name.trim(),
-      useWeather: weather,
-      ...(askedLocation ? { locationAsked: true } : {}),
-      reminderOn: reminder,
-      onboarded: true,
-    });
-  };
-
-  const toggleWeather = async (on: boolean) => {
-    setNote(null);
-    if (!on) return setWeather(false);
-    const allowed = await askLocation();
-    setAskedLocation(true);
-    setWeather(allowed);
-    if (!allowed) setNote(t.weatherDenied);
-  };
-
-  const toggleReminder = async (on: boolean) => {
-    setNote(null);
-    if (!on) return setReminder(false);
-    const ok = await ensurePermission();
-    setReminder(ok);
-    if (!ok) setNote(t.notifDenied);
-  };
-
-  const last = step === STEPS;
-
-  const footer = (
-    <View style={styles.footerRow}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t.back}
-        onPress={() => go(step - 1)}
-        hitSlop={8}
-        style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
-        <Feather name="arrow-left" size={20} color={C.text} />
-      </Pressable>
-      <Button
-        label={last ? t.start : t.next}
-        disabled={!FITS.includes(saved.fit)}
-        onPress={() => (last ? finish() : go(step + 1))}
-        style={{ flex: 1 }}
-      />
-    </View>
-  );
-
-  if (step === 0) {
-    return (
-      <Intro
-        page={introPage}
-        onPage={setIntroPage}
-        onDone={() => {
-          setViaQuiz(!!saved.styleWeights);
-          go(1);
-        }}
-        onQuiz={() => {
-          go(1); // where they come back to, with or without a result
-          setViaQuiz(true);
-          openQuiz('/onboarding');
-        }}
-        onLogin={
-          signedIn
-            ? undefined
-            : () => {
-                // returning user on a new device: their saved profile comes back after signing in
-                useSession.setState({ authMode: 'login', skippedWelcome: true });
-                setProfile({ onboarded: true });
-              }
-        }
-      />
-    );
-  }
-
+  const [page, setPage] = useState(0);
   return (
-    <Screen edges={['top', 'bottom']} footer={footer}>
-      <View style={styles.topRow}>
-        <View style={[styles.dots, { flex: 1 }]} accessibilityLabel={`${step}/${STEPS}`}>
-        {Array.from({ length: STEPS }, (_, i) => (
-          <View key={i} style={[styles.dot, i < step && styles.dotDone, i === step - 1 && styles.dotOn]} />
-        ))}
-        </View>
-        <LanguageSwitch />
-        <ThemeSwitch />
-      </View>
-
-      {step === 1 && (
-        <Animated.View entering={FadeIn.duration(350)}>
-          <Txt v="h1" style={{ marginTop: S.xl }}>
-            {sectionKnown ? t.obNameTitle : t.obTitle3}
-          </Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
-            {sectionKnown ? t.obNameBody : t.obBody3}
-          </Txt>
-          {!sectionKnown && <Segmented options={FITS.map((f) => ({ key: f, label: t.fit[f] }))} value={saved.fit} onChange={(fit) => setProfile({ fit })} />}
-          <Txt v="smallSemi" color={C.textDim} style={{ marginTop: S.xl, marginBottom: S.sm }}>
-            {t.yourName}
-          </Txt>
-          <TextInput
-            keyboardAppearance={C.scheme}
-            value={name}
-            onChangeText={setName}
-            placeholder={t.namePlaceholder}
-            placeholderTextColor={C.textFaint}
-            maxLength={30}
-            autoCapitalize="words"
-            autoComplete="given-name"
-            textContentType="givenName"
-            style={styles.input}
-            returnKeyType="next"
-            onSubmitEditing={() => FITS.includes(saved.fit) && go(2)}
-            accessibilityLabel={t.yourName}
-          />
-        </Animated.View>
-      )}
-
-      {step === 2 && (
-        <Animated.View entering={FadeIn.duration(350)}>
-          <Txt v="h1" style={{ marginTop: S.xl }}>
-            {name.trim() ? `${t.obNameHello.replace('{name}', name.trim())}. ` : ''}
-            {t.obTitle4}
-          </Txt>
-          <Txt v="body" color={C.textDim} style={{ marginTop: S.sm, marginBottom: S.lg }}>
-            {t.obBody4}
-          </Txt>
-
-          <View style={styles.card}>
-            <View style={styles.row}>
-              <Feather name="cloud" size={20} color={C.textDim} style={{ marginTop: 2 }} />
-              <View style={{ flex: 1 }}>
-                <Txt v="bodySemi">{t.useWeather}</Txt>
-                <Txt v="small" color={C.textDim}>
-                  {t.useWeatherHint}
-                </Txt>
-              </View>
-              <Toggle value={weather} onChange={toggleWeather} label={t.useWeather} />
-            </View>
-            {Platform.OS !== 'web' && (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.row}>
-                  <Feather name="bell" size={20} color={C.textDim} style={{ marginTop: 2 }} />
-                  <View style={{ flex: 1 }}>
-                    <Txt v="bodySemi">{t.reminderMorning}</Txt>
-                    <Txt v="small" color={C.textDim}>
-                      {t.reminderMorningHint}
-                    </Txt>
-                  </View>
-                  <Toggle value={reminder} onChange={toggleReminder} label={t.reminderMorning} />
-                </View>
-              </>
-            )}
-          </View>
-          {note && (
-            <Txt v="small" color={C.textDim} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
-              {note}
-            </Txt>
-          )}
-
-          <View style={styles.privacy}>
-            <Feather name="lock" size={16} color={C.textFaint} style={{ marginTop: 2 }} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Txt v="small" color={C.textDim}>
-                {t.privacyNote}
-              </Txt>
-              <Pressable accessibilityRole="link" onPress={() => setShowPrivacy(true)} hitSlop={6}>
-                <Txt v="smallSemi" color={C.brandSoft} style={{ textDecorationLine: 'underline' }}>
-                  {t.obPrivacyLink}
-                </Txt>
-              </Pressable>
-            </View>
-          </View>
-        </Animated.View>
-      )}
-
-      <Modal
-        visible={showPrivacy}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowPrivacy(false)}>
-        <PrivacyContent onClose={() => setShowPrivacy(false)} />
-      </Modal>
-    </Screen>
+    <Intro
+      page={page}
+      onPage={setPage}
+      onDone={() => router.push('/welcome?intro=1')}
+      onLogin={
+        signedIn
+          ? undefined
+          : () => {
+              // returning user on a new device: their saved profile comes back after signing in
+              useSession.setState({ authMode: 'login', skippedWelcome: true });
+              setProfile({ onboarded: true });
+            }
+      }
+    />
   );
 }
-
-const useStyles = makeStyles((C) =>
-  StyleSheet.create({
-    topRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
-    dots: { flexDirection: 'row', gap: 6 },
-    dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.line },
-    dotDone: { backgroundColor: C.brandSoft, opacity: 0.45 },
-    dotOn: { opacity: 1 },
-    input: {
-      height: 52,
-      paddingHorizontal: 16,
-      borderRadius: R.input,
-      backgroundColor: C.surface,
-      color: C.text,
-      fontFamily: F.body,
-      fontSize: 16,
-    },
-    card: { backgroundColor: C.surface, borderRadius: R.card, padding: S.lg },
-    row: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start' },
-    divider: { height: 1, backgroundColor: C.line, marginVertical: S.lg },
-    privacy: { flexDirection: 'row', gap: 10, marginTop: S.xl },
-    footerRow: { flexDirection: 'row', gap: S.sm, alignItems: 'center' },
-    back: {
-      width: BUTTON_H,
-      height: BUTTON_H,
-      borderRadius: R.chip,
-      borderWidth: 1,
-      borderColor: C.outline,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-  }),
-);

@@ -18,7 +18,8 @@ const COLORS: Family[] = ['yellow', 'orange', 'pink', 'red', 'green', 'purple', 
 
 const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-/** The last step (optional): what never to suggest. The same lists as Settings > "Önerilmeyecekler" (avoidTypes, avoidColors). */
+/** After signing up (optional): what never to suggest; `short` = everything else was answered before that.
+ * The same lists as Settings > "Önerilmeyecekler" (avoidTypes, avoidColors). */
 export default function WelcomeAvoid() {
   const t = useT();
   const { short } = useLocalSearchParams<{ short?: string }>();
@@ -34,9 +35,9 @@ export default function WelcomeAvoid() {
   const offered = TYPES.filter((g) => fit !== 'menswear' || !womensOnly(g));
   return (
     <WelcomeFrame
-      step={short ? 2 : 3}
-      of={short ? 2 : 3}
-      onBack={() => goBack('/welcome/cut')}
+      step={short ? 1 : 5}
+      of={short ? 1 : 5}
+      onBack={short ? undefined : () => goBack('/welcome/cut')}
       skip={{ label: t.tasteSkip, onPress: () => router.push('/welcome/ready') }}
       title={t.dislikeTitle}
       hint={t.dislikeHint}

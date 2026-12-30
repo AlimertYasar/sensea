@@ -57,6 +57,7 @@ export function styleRequest(profile: Profile, today?: Style | null) {
     ...(!today && profile.styleWeights ? { style_weights: profile.styleWeights } : {}),
     ...(top || bottom ? { fit_pref: { top, bottom } } : {}),
     ...(profile.coverage && profile.fit === 'womenswear' ? { coverage: profile.coverage } : {}),
+    ...(profile.ageRange ? { age_range: profile.ageRange } : {}),
     patterns: true, // this app can draw them (lib/garmentPatterns.ts)
     all_types: true, // and it has a photo of every garment type (lib/garmentPhotos.ts)
     types_version: TYPES_VERSION,

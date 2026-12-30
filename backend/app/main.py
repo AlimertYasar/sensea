@@ -32,7 +32,7 @@ from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
 from .wardrobe_first import owned_item
-from .schemas import (Fit, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
+from .schemas import (Fit, FitPref, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
                       CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse,
                       TryOnFixedRequest, TryOnRequest, TryOnResponse, TryOnVerdict)
@@ -373,6 +373,9 @@ class TrialRequest(BaseModel):
     text: str = Field(min_length=1, max_length=200)
     style: Style = "casual"
     styles: list[Style] | None = Field(default=None, max_length=3)
+    style_weights: dict | None = None  # these three are checked by RecommendRequest
+    fit_pref: FitPref | None = None
+    coverage: str | None = Field(default=None, max_length=20)
     fit: Fit = "unisex"
     locale: Locale = "tr"
     weather: Weather | None = None
@@ -426,6 +429,7 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
         raise HTTPException(status_code=503, detail="TRIALS_PAUSED")
     await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial", "free"))
     full = RecommendRequest(text=req.text, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
+                            style_weights=req.style_weights, fit_pref=req.fit_pref, coverage=req.coverage,
                             weather=req.weather)
     if llm_enabled():
         try:
@@ -896,7 +900,7 @@ EVENTS = {
     "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
     "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
-    "taste_start", "taste_fit_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
+    "taste_start", "taste_fit_done", "taste_age_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
     "tryon_view", "tryon_saved", "tryon_tuck_change",  # done / redrawn / failed are counted by the server itself
     # Premium 7-day free trial offer after the weekly free images run out (no payment details, only counts)
     "trial_offer_view", "trial_offer_select", "trial_purchase_start", "trial_purchase_done", "trial_purchase_cancel",
@@ -1210,7 +1214,7 @@ KVKK_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta 
 <h2>2. İşlenen veriler</h2><ul>
 <li><b>Kimlik ve iletişim:</b> adın, e-posta adresin, Google/Apple ile girdiysen o hesabın kimlik numarası.</li>
 <li><b>Hesap güvenliği:</b> şifrenin geri çevrilemez özeti, oturum anahtarının özeti, şifre sıfırlama kodları.</li>
-<li><b>Uygulama içeriği:</b> nasıl hissettiğine dair yazdığın metinler, bu metinlerden çıkarılan duygu dağılımı, önerilen kombinler, beğeni/giydim işaretlerin, stil tercihlerin (stil testinin sonucu, giyim bölümü, kalıp ile yaka, kol ve boy tercihin, önerilmesini istemediğin renkler ve parçalar), gardırop parçaların ve fotoğrafları, kombinlerin için oluşturulan gerçekçi görseller. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz.</li>
+<li><b>Uygulama içeriği:</b> nasıl hissettiğine dair yazdığın metinler, bu metinlerden çıkarılan duygu dağılımı, önerilen kombinler, beğeni/giydim işaretlerin, stil tercihlerin (stil testinin sonucu, giyim bölümü, verdiysen yaş aralığın, kalıp ile yaka, kol ve boy tercihin, önerilmesini istemediğin renkler ve parçalar), gardırop parçaların ve fotoğrafları, kombinlerin için oluşturulan gerçekçi görseller. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz.</li>
 <li><b>Hava durumu:</b> izin verirsen sıcaklık ve hava tipi (konumun sunucumuza gönderilmez).</li>
 <li><b>Abonelik:</b> abonelik seviyen ve satın alma bilgisi (kart bilgilerin bize ulaşmaz).</li>
 <li><b>Teknik kayıtlar:</b> IP adresinin tuzlanmış özeti ile günlük kullanım sayaçları, anonim olay sayıları, çökme raporları.</li>
@@ -1259,7 +1263,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <p><b>Asla paylaşılmayanlar:</b> yazdığın duygu metni, “neden bu kombin” açıklaması, konumun, orijinal gardırop fotoğrafların ve kendi fotoğraflarından üretilen model görselleri (“Model üzerinde dene” dahil). Gardırop parçası içeren bir kombinde yalnızca parçanın temizlenmiş görseli yayınlanır.</p>
 <p>Görseller yayınlanmadan önce uygunsuz ya da bozuk içerik için Anthropic'in Claude API'siyle kontrol edilir, fotoğraf bilgileri (EXIF) silinir ve Cloudflare R2'de saklanır. Beğenin, kaydetmen ve “bunu giyeceğim” demen paylaşan kişiye yalnızca toplam sayı olarak görünür. “Daha az göster”, bildirme ve engelleme tercihlerin kimseye gösterilmez.</p>
 <p>Paylaşımını Profil &gt; Paylaşımlarım'dan istediğin an kaldırabilirsin; hesabını silersen bütün paylaşımların ve görselleri de silinir. Başkalarının kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz. Kurallara aykırı olduğu için kaldırdığımız paylaşımın görselleri silinir, kısa kaydı yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur.</p>
-<h2>Stil tercihlerin</h2><p>Kombin önerilerini sana göre kişiselleştirmek için stil tercihlerin (stil testinin sonucu ve seçtiğin stiller), giyim bölümü seçimin, kalıp ile yaka, kol ve boy tercihin ve önerilmesini istemediğin renk ve parçalar hesabında saklanır ve öneri isterken sunucumuza gönderilir. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz. Bu tercihleri Profil &gt; Stil bölümünden istediğin zaman değiştirebilirsin.</p>
+<h2>Stil tercihlerin</h2><p>Kombin önerilerini sana göre kişiselleştirmek için stil tercihlerin (stil testinin sonucu ve seçtiğin stiller), giyim bölümü seçimin, kalıp ile yaka, kol ve boy tercihin ve önerilmesini istemediğin renk ve parçalar hesabında saklanır ve öneri isterken sunucumuza gönderilir. Yaş aralığın (ör. 25-34) isteğe bağlıdır: verirsen hesabında saklanır ve kombinlerini yaşına uygun kurmak için öneri isteğiyle birlikte sunucumuza ve Anthropic'in Claude API'sine gönderilir; doğum tarihin sorulmaz. Cinsiyetin, bedenin ya da vücut ölçülerin sorulmaz ve saklanmaz. Bu tercihleri Profil &gt; Stil bölümünden istediğin zaman değiştirebilirsin.</p>
 <h2>İşlenen veriler</h2><p>Kombin önerisi için yazdığın metin, stil/kesim/etkinlik tercihlerin, tekrar önermemek için son 10 kombininin parça türleri ve renkleri ve (izin verdiysen) sıcaklık ile hava tipi sunucumuza gönderilir. Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir. Metin, öneriyi üretmek için Anthropic'in Claude API'si ile işlenir ve işlenirken kayıtlara (log) yazılmaz; yalnızca günlüğünün bir parçası olarak hesabında saklanır. Kötüye kullanımı önlemek ve günlük kullanım sınırlarını uygulamak için hesap kimliğin ile IP adresinin geri çevrilemez (tuzlanmış) bir özeti, yalnızca günlük/aylık sayaçlarla birlikte Cloudflare D1 veritabanında tutulur ve en geç iki ay sonra silinir. IP adresinin kendisi saklanmaz.</p>
 <h2>Bildirimler</h2><p>Bir kombini ya da görselini “Bildir” ile bildirdiğinde seçtiğin sebep, yazdığın not ve kombinin kısa özeti (başlık, duygu, parça adları, açıklama metni) hesabınla birlikte incelenmek üzere saklanır. Görselin kendisi saklanmaz. Bildirimler 90 gün sonra silinir.</p>
 <h2>Hatırlatmalar</h2><p>Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; sunucumuz üzerinden geçmez.</p>
@@ -1279,7 +1283,7 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 <p><b>Never shared:</b> the text you write about how you feel, the “why this outfit” explanation, your location, your original wardrobe photos, and model images made from your own photos (including “Try on a model”). For an outfit with wardrobe pieces, only the cleaned picture of the piece is published.</p>
 <p>Before publishing, pictures are checked for inappropriate or broken content with Anthropic's Claude API, photo metadata (EXIF) is removed, and they are stored in Cloudflare R2. Your likes, saves and “I'll wear this” are shown to the person who shared only as totals. “Show me less”, reports and blocks are never shown to anyone.</p>
 <p>You can remove a share any time in Profile &gt; My shares; deleting your account deletes all your shares and their pictures. Copies other people saved to their own account earlier may stay with them; those copies don't carry your name. When we take down a share that breaks the rules its pictures are deleted, and a short record is kept while your account exists so it can't be shared again.</p>
-<h2>Your style preferences</h2><p>To personalise outfit suggestions, your style preferences (the result of the style quiz and the styles you pick), the clothing section you choose, your preferred cut, necklines and lengths, and the colours and pieces you never want suggested are stored in your account and sent to our server when you ask for an outfit. We never ask for or store your gender, clothing size or body measurements. You can change these preferences any time under Profile &gt; Style.</p>
+<h2>Your style preferences</h2><p>To personalise outfit suggestions, your style preferences (the result of the style quiz and the styles you pick), the clothing section you choose, your preferred cut, necklines and lengths, and the colours and pieces you never want suggested are stored in your account and sent to our server when you ask for an outfit. Your age range (e.g. 25-34) is optional: if you give it, it is stored in your account and sent with the request to our server and Anthropic's Claude API so outfits suit your age; we never ask for your date of birth. We never ask for or store your gender, clothing size or body measurements. You can change these preferences any time under Profile &gt; Style.</p>
 <h2>Data we process</h2><p>To create a recommendation, the text you write, your style/fit/occasion choices, the piece types and colours of your last 10 outfits (so they are not repeated) and (if you allow it) temperature and weather conditions are sent to our server and processed with Anthropic's Claude API. Your text is not logged while it is processed; it is stored only as part of your journal in your account. To prevent abuse and enforce daily limits, your account identifier and a salted, irreversible hash of your IP address are stored together with daily/monthly counters only, in a Cloudflare D1 database, and deleted after at most two months. Your IP address itself is not stored.</p>
 <h2>Reports</h2><p>When you report an outfit or its photo, the reason you chose, your note and a short summary of the outfit (title, mood, piece names, description) are stored with your account for review. The image itself is not stored. Reports are deleted after 90 days.</p>
 <h2>Reminders</h2><p>Morning reminders and weekly summary notifications are scheduled on your phone only and never pass through our server.</p>

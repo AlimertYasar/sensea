@@ -1,6 +1,6 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
 import { createHash } from 'node:crypto';
-import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, sql, test, text, throughWelcome } from '../lib/fixtures.mjs';
+import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
@@ -26,35 +26,47 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   await btn(page, 'Devam').click();
   await expect(text(page, 'Duygu takvimin.')).toBeInViewport();
   await btn(page, 'Devam').click();
-  await expect(text(page, 'Stilini bul.')).toBeInViewport();
-  await btn(page, 'Daha sonra').click(); // the quiz is optional
 
-  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  // the questions, once the intro is over: section, age range, then the optional quiz and cut
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
   await expect(btn(page, 'Devam'), 'the section has to be chosen').toBeDisabled();
-  await page.getByRole('tab', { name: 'Kadın' }).click();
-  await page.getByRole('textbox').filter({ visible: true }).fill('Ece');
+  await page.getByRole('radio', { name: 'Kadın' }).click();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Hangi yaş aralığındasın?')).toBeVisible();
+  await expect(btn(page, 'Devam')).toBeDisabled();
+  await page.getByRole('radio', { name: '25–34' }).click();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Stilini bul.')).toBeVisible();
+  await btn(page, 'Daha sonra').click();
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+  await page.getByRole('radio', { name: 'Üst: Bol' }).click();
   await btn(page, 'Devam').click();
   await expect(text(page, 'Gününe göre ayarlayalım')).toBeVisible();
-  await btn(page, /Başla|Devam/).last().click();
+  await page.getByRole('textbox').filter({ visible: true }).fill('Ece');
+  await btn(page, 'Başla').click();
 
   // one outfit without an account
   await expect(text(page, 'Bir cümleyle nasıl hissettiğini yaz').first()).toBeVisible();
   await page.getByRole('textbox').filter({ visible: true }).fill('Bugün çok mutluyum');
+  const trial = page.waitForRequest((r) => r.url().endsWith('/v1/trial') && r.method() === 'POST');
   await btn(page, 'Kombinimi göster').click();
+  const sent = (await trial).postDataJSON();
+  expect(sent.fit_pref).toEqual({ top: 'relaxed', bottom: null });
+  expect(sent, 'the age range waits for the account').not.toHaveProperty('age_range');
   await expect(btn(page, 'Hesap aç')).toBeVisible({ timeout: 20_000 });
   await expect(btn(page, 'Değiştir'), 'no swaps for a guest').toHaveCount(0);
   await btn(page, 'Hesap aç').click();
 
   const email = newEmail();
   await signUp(page, email);
-  await throughWelcome(page, { short: true });
+  await throughWelcome(page, { short: true }); // no cut, no quiz here: only what never to suggest
   await expect(text(page, 'Son kombinlerin')).toBeVisible();
 
   const { json } = await api('/v1/auth/login', { body: { email, password: PASSWORD } });
   await expect
     .poll(async () => (await api('/v1/sync', { token: json.token })).json.items.filter((i) => i.k.startsWith('e:')).length, { message: 'the trial outfit is in the account' })
     .toBe(1);
-  expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true, fit: 'womenswear', styleWeights: null });
+  expect((await saved(page)).profile).toMatchObject({ name: 'Ece', onboarded: true, fit: 'womenswear', ageRange: '25-34', fitPref: { top: 'relaxed', bottom: null }, styleWeights: null });
 });
 
 // the phone is in its light theme in these (playwright.config.js)
@@ -106,36 +118,40 @@ test('tanıtımda ay-güneş düğmesi temayı değiştirir; açık sayfa ve se�
 
   await page.reload();
   await btn(page, 'Geç', { exact: true }).click();
-  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
   await btn(page, 'Açık temaya geç').click(); // same button in the set-up steps
   await expect.poll(background).toBe(day);
   expect((await saved(page)).profile.appearance).toBe('light');
 });
 
-test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, ayarlar kaldığı yerden sürer', async ({ page }) => {
+test('tanıtımdan sonra stil testi: çözülür ya da yarıda bırakılır, adımlar kaldığı yerden sürer', async ({ page }) => {
   await seed(page, fresh);
   await open(page);
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport();
-  await btn(page, 'Tanıtım sayfası 4').click();
-  await btn(page, 'Hemen stilini bul').click();
+  await btn(page, 'Geç', { exact: true }).click();
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
+  await btn(page, 'Atla').click(); // the age range
+  await btn(page, 'Hemen stilini bul').click(); // straight to the cards: the section was just chosen
   const card = page.getByRole('img', { name: /^Kombin \d+\/16/ }).filter({ visible: true });
   await expect(card).toBeVisible();
 
   const models = () => page.locator('img').evaluateAll((l) => l.map((i) => i.currentSrc.match(/looks\/([wm])-/)?.[1]).filter(Boolean));
   await expect.poll(async () => [...new Set(await models())]).toContain('w');
 
-  // left halfway: the set-up goes on without asking the section again, and the intro still offers the quiz
+  // left halfway: the steps go on, and one step back the quiz is still offered
   await btn(page, 'Şimdi değil').click();
-  await expect(text(page, 'Sana nasıl seslenelim?')).toBeVisible();
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
   await btn(page, 'Geri').click();
-  await btn(page, 'Hemen stilini bul').click();
-  // the section comes first every time, with the earlier choice marked; the models follow it
-  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
+  await expect(btn(page, 'Hemen stilini bul')).toBeVisible();
+  // back to the section, where the earlier choice is marked; the models follow a new one
+  await btn(page, 'Geri').click();
+  await btn(page, 'Geri').click();
   await expect(page.getByRole('radio', { name: 'Kadın' })).toBeChecked();
   await page.getByRole('radio', { name: 'Erkek' }).click();
   await btn(page, 'Devam').click();
+  await btn(page, 'Atla').click();
+  await btn(page, 'Hemen stilini bul').click();
   for (let n = 1; n <= 16; n++) {
     await expect(card).toHaveAccessibleName(new RegExp(` ${n}/16: `));
     const name = await card.getAttribute('aria-label');
@@ -144,29 +160,29 @@ test('tanıtımın sonunda stil testi: çözülür ya da yarıda bırakılır, a
   await expect(text(page, 'Senin stilin')).toBeVisible();
   await btn(page, 'Devam').click();
 
-  await expect(text(page, 'Sana nasıl seslenelim?')).toBeVisible(); // the section is known by now
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+  await btn(page, 'Geri').click();
+  await expect(btn(page, 'Testi yeniden çöz'), 'back leads to the offer, not into the finished quiz').toBeVisible();
   await btn(page, 'Devam').click();
+  await btn(page, 'Atla').click();
   await expect(text(page, 'Gününe göre ayarlayalım')).toBeVisible();
   await btn(page, 'Başla').click();
   await expect(text(page, 'Bir cümleyle nasıl hissettiğini yaz').first()).toBeVisible();
   const { profile } = await saved(page);
-  expect(profile).toMatchObject({ fit: 'menswear', style: 'streetwear', onboarded: true });
+  expect(profile).toMatchObject({ fit: 'menswear', style: 'streetwear', ageRange: null, onboarded: true });
   expect(profile.styleWeights.streetwear).toBe(1);
 });
 
-test('bölümü ayar adımında seçip geri dönen, testten önce yine kendi seçimini görür', async ({ page }) => {
-  await seed(page, fresh);
+test('yeni cihazda oturumu açık ama profili olmayan kişi adımları bitirince ana ekrana geçer', async ({ page }) => {
+  await seed(page, { user: await register(), profile: { onboarded: false } });
   await open(page);
-  await btn(page, 'Tanıtım sayfası 4').click();
-  await btn(page, 'Daha sonra').click();
-  await page.getByRole('tab', { name: 'Erkek' }).click();
-  await btn(page, 'Geri').click();
-  await btn(page, 'Hemen stilini bul').click();
-  await expect(page.getByRole('radio', { name: 'Erkek' })).toBeChecked();
+  await btn(page, 'Geç', { exact: true }).click();
   await page.getByRole('radio', { name: 'Kadın' }).click();
   await btn(page, 'Devam').click();
-  await expect(page.getByRole('img', { name: /^Kombin 1\/16/ }).filter({ visible: true })).toBeVisible();
-  expect((await saved(page)).profile.fit).toBe('womenswear');
+  await skipToCut(page);
+  await btn(page, 'Atla').click();
+  await btn(page, 'Başla').click();
+  await expect(tab(page, 'index')).toBeVisible();
 });
 
 test('tanıtım yazıları kaydırmadan sığar (çentikli iPhone boyutları)', async ({ page, context }) => {
@@ -178,7 +194,7 @@ test('tanıtım yazıları kaydırmadan sığar (çentikli iPhone boyutları)', 
     for (const lang of ['English', 'Türkçe']) {
       await open(page);
       await page.getByRole('tab', { name: lang }).click();
-      for (let n = 1; n <= 4; n++) {
+      for (let n = 1; n <= 3; n++) {
         await btn(page, `${lang === 'English' ? 'Intro page' : 'Tanıtım sayfası'} ${n}`).click();
         // the page itself: the nearest box around its title that can scroll
         const over = () =>
@@ -203,7 +219,7 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport();
   // where the pages stand, noted on every frame
   await page.evaluate(() => {
-    const el = [...document.querySelectorAll('div')].find((d) => d.scrollWidth === d.clientWidth * 4 && d.clientWidth > 300);
+    const el = [...document.querySelectorAll('div')].find((d) => d.scrollWidth === d.clientWidth * 3 && d.clientWidth > 300);
     window.__x = [];
     const note = () => {
       window.__x.push(el.scrollLeft);
@@ -225,13 +241,10 @@ test('tanıtım parmakla kaydırılır, takılmaz ve geri dönünce aynı sayfad
   const x = await page.evaluate(() => window.__x);
   expect(x.filter((v, i) => i && v < x[i - 1] - 1), 'the pages never jump back during a swipe').toEqual([]);
 
-  await swipe();
-  await expect(text(page, 'Stilini bul.')).toBeInViewport({ ratio: 1 });
-
-  await btn(page, 'Daha sonra').click();
-  await expect(text(page, 'Kombinleri kime göre kuralım?')).toBeVisible();
+  await btn(page, 'Devam').click();
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
   await btn(page, 'Geri').click();
-  await expect(text(page, 'Stilini bul.')).toBeInViewport({ ratio: 1 });
+  await expect(text(page, 'Duygu takvimin.')).toBeInViewport({ ratio: 1 });
   await btn(page, 'Tanıtım sayfası 1').click();
   await expect(text(page, 'Nasıl hissettiğini giy.')).toBeInViewport({ ratio: 1 });
   await expect(btn(page, 'Devam')).toBeVisible();
@@ -244,7 +257,7 @@ test('tanıtım geçilebilir ve İngilizceye çevrilebilir', async ({ page }) =>
   await page.getByRole('tab', { name: 'English' }).click();
   await expect(text(page, 'Nasıl hissettiğini giy.')).toHaveCount(0);
   await btn(page, 'Skip').click();
-  await expect(text(page, 'Who are we dressing?')).toBeVisible();
+  await expect(text(page, 'Which section should we dress you from?')).toBeVisible();
 });
 
 test('hesapsız deneme isteğe bağlı: "Şimdi değil" hesap açmaya geçer, sonra bir daha sorulmaz', async ({ page }) => {

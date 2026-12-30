@@ -61,7 +61,7 @@ export const PROFILE = {
   useWeather: false, locationAsked: true, outerwear: true, trialDone: true, onboarded: true, appearance: 'system',
   plannerOn: false, plannerHour: 21, plannerMinute: 0, trialOfferWeek: null, inTrial: false, useWardrobe: true,
   outfitMode: 'drawing', avoidColors: [], avoidTypes: [], reminderOn: false, reminderHour: 8, reminderMinute: 0,
-  weeklyOn: false, eveningOn: false, badges: [], styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, tasteDone: null,
+  weeklyOn: false, eveningOn: false, badges: [], styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, ageRange: null, tasteDone: null,
 };
 
 export async function outfitFor(user, text = 'Bugün çok mutluyum', extra = {}) {
@@ -206,15 +206,24 @@ export async function makeOutfit(page, words = 'Bugün çok mutluyum') {
 
 /** The shortest way through the welcome steps of a new account. */
 /** `short`: the section was chosen in the intro. */
+/** From the age step past the quiz to the cut, answering nothing. */
+export async function skipToCut(page) {
+  await expect(text(page, 'Hangi yaş aralığındasın?')).toBeVisible();
+  await btn(page, 'Atla').click();
+  await expect(text(page, 'Stilini bul.')).toBeVisible();
+  await btn(page, 'Daha sonra').click();
+  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible();
+}
+
 export async function throughWelcome(page, { short } = {}) {
   if (!short) {
     await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible({ timeout: 20_000 });
     await page.getByRole('radio', { name: 'Kadın' }).click();
     await btn(page, 'Devam').click();
+    await skipToCut(page);
+    await btn(page, 'Atla').click();
   }
-  await expect(text(page, 'Nasıl giyinmeyi seversin?')).toBeVisible({ timeout: 20_000 });
-  await btn(page, 'Atla').click();
-  await expect(text(page, 'Bunları sana hiç önermeyelim')).toBeVisible();
+  await expect(text(page, 'Bunları sana hiç önermeyelim')).toBeVisible({ timeout: 20_000 });
   await btn(page, 'Atla').click();
   await btn(page, 'İlk kombinimi oluştur').click();
   await expect(tab(page, 'index')).toBeVisible();
