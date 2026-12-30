@@ -493,6 +493,30 @@ test.describe('model üzerinde dene', () => {
     return { user, sent, pick, slot };
   };
 
+  test('görselde çıkmayan parça kaydırmadan, düğmenin hemen üstünde söylenir', async ({ page }) => {
+    const { pick, slot } = await layered(page);
+    await page.route('**/v1/wardrobe/tryon', (r) => {
+      const told = { 'w-knit': ['wrong', 'Görselde çıkmadı'], 'w-shirt': ['minor', 'Yakası farklı'] };
+      const pieces = r.request().postDataJSON().pieces.map((p) => ({ id: p.id, verdict: told[p.id]?.[0] ?? 'ok', note: told[p.id]?.[1] ?? '' }));
+      return r.fulfill({ json: { image: DOT, remaining: 59, pieces } });
+    });
+    await open(page, '/wardrobe?tab=try');
+    await pick('Beyaz tişört');
+    await pick('Oduncu gömleği');
+    await slot('Kazak');
+    await pick('Gri kazak');
+    await expect(text(page, /gömlek ilikli çizilir/)).toBeVisible();
+    await btn(page, 'Giydir').click();
+    const lost = text(page, 'Gri kazak: Görselde çıkmadı');
+    await expect(lost).toHaveCount(1);
+    await expect(lost).toBeInViewport({ ratio: 1 });
+    await expect(text(page, /gömlek ilikli çizilir/), 'one line at a time').toHaveCount(0);
+    await expect(text(page, 'Oduncu gömleği: Yakası farklı')).toHaveCount(1);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/kazak-cikmadi.png` });
+    await pick('Gri kazak'); // another choice: the note was about the picture before
+    await expect(lost).toHaveCount(0);
+  });
+
   test('gömlek tişörtün üstüne gelir: önü açık ya da ilikli, her hâli bir çizim', async ({ page }) => {
     const { sent, pick } = await layered(page);
     const front = (name) => page.getByRole('radio', { name });

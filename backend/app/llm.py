@@ -1196,7 +1196,9 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
         # what can be settled from single answers and pixels doesn't wait for the verdict
         if broken == "missing" and untucked and piece.type in ("belt", "wide_belt"):
             verdict, broken, problem, note = None, "none", "", ""  # under the top that hangs over it: nothing to compare
-        elif broken in ("missing", "other_garment"):
+        elif broken == "missing":
+            note = "Görselde çıkmadı" if tr else "Left out of the picture"
+        elif broken == "other_garment":
             pass
         elif n - 1 == outermost:
             verdict, broken = "wrong", "sleeves"
