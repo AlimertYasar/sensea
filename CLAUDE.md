@@ -3,7 +3,7 @@
 Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; Claude duyguları analiz eder, duygunun renk paletinden iki kombin kurar. İsteğe bağlı olarak gerçekçi bir model fotoğrafı ve beyaz fonda parça fotoğrafları üretilir.
 
 - **Canlı web/PWA:** https://sensea.style (alan adı 30 Aralık 2026'da bağlandı). Eski adres https://sensea-web.onrender.com aynı siteyi açmaya devam eder, yönlendirme yok: oturum ve cihaz kaydı alan adına bağlıdır, yönlendirme sahibinin onayı olmadan eklenmez. Yeni bağlantılarda (`SENSEA_WEB_URL`: davet, oylama sayfası) sensea.style kullanılır.
-- **API:** https://sensea-api.onrender.com (`/health`, `/docs`, `/admin`, `/kvkk`, `/privacy`, `/terms`, `/account-deletion`)
+- **API:** https://sensea-api.onrender.com (`/health`, `/docs`, `/admin`, `/kvkk`, `/privacy`, `/terms`, `/consent`, `/account-deletion`)
 - **Repo:** monorepo, `backend/` (FastAPI) + `mobile/` (Expo). Varsayılan dal `main`.
 
 ## Proje sahibiyle çalışma kuralları
@@ -27,7 +27,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 ### Backend (`backend/app`)
 | Dosya | Görevi |
 |---|---|
-| `main.py` | FastAPI uç noktaları, limitler, bot koruması, KVKK/gizlilik/kullanım koşulları/hesap silme HTML sayfaları, içerik bildirimi, inceleme hesabı |
+| `main.py` | FastAPI uç noktaları, limitler, bot koruması, içerik bildirimi, inceleme hesabı |
 | `llm.py` | Claude çağrıları (`claude-haiku-5-5`, tool use): öneri, parça değiştirme, parça açıklaması (EN), fotoğraf kontrolü, ürün fotoğrafı sadakat kontrolü (`check_product`), gardırop etiketleme (`details`: desen/logo, EN) |
 | `postprocess.py` | Model çıktısını doğrulama ve temizleme: duygu normalizasyonu (`MIN_SHARE`), kaçınılan renkler, sızan tool-call etiketlerini temizleme (`clean_text`, `split_leak`) |
 | `color_science.py`, `catalog.py` | Duygu → renk paleti, parça türleri |
@@ -39,13 +39,16 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `coverage.py`, `recents.py` | Kombinin ne kadar açık olacağı (kadın bölümü); son 10 kombini tekrar önermeme |
 | `taste.py` | Tanışma tercihleri: stil ağırlıkları ve kalıbın prompt satırları, kalıba yakın parça (`prefer_cut`), kaçınılan türün yerine başka tür (`replace_avoided`) |
 | `wardrobe_first.py` | Gardırop öncelikli kombin: uyan gardırop parçası kullanılır, uymayan/eksik yer öneriyle dolar; parça değiştirme adayları (`swap_candidates` `postprocess.py`'de) |
-| `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), isteğe bağlı Gemini, gardırop ürün fotoğrafı (`product_photo`, ortak stil `PACKSHOT_STYLE`), gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
+| `images.py` | fal.ai (FLUX.2 pro model fotoğrafı; FLUX.2 turbo parça fotoğrafları, yedek schnell, son deneme pro), gardırop ürün fotoğrafı (`product_photo`, ortak stil `PACKSHOT_STYLE`), gardırop arka plan temizleme (`remove_background`, `clean_cutout`), demo görseller |
 | `garment_color.py` | Gardırop parçasının gerçek kumaş rengi: fotoğraftan ölçme (`measure`, `true_colour`) ve ürün fotoğrafını o renge çekme (`match_shot`) |
 | `stripes.py` | Çizilen ürün fotoğrafında düz çizgilerin dalgasını ölçme |
 | `tryon.py` | "Model üzerinde dene": mankeni gardırop parçalarıyla adım adım giydirme (katmanlar), Claude karşılaştırması, tek yeniden çizim |
 | `discover_api.py`, `discover.py`, `discover_feed.py` | Keşfet: uç noktalar; paylaşılan alanlar, görsel hazırlama ve veritabanı; filtre ve sıralama (saf fonksiyonlar) |
 | `look_photos.py` | Kombinlerin gerçekçi görselleri hesapta: yükleme, sadece sahibine okuma, bir hafta kuralı |
 | `storage.py` | Paylaşılan görsellerin deposu: gizli Cloudflare R2 (S3 imzası burada, SDK yok); yerelde `<db>.media` klasörü |
+| `consent.py` | Metin sürümleri ve yapay zeka kapısı: izin yoksa Anthropic'e ve fal.ai'ye hiçbir şey gitmez |
+| `legal.py` | Herkese açık hukuki sayfalar (TR/EN); metinlerin ortak cümleleri tek yerde (`SAID`) |
+| `export.py` | Kullanıcının verisi ZIP olarak (JSON + görseller) |
 | `accounts.py` | Hesaplar: scrypt şifre, sha256 oturum token'ı, Google/Apple ID token (PyJWT JWKS), Resend ile şifre sıfırlama, davetler, paylaşımlar, engelleme, KVKK onayı |
 | `entitlements.py` | Planlar (`LIMITS`), kullanım sayaçları (`_day`/`_week`/`_month`), olay sayımı, güvenlik kaydı (`activity`, 30 gün) |
 | `admin_api.py`, `admin_page.py` | Admin paneli: uç noktalar ve sunucunun saati (`clock`: e-postalar, D1 satır sayacı); panelin HTML'i |
@@ -174,7 +177,19 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - `finalize` sırası: hava → gardırop → `replace_avoided` → renk doğrulama. Kaçınılan tür aynı yuvada, aynı renkte başka türle değişir (gardırop parçası hariç); yer kalmazsa önce etkinlik, sonra hava kuralı gevşer. Duygu paleti her zaman önceliklidir. Yedek motor ve `suggest` aynı tercihleri uygular.
   - Çok şeyi eleyen kişi de her zaman tam kombin alır: stilin parçaları kalmayınca bütün stillerden seçilir (`fallback._pick`), hiç tür kalmayan zorunlu yer yine doldurulur (`taste.stand_in`), palet en az 3 renktir (`SPARE_TONES`). Erkek bölümünde hiçbir yedek yol `MENSWEAR_BLOCK` türü önermez. Bot elendiyse karda kapalı ayakkabı.
   - Olaylar: `taste_start`, `taste_fit_done`, `taste_age_done`, `taste_quiz_done`, `taste_quiz_skip`, `taste_fitpref_done`, `taste_avoid_done`, `taste_done`. Testler `backend/tests/test_taste.py`, `mobile/tests/styleQuiz.test.mjs`, `e2e/tests/taste.spec.js` (her adımın görünümü dahil).
-- **İletişim adresleri:** Kişisel veri başvuruları `kvkk@sensea.style` (`main.DATA_EMAIL` ve `PrivacyContent.tsx` `DATA_CONTACT`, ikisi aynı olmalı; `/kvkk`, `/privacy` ve uygulamadaki Gizlilik ekranı). Genel destek `destek@sensea.style` (`SENSEA_CONTACT_EMAIL` / `EXPO_PUBLIC_CONTACT_EMAIL`; `/terms`, `/account-deletion`, Yardım ekranı).
+- **KVKK, gizlilik ve yapay zeka izni (sahibinin isteği, 30 Aralık 2026; sunucu `consent.py`, `legal.py`, `export.py`; uygulama `src/lib/consent.ts`, `askAi.ts`, `exportData.ts`, `components/ConsentBoxes.tsx`, `FeelingPicker.tsx`, `src/app/permission.tsx`, `texts.tsx`):**
+  - Hukuki dayanağı kendin uydurma ya da değiştirme; emin olmadığın yeri PR'da "AVUKATA SOR" diye listele.
+  - Kayıtta dört kutu, hiçbiri işaretli gelmez: Koşullar, aydınlatma metnini okuma beyanı (onay gibi yazılmaz), yaş (13+, 18 altında veli izni; doğum tarihi sorulmaz) zorunlu; yapay zeka için açık rıza isteğe bağlı ve ayrı çerçevede. Kutu ile izin ekranı aynı izni kaydeder.
+  - **İzinsiz hiçbir şey gitmez:** her `/v1` isteği kapalı başlar, izin verenin hesabıyla açılır (`consent.allow`). Kapı `llm.call_tool` ile `images.fal_post` ve `_fal_upload` içindedir; yeni bir yapay zeka çağrısını bunlardan geçir. Yapay zeka isteyen uç noktalar 403 `AI_CONSENT_REQUIRED` döner. Misafirin izni `X-Ai-Consent` başlığıyla gelir (uygulamada `guestAi`, cihaza özel).
+  - Uygulamada göndermeden önce `needAi(özellik)` sor; hiç cevap vermemişse izin ekranı, reddetmişse nedenini söyleyen pencere açılır (`aiWhy`). Ekranı kapatmak "Şimdi değil" sayılır.
+  - İzin yoksa: duygu elle seçilir (en çok 3, `emotions`), yazı sadece nottur, kombini yedek motor kurar (`without_ai`); gardırop parçasının türü ve rengi elle girilir. Gerçekçi görsel, model üzerinde deneme ve Keşfet'te paylaşma izin ister.
+  - Profil > Gizlilik'ten hesap silmeden geri alınır; aynı ekranda "Verilerimi indir" (`GET /v1/account/export`, günde `SENSEA_EXPORTS_PER_DAY` = 3). ZIP'e şifre özeti, oturum anahtarı ve başka birini tanıtan bilgi konmaz.
+  - Kayıt: `users.legal_v`, `ai_v`, `ai_at`, `ai_off` geçerli durum; `consents` tablosu her onayın metnini, sürümünü ve zamanını tutar. Bir metnin **anlamı** değişirse `consent.py` ve `consent.ts`'deki sürümü birlikte artır: herkese `texts` ekranı bir kez çıkar. Eski tek kutulu onay yeni izin sayılmaz; eski uygulama sürümleri yapay zekasız kombin alır.
+  - Uygulama içi Gizlilik, `/kvkk`, `/privacy`, `/terms`, `/consent` ve `listing.md` aynı cümleleri taşır: `legal.SAID`'de değiştir, `PrivacyContent.tsx` ve `listing.md`'ye aynen yaz. `tests/test_legal_texts.py` hem bunu hem süreleri kodla karşılaştırır. Yeni bir veri topluyorsan önce metinlere yaz.
+  - fal.ai'ye giden her istekte `images.FAL_PRIVATE` başlıkları olmalı (yoksa istek orada 90 gün durur). Anthropic en çok 30 gün tutar; "saklanmaz" yazma. Google Gemini kaldırıldı.
+  - Hesap silme (`Accounts.delete_user`): kullanıcıyı gösteren her tablo temizlenir (`referrals.inviter`, `users.invited_by`, `activity`, `usage`, `consents` dahil), Keşfet ve R2 görselleri de gider. Davet edenin kazandığı davet sayısı kalır, silinen arkadaşın kimliği kalmaz. Sadece `credit_purchases` kalır (metinde yazar). Yeni bir tablo eklersen silmeye ve dışa aktarmaya da ekle.
+  - Testler `backend/tests/test_consent.py`, `test_legal_texts.py`, `mobile/tests/consent.test.mjs`, `e2e/tests/consent.spec.js`.
+- **İletişim adresleri:** Kişisel veri başvuruları `kvkk@sensea.style` (`legal.DATA_EMAIL` ve `PrivacyContent.tsx` `DATA_CONTACT`, ikisi aynı olmalı; `/kvkk`, `/privacy` ve uygulamadaki Gizlilik ekranı). Genel destek `destek@sensea.style` (`SENSEA_CONTACT_EMAIL` / `EXPO_PUBLIC_CONTACT_EMAIL`; `/terms`, `/account-deletion`, Yardım ekranı).
 - **Yardım ve iletişim (`settings/help`):** Profil > Diğer'de; sık sorular (`helpFaq`) ve `EXPO_PUBLIC_CONTACT_EMAIL` adresine e-posta düğmesi (adres yoksa bölüm gizli). Aynı bölümde "Kullanım Koşulları" bağlantısı. Limit rakamı yazma, paywall'a yönlendir.
 - **Oturumlar ve engel:** Şifre değişince o cihaz dışındaki bütün oturumlar kapanır. Engelli hesap her giriş yolunda (şifre, Google, Apple, kod) 403 `ACCOUNT_BLOCKED` alır ve uygulama nedenini söyler; admin panelinde işlemi olmasa da listede kalır ki engeli kaldırılabilsin. Açılamayan hesap (adres kullanımda, kısa şifre) ağın günlük hesap hakkını yemez.
 - **Plan önbelleği (`account.applyTier`, `storeTier`):** Uygulamadaki `tier`, mağazanın bu açılışta söylediği plan ile hesabın kendi planından yüksek olanıdır. Eski önbellek tek başına plan vermez: süresi biten davet ödülü ya da hediye plan uygulamada da biter.
@@ -367,7 +382,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Yazı alanı + duygu hapları (renkli parlayan nokta) gecenin üstüne binen panelde. Altında ayar paneli: Görünüm (`ModePicker`: Parçalar / Gardırop / Gerçekçi segmenti; kilitli modda kilit/hediye ikonu, seçilinin açıklaması altta), Etkinlik ve Stil satırları (`OptionRow`; dokununca `Sheet` içinde `OccasionPicker` ızgarası / `TodayStylePicker` model fotoğrafları), Hava satırı (kapalıysa "Kapalı · Aç").
   - Sonra plan/görev satırları, "Son kombinlerin" şeridi (`OutfitCard`), altta sabit "Kombinimi oluştur".
 - **Durum ve çeviri:**
-  - Durum `src/lib/store.ts`'de (persist sürümü 18). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
+  - Durum `src/lib/store.ts`'de (persist sürümü 19). Yeni profil alanı eklersen `migrate` içine de varsayılan değerini ekle ve sürümü artır.
   - Bütün metinler `src/lib/i18n.ts`'de TR ve EN olarak. İkisini de ekle; aynı anahtarı iki kez yazma.
 - **Senkron:** `src/lib/sync.ts`. Öğe bazında, son yazan kazanır; silinenler tombstone olarak tutulur. Anahtarlar `profile`, `e:`, `w:`, `p:`, `t:` (planlar). Render fotoğrafları (`renders`, `pieces`) kaydın içinde gitmez, ayrı yoldan saklanır (aşağıda "Görseller hesapta"). Cihazda kaybolan ama hesapta duran öğeler geri gelir (`syncRepair.ts`): `meta.gone` bilinen silmelerdir; senkronlanmış bir öğe ne cihazda ne `gone`'da ise hesap baştan okunur. Hesapta sadece küçük fotoğraf durur; cihazdaki net orijinalin üstüne yazılmaz. Testler `mobile/tests/syncRepair.test.mjs`.
   - Okuma sayfa sayfadır (`Accounts.pull`: en çok 300 öğe ve ~3 MB; gardırop fotoğrafları büyük). Hesapta en çok 10.000 öğe durur; dolu hesap yeni öğe almaz (413 `SYNC_FULL`) ama değişiklik ve silmeyi kabul eder.
@@ -449,7 +464,7 @@ EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 EXPO_PUBLIC_DEV_TIER=plus npx expo exp
 # E2E (e2e/ içinde): gerçek API + gerçek web derlemesi, tarayıcıda. Anahtarsız çalışır, ücretsizdir.
 cd e2e && npm install && npx playwright install chromium   # ilk kez
 npm run build                                              # mobil kod her değiştiğinde web derlemesini yenile
-npm test                                                   # hepsi (~8 dk); tek dosya: npm test -- wardrobe
+npm test                                                   # hepsi (~9 dk); tek dosya: npm test -- wardrobe
 E2E_SHOTS=/tmp/shots npm test -- layout                    # her ekranın görüntüsü (iki boyut, iki tema, TR/EN)
 ```
 
@@ -481,12 +496,12 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
 ## Önemli ortam değişkenleri (değerleri Render'da)
 
 - **sensea-api:**
-  - Yapay zeka: `ANTHROPIC_API_KEY`, `FAL_KEY` (ya da `GEMINI_API_KEY`), `SENSEA_BG_MODELS` (isteğe bağlı, arka plan modelleri sırası), `SENSEA_PRODUCT_MODELS` (isteğe bağlı, ürün fotoğrafı modelleri, ucuzdan güçlüye)
+  - Yapay zeka: `ANTHROPIC_API_KEY`, `FAL_KEY`, `SENSEA_BG_MODELS` (isteğe bağlı, arka plan modelleri sırası), `SENSEA_PRODUCT_MODELS` (isteğe bağlı, ürün fotoğrafı modelleri, ucuzdan güçlüye)
   - Admin ve veritabanı: `SENSEA_ADMIN_KEY`, `SENSEA_ADMIN_ALERT_EMAIL` (isteğe bağlı, uyarı e-postalarının alıcısı), `SENSEA_USD_TRY` (isteğe bağlı, varsayılan 51,3), `CF_ACCOUNT_ID` + `CF_D1_DATABASE_ID` + `CF_API_TOKEN` (D1)
   - Keşfet görselleri (R2): `CF_R2_BUCKET`, `CF_R2_ACCESS_KEY_ID`, `CF_R2_SECRET_ACCESS_KEY` (hesap `CF_ACCOUNT_ID`'den; farklıysa `CF_R2_ACCOUNT_ID`)
   - E-posta ve iletişim: `RESEND_API_KEY`, `SENSEA_MAIL_FROM`, `SENSEA_CONTACT_EMAIL`
   - Giriş: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`
-  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_FREE_RENDERS_WEEK` (varsayılan 1), `SENSEA_TRIAL_RENDERS` (10), `SENSEA_RENDER_ATTEMPTS_PER_DAY` (40), `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_MONTH` (varsayılan: aylık hakkın 2 katı), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_SYNC_RATE_LIMIT` (isteğe bağlı, varsayılan 300), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30), `SENSEA_SHARES_PER_DAY` (10), `SENSEA_SHARE_TRIES_PER_DAY` (30), `SENSEA_DISCOVER_RATE_LIMIT` (300), `SENSEA_D1_BURST` (300), `SENSEA_D1_RATE` (2,8), `SENSEA_MAX_BODY_MB` (16); model `SENSEA_TRYON_MODELS` (isteğe bağlı)
+  - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_FREE_RENDERS_WEEK` (varsayılan 1), `SENSEA_TRIAL_RENDERS` (10), `SENSEA_RENDER_ATTEMPTS_PER_DAY` (40), `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_MONTH` (varsayılan: aylık hakkın 2 katı), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_SYNC_RATE_LIMIT` (isteğe bağlı, varsayılan 300), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30), `SENSEA_EXPORTS_PER_DAY` (3), `SENSEA_SHARES_PER_DAY` (10), `SENSEA_SHARE_TRIES_PER_DAY` (30), `SENSEA_DISCOVER_RATE_LIMIT` (300), `SENSEA_D1_BURST` (300), `SENSEA_D1_RATE` (2,8), `SENSEA_MAX_BODY_MB` (16); model `SENSEA_TRYON_MODELS` (isteğe bağlı)
   - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)

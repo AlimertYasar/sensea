@@ -1,0 +1,111 @@
+"""The public texts, the app's privacy page and the store text say the same things, and what they say matches the code."""
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app import accounts, consent, entitlements, images, legal, look_photos
+
+ROOT = Path(__file__).resolve().parents[2]
+MOBILE = ROOT / "mobile"
+client = TestClient(app)
+PATHS = ("/kvkk", "/privacy", "/terms", "/consent", "/account-deletion")
+
+# Which sentence must stand in which text. Terms and the deletion page only repeat what belongs to them.
+EVERYTHING = set(legal.SAID["tr"])
+CARRIES = {
+    "/kvkk": EVERYTHING - {"CHANGE"},
+    "/privacy": EVERYTHING,
+    "/terms": {"CONSENT", "AGE", "CHANGE"},
+    "/account-deletion": {"DELETE", "LEFT", "IP"},
+    "app": EVERYTHING,
+    "store": EVERYTHING - {"CHANGE"},
+}
+
+
+def plain(html: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html).replace("&gt;", ">").replace("&amp;", "&"))
+
+
+def texts() -> dict[tuple[str, str], str]:
+    out = {}
+    for path in PATHS:
+        html = client.get(path).text
+        assert html.count("<hr>") == 1, path
+        out[path, "tr"], out[path, "en"] = map(plain, html.split("<hr>"))
+    screen = (MOBILE / "src/components/PrivacyContent.tsx").read_text()
+    out["app", "tr"], out["app", "en"] = screen.split("  en: {\n", 1)
+    out["store", "tr"] = (MOBILE / "store/listing.md").read_text()
+    return out
+
+
+@pytest.mark.parametrize("where,lang", [(w, la) for w in CARRIES for la in ("tr", "en") if (w, la) != ("store", "en")])
+def test_every_text_says_the_same(where, lang):
+    text = texts()[where, lang]
+    missing = [k for k in sorted(CARRIES[where]) if legal.SAID[lang][k] not in text]
+    assert not missing, f"{where} ({lang}) lacks {missing}"
+
+
+def test_both_languages_have_the_same_sentences():
+    assert set(legal.SAID["tr"]) == set(legal.SAID["en"])
+    for path in PATHS:
+        html = client.get(path).text
+        assert "[[" not in html and 'id="en"' in html, path
+
+
+def test_the_english_notice_has_every_section_of_the_turkish_one():
+    for path in ("/kvkk", "/terms"):
+        tr, en = client.get(path).text.split("<hr>")
+        assert re.findall(r"<h2>(\d+)\.", tr) == re.findall(r"<h2>(\d+)\.", en), path
+
+
+# Said before and not true (or not provable): must not come back anywhere.
+WRONG = [
+    r"gemini", r"servislerde saklanmaz", r"not stored by those services", r"rıza vermeden hesap oluşturulamaz",
+    r"hesabını silerek geri", r"geri çevrilemez", r"geri döndürülemez", r"irreversibl",
+    r"görsel doğrudan telefonuna gelir", r"yalnızca telefonunda kalır\. ?gerçekçi", r"straight to your phone",
+    r"anında ve kalıcı", r"immediately and permanently", r"kullanmaya devam etmen", r"yapay zekâ", r"sınırsız", r"unlimited",
+]
+
+
+@pytest.mark.parametrize("phrase", WRONG)
+def test_wrong_claims_are_gone(phrase):
+    for where, text in texts().items():
+        assert not re.search(phrase, text, re.I), where
+
+
+@pytest.mark.parametrize("lang", ["tr", "en"])
+def test_the_numbers_are_the_ones_in_the_code(lang):
+    said = legal.SAID[lang]
+    assert str(consent.MIN_AGE) in said["AGE"]
+    assert images.FAL_UPLOAD_KEEP_S == 3600 and ("bir saat" if lang == "tr" else "one hour") in said["FAL"]
+    assert images.FAL_PRIVATE["X-Fal-Store-IO"] == "0"
+    assert look_photos.KEEP_S == 7 * 86400 and ("bir hafta" if lang == "tr" else "about a week") in said["IMAGES"]
+    assert entitlements.ACTIVITY_DAYS == 30 and "30" in said["IP"]
+    assert accounts.REPORT_DAYS == 90 and accounts.SHARE_DAYS == 30
+    for path in ("/kvkk", "/privacy"):
+        assert "90" in texts()[path, lang] and "30" in texts()[path, lang], path
+
+
+def test_app_and_server_ask_for_the_same_versions():
+    ts = (MOBILE / "src/lib/consent.ts").read_text()
+    assert f"TEXTS_VERSION = '{consent.TEXTS_VERSION}'" in ts and f"AI_VERSION = '{consent.AI_VERSION}'" in ts
+
+
+def test_the_app_names_the_same_companies_and_the_same_address():
+    screen = (MOBILE / "src/components/PrivacyContent.tsx").read_text()
+    assert f"DATA_CONTACT = '{legal.DATA_EMAIL}'" in screen
+    for (where, lang), text in texts().items():
+        if where in ("/kvkk", "/privacy", "app", "store", "/consent"):
+            assert "Anthropic" in text and "fal.ai" in text, (where, lang)
+        if where in ("/kvkk", "/privacy", "app", "store"):
+            for company in ("Cloudflare", "RevenueCat", "Sentry", "Open-Meteo"):
+                assert company in text, (where, lang, company)
+
+
+def test_the_consent_page_is_what_was_approved():
+    text = texts()
+    assert "Yazdığım his metni fal.ai’ye gönderilmez." in text["/consent", "tr"]
+    assert "The text about how I feel is not sent to fal.ai." in text["/consent", "en"]

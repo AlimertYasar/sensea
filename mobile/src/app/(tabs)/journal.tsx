@@ -186,9 +186,11 @@ export default function Journal() {
                   <Txt v="bodySemi" numberOfLines={1}>
                     {hasFeeling(e) ? `${t.emotion[e.rec.dominant]} · ${o.title}` : o.title}
                   </Txt>
-                  <Txt v="small" color={C.textDim} numberOfLines={1}>
-                    {e.discover ? t.discoverFrom : `“${e.text}”`}
-                  </Txt>
+                  {(!!e.discover || !!e.text) && (
+                    <Txt v="small" color={C.textDim} numberOfLines={1}>
+                      {e.discover ? t.discoverFrom : `“${e.text}”`}
+                    </Txt>
+                  )}
                 </View>
                 {saved && <Feather name="heart" size={14} color={HEART} />}
                 <View style={styles.thumb}>

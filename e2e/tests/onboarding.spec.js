@@ -1,18 +1,17 @@
 // First run: introduction, set-up, the outfit without an account, signing up, signing in.
 import { createHash } from 'node:crypto';
-import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome } from '../lib/fixtures.mjs';
+import { PASSWORD, PROFILE, api, btn, entryFor, expect, newEmail, open, ready, register, saved, seed, skipToCut, sql, tab, test, text, throughWelcome, tickBoxes } from '../lib/fixtures.mjs';
 
 const fresh = { profile: { onboarded: false, trialDone: false, name: '', locale: null } };
 
-async function signUp(page, email, { invite } = {}) {
+async function signUp(page, email, { invite, ai } = {}) {
   await page.getByLabel('E-posta', { exact: true }).fill(email);
   await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
   if (invite) {
     await btn(page, /Davet kodun var mı/).click();
     await page.getByLabel('Davet kodu').fill(invite);
   }
-  await expect(btn(page, 'Hesap oluştur')).toBeDisabled();
-  await page.getByRole('checkbox').click({ position: { x: 12, y: 12 } });
+  await tickBoxes(page, { ai });
   await btn(page, 'Hesap oluştur').click();
 }
 
@@ -53,6 +52,8 @@ test('yeni kullanıcı: tanıtım, ayarlar, hesapsız deneme, kayıt; deneme kom
   await page.getByRole('textbox').filter({ visible: true }).fill('Bugün çok mutluyum');
   const trial = page.waitForRequest((r) => r.url().endsWith('/v1/trial') && r.method() === 'POST');
   await btn(page, 'Kombinimi göster').click();
+  await expect(text(page, 'Yapay zekaya izin veriyor musun?'), 'asked before anything is sent').toBeVisible();
+  await page.getByTestId('ai-allow').click();
   const sent = (await trial).postDataJSON();
   expect(sent.fit_pref).toEqual({ top: 'relaxed', bottom: null });
   expect(sent, 'the age range waits for the account').not.toHaveProperty('age_range');
@@ -302,7 +303,7 @@ test('davet koduyla kayıt sayılır', async ({ page }) => {
   await expect(text(page, `Davet kodu: ${code}`), 'the code of the link is filled in').toBeVisible();
   await page.getByLabel('E-posta', { exact: true }).fill(newEmail());
   await page.getByLabel('Şifre', { exact: true }).fill(PASSWORD);
-  await page.getByRole('checkbox').click({ position: { x: 12, y: 12 } });
+  await tickBoxes(page);
   await btn(page, 'Hesap oluştur').click();
   await throughWelcome(page);
   const stats = (await api('/v1/invite', { token: host.token })).json;
@@ -425,6 +426,7 @@ test('misafir denemesi yoğunken hesap açma yolu gösterilir, yazılan kaybolma
   const field = page.getByRole('textbox').filter({ visible: true });
   await field.fill('Bugün çok mutluyum');
   await btn(page, 'Kombinimi göster').click();
+  await page.getByTestId('ai-allow').click();
   await expect(text(page, /Deneme şu an çok yoğun/)).toBeVisible();
   await btn(page, /Hesap aç/).first().click();
   await expect(page.getByLabel('E-posta', { exact: true })).toBeVisible();

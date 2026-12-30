@@ -1,11 +1,11 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Redirect } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
+import { ConsentBoxes } from '@/components/ConsentBoxes';
 import { PrivacyContent } from '@/components/PrivacyContent';
 import { Button, Screen, Txt, tap } from '@/components/ui';
 import { signedIn } from '@/lib/account';
@@ -14,13 +14,13 @@ import {
   authConfig,
   forgotPassword,
   login,
-  API_URL,
   loginApple,
   loginGoogle,
   register,
   resetPassword,
 } from '@/lib/api';
 import { appleAvailable, googleAvailable, signInWithApple, signInWithGoogle } from '@/lib/auth/providers';
+import { NO_BOXES, agreed, aiState, boxesDone } from '@/lib/consent';
 import { useLocale, useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
@@ -76,7 +76,9 @@ export default function Auth() {
   const [google, setGoogle] = useState(googleAvailable());
   const [canReset, setCanReset] = useState(true);
   const [privacy, setPrivacy] = useState(false);
-  const [agree, setAgree] = useState(false);
+  const [boxes, setBoxes] = useState(NO_BOXES);
+  const [unticked, setUnticked] = useState<null | 'providers' | 'form'>(null); // pressed without the boxes: where to say so
+  const guestAi = useStore((s) => s.profile.guestAi);
   const pwRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -95,6 +97,7 @@ export default function Auth() {
     tap();
     setError(null);
     setNote(null);
+    setUnticked(null);
     setMode(m);
   };
 
@@ -106,9 +109,10 @@ export default function Auth() {
   const submit = async () => {
     if (busy) return;
     setError(null);
+    if (mode === 'signup' && !boxesDone(boxes)) return setUnticked('form');
     setBusy('email');
     try {
-      if (mode === 'signup') await signedIn(await register(email.trim(), password, name.trim(), invite, agree), name.trim());
+      if (mode === 'signup') await signedIn(await register(email.trim(), password, name.trim(), invite, agreed(boxes, guestAi)), name.trim());
       else if (mode === 'login') await signedIn(await login(email.trim(), password));
       else if (mode === 'forgot') {
         await forgotPassword(email.trim(), locale);
@@ -125,28 +129,26 @@ export default function Auth() {
   const provider = async (which: 'google' | 'apple') => {
     if (busy) return;
     setError(null);
-    if (mode === 'signup' && !agree) {
-      setError(t.consentNeeded);
-      return;
-    }
+    if (mode === 'signup' && !boxesDone(boxes)) return setUnticked('providers');
+    const yes = mode === 'signup' ? agreed(boxes, guestAi) : undefined;
     setBusy(which);
     try {
       const res = which === 'google' ? await signInWithGoogle() : await signInWithApple();
       if (!res) return; // cancelled
       const reply =
         which === 'google'
-          ? await loginGoogle(res.idToken, res.name || name.trim() || undefined, invite, agree)
-          : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined, invite, agree);
+          ? await loginGoogle(res.idToken, res.name || name.trim() || undefined, invite, yes)
+          : await loginApple(res.idToken, res.nonce, res.name || name.trim() || undefined, invite, yes);
       await signedIn(reply, res.name);
       if (reply.password_removed) {
         if (Platform.OS === 'web') globalThis.alert?.(`${t.passwordRemovedTitle}\n\n${t.passwordRemovedBody}`);
         else Alert.alert(t.passwordRemovedTitle, t.passwordRemovedBody);
       }
     } catch (e) {
-      // a new account from "log in": it needs the consent box, which is on the sign-up form
+      // a new account from "log in": it needs the boxes, which are on the sign-up form
       if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') {
         setMode('signup');
-        setError(t.consentNeeded);
+        setUnticked('providers');
       } else fail(e);
     } finally {
       setBusy(null);
@@ -162,8 +164,7 @@ export default function Auth() {
   const ready =
     email.includes('@') &&
     (mode === 'forgot' || password.length >= 8) &&
-    (mode !== 'reset' || code.trim().length === 6) &&
-    (mode !== 'signup' || agree);
+    (mode !== 'reset' || code.trim().length === 6);
 
   // straight from the welcome steps: one guest outfit first (the trial screen sends them back here)
   if (!trialDone && !skippedWelcome) return <Redirect href="/trial" />;
@@ -217,6 +218,11 @@ export default function Auth() {
                 {t.authGoogle}
               </Txt>
             </Pressable>
+          )}
+          {unticked === 'providers' && (
+            <Txt v="small" color={C.danger} accessibilityLiveRegion="assertive">
+              {t.boxesNeeded}
+            </Txt>
           )}
           <View style={styles.orRow}>
             <View style={styles.orLine} />
@@ -369,34 +375,19 @@ export default function Auth() {
       )}
 
       {signup && (
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: agree }}
-          aria-checked={agree}
-          onPress={() => setAgree((v) => !v)}
-          hitSlop={4}
-          style={styles.consent}>
-          <View style={[styles.box, agree && styles.boxOn]}>{agree && <Feather name="check" size={14} color={C.onBrand} />}</View>
-          <Txt v="small" color={C.textDim} style={{ flex: 1 }}>
-            {t.consentPre}
-            <Txt
-              v="smallSemi"
-              color={C.text}
-              style={{ textDecorationLine: 'underline' }}
-              onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
-              {t.consentTerms}
-            </Txt>
-            {t.consentMid}
-            <Txt
-              v="smallSemi"
-              color={C.text}
-              style={{ textDecorationLine: 'underline' }}
-              onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/kvkk`)}>
-              {t.consentLink}
-            </Txt>
-            {t.consentText}
-          </Txt>
-        </Pressable>
+        <ConsentBoxes
+          value={boxes}
+          onChange={(v) => {
+            setBoxes(v);
+            setUnticked(null);
+          }}
+          askAi={aiState(null, guestAi) !== 'on'}
+        />
+      )}
+      {unticked === 'form' && (
+        <Txt v="small" color={C.danger} style={{ marginTop: S.sm }} accessibilityLiveRegion="assertive">
+          {t.boxesNeeded}
+        </Txt>
       )}
 
       <Button label={cta} onPress={submit} loading={busy === 'email'} disabled={!ready || !!busy} style={{ marginTop: signup ? S.lg : S.xl }} />
@@ -447,7 +438,7 @@ export default function Auth() {
         <Pressable accessibilityRole="link" onPress={() => setPrivacy(true)} style={styles.legal}>
           <Feather name="lock" size={14} color={C.textFaint} style={{ marginTop: 2 }} />
           <Txt v="small" color={C.textFaint} style={{ flex: 1 }}>
-            {t.authLegal}
+            {t.obPrivacyLink}
           </Txt>
         </Pressable>
       )}
@@ -480,9 +471,6 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 const useStyles = makeStyles((C) =>
   StyleSheet.create({
-    consent: { flexDirection: 'row', gap: S.md, alignItems: 'flex-start', marginTop: S.lg },
-    box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: C.textFaint, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-    boxOn: { backgroundColor: C.brand, borderColor: C.brand },
     back: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', marginTop: S.md },
     provider: {
       minHeight: BUTTON_H,

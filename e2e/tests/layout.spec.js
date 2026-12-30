@@ -1,7 +1,7 @@
 // Every screen on iPhone 13 and iPhone 17 Pro Max, light and dark, Turkish and English: no text sticks out
 // sideways, no errors in the console. Set E2E_SHOTS=<folder> to keep a picture of every screen.
 import path from 'node:path';
-import { btn, entryFor, expect, open, piece, register, seed, test, text } from '../lib/fixtures.mjs';
+import { api, btn, entryFor, expect, open, piece, register, seed, sql, test, text } from '../lib/fixtures.mjs';
 
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 const { E2E_SHOTS } = process.env;
@@ -78,6 +78,33 @@ for (const [device, viewport] of Object.entries(SIZES))
             invite: '/settings/invite', reminders: '/settings/reminders', help: '/settings/help', discover: '/discover', shares: '/discover/mine', notfound: '/yok',
           };
           for (const [name, url] of Object.entries(screens)) await visit(page, name, url, locale);
+        });
+
+        test(`izin ekranları (${locale})`, async ({ page, browser }) => {
+          test.setTimeout(60_000);
+          const account = async (over) => {
+            const u = await register({ ai: false });
+            if (over === 'old') sql('UPDATE users SET legal_v = NULL WHERE id = ?', u.id);
+            else await api('/v1/account/consent', { token: u.token, body: { ai: false } });
+            u.account = (await api('/v1/account', { token: u.token })).json;
+            return u;
+          };
+          await seed(page, { profile: { locale } });
+          await visit(page, 'signup', '/auth?mode=signup', locale);
+          for (const box of ['box-terms', 'box-notice', 'box-age', 'box-ai']) expect((await page.getByTestId(box).boundingBox()).height).toBeGreaterThanOrEqual(44);
+          await page.getByTestId('box-ai').scrollIntoViewIfNeeded();
+          if (E2E_SHOTS) await page.screenshot({ path: path.join(E2E_SHOTS, `signup-boxes-${device}-${colorScheme}-${locale}.png`) });
+          await visit(page, 'permission', '/permission', locale);
+          await expect(page.getByTestId('ai-allow')).toBeInViewport();
+          await expect(text(page, 'fal.ai', { exact: true })).toBeInViewport();
+          for (const [name, url, over] of [['texts', '/', 'old'], ['picking', '/', 'off'], ['privacy-off', '/privacy', 'off']]) {
+            const context = await browser.newContext({ viewport, colorScheme });
+            const p = await context.newPage();
+            await seed(p, { user: await account(over), profile: { locale } });
+            await visit(p, name, url, locale);
+            if (name === 'picking') await expect(p.getByTestId('feeling-angry')).toBeInViewport();
+            await context.close();
+          }
         });
 
         // only a free account gets the offer; a paid one sees the normal plans

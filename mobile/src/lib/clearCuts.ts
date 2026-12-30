@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import { ApiError, clearShot } from './api';
+import { aiNow } from './askAi';
 import { deleteLocal, resizeToPng, savePng } from './media';
 import { useStore } from './store';
 import { unclear } from './unclear';
@@ -13,7 +14,7 @@ let running = false;
 const asked = new Set<string>(); // once per app start, also when it failed
 
 async function run() {
-  if (running) return;
+  if (running || aiNow() !== 'on') return; // pictures go out only with permission
   running = true;
   try {
     for (;;) {

@@ -98,18 +98,6 @@ test('gizlilik: veri başvurusu ve destek adresleri ayrı görünür', async ({ 
   await expect(text(page, 'help@example.com')).toBeVisible();
 });
 
-test('KVKK onayı olmayan eski hesaptan onay istenir', async ({ page }) => {
-  const u = await register();
-  sql('UPDATE users SET consent_at = NULL WHERE id = ?', u.id);
-  u.account = { ...u.account, consent: false };
-  await seed(page, { user: u });
-  await open(page);
-  await expect(text(page, 'Küçük bir onay')).toBeVisible();
-  await btn(page, 'Okudum, onaylıyorum').click();
-  await expect(text(page, 'Küçük bir onay')).toHaveCount(0);
-  await expect.poll(async () => (await api('/v1/account', { token: u.token })).json.consent).toBe(true);
-});
-
 test('planlar: ödeme ekranında koşullar ve geri yükleme var; plan değişince açılır', async ({ page }) => {
   const u = await register();
   await seed(page, { user: u });

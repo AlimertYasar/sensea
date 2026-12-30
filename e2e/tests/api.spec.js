@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ADMIN_KEY } from '../lib/env.mjs';
-import { DOT, PASSWORD, api, entryFor, grant, newEmail, outfitFor, piece, register, sql, used } from '../lib/fixtures.mjs';
+import { DOT, PASSWORD, TEXTS, api, boxes, entryFor, grant, newEmail, outfitFor, piece, register, sql, used } from '../lib/fixtures.mjs';
 
 const ip = () => `10.${[0, 0, 0].map(() => 1 + Math.floor(Math.random() * 250)).join('.')}`;
 const PIC = DOT.split(',')[1].padEnd(200, 'A');
@@ -10,8 +10,8 @@ const ASK = { text: 'Bugün çok mutluyum', style: 'casual', fit: 'unisex', loca
 
 test.describe('hesap', () => {
   test('kayıt onay, geçerli e-posta ve en az 8 karakter ister', async () => {
-    const send = (over) => api('/v1/auth/register', { body: { email: newEmail(), password: PASSWORD, name: '', consent: true, ...over } });
-    expect((await send({ consent: false })).detail).toBe('CONSENT_REQUIRED');
+    const send = (over) => api('/v1/auth/register', { body: { email: newEmail(), password: PASSWORD, name: '', ...boxes(), ...over } });
+    for (const box of ['terms', 'notice', 'age']) expect((await send({ [box]: false })).detail, box).toBe('CONSENT_REQUIRED');
     expect((await send({ email: 'yok' })).detail).toBe('EMAIL_INVALID');
     expect((await send({ email: 'bot@mailinator.com' })).detail).toBe('EMAIL_INVALID');
     expect((await send({ password: '1234567' })).detail).toBe('PASSWORD_SHORT');
@@ -23,14 +23,14 @@ test.describe('hesap', () => {
   test('bir ağdan günde en fazla 3 hesap açılır', async () => {
     const net = ip();
     for (let i = 0; i < 3; i++) await register({ ip: net });
-    const r = await api('/v1/auth/register', { ip: net, body: { email: newEmail(), password: PASSWORD, name: '', consent: true } });
+    const r = await api('/v1/auth/register', { ip: net, body: { email: newEmail(), password: PASSWORD, name: '', ...boxes() } });
     expect(r.status).toBe(429);
   });
 
   test('başarısız kayıt denemesi ağın hesap hakkını yemez', async () => {
     const net = ip();
     const { email } = await register();
-    for (let i = 0; i < 4; i++) expect((await api('/v1/auth/register', { ip: net, body: { email, password: PASSWORD, name: '', consent: true } })).detail).toBe('EMAIL_TAKEN');
+    for (let i = 0; i < 4; i++) expect((await api('/v1/auth/register', { ip: net, body: { email, password: PASSWORD, name: '', ...boxes() } })).detail).toBe('EMAIL_TAKEN');
     await register({ ip: net });
   });
 
@@ -232,7 +232,7 @@ test.describe('yönetim', () => {
   });
 
   test('herkese açık sayfalar açılıyor', async () => {
-    for (const path of ['/kvkk', '/privacy', '/terms', '/account-deletion', '/admin', '/docs', '/health'])
+    for (const path of ['/kvkk', '/privacy', '/terms', '/consent', '/account-deletion', '/admin', '/docs', '/health'])
       expect((await api(path)).status, path).toBe(200);
     expect((await api('/s/yok')).status).toBe(404);
   });

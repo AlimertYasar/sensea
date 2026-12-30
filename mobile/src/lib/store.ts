@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
 import type { DidAt, WeekList } from './challenges';
+import type { GuestAi } from './consent';
 import { fitEntries, normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
@@ -37,6 +38,8 @@ export interface Profile {
   outerwear: boolean | null;
   /** the guest trial was used or skipped on this device: the sign-in screen opens directly */
   trialDone: boolean;
+  /** a guest's answer about AI (device only); an account keeps its own */
+  guestAi: GuestAi | null;
   /** evening "What do you have tomorrow?" notification (per phone) */
   plannerOn: boolean;
   plannerHour: number;
@@ -149,6 +152,7 @@ export const DEFAULT_PROFILE: Profile = {
   locationAsked: false,
   outerwear: null,
   trialDone: false,
+  guestAi: null,
   plannerOn: false,
   plannerHour: 21,
   plannerMinute: 0,
@@ -314,7 +318,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 18,
+      version: 19,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -340,6 +344,7 @@ export const useStore = create<State>()(
           didAt: {},
           outerwear: null,
           trialDone: false,
+          guestAi: null, // v19
           plannerOn: false,
           plannerHour: 21,
           plannerMinute: 0,

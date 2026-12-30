@@ -2,6 +2,7 @@
 import { DEV_TIER, deleteAccount as deleteRemote, getAccount, logoutRemote, type AuthReply } from './api';
 import { googleSignOut } from './auth/providers';
 import { resetDiscover } from './discoverStore';
+import { forgetDownload } from './exportData';
 import { track } from './monitoring';
 import { purchasesAvailable, purchasesLogIn, purchasesLogOut } from './purchases';
 import { clearSession, getToken, saveSession, updateAccount, useSession } from './session';
@@ -42,7 +43,7 @@ export async function signedIn(reply: AuthReply, name?: string) {
   track(reply.created ? 'signup' : 'login');
   const s = useStore.getState();
   if (reply.created && s.entries.some((e) => e.trial)) track('trial_signup'); // the guest outfit led to an account
-  s.setProfile({ trialDone: true });
+  s.setProfile({ trialDone: true, guestAi: null }); // from here on the account's own answer about AI counts
   void purchasesLogIn(reply.user.id);
   void within(syncNow(), ARRIVE_MS).catch(() => {}).then(() => useSession.setState({ arriving: false }));
 }
@@ -52,6 +53,7 @@ async function forgetHere() {
   await clearSession();
   useStore.getState().wipeAccountData();
   clearPictures();
+  forgetDownload();
   clearTryon();
   resetDiscover();
   await resetSync();

@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { ApiError, type ApiErrorCode, recommend } from './api';
 import { useLocale, useT } from './i18n';
 import { useStore } from './store';
-import type { Entry, Occasion, OutfitMode, Season, Style } from './types';
+import type { EmotionKey, Entry, Occasion, OutfitMode, Season, Style } from './types';
 import { reportError, track } from './monitoring';
 import { buildPrefs, recentOutfits, styleRequest } from './prefs';
 import { dayFor } from './season';
@@ -30,10 +30,12 @@ export function useGenerate() {
     season?: Season | null,
     /** they chose another season than the one that suits today ("make again" repeats what the first one was) */
     seasonPicked = !!season,
+    /** picked by hand: the outfit is made without AI and `text` is only a note */
+    feelings?: EmotionKey[],
   ): Promise<string | null> {
     const { profile, installId, addEntry, tier, wardrobe, entries } = useStore.getState();
     const clean = text.trim();
-    if (!clean) {
+    if (!clean && !feelings?.length) {
       setError(t.emptyText);
       return null;
     }
@@ -49,6 +51,7 @@ export function useGenerate() {
       const rec = await recommend(
         {
           text: clean,
+          ...(feelings?.length ? { emotions: feelings } : {}),
           ...styleRequest(profile, styleOverride),
           fit: profile.fit,
           occasion,
@@ -65,6 +68,7 @@ export function useGenerate() {
         id: rec.id || Math.random().toString(36).slice(2),
         createdAt: Date.now(),
         text: clean,
+        ...(feelings?.length ? { picked: feelings } : {}),
         occasion,
         style: styleOverride ?? profile.style,
         ...day,

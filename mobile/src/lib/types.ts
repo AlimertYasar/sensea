@@ -72,6 +72,7 @@ export interface Recommendation {
   color_notes?: string[];
   outfits: Outfit[];
   uses_wardrobe?: boolean;
+  without_ai?: boolean; // made by our own engine: AI isn't allowed, or the feelings were picked by hand
   wellbeing_concern: boolean;
 }
 
@@ -123,6 +124,7 @@ export interface Entry {
    */
   discover?: { id: string; kind: 'saved' | 'wear' };
   published?: Record<number, string>; // outfit index -> its id in Discover
+  picked?: EmotionKey[]; // chosen by hand instead of read from the text (`text` is then only a note)
   trial?: boolean; // made as a guest before sign-up; moves to the account with the first sync
   asked?: boolean; // the evening "how was it?" question was answered or skipped
   shares?: Record<number, string>;

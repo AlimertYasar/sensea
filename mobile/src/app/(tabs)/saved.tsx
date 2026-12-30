@@ -8,6 +8,7 @@ import { PublishSheet } from '@/components/PublishSheet';
 import { confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
 import { BrandBar } from '@/components/BrandBar';
 import { Button, Chip, Screen, Segmented, Txt } from '@/components/ui';
+import { needAi } from '@/lib/askAi';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
 import { letGo } from '@/lib/discoverStore';
@@ -263,7 +264,7 @@ export default function MyOutfits() {
             }}
           />
         )}
-        {sharable && <Button label={t.shareDiscover} icon="compass" kind="ghost" onPress={() => setPublishing(true)} />}
+        {sharable && <Button label={t.shareDiscover} icon="compass" kind="ghost" onPress={() => void needAi('share').then((ok) => ok && setPublishing(true))} />}
         <Button label={fmt(t.deleteSelected, { n: pickedEntries.length })} icon="trash-2" onPress={() => confirmDelete(pickedEntries, t, sel.stop)} />
       </View>
     ) : undefined;

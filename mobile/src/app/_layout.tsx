@@ -81,6 +81,7 @@ function RootLayout() {
   }, []);
   const sessionReady = useSession((s) => s.ready);
   const signedIn = useSession((s) => !!s.token);
+  const oldTexts = useSession((s) => !!s.token && s.account?.legal === false); // the current texts aren't accepted yet
   useEffect(() => {
     loadSession();
     captureInvite();
@@ -189,7 +190,10 @@ function RootLayout() {
         >
           {/* Signed in and set up: the app. Not signed in: the welcome steps, then sign-in.
               Signed in on a new device without a saved profile: the welcome steps. */}
-          <Stack.Protected guard={signedIn && onboarded}>
+          <Stack.Protected guard={oldTexts}>
+            <Stack.Screen name="texts" />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn && onboarded && !oldTexts}>
             <Stack.Screen name="(tabs)" />
             {PAGES.map((name) => (
               <Stack.Screen key={name} name={name} options={{ animation: "slide_from_right" }} />
@@ -210,7 +214,7 @@ function RootLayout() {
             <Stack.Screen name="onboarding" />
           </Stack.Protected>
           {/* new accounts start here (see (tabs)/_layout); the style quiz also opens from the intro and the settings */}
-          <Stack.Protected guard={signedIn || !onboarded}>
+          <Stack.Protected guard={(signedIn && !oldTexts) || !onboarded}>
             {/* no swipe back: sideways moves answer the quiz's cards, and the quiz is the first page of the welcome
                 stack, so the swipe would close all of it. Its own pages still swipe back to each other. */}
             <Stack.Screen name="welcome" options={{ animation: "fade", gestureEnabled: false }} />
@@ -220,6 +224,8 @@ function RootLayout() {
             <Stack.Screen name="trial" />
             <Stack.Screen name="auth" />
           </Stack.Protected>
+          {/* asked before anything goes to AI, as a guest too */}
+          <Stack.Screen name="permission" options={{ presentation: "modal" }} />
 
         </Stack>
       </WebFrame>
