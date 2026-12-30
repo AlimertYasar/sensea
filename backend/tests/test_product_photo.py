@@ -496,3 +496,65 @@ def test_a_colour_picked_by_hand_is_not_read_from_the_photo_again(monkeypatch, o
     body = {**BODY, "type": "knit", "color_hex": "#1F2A44", "color_name": "Lacivert", "details": None, "colour_chosen": chosen}
     r = client.post("/v1/wardrobe/product", json=body, headers={"X-Dev-Tier": "plus", "X-Install-Id": f"chosen-{chosen}"})
     assert r.status_code == 200 and drawn == [used]
+
+
+STRIPES = "white stripes on chest and sleeves, half zip; lines straight"
+
+
+def test_stripes_bent_by_folds_are_asked_for_straight_and_a_designed_wave_is_kept():
+    assert images.with_lines("wavy white stripes, curved hem.", "straight") == "white stripes, curved hem; lines straight"
+    assert images.with_lines("wavy stripes", "curved") == "wavy stripes; lines curved by design"
+    assert images.with_lines("logo", "unclear") == "logo" and images.with_lines("", None) is None
+    assert images.split_lines(STRIPES) == ("white stripes on chest and sleeves, half zip", "straight")
+    straight = images.product_prompt("half_zip", "#111827", "navy", STRIPES, "top")
+    assert images.LINE_PROMPT["straight"] in straight and "lines straight" not in straight
+    curved = images.product_prompt("knit", "#111827", "navy", "wavy stripes; lines curved by design", "top")
+    assert images.LINE_PROMPT["curved"] in curved
+    plain = images.product_prompt("knit", "#111827", "navy", "half zip", "top")
+    assert not any(p in plain for p in images.LINE_PROMPT.values())
+    # trousers lose the belt from their notes, not the line note
+    assert images.LINE_PROMPT["straight"] in images.product_prompt("trousers", "#111827", "navy", "leather belt, pinstripes; lines straight", "bottom")
+
+
+@pytest.mark.parametrize("patterned,lines,details", [
+    (True, "straight", "white stripes; lines straight"), (True, "unclear", "white stripes"), (False, "straight", "white stripes")])
+def test_the_line_note_travels_in_the_details(monkeypatch, patterned, lines, details):
+    from app import llm
+
+    async def fake(**kw):
+        return {"is_garment": True, "name": "Kazak", "sleeves": "long", "type": "knit", "color_hex": "#111827", "color_name": "Lacivert",
+                "patterned": patterned, "lines": lines, "details": "wavy white stripes" if details.endswith("straight") else "white stripes",
+                "warmth": "warm", "cut": "regular"}, None
+
+    monkeypatch.setattr(llm, "call_tool", fake)
+    assert asyncio.run(llm.tag_with_llm(_photo_b64(), "tr")).details == details
+
+
+@pytest.mark.parametrize("details,lines,broken,verdict", [
+    (STRIPES, "bent", "none", "lines"), (STRIPES, "broken", "untidy", "lines"), (STRIPES, "kept", "none", "ok"),
+    (STRIPES, "bent", "person", "wrong"), ("wavy; lines curved by design", "bent", "none", "ok"),
+    ("wavy; lines curved by design", "straightened", "none", "lines"), ("stripes", "bent", "none", "ok"), ("stripes", "broken", "none", "lines")])
+def test_check_finds_bent_and_broken_stripes(monkeypatch, details, lines, broken, verdict):
+    from app import llm
+    seen = {}
+
+    async def fake(**kw):
+        seen.update(kw)
+        return {"problem": "none", "lines": lines, "broken": broken, "verdict": "wrong" if broken == "person" else "ok"}, None
+
+    monkeypatch.setattr(llm, "call_tool", fake)
+    got, why = asyncio.run(llm.check_product(PHOTO, PHOTO, "half zip", "navy", details))
+    assert got == verdict and (why or verdict == "ok")  # the next drawing is told what was wrong
+    assert "lines straight" not in seen["content"][-1]["text"]
+
+
+def test_bent_stripes_are_redrawn_and_never_cost_the_user_the_photo(monkeypatch):
+    fal = Fal({CHEAP: (200, SHOT), STRONG: (200, SHOT)})
+    _use(monkeypatch, fal)
+    assert _run(Check("lines", "ok"))[1] == 1 and fal.models() == [CHEAP, STRONG]
+    fal.calls.clear()
+    assert _run(Check("lines", "lines", "lines"))[1] == 1 and fal.models() == [CHEAP, STRONG, STRONG]  # the last one is used
+    fal.calls.clear()
+    assert _run(Check("lines", "wrong", "wrong"))[1] == 0
+    fal.calls.clear()
+    assert _run(Check("untidy", "lines"))[1] == 0 and fal.models() == [CHEAP, STRONG]  # creases are better than bent stripes

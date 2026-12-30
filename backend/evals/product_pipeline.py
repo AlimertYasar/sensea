@@ -76,8 +76,8 @@ async def main() -> None:
 
             async def check(original, shot, *rest, n=n):
                 verdict, problem = await check_product(original, shot, *rest)
-                if verdict == "wrong":
-                    shots.append((f"#{n + 1} rejected", shot, "wrong"))
+                if verdict in ("wrong", "lines"):
+                    shots.append((f"#{n + 1} {verdict}", shot, "wrong"))
                 return verdict, problem
 
             shot, idx = await images.product_photo(before, tag.type, tag.color_hex, tag.color_name, tag.details, tag.slot,
