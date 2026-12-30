@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ChoiceList } from '@/components/ChoiceList';
@@ -8,6 +7,7 @@ import { AGE_RANGES } from '@/lib/catalog';
 import { useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
+import { goToQuizStep } from '@/lib/quizStore';
 import { useStore } from '@/lib/store';
 import type { AgeRange } from '@/lib/types';
 
@@ -19,7 +19,7 @@ export default function WelcomeAge() {
   const goOn = (ageRange: AgeRange | null) => {
     setProfile({ ageRange });
     if (ageRange) track('taste_age_done');
-    router.push('/welcome/style');
+    goToQuizStep();
   };
   return (
     <WelcomeFrame

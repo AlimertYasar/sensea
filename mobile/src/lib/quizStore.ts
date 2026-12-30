@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { create } from 'zustand';
 
 import { STYLE_PREVIEW, stylesFor } from './catalog';
+import { useStore } from './store';
 import { cardsFor, nextCard, type Answer, type Answered, type QuizCard, type Weights } from './styleQuiz';
 import type { Fit, Style } from './types';
 
@@ -43,4 +44,18 @@ export const QUIZ_STEP = '/welcome/style';
 export function openQuiz(from: typeof QUIZ_STEP | '/settings/style') {
   resetQuiz();
   router.push({ pathname: from === QUIZ_STEP ? '/welcome/quiz' : '/welcome', params: { from } });
+}
+
+/** What the last intro page was answered with: the quiz now ("Stilini bul"), not now ("Daha sonra"), or nothing (the intro was skipped). */
+export type QuizWish = 'now' | 'later' | null;
+let wish: QuizWish = null;
+export const setQuizWish = (w: QuizWish) => {
+  wish = w;
+};
+
+/** The step after the first questions: the quiz is offered, unless the intro already got an answer to that. */
+export function goToQuizStep() {
+  if (wish === 'later') router.push('/welcome/cut');
+  else if (wish === 'now' && !useStore.getState().profile.styleWeights) openQuiz(QUIZ_STEP);
+  else router.push(QUIZ_STEP);
 }
