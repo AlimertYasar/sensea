@@ -5,6 +5,7 @@ import jwt  # noqa: E402
 import pytest  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from tests.agreed import AGREED  # noqa: E402
 
 from app import accounts as acc  # noqa: E402
 from app import main  # noqa: E402
@@ -18,7 +19,7 @@ def _email() -> str:
 
 def _register(email=None, pw="correct horse", name="Ali"):
     email = email or _email()
-    r = client.post("/v1/auth/register", json={"consent": True, "email": email, "password": pw, "name": name})
+    r = client.post("/v1/auth/register", json={**AGREED, "email": email, "password": pw, "name": name})
     assert r.status_code == 200, r.text
     return email, r.json()
 
@@ -31,17 +32,17 @@ def test_register_login_and_me():
     email, reg = _register()
     assert reg["created"] and reg["user"]["email"] == email and reg["user"]["has_password"]
     assert client.get("/v1/account", headers=_auth(reg["token"])).json()["name"] == "Ali"
-    r = client.post("/v1/auth/login", json={"consent": True, "email": email.upper(), "password": "correct horse"})
+    r = client.post("/v1/auth/login", json={**AGREED, "email": email.upper(), "password": "correct horse"})
     assert r.status_code == 200 and r.json()["user"]["id"] == reg["user"]["id"]
-    assert client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "wrong pass"}).json()["detail"] == "LOGIN_FAILED"
-    assert client.post("/v1/auth/login", json={"consent": True, "email": "nobody@x.io", "password": "whatever1"}).status_code == 401
+    assert client.post("/v1/auth/login", json={**AGREED, "email": email, "password": "wrong pass"}).json()["detail"] == "LOGIN_FAILED"
+    assert client.post("/v1/auth/login", json={**AGREED, "email": "nobody@x.io", "password": "whatever1"}).status_code == 401
 
 
 def test_register_rules():
     email, _ = _register()
-    assert client.post("/v1/auth/register", json={"consent": True, "email": email, "password": "another pw"}).json()["detail"] == "EMAIL_TAKEN"
-    assert client.post("/v1/auth/register", json={"consent": True, "email": "not-an-email", "password": "12345678"}).json()["detail"] == "EMAIL_INVALID"
-    assert client.post("/v1/auth/register", json={"consent": True, "email": _email(), "password": "short"}).json()["detail"] == "PASSWORD_SHORT"
+    assert client.post("/v1/auth/register", json={**AGREED, "email": email, "password": "another pw"}).json()["detail"] == "EMAIL_TAKEN"
+    assert client.post("/v1/auth/register", json={**AGREED, "email": "not-an-email", "password": "12345678"}).json()["detail"] == "EMAIL_INVALID"
+    assert client.post("/v1/auth/register", json={**AGREED, "email": _email(), "password": "short"}).json()["detail"] == "PASSWORD_SHORT"
 
 
 def test_password_is_hashed():
@@ -68,10 +69,10 @@ def test_logout_and_delete():
     client.post("/v1/sync", json={"items": [{"k": "profile", "v": {"name": "Ali"}, "mtime": 1}]}, headers=_auth(tok))
     assert client.post("/v1/auth/logout", headers=_auth(tok)).status_code == 204
     assert client.get("/v1/account", headers=_auth(tok)).status_code == 401
-    tok = client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "correct horse"}).json()["token"]
+    tok = client.post("/v1/auth/login", json={**AGREED, "email": email, "password": "correct horse"}).json()["token"]
     assert client.post("/v1/account/delete", headers=_auth(tok)).status_code == 204
     assert client.get("/v1/account", headers=_auth(tok)).status_code == 401
-    assert client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "correct horse"}).status_code == 401
+    assert client.post("/v1/auth/login", json={**AGREED, "email": email, "password": "correct horse"}).status_code == 401
     # the address can be used again
     _register(email=email)
 
@@ -111,15 +112,15 @@ def test_password_reset(monkeypatch):
     monkeypatch.setattr(acc, "RESEND_KEY", "test")
     monkeypatch.setattr(acc, "send_reset_mail", fake_mail)
     email, reg = _register(pw="old password")
-    assert client.post("/v1/auth/forgot", json={"consent": True, "email": email}).status_code == 204
-    assert client.post("/v1/auth/forgot", json={"consent": True, "email": "nobody@example.com"}).status_code == 204  # same answer
-    assert client.post("/v1/auth/reset", json={"consent": True, "email": email, "code": "000000", "password": "new password"}).json()["detail"] == "CODE_INVALID"
-    r = client.post("/v1/auth/reset", json={"consent": True, "email": email, "code": sent["code"], "password": "new password"})
+    assert client.post("/v1/auth/forgot", json={**AGREED, "email": email}).status_code == 204
+    assert client.post("/v1/auth/forgot", json={**AGREED, "email": "nobody@example.com"}).status_code == 204  # same answer
+    assert client.post("/v1/auth/reset", json={**AGREED, "email": email, "code": "000000", "password": "new password"}).json()["detail"] == "CODE_INVALID"
+    r = client.post("/v1/auth/reset", json={**AGREED, "email": email, "code": sent["code"], "password": "new password"})
     assert r.status_code == 200
     assert client.get("/v1/account", headers=_auth(reg["token"])).status_code == 401  # old sessions ended
-    assert client.post("/v1/auth/login", json={"consent": True, "email": email, "password": "new password"}).status_code == 200
+    assert client.post("/v1/auth/login", json={**AGREED, "email": email, "password": "new password"}).status_code == 200
     # a used code can't be used again
-    assert client.post("/v1/auth/reset", json={"consent": True, "email": email, "code": sent["code"], "password": "x" * 9}).status_code == 400
+    assert client.post("/v1/auth/reset", json={**AGREED, "email": email, "code": sent["code"], "password": "x" * 9}).status_code == 400
 
 
 @pytest.fixture
@@ -142,13 +143,13 @@ def fake_google(monkeypatch):
 
 def test_google_sign_in_creates_and_links(fake_google):
     email = _email()
-    r = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-1", email)}).json()
+    r = client.post("/v1/auth/google", json={**AGREED, "id_token": fake_google("g-1", email)}).json()
     assert r["created"] and r["user"]["providers"] == ["google"] and r["user"]["name"] == "Gül"
-    again = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-1", email)}).json()
+    again = client.post("/v1/auth/google", json={**AGREED, "id_token": fake_google("g-1", email)}).json()
     assert not again["created"] and again["user"]["id"] == r["user"]["id"]
     assert not r["password_removed"] and not again["password_removed"]
     # wrong audience is refused
-    bad = client.post("/v1/auth/google", json={"consent": True, "id_token": fake_google("g-3", _email(), aud="someone-else")})
+    bad = client.post("/v1/auth/google", json={**AGREED, "id_token": fake_google("g-3", _email(), aud="someone-else")})
     assert bad.status_code == 401 and bad.json()["detail"] == "TOKEN_INVALID"
 
 
@@ -163,7 +164,7 @@ def test_apple_on_the_iphone_and_on_the_website_is_one_account(monkeypatch):
         return jwt.encode({"iss": "https://appleid.apple.com", "aud": aud, "sub": "apple-1", "email": email, "nonce": acc._sha(nonce),
                            "email_verified": "true", "iat": now, "exp": now + 600}, key, algorithm="RS256")
 
-    phone = client.post("/v1/auth/apple", json={"consent": True, "nonce": "n1", "id_token": token("com.alimertyasar.sensea", "n1")}).json()
+    phone = client.post("/v1/auth/apple", json={**AGREED, "nonce": "n1", "id_token": token("com.alimertyasar.sensea", "n1")}).json()
     web = client.post("/v1/auth/apple", json={"nonce": "n2", "id_token": token("com.alimertyasar.sensea.web", "n2")}).json()
     assert phone["created"] and not web["created"] and web["user"]["id"] == phone["user"]["id"]
     assert client.get("/v1/account", headers=_auth(phone["token"])).status_code == 200  # the phone stays signed in
@@ -243,7 +244,7 @@ def test_invites_reward_premium_then_plus():
     # signing up with the code doesn't count yet ...
     for i in range(3):
         email = f"friend{time.time_ns()}{i}@example.com"
-        r = client.post("/v1/auth/register", json={"consent": True, "email": email, "password": "correct horse", "invite": inv["code"].lower()})
+        r = client.post("/v1/auth/register", json={**AGREED, "email": email, "password": "correct horse", "invite": inv["code"].lower()})
         friends[i] = r.json()
     assert client.get("/v1/invite", headers=h).json() | {} and client.get("/v1/invite", headers=h).json()["qualified"] == 0
     assert client.get("/v1/me", headers=h).json()["tier"] == "free"
@@ -259,7 +260,7 @@ def test_invites_reward_premium_then_plus():
 
     # 20 qualified invites: a month of Premium Plus
     for i in range(17):
-        r = client.post("/v1/auth/register", json={"consent": True, "email": f"more{time.time_ns()}{i}@example.com",
+        r = client.post("/v1/auth/register", json={**AGREED, "email": f"more{time.time_ns()}{i}@example.com",
                                                    "password": "correct horse", "invite": inv["code"]}).json()
         _outfit(r["token"])
     assert client.get("/v1/invite", headers=h).json()["qualified"] == 20
@@ -271,7 +272,7 @@ def test_invites_reward_premium_then_plus():
 def test_own_or_unknown_invite_code_is_ignored():
     _, me = _register()
     code = client.get("/v1/invite", headers=_auth(me["token"])).json()["code"]
-    r = client.post("/v1/auth/register", json={"consent": True, "email": _email(), "password": "correct horse", "invite": "ZZZZZZ"})
+    r = client.post("/v1/auth/register", json={**AGREED, "email": _email(), "password": "correct horse", "invite": "ZZZZZZ"})
     assert r.status_code == 200
     import asyncio
     asyncio.run(main.accounts().attach_invite(me["user"]["id"], code))  # self-invite
@@ -425,7 +426,7 @@ def test_free_photo_daily_budget_and_block(monkeypatch):
 
 
 def test_disposable_email_is_refused():
-    r = client.post("/v1/auth/register", json={"consent": True, "email": "x@mailinator.com", "password": "correct horse"})
+    r = client.post("/v1/auth/register", json={**AGREED, "email": "x@mailinator.com", "password": "correct horse"})
     assert r.status_code == 400 and r.json()["detail"] == "EMAIL_INVALID"
 
 
@@ -433,7 +434,7 @@ def test_report_ai_content_and_admin_resolves(monkeypatch):
     import app.main as m
     monkeypatch.setattr(m, "ADMIN_KEY", "k-test")
     tok = client.post("/v1/auth/register", json={"email": "rep@example.com", "password": "secret-pass-1",
-                                                 "name": "R", "consent": True}).json()["token"]
+                                                 "name": "R", **AGREED}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     body = {"target": "image", "reason": "broken", "note": " <b>shoe</b> is a boot ", "entry_id": "e1",
             "title": "Soft focus", "emotion": "Calm", "items": ["Linen shirt", "Boots"], "text": "Why text"}
@@ -457,7 +458,7 @@ def test_reports_are_rate_limited(monkeypatch):
     import app.main as m
     monkeypatch.setattr(m, "REPORTS_PER_DAY", 2)
     tok = client.post("/v1/auth/register", json={"email": "rep2@example.com", "password": "secret-pass-1",
-                                                 "name": "R", "consent": True}).json()["token"]
+                                                 "name": "R", **AGREED}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     body = {"target": "text", "reason": "other"}
     codes = [client.post("/v1/report", json=body, headers=h).status_code for _ in range(3)]
@@ -560,7 +561,7 @@ def test_changing_the_password_signs_out_the_other_devices():
 
 
 def test_a_blocked_account_is_told_so_with_google_too(fake_google, monkeypatch):
-    body = {"id_token": fake_google("g-blocked", _email()), "consent": True}
+    body = {"id_token": fake_google("g-blocked", _email()), **AGREED}
     u = client.post("/v1/auth/google", json=body).json()["user"]
     monkeypatch.setattr(main, "ADMIN_KEY", "k")
     client.post("/admin/api/block", json={"id": u["id"], "blocked": True}, headers={"X-Admin-Key": "k"})
@@ -609,8 +610,8 @@ def test_a_sign_in_that_opens_no_account_keeps_the_networks_turn(monkeypatch):
     sub = f"g{time.time_ns()}"
     for _ in range(3):  # the consent box comes after the first try
         assert client.post("/v1/auth/google", json={"id_token": sub}).json()["detail"] == "CONSENT_REQUIRED"
-    assert client.post("/v1/auth/google", json={"id_token": sub, "consent": True}).json()["created"]
-    assert client.post("/v1/auth/google", json={"id_token": sub + "b", "consent": True}).status_code == 429
+    assert client.post("/v1/auth/google", json={"id_token": sub, **AGREED}).json()["created"]
+    assert client.post("/v1/auth/google", json={"id_token": sub + "b", **AGREED}).status_code == 429
 
 
 def test_a_failed_free_render_costs_nobody_anything(monkeypatch):

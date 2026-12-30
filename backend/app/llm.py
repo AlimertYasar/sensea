@@ -22,7 +22,7 @@ from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .garment_types import basic, family
 from .images import tag_locally
-from . import coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, stripes, style_colors, style_looks, taste, weather_rules
+from . import consent, coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, stripes, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import SHIRTS, Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -76,6 +76,7 @@ async def call_tool(*, model: str, system: str | None, tool: dict, content, max_
     eff = effort or EFFORT
     if eff:
         kwargs["extra_body"] = {"output_config": {"effort": eff}}
+    consent.check()  # nothing leaves without the person's permission
     t0 = time.perf_counter()
     client = _get_client()
     if retries is not None and hasattr(client, "with_options"):

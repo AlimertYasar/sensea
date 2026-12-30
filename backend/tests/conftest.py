@@ -13,3 +13,18 @@ os.environ["SENSEA_SIGNUPS_PER_IP"] = "100000"
 os.environ["SENSEA_DEV_TIERS"] = "1"
 os.environ["SENSEA_REQUIRE_AUTH"] = "0"  # AI tests call without signing in; test_accounts covers sign-in
 os.environ["SENSEA_DB"] = os.path.join(tempfile.mkdtemp(), "usage.db")
+
+# Most tests are about what AI answers, so their guests have allowed it. test_consent.py takes the header off again.
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import consent  # noqa: E402
+
+_init = TestClient.__init__
+
+
+def _allowing(self, *args, **kwargs):
+    _init(self, *args, **kwargs)
+    self.headers[consent.GUEST_HEADER] = consent.AI_VERSION
+
+
+TestClient.__init__ = _allowing

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import admin_api, discover, images, llm, main, storage
+from . import admin_api, consent, discover, images, llm, main, storage
 from .discover import CONTACT_RE, Discover, DiscoverError, FeedIn, ShareOutfitIn
 
 log = logging.getLogger("sensea")
@@ -42,6 +42,7 @@ async def _viewer(request: Request, key: str | None) -> dict:
     u = await main.accounts().session_user(main._bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    consent.allow(bool(consent.ai_state(u)))
     main._burst(f"d:{u['id']}", BURST)
     return u
 
@@ -138,6 +139,7 @@ async def share(body: ShareOutfitIn, request: Request, x_sensea_key: str | None 
     words = [w for w in (body.title, author, *[i.name for i in body.items], *[i.color_name for i in body.items]) if w]
     if any(CONTACT_RE.search(w) for w in words):
         raise HTTPException(status_code=422, detail="SHARE_REJECTED_TEXT")
+    main._need_ai()  # every share is looked at by Claude first
     pictured = bool(body.image or any(i.image for i in body.items))
     if pictured and (d.store is None or (images.render_enabled() and not llm.llm_enabled())):
         raise HTTPException(status_code=503, detail="SHARING_OFF")  # nowhere to keep them, or nobody to look at them first

@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.agreed import AGREED
 
 from app import main
 from app.entitlements import Usage
@@ -134,7 +135,7 @@ def test_trial_outfit_moves_to_the_new_account_once():
     """The app uploads the trial entry with its first sync; the key is the entry id, so a repeat is an update."""
     hd = h(addr=ip())
     rec = trial(hd).json()
-    reg = client.post("/v1/auth/register", json={"consent": True, "email": f"g{uuid.uuid4().hex[:8]}@example.com",
+    reg = client.post("/v1/auth/register", json={**AGREED, "email": f"g{uuid.uuid4().hex[:8]}@example.com",
                                                   "password": "correct horse", "name": "Ece"}).json()
     auth = {"Authorization": f"Bearer {reg['token']}"}
     entry = {"id": rec["id"], "createdAt": 1, "text": "Bugün biraz gerginim", "occasion": "everyday", "style": "casual",

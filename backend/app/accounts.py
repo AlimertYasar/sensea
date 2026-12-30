@@ -27,6 +27,7 @@ from typing import Any
 import httpx
 import jwt
 
+from . import consent
 from .entitlements import StorePlan, Usage
 
 SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
@@ -74,6 +75,11 @@ ADDED_COLUMNS = [
     "store_until INTEGER",
     "store_trial INTEGER",  # 1 = still in the free trial
     "seen_day TEXT",  # last day the app was used, YYYY-MM-DD (UTC)
+    # the consents in force (consent.py); every change is also written to `consents`
+    "legal_v TEXT",  # version of the terms, privacy notice and age statement accepted (NULL = the old single box)
+    "ai_v TEXT",  # version of the explicit consent for AI (NULL = not allowed)
+    "ai_at INTEGER",
+    "ai_off INTEGER",  # 1 = refused or taken back, so it isn't asked again by itself
     "email_verified INTEGER",  # 1 = the owner of the address proved it (Google/Apple, or a reset code sent to it)
 ]
 LATER_SCHEMA = [
@@ -89,6 +95,9 @@ LATER_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, user_id TEXT, created INTEGER, target TEXT, "
     "reason TEXT, note TEXT, summary TEXT, resolved INTEGER DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS reports_created ON reports (created)",
+    # every consent given or taken back: which text, which version, when, and where ("signup", "guest", "app")
+    "CREATE TABLE IF NOT EXISTS consents (user_id TEXT, kind TEXT, version TEXT, given INTEGER, at INTEGER, via TEXT)",
+    "CREATE INDEX IF NOT EXISTS consents_user ON consents (user_id, at)",
     # switches set from the admin panel (value is JSON): "maintenance"
     "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)",
     # what the admin did, to which account / share / report (kept a year; see admin_ops.audit)
@@ -276,7 +285,9 @@ class Accounts:
         return {"id": u["id"], "email": u.get("email"), "name": u.get("name") or "",
                 "providers": [p for p in (u.get("providers") or "").split(",") if p],
                 "has_password": bool(u.get("pw")), "granted_tier": Accounts.server_tier(u),
-                "web_billing": bool(u.get("stripe_customer")), "consent": bool(u.get("consent_at"))}
+                "web_billing": bool(u.get("stripe_customer")), "consent": bool(u.get("consent_at")),
+                "legal": u.get("legal_v") in consent.TEXTS_OK, "ai": consent.ai_state(u),
+                "ai_at": int(u["ai_at"]) if consent.ai_state(u) and u.get("ai_at") else None}
 
     async def user(self, user_id: str) -> dict | None:
         rows = await self.q("SELECT * FROM users WHERE id=?", (user_id,))
@@ -317,8 +328,8 @@ class Accounts:
         await self.end_all_sessions(u["id"])
         return {**u, "pw": "", "providers": have, "email_verified": 1, "password_removed": had_pw}
 
-    async def register(self, email: str, pw: str, name: str, consent: bool = False) -> dict:
-        if not consent:
+    async def register(self, email: str, pw: str, name: str, agreed: bool = False) -> dict:
+        if not agreed:
             raise AuthError("CONSENT_REQUIRED", 400)
         email, pw = valid_email(email), valid_password(pw)
         if email.rsplit("@", 1)[-1] in DISPOSABLE:  # throwaway inboxes are how bots farm free quotas
@@ -335,7 +346,7 @@ class Accounts:
         return u  # type: ignore[return-value]
 
     async def social(self, provider: str, info: dict, name: str | None = None,
-                     consent: bool = False) -> tuple[dict, bool]:
+                     agreed: bool = False) -> tuple[dict, bool]:
         """Sign in with a verified provider identity; links to an existing account with the same verified email."""
         rows = await self.q("SELECT user_id FROM identities WHERE provider=? AND subject=?", (provider, info["sub"]))
         if rows:
@@ -349,7 +360,7 @@ class Accounts:
                 u = await self._claim_email(u)
             u = await self._add_provider(u, provider)
         else:
-            if not consent:  # a new account needs the explicit consent first
+            if not agreed:  # a new account needs the terms, the notice and the age statement first
                 raise AuthError("CONSENT_REQUIRED", 400)
             u = await self._create(info.get("email"), None, (name or info.get("name") or "").strip(), provider)
             created = True
@@ -397,7 +408,28 @@ class Accounts:
                                  (today, u["id"], today)))
 
     async def give_consent(self, user_id: str) -> None:
+        """The single box of older app versions. It counts for nothing new: no texts accepted, no AI allowed."""
         await self.q("UPDATE users SET consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), user_id))
+
+    async def _write_consent(self, user_id: str, kind: str, version: str | None, given: bool, at: int, via: str) -> None:
+        await self.q("INSERT INTO consents (user_id, kind, version, given, at, via) VALUES (?, ?, ?, ?, ?, ?)",
+                     (user_id, kind, version, 1 if given else 0, at, via))
+
+    async def accept_texts(self, user_id: str, version: str, via: str) -> None:
+        now = _now()
+        await asyncio.gather(
+            self.q("UPDATE users SET legal_v=?, consent_at=COALESCE(consent_at, ?) WHERE id=?", (version, now, user_id)),
+            *(self._write_consent(user_id, kind, version, True, now, via) for kind in ("terms", "notice", "age")))
+
+    async def set_ai(self, user_id: str, on: bool, version: str, via: str, at: int | None = None) -> None:
+        """`at`: when a guest allowed it, before there was an account (never later than now)."""
+        at = min(at or _now(), _now())
+        await asyncio.gather(
+            self.q("UPDATE users SET ai_v=?, ai_at=?, ai_off=? WHERE id=?", (version if on else None, at, 0 if on else 1, user_id)),
+            self._write_consent(user_id, "ai", version, on, at, via))
+
+    async def consents(self, user_id: str) -> list[dict]:
+        return await self.q("SELECT kind, version, given, at, via FROM consents WHERE user_id=? ORDER BY at, rowid", (user_id,))
 
     # -- shared outfits (friends vote without signing in)
     async def create_share(self, user_id: str, payload: dict) -> str:
@@ -468,12 +500,26 @@ class Accounts:
         return True
 
     async def delete_user(self, user_id: str) -> None:
-        for sql in ("DELETE FROM user_data WHERE user_id=?", "DELETE FROM sessions WHERE user_id=?",
-                    "DELETE FROM reports WHERE user_id=?",
-                    "DELETE FROM referrals WHERE invitee=?", "DELETE FROM shares WHERE user_id=?",
-                    "DELETE FROM identities WHERE user_id=?", "UPDATE admin_audit SET target='' WHERE target=?",
-                    "DELETE FROM users WHERE id=?"):
-            await self.q(sql, (user_id,))
+        u = await self.user(user_id)
+        email = (u or {}).get("email") or ""
+        # An invite this person already earned for a friend stays counted there, with nothing left that points to them.
+        await self.q("UPDATE referrals SET invitee=?, created=NULL WHERE invitee=? AND qualified=1",
+                     ("gone:" + secrets.token_urlsafe(9), user_id))
+        key = f"u:{user_id}"
+        await asyncio.gather(*(self.q(sql, params) for sql, params in (
+            ("DELETE FROM user_data WHERE user_id=?", (user_id,)), ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
+            ("DELETE FROM reports WHERE user_id=?", (user_id,)), ("DELETE FROM consents WHERE user_id=?", (user_id,)),
+            ("DELETE FROM referrals WHERE invitee=? OR inviter=?", (user_id, user_id)),
+            ("UPDATE users SET invited_by=NULL WHERE invited_by=?", (user_id,)),
+            ("DELETE FROM shares WHERE user_id=?", (user_id,)), ("DELETE FROM identities WHERE user_id=?", (user_id,)),
+            ("UPDATE admin_audit SET target='' WHERE target=?", (user_id,)),
+            ("DELETE FROM settings WHERE key=?", (REVIEW_KEY + user_id,)),
+            ("DELETE FROM resets WHERE email=?", (email,)),
+            ("DELETE FROM activity WHERE user=?", (key,)),
+            ("DELETE FROM usage WHERE user IN (?, ?, ?)", (key, f"login:{email}", f"reset:{email}")),
+            ("DELETE FROM product_credits WHERE user=?", (key,)),
+        )))
+        await self.q("DELETE FROM users WHERE id=?", (user_id,))  # last: a failure above can be tried again
 
     # -- invites
     async def invite_code(self, user_id: str) -> str:

@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
+from tests.agreed import AGREED
 
 from app import entitlements as ent
 from app import main
@@ -21,7 +22,7 @@ def _iso(dt):
 
 def _account(monkeypatch, plan):
     """A signed-in account whose store plan is whatever `plan` holds at the time of the request."""
-    r = client.post("/v1/auth/register", json={"consent": True, "email": f"p{time.time_ns()}@example.com",
+    r = client.post("/v1/auth/register", json={**AGREED, "email": f"p{time.time_ns()}@example.com",
                                                "password": "correct horse"}).json()
 
     async def resolve(user_id, dev_tier=None):

@@ -25,16 +25,10 @@ from PIL import Image, ImageDraw, ImageFilter
 from .color_science import name_for
 from .garment_color import match_shot
 from .garment_looks import look, sleeves
-from . import patterns, stripes
+from . import consent, patterns, stripes
 from .schemas import Outfit, RenderRef, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
-# Google Gemini image models (Nano Banana). When GEMINI_API_KEY is set they are used for renders;
-# fal.ai stays available as the other option (and for wardrobe background removal).
-GEMINI_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("SENSEA_GEMINI_MODEL", "gemini-nano-banana-2.1")
-GEMINI_PIECE_MODEL = os.getenv("SENSEA_GEMINI_PIECE_MODEL", "gemini-3.1-flash-lite-image")
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
 FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
 # product shots of single pieces: FLUX.2 [turbo] follows prompts far better than schnell for about
@@ -65,11 +59,11 @@ PERSON = {
 
 
 def render_enabled() -> bool:
-    return bool(GEMINI_KEY or FAL_KEY)
+    return bool(FAL_KEY)
 
 
 def provider() -> str:
-    return "gemini" if GEMINI_KEY else "fal" if FAL_KEY else "demo"
+    return "fal" if FAL_KEY else "demo"
 
 
 # Picture work takes seconds of a small server's CPU: it runs beside the event loop, so other people's requests go on,
@@ -84,38 +78,25 @@ async def off_loop(fn, *args):
 FAL_BUSY_WAIT_S = 30.0   # how long one call waits for a free place before it gives up
 
 
+# fal keeps requests and answers for 90 days unless told not to, and files it makes until their lifecycle ends
+FAL_UPLOAD_KEEP_S = 3600
+FAL_UPLOAD_LIFECYCLE = json.dumps({"expiration_duration_seconds": FAL_UPLOAD_KEEP_S})
+FAL_PRIVATE = {"X-Fal-Store-IO": "0", "X-Fal-Object-Lifecycle-Preference": FAL_UPLOAD_LIFECYCLE}
+
+
 async def fal_post(client: httpx.AsyncClient, model: str, body: dict) -> httpx.Response:
     """One fal.run call. fal refuses calls over the account's concurrency limit (2 on a new account) with a 429 at once,
     so a few photos at a time, or two users, would be enough to fail: wait and ask again, like fal's own client does."""
+    consent.check()  # nothing leaves without the person's permission
     deadline, delay = time.monotonic() + FAL_BUSY_WAIT_S, 0.5
     while True:
-        r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}"})
+        r = await client.post(f"https://fal.run/{model}", json=body, headers={"Authorization": f"Key {FAL_KEY}", **FAL_PRIVATE})
         pause = delay * random.uniform(0.75, 1.25)
         if r.status_code != 429 or time.monotonic() + pause > deadline:
             return r
         log.info("fal busy, waiting: model=%s", model)
         await asyncio.sleep(pause)
         delay = min(delay * 1.6, 5.0)
-
-
-async def gemini_image(client: httpx.AsyncClient, model: str, prompt: str, aspect: str,
-                       refs: list[str] | None = None) -> bytes:
-    """One image from a Gemini (Nano Banana) model; refs are data URIs of reference photos."""
-    parts: list[dict] = [{"text": prompt}]
-    for uri in refs or []:
-        head, data = uri.split(",", 1) if uri.startswith("data:") else ("data:image/jpeg;base64", uri)
-        parts.append({"inline_data": {"mime_type": head[5:].split(";")[0] or "image/jpeg", "data": data}})
-    body = {"contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": aspect}}}
-    r = await client.post(GEMINI_URL.format(model=model), json=body,
-                          headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"})
-    r.raise_for_status()
-    for cand in r.json().get("candidates", []):
-        for part in cand.get("content", {}).get("parts", []):
-            blob = part.get("inline_data") or part.get("inlineData")
-            if blob and blob.get("data"):
-                return base64.b64decode(blob["data"])
-    raise RuntimeError("no image in Gemini response")
 
 
 # Worn over other clothes: a bare arm here belongs to what is underneath
@@ -270,17 +251,14 @@ async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tr
                        desc: str | None = None) -> str | None:
     """One piece shot. With `check` (a vision model), wrong or broken shots are redrawn (the last try with the
     stronger model); only if every try is wrong is the piece left out instead of showing a wrong picture."""
-    if not (GEMINI_KEY or FAL_KEY):
+    if not FAL_KEY:
         return demo_piece(item.name, item.color_hex)
     words = patterns.described([item], [desc or piece_words([item])[0]])[0]
     prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, words)
     for attempt in range(tries):
         try:
-            if GEMINI_KEY:
-                shot = await off_loop(_shrink, await gemini_image(client, GEMINI_PIECE_MODEL, prompt, "1:1"))
-            else:
-                last = check is not None and attempt == tries - 1
-                shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919, strong=last)
+            last = check is not None and attempt == tries - 1
+            shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919, strong=last)
         except Exception:
             return None
         if check is None:
@@ -343,19 +321,13 @@ SLEEVE_FIX = {"long": "has full-length long sleeves that end at the wrists, no b
 
 
 async def _draw_model(prompt: str, outfit: Outfit, dominant: str, refs: list[RenderRef] | None) -> tuple[str, str]:
-    if GEMINI_KEY:
-        uris = [x.image_b64 if x.image_b64.startswith("data:") else f"data:image/jpeg;base64,{x.image_b64}"
-                for x in refs or []]
-        async with httpx.AsyncClient(timeout=120) as client:
-            data = await gemini_image(client, GEMINI_MODEL, prompt, "3:4", uris)
-        return await off_loop(_jpeg, data, 1024), "gemini"
     if not FAL_KEY:
         return demo_image(outfit, dominant), "demo"
     body: dict = {
         "prompt": prompt,
         "image_size": {"width": 768, "height": 1024},
         "output_format": "jpeg",
-        "sync_mode": True,  # image comes back inline; nothing is stored on fal's side
+        "sync_mode": True,  # the image comes back inline
         "safety_tolerance": "2",
     }
     model = FAL_MODEL
@@ -410,7 +382,6 @@ def tag_locally(image_b64: str, locale: str) -> TagResponse:
 FAL_REST = "https://rest.fal.ai"
 FAL_CDN = "https://v3.fal.media"
 # Uploaded wardrobe photos expire on fal after an hour: they are only needed for the cutout call.
-FAL_UPLOAD_LIFECYCLE = json.dumps({"expiration_duration_seconds": 3600})
 # Background removal models, tried in order until one returns a real cutout (comma separated).
 # FeyNobg ~$0.001, BiRefNet ~$0.003 (Light), Bria ~$0.018 per image (Dec 2026).
 FAL_BG_MODELS = [m.strip() for m in os.getenv(
@@ -450,6 +421,7 @@ class _FalError(Exception):
 
 async def _fal_upload(client: httpx.AsyncClient, data: bytes, content_type: str) -> str:
     """Put the photo on fal storage and return its URL (fal's REST upload, same flow as fal-client)."""
+    consent.check()
     auth = {"Authorization": f"Key {FAL_KEY}", "Accept": "application/json"}
     r = await client.post(f"{FAL_REST}/storage/auth/token?storage_type=fal-cdn-v3", json={}, headers=auth)
     if r.status_code == 200:
@@ -712,8 +684,8 @@ def product_prompt(type_: str, color_hex: str, color_name: str = "", details: st
 
 def _product_body(model: str, url: str, prompt: str) -> dict:
     body: dict = {"prompt": prompt, "image_urls": [url], "num_images": 1, "output_format": "jpeg",
-                  "sync_mode": True}  # sync_mode: the result comes back inline and is not kept on fal
-    if "nano-banana" in model or "gemini" in model:
+                  "sync_mode": True}  # sync_mode: the result comes back inline
+    if "nano-banana" in model:
         body["aspect_ratio"] = "1:1"
     else:
         body.update(image_size={"width": PRODUCT_SIZE, "height": PRODUCT_SIZE}, enable_safety_checker=True)

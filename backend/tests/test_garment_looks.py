@@ -40,12 +40,12 @@ def test_both_photos_draw_the_garment_of_the_pieces_view():
         assert "long-sleeve" in garment
         return True
 
-    old, key, gem = images._fal_piece, images.FAL_KEY, images.GEMINI_KEY
-    images._fal_piece, images.FAL_KEY, images.GEMINI_KEY = fake, "x", ""
+    old, key = images._fal_piece, images.FAL_KEY
+    images._fal_piece, images.FAL_KEY = fake, "x"
     try:
         asyncio.run(images.render_piece(None, polo, "menswear", check))
     finally:
-        images._fal_piece, images.FAL_KEY, images.GEMINI_KEY = old, key, gem
+        images._fal_piece, images.FAL_KEY = old, key
     assert "one men's long-sleeve fine-knit polo sweater" in prompts[0]
 
 

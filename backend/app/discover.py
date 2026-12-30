@@ -349,8 +349,8 @@ class Discover:
 
     async def purge_user(self, user_id: str) -> None:
         """The account is being deleted: its shares, their pictures, and every trace of it on other people's shares."""
-        for s in await self.mine(user_id):
-            await self.remove(s)
+        for r in await self.q("SELECT * FROM discover_shares WHERE user_id=?", (user_id,)):  # all of them: `mine` stops at 300
+            await self.remove(_row(r))
         for table, col in MARKS.values():
             if col:
                 await self.q(f"UPDATE discover_shares SET {col}=MAX(0, {col}-1) WHERE id IN "

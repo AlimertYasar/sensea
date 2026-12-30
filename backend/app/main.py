@@ -15,10 +15,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import images, outfit_text, tryon
+from . import consent, images, outfit_text, tryon
 from . import admin, admin_auth, billing, guard, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
@@ -32,7 +33,7 @@ from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
 from .wardrobe_first import owned_item
-from .schemas import (Fit, FitPref, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
+from .schemas import (EmotionKey, Fit, FitPref, Locale, MeResponse, OutfitItem, Recommendation, RecommendRequest, RenderRequest, RenderResponse, Style,
                       SwapRequest, SwapResponse, TagRequest, TagResponse, Weather,
                       CreditsResponse, CutoutRequest, CutoutResponse, ProductRequest, ProductResponse,
                       TryOnFixedRequest, TryOnRequest, TryOnResponse, TryOnVerdict)
@@ -89,6 +90,7 @@ async def _gate(request: Request, call_next):
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
     if path.startswith("/v1/") and path not in MAINTENANCE_OPEN and (await maintenance.read(accounts().q))["on"]:
         return JSONResponse(status_code=503, content={"detail": "MAINTENANCE"})
+    consent.allow(False)  # until we know who is asking and that they allowed AI
     return await call_next(request)
 
 
@@ -260,12 +262,23 @@ async def _signed_in(request: Request, x_sensea_key: str | None, background: boo
     u = await accounts().session_user(_bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    consent.allow(bool(consent.ai_state(u)))
     await _note(u)
     if background:
         _burst(f"s:{u['id']}", SYNC_BURST_LIMIT)
     else:
         _burst(f"u:{u['id']}")
     return u
+
+
+def _need_ai() -> None:
+    """Before anything is taken or counted: this feature can't work without sending data to an AI provider."""
+    if not consent.allowed():
+        raise HTTPException(status_code=403, detail="AI_CONSENT_REQUIRED")
+
+
+def _guest_ai(request: Request) -> None:
+    consent.allow(request.headers.get(consent.GUEST_HEADER) in consent.AI_OK)
 
 
 WARDROBE_BATCH_PATHS = {"/v1/wardrobe/tag", "/v1/wardrobe/product", "/v1/wardrobe/cutout"}
@@ -282,6 +295,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     token = _bearer(request)
     acct = await accounts().session_user(token) if token else None
     if acct:
+        consent.allow(bool(consent.ai_state(acct)))
         user = f"u:{acct['id']}"
         batch = request.url.path in WARDROBE_BATCH_PATHS
         if not batch:
@@ -297,6 +311,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     if REQUIRE_AUTH and not optional:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    _guest_ai(request)
     user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
     if user != f"ip:{ip}":
         _burst(user)
@@ -347,12 +362,14 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
     if tier != "plus":
         req.wardrobe = None  # wardrobe outfits are a Premium Plus feature
         req.anchor_ids = None
-    await asyncio.gather(usage().log(user, "recommend", ip), _count("srv_recommend", tier),
+    ai = llm_enabled() and consent.allowed() and bool(req.text) and not req.emotions
+    await asyncio.gather(usage().log(user, "recommend", ip),
+                         _count("srv_recommend" if ai or not llm_enabled() else "recommend_without_ai", tier),
                          _count("srv_recommend_wardrobe", tier) if req.wardrobe else _none())
 
     # Privacy: never log the user's text.
     rec: Recommendation
-    if llm_enabled():
+    if ai:
         try:
             rec = await recommend_with_llm(req, tier)
         except Exception as exc:  # network, quota, malformed output...
@@ -360,6 +377,7 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
             rec = recommend_fallback(req, tier)
     else:
         rec = recommend_fallback(req, tier)
+        rec.without_ai = bool(req.emotions) or not consent.allowed()
 
     if any(c in tr_lower(req.text) for c in CRISIS):
         rec.wellbeing_concern = True
@@ -370,7 +388,8 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
 
 class TrialRequest(BaseModel):
     """One sentence, drawing mode only: no wardrobe, no anchors, no swaps, no photos."""
-    text: str = Field(min_length=1, max_length=200)
+    text: str = Field(default="", max_length=200)
+    emotions: list[EmotionKey] | None = Field(default=None, max_length=3)  # picked by a guest who didn't allow AI
     style: Style = "casual"
     styles: list[Style] | None = Field(default=None, max_length=3)
     style_weights: dict | None = None  # these three are checked by RecommendRequest
@@ -411,6 +430,9 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
                 x_install_id: str | None = Header(default=None)):
     """A guest's single outfit before sign-up. Eligibility is decided here, never by the app."""
     _check_key(x_sensea_key)
+    _guest_ai(request)
+    if not (req.text.strip() or req.emotions):
+        raise HTTPException(status_code=422, detail="EMPTY")
     user, ip = _trial_ids(request, x_install_id)
     if ip:
         _burst(f"ip:{ip}", IP_BURST_LIMIT)
@@ -427,11 +449,12 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
         if ip:
             await u.give_back(f"ip:{ip}", "trial_day")
         raise HTTPException(status_code=503, detail="TRIALS_PAUSED")
-    await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial", "free"))
-    full = RecommendRequest(text=req.text, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
+    ai = llm_enabled() and consent.allowed() and bool(req.text.strip()) and not req.emotions
+    await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial" if ai or not llm_enabled() else "trial_without_ai", "free"))
+    full = RecommendRequest(text=req.text, emotions=req.emotions, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
                             style_weights=req.style_weights, fit_pref=req.fit_pref, coverage=req.coverage,
                             weather=req.weather)
-    if llm_enabled():
+    if ai:
         try:
             rec = await recommend_with_llm(full, "free")
         except Exception as exc:
@@ -439,6 +462,7 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
             rec = recommend_fallback(full, "free")
     else:
         rec = recommend_fallback(full, "free")
+        rec.without_ai = bool(req.emotions) or not consent.allowed()
     rec.outfits = rec.outfits[:1]  # one outfit to try; the second ("lift") comes with an account
     if any(c in tr_lower(req.text) for c in CRISIS):
         rec.wellbeing_concern = True
@@ -454,12 +478,13 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
         raise HTTPException(status_code=422, detail="BAD_INDEX")
     if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
-    await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier))
+    ai = llm_enabled() and consent.allowed()
+    await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier) if ai or not llm_enabled() else _none())
     if tier != "plus":
         req.wardrobe = None
     item = None
     why = why_colors = why_pieces = tip = None
-    if llm_enabled():
+    if ai:
         try:
             raw = await swap_with_llm(req)
             item = validate_swap(raw, req)
@@ -499,6 +524,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
 async def render(req: RenderRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    _need_ai()
     kind = "render_week" if tier == "free" else "render_month"
     limit = LIMITS[tier][kind] if tier == "free" else render_limit(tier)
     taken: list[tuple[str, str]] = []
@@ -655,6 +681,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
     await asyncio.gather(usage().log(user, "tag", client_ip(request)), _count("srv_tag", tier))
@@ -707,6 +734,7 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     if not _product_on():
         left, credits = await _product_left(user, tier)
         return ProductResponse(product_failed=True, remaining=left, credits=credits)
@@ -767,6 +795,7 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     limit = LIMITS[tier]["cutout_month"]
     if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
         try:
@@ -810,6 +839,7 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if tier != "plus":
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    _need_ai()
     lim, u = LIMITS[tier], usage()
     taken: list[str] = []
 
@@ -901,7 +931,7 @@ EVENTS = {
     "app_open", "onboarding_done", "recommend", "result_view", "outfit_like", "outfit_dislike", "outfit_worn",
     "outfit_saved", "share_card", "render", "swap", "reminder_on", "weekly_view", "anchor_outfit", "paywall_view", "purchase_start", "purchase_done", "wardrobe_add",
     "prefs_changed", "error", "signup", "login", "account_deleted", "invite_share", "report_view",
-    "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report",
+    "ask_friends", "challenge_done", "capsule_view", "entries_deleted", "content_report", "ai_allowed", "ai_refused", "ai_withdrawn", "data_export",
     "trial_view", "trial_outfit", "trial_signup", "trial_skip",
     # getting to know a new user (only counts, never the answers)
     "taste_start", "taste_fit_done", "taste_age_done", "taste_quiz_done", "taste_quiz_skip", "taste_fitpref_done", "taste_avoid_done", "taste_done",
@@ -1000,12 +1030,34 @@ async def stats(request: Request, days: int = 30, x_admin_key: str | None = Head
 
 
 # ================================================================ accounts
-class RegisterIn(BaseModel):
+class Agreed(BaseModel):
+    """The boxes on the sign-up form. `consent` is the single box of older app versions: it opens an account, but
+    counts neither as reading the new texts nor as allowing AI."""
+    consent: bool = False
+    terms: bool = False
+    notice: bool = False
+    age: bool = False
+    version: str | None = Field(default=None, max_length=20)  # of the texts shown
+    ai: bool = False
+    ai_version: str | None = Field(default=None, max_length=20)
+    ai_at: int | None = Field(default=None, ge=0)  # allowed earlier, as a guest (seconds)
+
+    def texts(self) -> bool:
+        return self.terms and self.notice and self.age
+
+    def enough(self) -> bool:
+        if self.texts():
+            if self.version not in consent.TEXTS_OK or (self.ai and self.ai_version not in consent.AI_OK):
+                raise AuthError("TEXTS_CHANGED", 409)  # an old copy of the app showed old words
+            return True
+        return self.consent
+
+
+class RegisterIn(Agreed):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
     name: str = Field(default="", max_length=40)
     invite: str | None = Field(default=None, max_length=12)
-    consent: bool = False  # KVKK explicit consent ticked
 
 
 class LoginIn(BaseModel):
@@ -1013,12 +1065,11 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=200)
 
 
-class ProviderIn(BaseModel):
+class ProviderIn(Agreed):
     id_token: str = Field(max_length=8000)
     nonce: str | None = Field(default=None, max_length=200)
     name: str | None = Field(default=None, max_length=40)
     invite: str | None = Field(default=None, max_length=12)
-    consent: bool = False
 
 
 class ForgotIn(BaseModel):
@@ -1070,17 +1121,28 @@ def auth_config():
     return public_config()
 
 
+async def _agreed(u: dict, body: Agreed) -> dict:
+    """Writes down what a new account agreed to."""
+    if not body.texts():
+        return u
+    await accounts().accept_texts(u["id"], body.version or "", "signup")
+    if body.ai:
+        await accounts().set_ai(u["id"], True, body.ai_version or "", "guest" if body.ai_at else "signup", body.ai_at)
+    return {**u, **(await accounts().user(u["id"]) or {})}
+
+
 @app.post("/v1/auth/register")
 async def register(body: RegisterIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     ip = _auth_guard(request, x_sensea_key)
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     try:
-        u = await accounts().register(body.email, body.password, body.name, body.consent)
+        u = await accounts().register(body.email, body.password, body.name, body.enough())
     except AuthError:  # no account was opened (address taken, password too short): the network keeps its turn
         if ip:
             await usage().give_back(f"ip:{ip}", "signup_day")
         raise
+    u = await _agreed(u, body)
     await accounts().attach_invite(u["id"], body.invite)
     await usage().log(f"u:{u['id']}", "signup", ip)
     return await _session_reply(u, created=True)
@@ -1103,12 +1165,13 @@ async def _provider(provider: str, info: dict, body: ProviderIn, request: Reques
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     created = False
     try:
-        u, created = await accounts().social(provider, info, body.name, body.consent)
+        u, created = await accounts().social(provider, info, body.name, body.enough())
     finally:
         if counted and not created:  # consent still missing, or an account that was already there: the network keeps its turn
             await usage().give_back(f"ip:{ip}", "signup_day")
     await usage().log(f"u:{u['id']}", "signup" if created else "login", ip)
     if created:
+        u = await _agreed(u, body)
         await accounts().attach_invite(u["id"], body.invite)
     return await _session_reply(u, created)
 
@@ -1177,6 +1240,26 @@ async def account_delete(request: Request, x_sensea_key: str | None = Header(def
     await discover_api.store().purge_user(u["id"])  # what they shared with everyone, pictures included
     await look_photos.store().purge_user(u["id"])
     await accounts().delete_user(u["id"])
+
+
+EXPORTS_PER_DAY = int(os.getenv("SENSEA_EXPORTS_PER_DAY", "3"))
+
+
+@app.get("/v1/account/export")
+async def account_export(request: Request, x_sensea_key: str | None = Header(default=None)):
+    """Everything kept about the account, as one ZIP."""
+    u = await _signed_in(request, x_sensea_key)
+    who = f"u:{u['id']}"
+    if not await usage().take(who, "export_day", EXPORTS_PER_DAY):
+        raise HTTPException(status_code=429, detail="EXPORT_LIMIT")
+    try:
+        path = await export.build(accounts(), usage(), discover_api.store(), look_photos.store(), u)
+    except Exception as exc:
+        await usage().give_back(who, "export_day")
+        log.warning("export failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="EXPORT_FAILED") from exc
+    return FileResponse(path, media_type="application/zip", filename="sensea-verilerim.zip",
+                        headers={"Cache-Control": "no-store"}, background=BackgroundTask(os.unlink, path))
 
 
 @app.get("/v1/sync")
@@ -1301,11 +1384,26 @@ PRIVACY_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><me
 </body></html>"""
 
 
-# ================================================================ KVKK consent
+# ================================================================ consents
+class ConsentIn(BaseModel):
+    """`version` = the new texts were accepted (all three boxes). `ai` = allowed (true) or refused / taken back (false)."""
+    version: str | None = Field(default=None, max_length=20)
+    ai: bool | None = None
+    ai_version: str | None = Field(default=None, max_length=20)
+
+
 @app.post("/v1/account/consent")
-async def give_consent(request: Request, x_sensea_key: str | None = Header(default=None)):
+async def give_consent(request: Request, body: ConsentIn | None = None, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
-    await accounts().give_consent(u["id"])
+    if body is None or (body.version is None and body.ai is None):  # the one-tap card of older app versions
+        await accounts().give_consent(u["id"])
+    else:
+        if (body.version and body.version not in consent.TEXTS_OK) or (body.ai and body.ai_version not in consent.AI_OK):
+            raise HTTPException(status_code=409, detail="TEXTS_CHANGED")
+        if body.version:
+            await accounts().accept_texts(u["id"], body.version, "app")
+        if body.ai is not None:
+            await accounts().set_ai(u["id"], body.ai, body.ai_version or consent.AI_VERSION, "app")
     return {"account": Accounts.public(await accounts().user(u["id"]) or u)}
 
 
@@ -1561,7 +1659,7 @@ def terms():
 
 
 # ================================================================ Discover (its own module; it uses the helpers above)
-from . import admin_api, discover_api, look_photos  # noqa: E402
+from . import admin_api, discover_api, export, look_photos  # noqa: E402
 from .discover import DiscoverError  # noqa: E402
 
 app.include_router(admin_api.router)

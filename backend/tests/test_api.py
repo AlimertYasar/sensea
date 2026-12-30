@@ -783,42 +783,6 @@ def test_single_feeling_is_not_watered_down():
     assert abs(sum(mixed.values()) - 1) < 0.01
 
 
-def test_render_with_gemini(monkeypatch):
-    import base64 as b64
-    import io
-
-    import httpx
-    from PIL import Image
-
-    from app import images
-
-    buf = io.BytesIO()
-    Image.new("RGB", (300, 400), "#335577").save(buf, "PNG")
-    png = b64.b64encode(buf.getvalue()).decode()
-    seen = []
-
-    async def fake_post(self, url, json=None, headers=None, **kw):
-        seen.append((url, json, headers))
-        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {
-            "mimeType": "image/png", "data": png}}]}}]}, request=httpx.Request("POST", url))
-
-    monkeypatch.setattr(images, "GEMINI_KEY", "test-key")
-    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    h = {"X-Install-Id": "g1", "X-Dev-Tier": "premium"}
-    o = _outfit()
-    r = client.post("/v1/render", json={"outfit": o, "fit": "menswear", "pieces": True}, headers=h)
-    assert r.status_code == 200, r.text
-    j = r.json()
-    assert j["provider"] == "gemini" and j["image"].startswith("data:image/jpeg;base64,")
-    assert len(j["pieces"]) == len(o["items"]) and all(j["pieces"])
-    models = [u.split("/models/")[1] for u, _, _ in seen]
-    assert models.count("gemini-nano-banana-2.1:generateContent") == 1
-    assert models.count("gemini-3.1-flash-lite-image:generateContent") == len(o["items"])
-    assert all(hd["x-goog-api-key"] == "test-key" for _, _, hd in seen)
-    body = next(b for u, b, _ in seen if "nano-banana" in u)
-    assert body["generationConfig"]["imageConfig"]["aspectRatio"] == "3:4"
-
-
 def test_piece_check_redraws_then_drops(monkeypatch):
     import asyncio
     from app import images
