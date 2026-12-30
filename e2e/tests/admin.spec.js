@@ -155,6 +155,7 @@ for (const [name, width, height] of [['iphone-13', 390, 844], ['iphone-17-pro-ma
         const open = page.locator('section:not([hidden])');
         await expect(open.locator('.card').first()).toBeVisible();
         await page.waitForLoadState('networkidle');
+        if (t === 'Ayarlar') await expect(page.locator('#mTr')).toBeVisible();
         await page.evaluate(() => document.querySelectorAll('section:not([hidden]) details').forEach((x) => { x.open = true; }));
         // nothing is wider than the phone, and everything to tap is at least 44 px high
         expect(await page.evaluate(() => document.documentElement.scrollWidth), t).toBeLessThanOrEqual(width);
