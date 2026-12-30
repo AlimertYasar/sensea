@@ -85,3 +85,20 @@ test('every type has both layers of its photo, and every pattern layer belongs t
   }
   for (const f of files) assert.ok(GARMENT_SLOTS[f.split('-')[0]] && prints.includes(`garments/${f}`), f);
 });
+
+test("the men's section lists no women's clothes for a wardrobe piece, but keeps the type the piece has", () => {
+  const { wardrobeTypes } = quiz;
+  const top = wardrobeTypes('top', 'menswear', null);
+  for (const t of ['camisole', 'lace_cami', 'bodysuit', 'off_shoulder', 'ruffle_blouse', 'blouse', 'crop_tee']) assert.ok(!top.includes(t), t);
+  for (const t of ['tshirt', 'knit', 'half_zip', 'sweater_vest', 'waistcoat']) assert.ok(top.includes(t), t);
+  assert.deepEqual(wardrobeTypes('one_piece', 'menswear', null), []);
+  assert.ok(wardrobeTypes('accessory', 'menswear', null).includes('necklace') && wardrobeTypes('accessory', 'menswear', null).includes('bag'));
+  assert.deepEqual(wardrobeTypes('one_piece', 'menswear', 'overalls'), ['overalls']);
+  assert.equal(wardrobeTypes('top', 'menswear', 'blouse')[0], 'blouse');
+  assert.deepEqual(wardrobeTypes('top', 'menswear', 'boots'), top);
+  for (const fit of ['womenswear', 'unisex']) {
+    const all = wardrobeTypes('top', fit, 'half_zip');
+    assert.equal(all[0], 'half_zip');
+    assert.equal(all.length, Object.values(GARMENT_SLOTS).filter((s) => s === 'top').length);
+  }
+});

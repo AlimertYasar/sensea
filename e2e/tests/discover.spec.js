@@ -2,8 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ADMIN_KEY, API, REPO } from '../lib/env.mjs';
-import { DOT, api, btn, entryFor, expect, open, piece, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
+import { REPO } from '../lib/env.mjs';
+import { DOT, api, btn, enterPanel, entryFor, expect, open, piece, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
 
 // letters only: seven digits in a row look like a phone number, which Discover refuses
 const word = () => `Deneme ${randomUUID().slice(0, 8).replace(/\d/g, (d) => 'ghijklmnop'[d])}`;
@@ -167,13 +167,11 @@ test('panel: bildirilen paylaşım kaldırılır, kişi men edilir', async ({ pa
   const owner = await register();
   const id = await put(owner, title);
   await api(`/v1/discover/${id}/report`, { token: (await register()).token, body: { reason: 'inappropriate' } });
-  await page.goto(`${API}/admin`);
-  await page.locator('#key').fill(ADMIN_KEY);
-  await page.getByRole('button', { name: 'Aç' }).click();
+  await enterPanel(page);
   page.on('dialog', (d) => d.accept());
-  const row = page.locator('#dis').locator('tr', { hasText: title }).first();
+  const row = page.locator('#queue [data-item]', { hasText: title });
   await expect(row).toBeVisible();
-  if (process.env.E2E_SHOTS) await page.locator('#dis').screenshot({ path: path.join(process.env.E2E_SHOTS, 'admin-discover.png') });
+  if (process.env.E2E_SHOTS) await page.locator('#queue').screenshot({ path: path.join(process.env.E2E_SHOTS, 'admin-discover.png') });
   await row.getByRole('button', { name: /Kaldır/ }).first().click();
   await expect.poll(() => sql('SELECT status FROM discover_shares WHERE id = ?', id)[0]?.status).toBe('removed');
 
@@ -181,9 +179,9 @@ test('panel: bildirilen paylaşım kaldırılır, kişi men edilir', async ({ pa
   const other = word();
   const kept = await put(owner, other);
   await page.reload();
-  await page.locator('#dis summary', { hasText: 'Son paylaşımlar' }).click();
-  await page.locator('#dis tr', { hasText: other }).getByRole('button', { name: 'Men et' }).click();
-  await expect(page.locator('#dis summary', { hasText: 'Men edilenler (1)' })).toBeVisible();
+  await page.locator('#recent summary').click();
+  await page.locator('#recent [data-share]', { hasText: other }).getByRole('button', { name: 'Men et' }).click();
+  await expect(page.locator('#bans')).toContainText(owner.email);
   const reader = (await register()).token;
   expect((await api(`/v1/discover/${kept}`, { token: reader })).status).toBe(404);
 });

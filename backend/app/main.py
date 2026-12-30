@@ -5,13 +5,13 @@ import io
 import base64
 import json
 import hashlib
-import hmac
 import logging
 import os
 import re
 import secrets
 import time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,9 +19,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import images, outfit_text, tryon
-from . import admin, billing, guard, maintenance
+from . import admin, admin_auth, billing, guard, maintenance
 from .accounts import INVITE_REWARDS, Accounts, AuthError, public_config, verify_apple, verify_google
-from .d1 import DatabaseBusy
+from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
                            render_limit, resolve_plan, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
@@ -58,7 +58,18 @@ CLIENT_IP_HEADER = os.getenv("SENSEA_CLIENT_IP_HEADER", "true-client-ip").lower(
 TRUSTED_HOPS = int(os.getenv("SENSEA_PROXY_HOPS", "0"))
 TRUST_SOCKET_IP = os.getenv("SENSEA_TRUST_SOCKET_IP", "") == "1"
 
-app = FastAPI(title="Sensea API", version="2.1.0")
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    clock = asyncio.create_task(admin_api.clock())
+    yield
+    clock.cancel()
+    try:  # a deploy: what was counted since the last write
+        await asyncio.wait_for(usage().save_rows(), 5)
+    except Exception as exc:
+        log.warning("row counts not saved: %s", type(exc).__name__)
+
+
+app = FastAPI(title="Sensea API", version="2.1.0", lifespan=_lifespan)
 
 # During maintenance the app's API answers 503 MAINTENANCE. Still open: the status itself, the admin panel (to end it),
 # the public pages, and Stripe's webhook (a payment must never be missed).
@@ -67,8 +78,15 @@ MAINTENANCE_OPEN = {"/v1/status", "/v1/billing/webhook"}
 
 # Declared before CORS, so CORS wraps it and the website can read the 503.
 @app.middleware("http")
-async def _maintenance_gate(request: Request, call_next):
+async def _gate(request: Request, call_next):
     path = request.url.path
+    if path.startswith("/admin/api/") and path != "/admin/api/login":
+        try:
+            inside = await admin_auth.allowed(ADMIN_KEY, request, client_ip(request), accounts().q)
+        except DatabaseError:
+            return JSONResponse(status_code=503, content={"detail": "SERVER_BUSY"})
+        if not inside:
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
     if path.startswith("/v1/") and path not in MAINTENANCE_OPEN and (await maintenance.read(accounts().q))["on"]:
         return JSONResponse(status_code=503, content={"detail": "MAINTENANCE"})
     return await call_next(request)
@@ -226,12 +244,23 @@ def _check_key(x_sensea_key: str | None) -> None:
         raise HTTPException(status_code=401, detail="UNAUTHORIZED")
 
 
+async def _note(u: dict, store=None, tier: str | None = None) -> None:
+    """For the admin's statistics only: first request of the day, and what the store said (written when it changed)."""
+    try:
+        first, _ = await asyncio.gather(accounts().note_seen(u), accounts().note_store_plan(u, store) if store else _none())
+        if first:
+            await usage().count_event("active_user", tier or Accounts.server_tier(u) or "free")
+    except Exception as exc:
+        log.warning("statistics not written: %s", type(exc).__name__)
+
+
 async def _signed_in(request: Request, x_sensea_key: str | None, background: bool = False) -> dict:
     """The account behind the request. `background`: sent by the app itself, not by a tap (see SYNC_BURST_LIMIT)."""
     _check_key(x_sensea_key)
     u = await accounts().session_user(_bearer(request))
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
+    await _note(u)
     if background:
         _burst(f"s:{u['id']}", SYNC_BURST_LIMIT)
     else:
@@ -259,6 +288,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
             _burst(user)
         store, (given, until) = await resolve_plan(acct["id"], x_dev_tier), Accounts.server_plan(acct)
         tier = best_tier(store.tier, given)
+        await _note(acct, store, tier)
         cycle.set(granted_cycle(until) if tier == given else store_cycle(store))
         if batch:
             _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
@@ -314,10 +344,11 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if not await _take_daily(user, ip, tier, "recommend_day"):
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
-    await usage().log(user, "recommend", ip)
     if tier != "plus":
         req.wardrobe = None  # wardrobe outfits are a Premium Plus feature
         req.anchor_ids = None
+    await asyncio.gather(usage().log(user, "recommend", ip), _count("srv_recommend", tier),
+                         _count("srv_recommend_wardrobe", tier) if req.wardrobe else _none())
 
     # Privacy: never log the user's text.
     rec: Recommendation
@@ -393,7 +424,7 @@ async def trial(req: TrialRequest, request: Request, x_sensea_key: str | None = 
         if ip:
             await u.give_back(f"ip:{ip}", "trial_day")
         raise HTTPException(status_code=503, detail="TRIALS_PAUSED")
-    await u.log(user, "trial", ip)
+    await asyncio.gather(u.log(user, "trial", ip), _count("srv_trial", "free"))
     full = RecommendRequest(text=req.text, style=req.style, styles=req.styles, fit=req.fit, locale=req.locale,
                             weather=req.weather)
     if llm_enabled():
@@ -419,7 +450,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
         raise HTTPException(status_code=422, detail="BAD_INDEX")
     if not await _take_daily(user, ip, tier, "swap_day"):
         raise HTTPException(status_code=429, detail="SWAP_LIMIT")
-    await usage().log(user, "swap", ip)
+    await asyncio.gather(usage().log(user, "swap", ip), _count("srv_swap", tier))
     if tier != "plus":
         req.wardrobe = None
     item = None
@@ -491,11 +522,20 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
         await give_back()
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
     taken.append((user, kind))
-    await usage().log(user, "render", ip)
+    whole = req.pieces and req.piece_indexes is None
+    await asyncio.gather(usage().log(user, "render", ip), _count("srv_render_full" if whole else "srv_render_part", tier))
     refs = req.refs if tier == "plus" else None
     # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
     own = {r.wardrobe_id for r in refs or []}
-    check = check_piece if llm_enabled() else None  # Claude checks each piece shot before it is shown
+    refused = 0
+
+    async def check(*args) -> bool:  # Claude checks each piece shot before it is shown; a refused one is drawn and paid again
+        nonlocal refused
+        ok = await check_piece(*args)
+        refused += not ok
+        return ok
+
+    checked = llm_enabled()
     items = req.outfit.items
     mine = [n for n, i in enumerate(items) if i.wardrobe_id]
     said: dict[int, str] = {}
@@ -507,11 +547,11 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     descs = images.with_cuts(items, images.piece_words(items, said))
     worn = images.with_cuts(items, images.piece_words(items, said, worn=True))
     only = set(req.piece_indexes) if req.piece_indexes is not None else None
-    pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check, descs, only))
+    pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check if checked else None, descs, only))
                   if req.pieces else None)
     try:
         image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, worn,
-                                              check_sleeves if check else None)
+                                              check_sleeves if checked else None)
     except Exception as exc:
         if pieces_job:
             pieces_job.cancel()
@@ -519,6 +559,8 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
     pieces = await pieces_job if pieces_job else []
+    if refused:
+        await _count("srv_piece_redraw", tier, refused)
     return RenderResponse(image=image, provider=provider, pieces=pieces,
                           remaining=await usage().left(user, kind, limit))
 
@@ -573,10 +615,10 @@ async def _product_left(user: str, tier: str) -> tuple[int, int]:
     return await _month_left(user, tier), await usage().credits(user)
 
 
-async def _count(name: str, tier: str) -> None:
+async def _count(name: str, tier: str, n: int = 1) -> None:
     """An anonymous counter for the admin panel; never the reason a request fails."""
     try:
-        await usage().count_event(name, tier)
+        await usage().count_event(name, tier, n)
     except Exception:
         pass
 
@@ -611,7 +653,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
     if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
-    await usage().log(user, "tag", client_ip(request))
+    await asyncio.gather(usage().log(user, "tag", client_ip(request)), _count("srv_tag", tier))
     res: TagResponse | None = None
     if llm_enabled():
         try:
@@ -649,6 +691,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         res.cutout = res.product_image  # older app versions show `cutout`
     elif req.remove_bg:
         res.cutout = await images.remove_background(req.image_b64)
+        await _count("srv_cutout", tier)
         res.cutout_failed = bool(images.cutout_enabled() and not res.cutout)
     return res
 
@@ -676,7 +719,7 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
             fresh = await tag_with_llm(req.image_b64, "en")
             if fresh and fresh.slot == GARMENTS[gtype]:
                 details = fresh.details
-                if delta_e(fresh.color_hex, colour) < 0.2:  # same colour, read better; a colour the user chose stays
+                if not req.colour_chosen and delta_e(fresh.color_hex, colour) < 0.2:  # same colour, read better; a colour the user chose stays
                     colour = fresh.color_hex
         except Exception as exc:
             log.warning("re-reading the piece failed: %s", type(exc).__name__)
@@ -728,7 +771,7 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
         return CutoutResponse(cutout=None, cutout_failed=True, remaining=await usage().left(user, "cutout_month", limit))
     if not await usage().take(user, "cutout_month", limit):
         raise HTTPException(status_code=429, detail="CUTOUT_LIMIT")
-    await usage().log(user, "cutout", client_ip(request))
+    await asyncio.gather(usage().log(user, "cutout", client_ip(request)), _count("srv_cutout", tier))
     light = bool(req.shot and req.color_hex and images.is_light(req.color_hex) and req.slot != "accessory")
     cut = await images.remove_background(req.image_b64, light)
     return CutoutResponse(cutout=cut, cutout_failed=cut is None, remaining=await usage().left(user, "cutout_month", limit))
@@ -877,80 +920,6 @@ async def event(ev: EventIn, request: Request, x_sensea_key: str | None = Header
         await usage().count_event(ev.name, tier)
 
 
-@app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
-def admin_page():
-    return admin.PAGE
-
-
-@app.get("/admin/api/stats", include_in_schema=False)
-async def admin_stats(x_admin_key: str | None = Header(default=None)):
-    if not ADMIN_KEY or not x_admin_key or not hmac.compare_digest(x_admin_key, ADMIN_KEY):
-        raise HTTPException(status_code=404)
-    return await admin.stats(accounts().q)
-
-
-def _admin_ok(key: str | None) -> None:
-    if not ADMIN_KEY or not key or not hmac.compare_digest(key, ADMIN_KEY):
-        raise HTTPException(status_code=404)
-
-
-@app.get("/admin/api/activity", include_in_schema=False)
-async def admin_activity(x_admin_key: str | None = Header(default=None)):
-    _admin_ok(x_admin_key)
-    await usage()._ensure()
-    return await admin.activity(accounts().q, FREE_RENDERS_DAILY_BUDGET)
-
-
-class BlockIn(BaseModel):
-    id: str = Field(max_length=40)
-    blocked: bool
-
-
-@app.post("/admin/api/block", include_in_schema=False)
-async def admin_block(body: BlockIn, x_admin_key: str | None = Header(default=None)):
-    _admin_ok(x_admin_key)
-    if not await accounts().set_blocked(body.id, body.blocked):
-        raise HTTPException(status_code=404)
-    return {"ok": True}
-
-
-@app.get("/admin/api/reports", include_in_schema=False)
-async def admin_reports(x_admin_key: str | None = Header(default=None)):
-    _admin_ok(x_admin_key)
-    return {"reports": await accounts().reports()}
-
-
-class ResolveIn(BaseModel):
-    id: str = Field(max_length=40)
-    resolved: bool = True
-
-
-@app.post("/admin/api/reports/resolve", include_in_schema=False)
-async def admin_resolve_report(body: ResolveIn, x_admin_key: str | None = Header(default=None)):
-    _admin_ok(x_admin_key)
-    if not await accounts().resolve_report(body.id, body.resolved):
-        raise HTTPException(status_code=404)
-    return {"ok": True}
-
-
-class MaintenanceIn(BaseModel):
-    on: bool
-    tr: str = Field(default="", max_length=200)
-    en: str = Field(default="", max_length=200)
-
-
-@app.get("/admin/api/maintenance", include_in_schema=False)
-async def admin_maintenance(x_admin_key: str | None = Header(default=None)):
-    _admin_ok(x_admin_key)
-    return await maintenance.read(accounts().q, fresh=True)
-
-
-@app.post("/admin/api/maintenance", include_in_schema=False)
-async def admin_set_maintenance(body: MaintenanceIn, x_admin_key: str | None = Header(default=None)):
-    _admin_ok(x_admin_key)
-    return await maintenance.write(accounts().q, body.on, body.tr, body.en)
-
-
 # ================================================================ store review account
 REVIEW_SAMPLES = {
     "tr": [("Bugün enerjik ve heyecanlıyım, akşam arkadaşlarla buluşacağım", "night_out"),
@@ -968,31 +937,20 @@ REVIEW_SAMPLES = {
 }
 
 
-class ReviewIn(BaseModel):
-    email: str = Field(default="review@example.com", max_length=200)
-    locale: str = Field(default="tr", pattern="^(tr|en)$")
-
-
-@app.post("/admin/api/review-account", include_in_schema=False)
-async def admin_review_account(body: ReviewIn, x_admin_key: str | None = Header(default=None)):
-    """Creates or resets the account store reviewers sign in with. The new password is returned once, to the
-    admin only; it is never stored in plain text."""
-    _admin_ok(x_admin_key)
-    pw = "Rv-" + secrets.token_urlsafe(12)
+def review_entries(locale: str) -> list[dict]:
+    """The sample journal of the store reviewers' account (made by the local engine, free of charge)."""
     now_ms = int(time.time()) * 1000
     entries = []
-    for i, (text, occasion) in enumerate(REVIEW_SAMPLES[body.locale]):
+    for i, (text, occasion) in enumerate(REVIEW_SAMPLES[locale]):
         rec = recommend_fallback(RecommendRequest(text=text, style="casual", fit="unisex", occasion=occasion,
-                                                  locale=body.locale), "plus")
+                                                  locale=locale), "plus")
         entries.append({"id": f"review{i}", "createdAt": now_ms - i * 86400000 - 2 * 3600000, "text": text,
                         "occasion": occasion, "style": "casual", "rec": rec.model_dump(mode="json"),
                         # the heart (saved + liked) is feedback 'like'; favorite = first saved outfit
                         "favorite": 0 if i % 2 == 0 else None, "feedback": {"0": "like"} if i % 2 == 0 else {},
                         "worn": 0 if i % 3 != 2 else None,
                         "mode": "drawing", "asked": True})
-    name = "App Review"
-    u = await accounts().setup_review_account(body.email.strip().lower(), pw, name, entries)
-    return {"email": u["email"], "password": pw, "tier": "plus", "entries": len(entries)}
+    return entries
 
 
 # ================================================================ reporting AI content
@@ -1022,12 +980,13 @@ async def report_content(body: ReportIn, request: Request, x_sensea_key: str | N
                "items": [i[:60] for i in body.items], "text": body.text, "locale": body.locale}
     rid = await accounts().add_report(u["id"], body.target, body.reason, body.note.strip(), summary)
     await usage().log(f"u:{u['id']}", "report", client_ip(request))
+    admin_api.alerts().dirty = True
     return {"id": rid}
 
 
 @app.get("/v1/stats")
-async def stats(days: int = 30, x_admin_key: str | None = Header(default=None)):
-    if not ADMIN_KEY or x_admin_key != ADMIN_KEY:
+async def stats(request: Request, days: int = 30, x_admin_key: str | None = Header(default=None)):
+    if not admin_auth.key_ok(ADMIN_KEY, x_admin_key, client_ip(request)):
         raise HTTPException(status_code=404)
     return await usage().event_stats(min(max(days, 1), 365))
 
@@ -1594,9 +1553,10 @@ def terms():
 
 
 # ================================================================ Discover (its own module; it uses the helpers above)
-from . import discover_api, look_photos  # noqa: E402
+from . import admin_api, discover_api, look_photos  # noqa: E402
 from .discover import DiscoverError  # noqa: E402
 
+app.include_router(admin_api.router)
 app.include_router(discover_api.router)
 app.include_router(look_photos.router)
 

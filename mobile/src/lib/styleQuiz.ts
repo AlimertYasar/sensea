@@ -1,7 +1,8 @@
 // "Find your style": which outfit cards to show, how the answers add up, and the resulting style mix.
 // Pure functions; the list of styles comes in as an argument (STYLES), so new styles join by themselves.
+import { GARMENT_SLOTS } from './catalog.ts';
 import { basic, WOMENSWEAR_EXTRA } from './garmentTypes.ts';
-import type { Fit, Style } from './types';
+import type { Fit, Slot, Style } from './types';
 
 export type Answer = 'yes' | 'maybe' | 'no';
 export type Weights = Partial<Record<Style, number>>;
@@ -126,6 +127,12 @@ export const CARDS: QuizCard[] = [
 /** The basic types that only belong in the women's section (same list as the server's MENSWEAR_BLOCK). */
 export const WOMENSWEAR_ONLY = ['dress', 'skirt', 'heels', 'blouse', 'necklace'];
 export const womensOnly = (type: string) => WOMENSWEAR_ONLY.includes(basic(type)) || WOMENSWEAR_EXTRA.includes(type);
+/** The types offered for a wardrobe piece in one place of the outfit. The men's section doesn't list women's clothes (a necklace is
+ *  worn by everyone); `lead`, the type read from the photo or saved with the piece, is always there and comes first. */
+export function wardrobeTypes(place: Slot, fit: Fit, lead: string | null): string[] {
+  const all = Object.keys(GARMENT_SLOTS).filter((g) => GARMENT_SLOTS[g] === place && g !== lead && (fit !== 'menswear' || g === 'necklace' || !womensOnly(g)));
+  return lead && GARMENT_SLOTS[lead] === place ? [lead, ...all] : all;
+}
 
 /** The photo of a card in one section (a key of lookPhotos.ts). */
 export const photoKey = (id: string, fit: Fit) => `${fit === 'menswear' ? 'm' : 'w'}-${id}`;
