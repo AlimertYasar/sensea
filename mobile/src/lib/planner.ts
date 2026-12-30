@@ -16,6 +16,14 @@ export interface Plan {
   updatedAt: number;
 }
 
+/** Monday 00:00 local time, this week or `offsetWeeks` earlier. */
+export function weekStart(offsetWeeks = 0, now = new Date()) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - offsetWeeks * 7);
+  return d.getTime();
+}
+
 export const MAX_DAYS_AHEAD = 7;
 export const NOTE_MAX = 80;
 

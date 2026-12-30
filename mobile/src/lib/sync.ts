@@ -9,6 +9,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { AppState, Platform } from 'react-native';
 
 import { resetPhotos, syncPhotos } from './accountPhotos';
+import { addsTo, mergeChallenges } from './challenges';
 import { fitEntries, normalizeEntry } from './journal';
 import { syncPull, syncPush, type SyncItem } from './api';
 import { clearPictures, savePng, saveJpeg } from './media';
@@ -44,7 +45,7 @@ let epoch = 0; // goes up when the account on this device changes: a round begun
 
 export const useSyncStatus = (() => {
   // tiny observable for the profile screen ("Senkronize edildi · 12:04")
-  let state = { busy: false, last: 0, error: false };
+  let state = { busy: false, last: 0, error: false, owner: null as string | null }; // owner: the account `last` is about
   const subs = new Set<() => void>();
   return {
     get: () => state,
@@ -230,7 +231,12 @@ function applyRemote(items: SyncItem[], first: boolean) {
 
   const have = haveKeys();
   for (const it of items) {
-    if (!(first && it.k === 'profile') && keepLocal(it, meta.mtimes[it.k], have, meta.dirty)) continue;
+    // challenges are put together, whichever profile is newer: neither device's badges are lost and both show one list
+    const together = it.k === 'profile' && it.v ? mergeChallenges(profile, it.v as Partial<Profile>) : null;
+    if (!(first && it.k === 'profile') && keepLocal(it, meta.mtimes[it.k], have, meta.dirty)) {
+      if (together && addsTo(together, profile)) profile = { ...profile, ...together };
+      continue;
+    }
     meta.mtimes[it.k] = it.mtime;
     meta.dirty = meta.dirty.filter((k) => k !== it.k);
     const id = it.k.slice(2);
@@ -239,7 +245,8 @@ function applyRemote(items: SyncItem[], first: boolean) {
       for (const k of LOCAL_ONLY_PROFILE) (keep as any)[k] = profile[k];
       const theirs = it.v as Partial<Profile>;
       // a profile saved before the welcome quiz existed belongs to an existing user: don't send them through it
-      profile = ownStyles({ ...profile, ...theirs, ...keep, tasteDone: theirs.tasteDone ?? profile.tasteDone ?? true, onboarded: true });
+      profile = ownStyles({ ...profile, ...theirs, ...keep, ...together, tasteDone: theirs.tasteDone ?? profile.tasteDone ?? true, onboarded: true });
+      if (together && addsTo(together, theirs)) mark('profile'); // the account doesn't have all of it yet
     } else if (it.k.startsWith('e:')) {
       const rest = entries.filter((e) => e.id !== id);
       if (it.v) {
@@ -375,7 +382,7 @@ export function syncNow(): Promise<void> {
         again = false;
         await round();
       } while (again);
-      useSyncStatus.set({ busy: false, last: Date.now(), error: false });
+      useSyncStatus.set({ busy: false, last: Date.now(), error: false, owner: meta.owner });
       void syncPhotos(quietly); // on its own: many pictures must not hold up the next sync
     } catch {
       useSyncStatus.set({ busy: false, error: true });

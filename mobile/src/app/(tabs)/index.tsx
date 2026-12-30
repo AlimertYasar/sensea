@@ -24,6 +24,7 @@ import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming }
 import { useStore } from '@/lib/store';
 import { R, S, T, makeStyles, useColors } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Season, Style, Weather } from '@/lib/types';
+import { ChallengeCheer } from '@/components/ChallengeCheer';
 import { useChallenges } from '@/lib/useChallenges';
 import { useGenerate } from '@/lib/useGenerate';
 import { useNow } from '@/lib/useNow';
@@ -42,7 +43,7 @@ export default function Home() {
   const outerwear = useStore((s) => s.profile.outerwear);
   const last = useStore((s) => s.entries.find(hasFeeling)); // try-ons and Discover outfits have none
   const [text, setText] = useState('');
-  const [sheet, setSheet] = useState<'occasion' | 'style' | 'season' | null>(null);
+  const [opened, setSheet] = useState<'occasion' | 'style' | 'season' | null>(null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [occasion, setOccasion] = useState<Occasion>('everyday');
@@ -68,7 +69,20 @@ export default function Home() {
     if (modeOk(m)) return setProfile({ outfitMode: m });
     router.push('/paywall');
   };
-  const { anchor, focus, ask, plan: planParam } = useLocalSearchParams<{ anchor?: string; focus?: string; ask?: string; plan?: string }>();
+  const { anchor, focus, ask, plan: planParam, pick, look } = useLocalSearchParams<{
+    anchor?: string; focus?: string; ask?: string; plan?: string; pick?: string; look?: string;
+  }>();
+  // "?pick=season" opens that choice, "?look=wardrobe" switches to it (the week's challenges lead here)
+  const sheet = opened ?? (pick === 'season' || pick === 'occasion' ? pick : null);
+  const closeSheet = () => {
+    setSheet(null);
+    if (pick) router.setParams({ pick: undefined });
+  };
+  useEffect(() => {
+    if (look !== 'wardrobe') return;
+    if (canUseWardrobe) setProfile({ outfitMode: 'wardrobe' });
+    router.setParams({ look: undefined });
+  }, [look, canUseWardrobe, setProfile]);
   const plans = useStore((s) => s.plans);
   const markPlanUsed = useStore((s) => s.markPlanUsed);
   const [planOpen, setPlanOpen] = useState(false);
@@ -364,33 +378,33 @@ export default function Home() {
           </View>
         </View>
       </Panel>
-      <Sheet visible={sheet === 'season'} onClose={() => setSheet(null)} title={t.chooseSeason}>
+      <Sheet visible={sheet === 'season'} onClose={closeSheet} title={t.chooseSeason}>
         <SeasonPicker
           value={pickedSeason ?? season}
           auto={season}
           onPick={(s) => {
             setPickedSeason(s === season ? null : s);
-            setSheet(null);
+            closeSheet();
           }}
         />
       </Sheet>
-      <Sheet visible={sheet === 'occasion'} onClose={() => setSheet(null)} title={t.chooseOccasion}>
+      <Sheet visible={sheet === 'occasion'} onClose={closeSheet} title={t.chooseOccasion}>
         <OccasionPicker
           value={occasion}
           onPick={(o) => {
             setOccasion(o);
-            setSheet(null);
+            closeSheet();
           }}
         />
       </Sheet>
-      <Sheet visible={sheet === 'style'} onClose={() => setSheet(null)} title={t.chooseStyle}>
+      <Sheet visible={sheet === 'style'} onClose={closeSheet} title={t.chooseStyle}>
         <ScrollView showsVerticalScrollIndicator={false}>
           <TodayStylePicker
             value={todayStyle}
             mine={myStyles}
             onPick={(v) => {
               setTodayStyle(v);
-              setSheet(null);
+              closeSheet();
             }}
           />
         </ScrollView>
@@ -444,6 +458,7 @@ export default function Home() {
         {last && <ChallengesRow />}
       </View>
       <PlannerSheet visible={planShown} onClose={closePlan} />
+      <ChallengeCheer quiet={loading || sheet !== null || planShown} />
 
       {/* ask to install only once they've seen what Sensea does */}
       {last && (
@@ -504,6 +519,8 @@ function ChallengesRow() {
   const styles = useStyles();
   const t = useT();
   const w = useChallenges();
+  if (!w.list.length) return null; // chosen a moment after the app opens
+  const next = w.list.find((c) => !c.done);
   return (
     <Pressable
       accessibilityRole="button"
@@ -519,7 +536,7 @@ function ChallengesRow() {
           {t.challengesRow} · {w.done}/3
         </Txt>
         <Txt v="title" numberOfLines={2}>
-          {t.challenge[(w.list.find((c) => !c.done) ?? w.list[0]).key]}
+          {next ? t.challenge[next.key] : t.challengesAll}
         </Txt>
       </View>
       <Feather name="chevron-right" size={22} color={C.muted} />

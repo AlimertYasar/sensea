@@ -28,6 +28,8 @@ export function useGenerate() {
     mode: OutfitMode = 'drawing',
     /** a season picked by the user; empty = today's weather */
     season?: Season | null,
+    /** they chose another season than the one that suits today ("make again" repeats what the first one was) */
+    seasonPicked = !!season,
   ): Promise<string | null> {
     const { profile, installId, addEntry, tier, wardrobe, entries } = useStore.getState();
     const clean = text.trim();
@@ -66,6 +68,7 @@ export function useGenerate() {
         occasion,
         style: styleOverride ?? profile.style,
         ...day,
+        ...(seasonPicked ? { seasonPicked } : {}),
         rec,
         favorite: null,
         mode,

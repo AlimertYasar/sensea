@@ -3,32 +3,22 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Screen, TopBar, Txt } from '@/components/ui';
-import type { ChallengeKey } from '@/lib/challenges';
+import { ChallengeCheer } from '@/components/ChallengeCheer';
+import { placeOf, weekEnd } from '@/lib/challenges';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { openTab } from '@/lib/openTab';
 import { R, S, makeStyles, useColors, T } from '@/lib/theme';
-import { useChallenges } from '@/lib/useChallenges';
-
-// where each challenge is done
-const GO: Partial<Record<ChallengeKey, string>> = {
-  days3: '/',
-  occasions2: '/',
-  wardrobe2: '/',
-  unworn3: '/wardrobe',
-  worn3: '/journal',
-  feedback3: '/journal',
-  newColour: '/',
-  askFriend: '/journal',
-  evening3: '/settings/reminders',
-};
+import { useStore } from '@/lib/store';
+import { useChallenges, useKeepChallenges } from '@/lib/useChallenges';
 
 export default function Challenges() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   const locale = useLocale();
+  useKeepChallenges(); // opened by a link, this page has no tabs under it
   const w = useChallenges();
-  const end = new Date(w.start + 6 * 86400000).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
+  const end = (w.week ? weekEnd(w.week.week) : null)?.toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
 
   return (
     <Screen>
@@ -36,19 +26,22 @@ export default function Challenges() {
       <Txt v="h1" accessibilityRole="header" style={{ marginTop: S.md }}>
         {fmt(t.challengesHead, { n: w.done })}
       </Txt>
-      <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
-        {fmt(t.challengesHint, { date: end })}
-      </Txt>
+      {end && (
+        <Txt v="small" color={C.textDim} style={{ marginTop: 4 }}>
+          {fmt(t.challengesHint, { date: end })}
+        </Txt>
+      )}
 
       <View style={{ marginTop: S.xl, gap: S.md }}>
         {w.list.map((c, i) => (
           <Pressable
             key={c.key}
             accessibilityRole="button"
+            accessibilityLabel={`${t.challenge[c.key]}. ${c.done ? t.challengeDone : fmt(t.challengeProgress, { n: c.n, goal: c.goal })}`}
+            accessibilityHint={t.challengeHint[c.key]}
             onPress={() => {
-              const to = GO[c.key];
-              if (!to) return;
-              if (to.startsWith('/settings')) router.push(to as never);
+              const to = placeOf(c.key, useStore.getState().entries, new Date());
+              if (to.startsWith('/result')) router.push(to as never);
               else openTab(to);
             }}
             style={({ pressed }) => [styles.card, c.done && styles.cardDone, pressed && { opacity: 0.85 }]}>
@@ -82,12 +75,13 @@ export default function Challenges() {
           <Txt v="small" color={C.textDim}>
             {t.badgesWeeks}
           </Txt>
-          <Txt style={styles.big}>{w.perfectWeeks}</Txt>
+          <Txt style={styles.big}>{w.weeks}</Txt>
         </View>
       </View>
       <Txt v="small" color={C.textDim} style={{ marginTop: S.md }}>
         {t.badgesHint}
       </Txt>
+      <ChallengeCheer />
     </Screen>
   );
 }

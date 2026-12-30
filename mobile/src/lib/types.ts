@@ -96,12 +96,16 @@ export interface Entry {
   weather?: Weather;
   /** the season it was made for instead of the day's weather: picked, or the calendar's without a weather */
   season?: Season;
+  seasonPicked?: boolean; // picked by the user, other than the one that suited the day
   rec: Recommendation;
   favorite: number | null; // index of favourited outfit
   renders?: Record<number, string>; // outfit index -> local image uri (Premium)
   pieces?: Record<number, (string | null)[]>; // outfit index -> product shot uri per item (null = own wardrobe photo)
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
+  wornAt?: number; // when that was marked; missing on older entries, like the two below
+  fedAt?: Record<number, number>; // outfit index -> when it was liked or disliked
+  sharedAt?: number; // friends were last asked about it
   todayStyle?: Style; // a style chosen for that outfit only ("make again" uses it too)
   anchors?: string[]; // wardrobe pieces the outfit was built around
   mode?: OutfitMode; // how it was asked to be shown (realistic modes render a photo)

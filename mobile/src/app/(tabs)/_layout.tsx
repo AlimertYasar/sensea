@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { TabBar } from '@/components/TabBar';
 import { useSession } from '@/lib/session';
+import { useKeepChallenges } from '@/lib/useChallenges';
 import { useStore } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 
@@ -21,14 +22,23 @@ export default function MainLayout() {
     );
   if (isNew) return <Redirect href="/welcome" />; // a new account gets to know us first
   return (
-    <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="journal" />
-      <Tabs.Screen name="saved" />
-      <Tabs.Screen name="wardrobe" />
-      <Tabs.Screen name="profile" />
-      {/* no word of its own in the menu: opened from the compass at the top of every tab */}
-      <Tabs.Screen name="discover" />
-    </Tabs>
+    <>
+      <KeepChallenges />
+      <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="journal" />
+        <Tabs.Screen name="saved" />
+        <Tabs.Screen name="wardrobe" />
+        <Tabs.Screen name="profile" />
+        {/* no word of its own in the menu: opened from the compass at the top of every tab */}
+        <Tabs.Screen name="discover" />
+      </Tabs>
+    </>
   );
+}
+
+/** On its own, so a new entry doesn't draw the menu again. */
+function KeepChallenges() {
+  useKeepChallenges();
+  return null;
 }
