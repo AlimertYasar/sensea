@@ -129,9 +129,11 @@ export function Intro({
 }) {
   const t = useT();
   const still = useReducedMotion();
-  const { width, height } = useWindowDimensions();
+  // The size of this screen, not of the window: on a computer the app sits in a phone-sized frame.
+  const win = useWindowDimensions();
+  const [{ width, height }, setSize] = useState({ width: win.width, height: win.height });
+  const w = width;
   const insets = useSafeAreaInsets();
-  const [w, setW] = useState(width);
   const [footerH, setFooterH] = useState(294);
   const scroller = useRef<ScrollViewInstance>(null);
 
@@ -212,8 +214,8 @@ export function Intro({
     <View
       style={styles.root}
       onLayout={(e) => {
-        const nextW = e.nativeEvent.layout.width;
-        if (nextW > 0 && nextW !== w) setW(nextW);
+        const next = e.nativeEvent.layout;
+        if (next.width > 0 && next.height > 0 && (next.width !== width || next.height !== height)) setSize({ width: next.width, height: next.height });
       }}>
       <StatusBar style="light" />
 
@@ -242,8 +244,9 @@ export function Intro({
             seed={cfg.seed}
             horizon={cfg.horizon}
             height={height}
-            animate={i === page && !still}
-            paused={moving}
+            animate={!still}
+            // paused, not `animate={false}`: that draws the first frame again, a visible jump while the light fades out
+            paused={moving || i !== page}
             style={StyleSheet.absoluteFill}
           />
         </Animated.View>
@@ -374,7 +377,8 @@ export function Intro({
           const h = Math.ceil(e.nativeEvent.layout.height);
           if (h > 0 && Math.abs(h - footerH) > 2) setFooterH(h);
         }}>
-        <View style={styles.words}>
+        {/* touches go through the words and the space around the dots to the pages, so a swipe can start there too */}
+        <View style={styles.words} pointerEvents="none">
           <Txt style={styles.heading} color={INK} accessibilityRole="header" maxFontSizeMultiplier={1.2}>
             {copy.title}
           </Txt>
@@ -383,8 +387,8 @@ export function Intro({
           </Txt>
         </View>
 
-        <View style={styles.dotsRow}>
-          <View style={styles.dots}>
+        <View style={styles.dotsRow} pointerEvents="box-none">
+          <View style={styles.dots} pointerEvents="box-none">
             {Array.from({ length: PAGES }, (_, i) => (
               <Pressable
                 key={i}
@@ -501,22 +505,13 @@ export function LanguageSwitch({ night }: { night?: boolean }) {
 /** Page 1: User quote, two glowing emotion dots, and two models fading into the night. */
 function FeelingStage() {
   const t = useT();
-  const modelMaskStyle =
-    Platform.OS === 'web'
-      ? ({
-          maskImage: 'linear-gradient(180deg, #000 0%, #000 45%, transparent 61%)',
-          WebkitMaskImage: 'linear-gradient(180deg, #000 0%, #000 45%, transparent 61%)',
-        } as object)
-      : undefined;
-
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {/* Models positioned behind the bottom heading, fading from 45% to 61% */}
+      {/* Models behind the bottom heading; the fade into the night (45% to 61% of their height) is in the pictures */}
       <View
         style={[
           styles.modelWrap,
           { left: 6, top: 125, width: Math.round((590 * 277) / 852), height: 590 },
-          modelMaskStyle,
         ]}>
         <Image
           source={MODEL_WOMAN_1}
@@ -525,20 +520,12 @@ function FeelingStage() {
           contentPosition="top"
           accessibilityLabel={t.introAltWoman1}
         />
-        {Platform.OS !== 'web' && (
-          <LinearGradient
-            colors={[withAlpha(NIGHT_LOW, 0), withAlpha(NIGHT_LOW, 0), NIGHT_LOW]}
-            locations={[0, 0.45, 0.61]}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
       </View>
 
       <View
         style={[
           styles.modelWrap,
           { right: 4, top: 111, width: Math.round((610 * 268) / 841), height: 610 },
-          modelMaskStyle,
         ]}>
         <Image
           source={MODEL_MAN_1}
@@ -547,13 +534,6 @@ function FeelingStage() {
           contentPosition="top"
           accessibilityLabel={t.introAltMan1}
         />
-        {Platform.OS !== 'web' && (
-          <LinearGradient
-            colors={[withAlpha(NIGHT_LOW, 0), withAlpha(NIGHT_LOW, 0), NIGHT_LOW]}
-            locations={[0, 0.45, 0.61]}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
       </View>
 
       {/* Quote + emotion dots at top */}
