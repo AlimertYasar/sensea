@@ -113,9 +113,9 @@ def test_more_than_three_pieces_share_photos_the_least_visible_first():
 
     assert groups(TEE, HOODIE, JEANS) == [["tshirt"], ["hoodie"], ["jeans"]]
     assert groups(TEE, HOODIE, JEANS, SHOES) == [["tshirt", "sneakers"], ["hoodie"], ["jeans"]]
-    assert groups(COAT, SHOES, HOODIE, JEANS, TEE) == [["tshirt", "sneakers"], ["hoodie", "jeans"], ["coat"]]
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE) == [["tshirt", "sneakers"], ["hoodie"], ["coat", "jeans"]]
     hat = {**SHOES, "id": "w7", "slot": "accessory", "type": "cap"}
-    assert groups(COAT, SHOES, HOODIE, JEANS, TEE, hat) == [["tshirt", "sneakers"], ["hoodie", "cap"], ["coat", "jeans"]]
+    assert groups(COAT, SHOES, HOODIE, JEANS, TEE, hat) == [["tshirt", "sneakers"], ["hoodie", "jeans"], ["coat", "cap"]]
     assert groups(TEE, JEANS, SHOES, hat) == [["tshirt"], ["jeans"], ["sneakers", "cap"]]
 
 
@@ -134,7 +134,51 @@ def test_a_collared_shirt_keeps_its_photo_under_a_half_zip():
     fronts = ["full_opening", "half_zip"]
     assert tryon._hidden(ps, fronts) == set()
     p = tryon.build_prompt(ps, [[0], [1]], fronts=fronts)
-    assert "only a short zip at the neck" in p and "only the collar, cuffs or hem show" in p
+    assert "only a short zip at the neck" in p and "only the collar comes out at the neckline" in p
+
+
+LAYERS = [TEE, {**TEE, "id": "w20", "type": "shirt", "color_hex": "#C5D6EA"}, {**HOODIE, "id": "w21", "type": "knit", "color_hex": "#1A1A1A"},
+          {**COAT, "id": "w22", "type": "jacket", "color_hex": "#5A3E28"}, JEANS, SHOES]
+
+
+def test_a_sweater_between_a_shirt_and_an_open_jacket_is_what_the_chest_shows(use):
+    """Dec 30 2026, the owner's phone: the sweater shared a photo with the trousers, the prompt told at length how the shirt under
+    it was buttoned, and two drawings in a row came without the sweater."""
+    fal = Fal(SHOTS[0])
+    use(fal, _report(*[""] * 6))(LAYERS)
+    said = fal.bodies[0][1]["prompt"]
+    assert "Image 3: the black knit" in said and "Right half of image 4: the" in said  # its own photo; the jacket shares
+    assert "3 layers, from the inside out: ice blue shirt, then black knit, then dark brown jacket. None is left out." in said
+    assert "covers its whole front: only the collar comes out" in said and "done up" not in said
+    assert "between its front edges the black knit covers the chest and belly" in said
+    # a jacket that is itself a pullover, or two layers only, say nothing of the kind
+    assert "layers, from the inside out" not in _said([TEE, HOODIE, JEANS])
+
+
+def test_a_piece_left_out_is_asked_for_first_with_a_photo_of_its_own(use):
+    fal = Fal(*SHOTS)
+    shot, _, drawn = use(fal, _report("", "missing", "", "", "", ""), _report("", "colour", "", "", "colour", "colour"))(LAYERS)
+    first, second = (b[1]["prompt"] for b in fal.bodies)
+    assert "Left half of image 2: the ice blue shirt" in first and "Image 2: the ice blue shirt" in second
+    assert "Left half of image 2: the ice blue shirt" not in second and "Right half" in second
+    assert "left out of an earlier attempt" not in first
+    assert second.index("The ice blue shirt was left out of an earlier attempt") < second.index("Image 2:")
+    assert drawn == 2 and shot == SHOTS[1]  # some wrong shades beat a missing garment
+
+
+@pytest.mark.parametrize("lost", range(6))
+def test_whatever_was_left_out_the_photos_still_fit(lost):
+    for cut in range(1, 7):
+        for some in itertools.combinations([*LAYERS[1:], HAT], cut):
+            ps = sorted((TryOnPiece(**p) for p in some), key=tryon._order)
+            groups = tryon._groups(ps, set(), {lost} & set(range(len(ps))))
+            assert len(groups) <= 3 and sorted(n for g in groups for n in g) == list(range(len(ps)))
+            assert all(sum(tryon_layer(ps[n].slot, ps[n].type) in tryon.UPPER for n in g) < 2 for g in groups)
+
+
+def test_a_missing_piece_is_told_plainly(monkeypatch):
+    p = _check(monkeypatch, SHOTS[0], HOODIE, verdict="wrong", broken="missing", note="Kazak bulunamadı, yerine gömlek var")
+    assert (p["broken"], p["note"]) == ("missing", "Görselde çıkmadı")
 
 
 def test_a_pullover_drawn_open_is_redrawn(use, monkeypatch):
@@ -394,7 +438,7 @@ def test_the_outermost_garment_sets_the_sleeves():
 
 
 def test_the_paid_trial_asks_only_for_looks_the_server_takes():
-    from evals.tryon_models import shirt_looks
+    from evals.tryon_models import layer_looks, shirt_looks
 
     read = {"photo": "x.jpg", "color_hex": "#FFFFFF"}
     for tee, shirt, sweater in ((("top", "tshirt"), ("top", "linen_shirt"), ("outer", "cardigan")),
@@ -403,6 +447,10 @@ def test_the_paid_trial_asks_only_for_looks_the_server_takes():
         reqs = [TryOnRequest(pieces=[{**p, "id": str(n), "image_b64": PHOTO} for n, p in enumerate(look)]) for look in looks]
         assert [[tryon_layer(p.slot, p.type) for p in r.pieces] for r in reqs] == [["base", "shirt"], ["base", "shirt"], ["base", "shirt", "mid"]]
         assert [any(p.worn_open for p in r.pieces) for r in reqs] == [True, False, False]
+    layers = layer_looks(*({**read, "slot": s, "type": t} for s, t in (
+        ("top", "polo"), ("outer", "jacket"), ("top", "knit"), ("bottom", "trousers"), ("shoes", "sneakers"), ("top", "tshirt"))))
+    reqs = [TryOnRequest(pieces=[{**p, "id": str(n), "image_b64": PHOTO} for n, p in enumerate(look)]) for look in layers]
+    assert [len(r.pieces) for r in reqs] == [6] and [tryon_layer(p.slot, p.type) for p in reqs[0].pieces][:4] == ["base", "shirt", "mid", "outer"]
 
 
 def test_a_long_note_is_cut_between_words():
@@ -426,9 +474,9 @@ def test_five_pieces_are_one_drawing_with_four_photos_and_verdicts_in_the_order_
     fal = Fal(SHOTS[0])
     _, verdicts, drawn = use(fal, _report("", "", "", "", "detail"))([COAT, SHOES, HOODIE, JEANS, TEE])
     body = fal.bodies[0][1]
-    assert drawn == 1 and len(body["image_urls"]) == 4 and "Left half of image 2: the" in body["prompt"]
+    assert drawn == 1 and len(body["image_urls"]) == 4 and "Left half of image 4: the" in body["prompt"]
     assert [v.id for v in verdicts] == ["w6", "w3", "w5", "w2", "w4"] and verdicts[1].verdict == "wrong"
-    sheet = Image.open(io.BytesIO(base64.b64decode(body["image_urls"][1].split(",", 1)[1])))
+    sheet = Image.open(io.BytesIO(base64.b64decode(body["image_urls"][3].split(",", 1)[1])))
     assert sheet.size == (1536, 1024)
 
 

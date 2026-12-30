@@ -13,6 +13,7 @@ ones too (<name>-cizim-<n>.jpg), with the check's reports in <name>.json; --name
 --shirt-over-tee draws three looks: the shirt open over the T-shirt, buttoned over it, and buttoned under the sweater.
 --tuck draws six: shirt and trousers (inside, outside), T-shirt and jeans (inside, outside), the T-shirt inside under the open
 shirt with the trousers, and on the woman model the blouse inside the skirt (left out without those two photos).
+--layers SHIRT SWEATER JACKET TROUSERS SHOES [TEE] draws one look with all of them; --repeat draws it that many times.
 --waist reads drawings you already have with the waist check, for less than 1 cent each.
 Claude reads each piece's colour and type from its photo, as when it is added in the app. --only draws some of the looks.
 """
@@ -58,6 +59,18 @@ def shirt_looks(tee: dict, shirt: dict, sweater: dict) -> list[list[dict]]:
     if tryon_layer(sweater["slot"], sweater["type"]) != "mid":
         sweater = {**sweater, "slot": "top", "type": "knit"}
     return [[tee, {**shirt, "worn_open": True}], [tee, shirt], [tee, shirt, sweater]]
+
+
+def layer_looks(shirt: dict, sweater: dict, jacket: dict, trousers: dict, shoes: dict, tee: dict | None = None) -> list[list[dict]]:
+    """Shirt, sweater and jacket on top of each other. A type read wrong doesn't stop the trial."""
+    from app.schemas import tryon_layer
+
+    def on(layer: str, p: dict, slot: str, otherwise: str) -> dict:
+        return p if tryon_layer(p["slot"], p["type"]) == layer else {**p, "slot": slot, "type": otherwise}
+
+    look = [on("shirt", shirt, "top", "shirt"), on("mid", sweater, "top", "knit"), on("outer", jacket, "outer", "jacket"),
+            on("bottom", trousers, "bottom", "trousers"), on("shoes", shoes, "shoes", "sneakers")]
+    return [([{**tee, "slot": "top", "type": "tshirt"}] if tee else []) + look]
 
 
 def tuck_looks(shirt: dict, trousers: dict, tee: dict, jeans: dict, blouse: dict | None = None,
@@ -172,6 +185,8 @@ async def main() -> None:
     a.add_argument("--shirt-over-tee", nargs=3, metavar=("TEE", "SHIRT", "SWEATER"), help="photo names in --photos")
     a.add_argument("--fit", choices=["menswear", "womenswear", "unisex"], default="menswear")
     a.add_argument("--tuck", nargs="+", metavar="PHOTO", help="SHIRT TROUSERS TEE JEANS [BLOUSE SKIRT], photo names in --photos")
+    a.add_argument("--layers", nargs="+", metavar="PHOTO", help="SHIRT SWEATER JACKET TROUSERS SHOES [TEE], photo names in --photos")
+    a.add_argument("--repeat", type=int, default=1, help="draw the look of --layers this many times")
     a.add_argument("--waist", nargs="+", metavar="X", help="TOP-TYPE BOTTOM-TYPE PICTURE...: only reads the waist, draws nothing")
     a.add_argument("--only", type=int, nargs="+", help="some looks of --shirt-over-tee (1 open, 2 buttoned, 3 under the sweater) or --tuck")
     a.add_argument("--photos", default="../../deneme-fotolar")
@@ -187,14 +202,17 @@ async def main() -> None:
         raise SystemExit("FAL_KEY missing")
     if args.tuck and len(args.tuck) not in (4, 6):
         raise SystemExit("--tuck takes 4 photos, or 6 with the blouse and the skirt")
-    if names := args.shirt_over_tee or args.tuck:
+    if args.layers and len(args.layers) not in (5, 6):
+        raise SystemExit("--layers takes 5 photos, or 6 with the T-shirt")
+    if names := args.shirt_over_tee or args.tuck or args.layers:
         import os
         paths = [Path(args.photos) / name for name in names]
         if gone := [str(p.resolve()) for p in paths if not p.exists()]:
             raise SystemExit("photo missing: " + ", ".join(gone))
         if not os.getenv("ANTHROPIC_API_KEY"):
             raise SystemExit("ANTHROPIC_API_KEY missing")
-        looks = (tuck_looks if args.tuck else shirt_looks)(*[await read_piece(p) for p in paths])
+        looks = (tuck_looks if args.tuck else layer_looks if args.layers else shirt_looks)(*[await read_piece(p) for p in paths])
+        looks *= args.repeat if args.layers else 1
         looks = [look for n, look in enumerate(looks, 1) if not args.only or n in args.only]
         return await dress(tryon, {"fit": args.fit, "looks": looks}, Path(args.photos), Path(args.out), args.name)
     await make_models(tryon, images)

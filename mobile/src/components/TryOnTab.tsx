@@ -124,14 +124,18 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
     track('tryon_saved');
   };
 
-  const off = look.verdicts.filter((v) => v.verdict === 'wrong' || v.verdict === 'minor');
-  const note = off
-    .map((v) => {
-      const name = look.pieces.find((p) => p.id === v.id)?.name;
-      return name && `${name}: ${v.note || (v.verdict === 'minor' ? t.tryonMinor : t.tryonWrong)}`;
-    })
-    .filter(Boolean)
-    .join('\n');
+  const notes = (kind: 'wrong' | 'minor') =>
+    look.verdicts
+      .filter((v) => v.verdict === kind)
+      .map((v) => {
+        const name = look.pieces.find((p) => p.id === v.id)?.name;
+        return name && `${name}: ${v.note || (kind === 'minor' ? t.tryonMinor : t.tryonWrong)}`;
+      })
+      .filter(Boolean)
+      .join('\n');
+  const note = notes('minor');
+  // a sweater left out was told only under the pieces, out of sight: what is really wrong stands above the button
+  const wrong = look.fixing || busy ? '' : notes('wrong');
   const problem = full
     ? fmt(t.tryonFull, { n: MAX_PIECES })
     : out || error === 'quota'
@@ -218,7 +222,12 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
           ))}
         </View>
       )}
-      {underMid && (
+      {!!wrong && !changed && (
+        <Txt v="small" color={C.ink2} accessibilityLiveRegion="polite">
+          {wrong}
+        </Txt>
+      )}
+      {underMid && (!wrong || changed) && (
         <Txt v="small" color={C.muted}>
           {t.tryonUnderMid}
         </Txt>
