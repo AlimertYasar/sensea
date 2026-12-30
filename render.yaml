@@ -60,8 +60,12 @@ services:
         sync: false
       - key: SENSEA_CONTACT_EMAIL
         sync: false
-      - key: SENSEA_ADMIN_KEY    # opens the usage dashboard at /admin
+      - key: SENSEA_ADMIN_KEY    # opens the owner's panel at /admin
         generateValue: true
+      - key: SENSEA_ADMIN_ALERT_EMAIL   # optional: where new reports and full daily limits are announced (empty = no emails)
+        sync: false
+      - key: SENSEA_USD_TRY      # optional: exchange rate of the panel's spending estimate (default 51.3)
+        sync: false
       - key: SENSEA_APP_KEY      # the website and the apps send this; generated once, copied to the site below
         generateValue: true
       - key: SENSEA_IP_SALT      # IP addresses are only stored as salted hashes

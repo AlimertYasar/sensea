@@ -2,7 +2,7 @@
 import { test as base, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { API, DB_FILE } from './env.mjs';
+import { ADMIN_KEY, API, DB_FILE } from './env.mjs';
 
 export { expect };
 export const PASSWORD = 'gecici-sifre-1';
@@ -229,4 +229,12 @@ function period(kind) {
   d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
   const week = Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY + 1) / 7);
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+/** Signs in to the owner's panel. */
+export async function enterPanel(page) {
+  await page.goto(`${API}/admin`);
+  await page.locator('#key').fill(ADMIN_KEY);
+  await page.getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByRole('tab', { name: 'Kuyruk' })).toBeVisible();
 }

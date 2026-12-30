@@ -11,8 +11,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import time
-from collections import deque
+from collections import defaultdict, deque
+from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
 import httpx
@@ -25,7 +27,13 @@ RATE = float(os.getenv("SENSEA_D1_RATE", "2.8"))
 MAX_QUERIES = 100        # in one request
 MAX_CHARS = 1_000_000    # in one request (a wardrobe photo alone can be 400,000)
 MAX_WAIT_S = 20          # a query that couldn't be sent for this long is given up
+DAY_LIMIT = {"read": 5_000_000, "write": 100_000}  # rows a day on the free plan; past it every query fails until midnight UTC
+_USED_UP = re.compile(r"daily row (read|write) limit", re.IGNORECASE)
 BLOCKED_S = 10           # after a 429: how long until the next try
+
+
+def _today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
 class DatabaseError(RuntimeError):
@@ -66,6 +74,8 @@ class D1:
         self._flying: set[asyncio.Task] = set()
         self._tokens, self._filled_at = float(BURST), time.monotonic()
         self._blocked_until = 0.0
+        self.rows: dict[tuple[str, str], int] = defaultdict(int)  # (day, read/write) -> rows, not yet written to `events`
+        self.used_up: dict[str, str] = {}  # read/write -> the day Cloudflare said its limit is reached
 
     async def query(self, sql: str, params: list[str], alone: bool = False) -> list[dict]:
         """The rows of one statement. `alone`: in a request of its own, for a big answer or several statements."""
@@ -142,11 +152,18 @@ class D1:
         if r.status_code == 200 and data.get("success", False):
             if len(batch) > 1 and len(data["result"]) != len(batch):
                 raise DatabaseError("D1 answered a different number of queries")
+            for res in data["result"]:  # what Cloudflare itself counted for each statement
+                meta = res.get("meta") or {}
+                for what, key in (("read", "rows_read"), ("write", "rows_written")):
+                    if meta.get(key):
+                        self.rows[_today(), what] += int(meta[key])
             for q, res in zip(batch, data["result"]):  # several statements in one query: the first one's rows
                 if not q.done.done():
                     q.done.set_result(res.get("results") or [])
             return
         errors = str(data.get("errors"))[:200]
+        for what in _USED_UP.findall(errors):
+            self.used_up[what.lower()] = _today()
         if r.status_code == 429:
             self._blocked_until = time.monotonic() + BLOCKED_S
             log.error("D1 request limit reached: every query is refused for a while")

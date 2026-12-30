@@ -13,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import discover, images, llm, main, storage
+from . import admin_api, discover, images, llm, main, storage
 from .discover import CONTACT_RE, Discover, DiscoverError, FeedIn, ShareOutfitIn
 
 log = logging.getLogger("sensea")
@@ -256,8 +256,12 @@ async def report(sid: str, body: DiscoverReportIn, request: Request, x_sensea_ke
         raise HTTPException(status_code=400, detail="OWN_SHARE")
     if not await main.usage().take(f"u:{u['id']}", "report_day", main.REPORTS_PER_DAY):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
-    if await store().report(s, u["id"], body.reason):
+    new, hidden = await store().report(s, u["id"], body.reason)
+    if new:
         await _count(u, "report_share")
+        admin_api.alerts().dirty = True
+    if hidden:
+        admin_api.tell_hidden(sid)
     return {"ok": True}
 
 
@@ -271,41 +275,3 @@ async def block(sid: str, request: Request, x_sensea_key: str | None = Header(de
 async def unblock(body: UnblockIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _viewer(request, x_sensea_key)
     await store().unblock(u["id"], body.n)
-
-
-# ---------------------------------------------------------------- admin
-class AdminShareIn(BaseModel):
-    id: str = Field(max_length=40)
-    action: str = Field(pattern="^(remove|approve)$")
-
-
-class BanIn(BaseModel):
-    id: str = Field(max_length=40)
-    banned: bool
-
-
-@router.get("/admin/api/discover", include_in_schema=False)
-async def admin_discover(x_admin_key: str | None = Header(default=None)):
-    main._admin_ok(x_admin_key)
-    await store().empty_trash()
-    return await store().admin_list()
-
-
-@router.post("/admin/api/discover/share", include_in_schema=False)
-async def admin_share(body: AdminShareIn, x_admin_key: str | None = Header(default=None)):
-    main._admin_ok(x_admin_key)
-    s = await store().share(body.id)
-    if not s:
-        raise HTTPException(status_code=404)
-    if body.action == "remove":
-        await store().remove(s, by_admin=True)
-    else:
-        await store().approve(s)
-    return {"ok": True}
-
-
-@router.post("/admin/api/discover/ban", include_in_schema=False)
-async def admin_ban(body: BanIn, x_admin_key: str | None = Header(default=None)):
-    main._admin_ok(x_admin_key)
-    await store().ban(body.id, body.banned)
-    return {"ok": True}

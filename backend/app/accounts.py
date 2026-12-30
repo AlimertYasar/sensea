@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 import jwt
 
-from .entitlements import Usage
+from .entitlements import StorePlan, Usage
 
 SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
 RESET_MINUTES = 30
@@ -68,6 +68,12 @@ ADDED_COLUMNS = [
     "stripe_until INTEGER",
     "consent_at INTEGER",  # when the KVKK explicit consent was given (NULL = not yet)
     "blocked INTEGER",  # 1 = blocked by the admin (abuse / bots)
+    # What the store said last, for the admin's statistics only (never for what an account may do: that is best_tier).
+    # NULL = no paid plan; test purchases are not written.
+    "store_tier TEXT",
+    "store_until INTEGER",
+    "store_trial INTEGER",  # 1 = still in the free trial
+    "seen_day TEXT",  # last day the app was used, YYYY-MM-DD (UTC)
     "email_verified INTEGER",  # 1 = the owner of the address proved it (Google/Apple, or a reset code sent to it)
 ]
 LATER_SCHEMA = [
@@ -85,8 +91,13 @@ LATER_SCHEMA = [
     "CREATE INDEX IF NOT EXISTS reports_created ON reports (created)",
     # switches set from the admin panel (value is JSON): "maintenance"
     "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)",
+    # what the admin did, to which account / share / report (kept a year; see admin_ops.audit)
+    "CREATE TABLE IF NOT EXISTS admin_audit (ts INTEGER, action TEXT, kind TEXT, target TEXT, detail TEXT)",
+    "CREATE INDEX IF NOT EXISTS admin_audit_ts ON admin_audit (ts)",
 ]
 SHARE_DAYS = 30
+REVIEW_KEY = "review:"  # settings key + account id: made for store reviewers, left out of the statistics
+REVIEW_EMAIL = "review@example.com"
 REPORT_DAYS = 90
 
 # well-known throwaway inbox domains (bots use them to farm free quotas)
@@ -366,6 +377,25 @@ class Accounts:
             await self.q("DELETE FROM sessions WHERE user_id=?", (user_id,))  # signs them out everywhere
         return bool(rows)
 
+    async def note_store_plan(self, u: dict, plan: StorePlan) -> None:
+        """Keeps what the store said for the statistics; writes only when it changed."""
+        if not plan.known:
+            return
+        paid = plan.tier != "free" and plan.counts
+        new = (plan.tier if paid else None, int(plan.until.timestamp()) if paid and plan.until else None,
+               1 if paid and plan.trial else None)
+        old = (u.get("store_tier"), *(int(u[k]) if u.get(k) is not None else None for k in ("store_until", "store_trial")))
+        if new != old:
+            await self.q("UPDATE users SET store_tier=?, store_until=?, store_trial=? WHERE id=?", (*new, u["id"]))
+
+    async def note_seen(self, u: dict) -> bool:
+        """The first request of the day: True once per account and day."""
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        if (u.get("seen_day") or "") >= today:
+            return False
+        return bool(await self.q("UPDATE users SET seen_day=? WHERE id=? AND COALESCE(seen_day, '')<? RETURNING id",
+                                 (today, u["id"], today)))
+
     async def give_consent(self, user_id: str) -> None:
         await self.q("UPDATE users SET consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), user_id))
 
@@ -400,6 +430,7 @@ class Accounts:
         else:
             await self.set_password(u["id"], pw)
             await self.end_all_sessions(u["id"])
+        await self.q("INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING", (REVIEW_KEY + u["id"],))
         await self.q("UPDATE users SET granted_tier='plus', granted_until=NULL, blocked=0, "
                      "consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), u["id"]))
         now_ms = _now() * 1000
@@ -415,13 +446,20 @@ class Accounts:
                      (rid, user_id, _now(), target, reason, note, json.dumps(summary, ensure_ascii=False)))
         return rid
 
-    async def reports(self, limit: int = 100) -> list[dict]:
+    async def _reports(self, where: str, order: str, limit: int) -> list[dict]:
         await self.q("DELETE FROM reports WHERE created<?", (_now() - REPORT_DAYS * 86400,))
-        rows = await self.q("SELECT r.*, u.email AS email FROM reports r LEFT JOIN users u ON u.id = r.user_id "
-                            "ORDER BY r.resolved ASC, r.created DESC LIMIT ?", (limit,))
+        rows = await self.q(f"SELECT r.*, u.email AS email FROM reports r LEFT JOIN users u ON u.id = r.user_id WHERE {where} "
+                            f"ORDER BY {order} LIMIT ?", (limit,))
         return [{"id": r["id"], "user_id": r["user_id"], "email": r["email"], "created": r["created"],
                  "target": r["target"], "reason": r["reason"], "note": r["note"] or "",
                  "summary": json.loads(r["summary"] or "{}"), "resolved": bool(r["resolved"])} for r in rows]
+
+    async def reports(self, limit: int = 100) -> list[dict]:
+        return await self._reports("1=1", "r.resolved ASC, r.created DESC", limit)
+
+    async def open_reports(self, limit: int = 200) -> list[dict]:
+        """What still waits for the admin, the oldest first."""
+        return await self._reports("r.resolved=0", "r.created ASC", limit)
 
     async def resolve_report(self, rid: str, resolved: bool) -> bool:
         if not await self.q("SELECT id FROM reports WHERE id=?", (rid,)):
@@ -433,7 +471,8 @@ class Accounts:
         for sql in ("DELETE FROM user_data WHERE user_id=?", "DELETE FROM sessions WHERE user_id=?",
                     "DELETE FROM reports WHERE user_id=?",
                     "DELETE FROM referrals WHERE invitee=?", "DELETE FROM shares WHERE user_id=?",
-                    "DELETE FROM identities WHERE user_id=?", "DELETE FROM users WHERE id=?"):
+                    "DELETE FROM identities WHERE user_id=?", "UPDATE admin_audit SET target='' WHERE target=?",
+                    "DELETE FROM users WHERE id=?"):
             await self.q(sql, (user_id,))
 
     # -- invites

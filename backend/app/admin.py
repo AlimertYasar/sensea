@@ -1,17 +1,15 @@
-"""Owner's usage dashboard: /admin (page) and /admin/api/stats (numbers), behind SENSEA_ADMIN_KEY.
+"""The numbers and the security view of the owner's panel, and the public vote page (/s/<id>).
 
-Numbers only — no emails, texts or outfits leave the database (top inviters are shown masked).
+The panel's page is admin_page.py, its endpoints admin_api.py, the sign-in admin_auth.py.
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-
-def _days(n: int) -> list[str]:
-    today = datetime.now(timezone.utc).date()
-    return [(today - timedelta(days=i)).isoformat() for i in range(n - 1, -1, -1)]
+from . import admin_ops
 
 
 def _mask(email: str | None) -> str:
@@ -21,76 +19,55 @@ def _mask(email: str | None) -> str:
     return f"{name[:2]}…@{dom}"
 
 
+HIDDEN_EVENTS = ("d1_read", "d1_write", "active_user", "srv_")  # shown elsewhere on the panel, or counted twice
+
+
 async def stats(q) -> dict:
-    """q: async (sql, params) -> rows. Works on SQLite and D1."""
+    """q: async (sql, params) -> rows. Works on SQLite and D1. Reads the daily counters (`events`) and one row per account,
+    never the usage or activity tables: those grow with every tap."""
     now = int(time.time())
-    days30 = _days(30)
-    start30 = int(datetime.fromisoformat(days30[0]).replace(tzinfo=timezone.utc).timestamp())
-
-    users = (await q("SELECT COUNT(*) AS n FROM users", ()))[0]["n"]
-    new = await q("SELECT created FROM users WHERE created >= ?", (start30,))
-    signups = {d: 0 for d in days30}
-    for r in new:
-        d = datetime.fromtimestamp(int(r["created"]), timezone.utc).date().isoformat()
-        if d in signups:
-            signups[d] += 1
-
-    # activity: one row per (account, day) with the number of outfits made
-    act = await q("SELECT user, period, n FROM usage WHERE kind='recommend_day' AND user LIKE 'u:%' AND period >= ?",
-                  (days30[0],))
-    dau = {d: 0 for d in days30}
-    outfits = {d: 0 for d in days30}
-    per_user_days: dict[str, int] = {}
-    for r in act:
-        if r["period"] in dau:
-            dau[r["period"]] += 1
-            outfits[r["period"]] += int(r["n"])
-            per_user_days[r["user"]] = per_user_days.get(r["user"], 0) + 1
-    wau = len({r["user"] for r in act if r["period"] >= days30[-7]})
-    mau = len(per_user_days)
-    returning = sum(1 for v in per_user_days.values() if v >= 2)
-
-    tiers = {"premium": 0, "plus": 0}
-    rows = await q("SELECT granted_tier, granted_until, stripe_tier, stripe_until FROM users "
-                   "WHERE granted_tier IS NOT NULL OR stripe_tier IS NOT NULL", ())
-    paying_web = 0
-    for r in rows:
-        best = None
-        for t, until in ((r["granted_tier"], r["granted_until"]), (r["stripe_tier"], r["stripe_until"])):
-            if t in tiers and (until is None or int(until) > now):
-                best = t if best is None or (best == "premium" and t == "plus") else best
-        if best:
-            tiers[best] += 1
-        if r["stripe_tier"] and (r["stripe_until"] is None or int(r["stripe_until"]) > now):
-            paying_web += 1
-
-    ref = (await q("SELECT COUNT(*) AS n, SUM(qualified) AS qn FROM referrals", ()))[0]
-    top = await q("SELECT r.inviter AS id, u.email AS email, COUNT(*) AS n, SUM(r.qualified) AS qn FROM referrals r "
-                  "LEFT JOIN users u ON u.id = r.inviter GROUP BY r.inviter ORDER BY qn DESC, n DESC LIMIT 5", ())
-
-    ev = await q("SELECT name, SUM(n) AS n FROM events WHERE day >= ? GROUP BY name ORDER BY n DESC", (days30[-7],))
-    # wardrobe product shots by outcome (which model made it), to watch the cost
-    prod = {r["name"]: int(r["n"] or 0) for r in await q(
-        "SELECT name, SUM(n) AS n FROM events WHERE day >= ? AND name IN ('product_cheap', 'product_fallback', "
-        "'product_failed') GROUP BY name", (days30[0],))}
-
+    line = admin_ops.days(30)
+    start = int(datetime.fromisoformat(line[0]).replace(tzinfo=timezone.utc).timestamp())
+    users, new, seen, ref, top, events, plans = await asyncio.gather(
+        q("SELECT COUNT(*) AS n FROM users", ()),
+        q("SELECT date(created, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created >= ? GROUP BY day", (start,)),
+        q("SELECT SUM(seen_day >= ?) AS wau, SUM(seen_day >= ?) AS mau, SUM(seen_day >= ? AND seen_day > date(created, 'unixepoch')) AS back "
+          "FROM users", (line[-7], line[0], line[0])),
+        q("SELECT COUNT(*) AS n, SUM(qualified) AS qn FROM referrals", ()),
+        q("SELECT r.inviter AS id, u.email AS email, COUNT(*) AS n, SUM(r.qualified) AS qn FROM referrals r "
+          "LEFT JOIN users u ON u.id = r.inviter GROUP BY r.inviter ORDER BY qn DESC, n DESC LIMIT 5", ()),
+        q("SELECT day, name, SUM(n) AS n FROM events WHERE day >= ? GROUP BY day, name", (line[0],)),
+        admin_ops.plans(q))
+    signups = {d: 0 for d in line} | {r["day"]: int(r["n"]) for r in new if r["day"] in line}
+    outfits, week, prod = {d: 0 for d in line}, {}, {}
+    for e in events:
+        n, name = int(e["n"]), e["name"]
+        if name == "srv_recommend" and e["day"] in outfits:
+            outfits[e["day"]] += n
+        if name in ("product_cheap", "product_fallback", "product_failed"):
+            prod[name] = prod.get(name, 0) + n
+        if e["day"] >= line[-7] and not name.startswith(HIDDEN_EVENTS):
+            week[name] = week.get(name, 0) + n
+    more = admin_ops.numbers(events)
+    active, today = more.pop("active"), line[-1]
     return {
         "generated": now,
-        "users": int(users),
-        "new_7d": sum(signups[d] for d in days30[-7:]),
+        "users": int(users[0]["n"]),
+        "new_7d": sum(signups[d] for d in line[-7:]),
         "new_30d": sum(signups.values()),
-        "dau": dau[days30[-1]],
-        "wau": wau,
-        "mau": mau,
-        "returning_30d": returning,
-        "outfits_today": outfits[days30[-1]],
+        "dau": active[today],
+        "wau": int(seen[0]["wau"] or 0),
+        "mau": int(seen[0]["mau"] or 0),
+        "returning_30d": int(seen[0]["back"] or 0),  # used the app again on a day after signing up
+        "outfits_today": outfits[today],
         "outfits_30d": sum(outfits.values()),
-        "series": [{"day": d, "signups": signups[d], "active": dau[d], "outfits": outfits[d]} for d in days30],
-        "tiers": tiers,
-        "web_subscribers": paying_web,
-        "invites": {"total": int(ref["n"] or 0), "qualified": int(ref["qn"] or 0),
+        "series": [{"day": d, "signups": signups[d], "active": active[d], "outfits": outfits[d]} for d in line],
+        "plans": plans,
+        **more,
+        "costs": admin_ops.costs(events),
+        "invites": {"total": int(ref[0]["n"] or 0), "qualified": int(ref[0]["qn"] or 0),
                     "top": [{"who": _mask(r["email"]), "invited": int(r["n"]), "qualified": int(r["qn"] or 0)} for r in top]},
-        "events_7d": [{"name": r["name"], "n": int(r["n"])} for r in ev],
+        "events_7d": [{"name": k, "n": n} for k, n in sorted(week.items(), key=lambda x: -x[1])],
         "products_30d": {k: prod.get(f"product_{k}", 0) for k in ("cheap", "fallback", "failed")},
     }
 
@@ -173,139 +150,6 @@ async def activity(q, free_budget: int) -> dict:
         "free_renders_today": int(budget_used[0]["n"]) if budget_used else 0, "free_budget": free_budget,
         "blocked": [{"id": b["id"], "email": b["email"]} for b in blocked],
     }
-
-
-PAGE = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Sensea · Panel</title>
-<style>
-:root{--bg:#F5F2ED;--sf:#FBFAF7;--ln:#E2DDD4;--tx:#141414;--t2:#6E6A63;--ac:#EF7433}
-@media(prefers-color-scheme:dark){:root{--bg:#111;--sf:#1A1A1A;--ln:#2E2E2E;--tx:#F3F1EC;--t2:#97938C}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,system-ui,sans-serif}
-main{max-width:1040px;margin:0 auto;padding:28px 20px 60px}h1{font-size:28px;margin:0;letter-spacing:-.02em}
-.sub{color:var(--t2);font-size:13px;margin-top:4px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:22px}
-.k{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:14px}
-.k b{display:block;font-size:28px;letter-spacing:-.02em;margin-top:2px}.k span{color:var(--t2);font-size:12.5px}
-h2{font-size:16px;margin:30px 0 10px}
-.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px}
-svg{display:block;width:100%;height:180px}.legend{display:flex;gap:16px;font-size:12.5px;color:var(--t2);margin-top:8px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
-table{width:100%;border-collapse:collapse;font-size:14px}td{padding:8px 0;border-bottom:1px solid var(--ln)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:720px){.two{grid-template-columns:1fr}}
-form{display:flex;gap:8px;margin-top:20px}input{flex:1;height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);padding:0 12px;font-size:15px}
-button{height:44px;border:0;border-radius:10px;background:var(--tx);color:var(--bg);padding:0 18px;font-weight:600;font-size:15px;cursor:pointer}
-.err{color:#C0392B;margin-top:10px}.muted{color:var(--t2)}
-table.act td{text-align:center;padding:10px 6px;vertical-align:top}button.sm{white-space:nowrap;height:32px;padding:0 12px;font-size:13px}
-.tag{font-size:11px;background:#C0392B;color:#fff;border-radius:6px;padding:2px 6px}
-</style></head><body><main>
-<h1>Sensea · Kullanım paneli</h1><div class="sub" id="when">Panel anahtarını gir.</div>
-<form id="f"><input id="key" type="password" placeholder="Panel anahtarı (SENSEA_ADMIN_KEY)" autocomplete="current-password"><button>Aç</button></form>
-<div id="err" class="err"></div><div id="mnt"></div><div id="out"></div><div id="dis"></div><div id="rep"></div><div id="rev"></div><div id="act"></div>
-<script>
-const $=s=>document.querySelector(s);let key=localStorage.getItem('sensea-admin')||'';
-if(key){$('#key').value=key;load()}
-$('#f').onsubmit=e=>{e.preventDefault();key=$('#key').value.trim();localStorage.setItem('sensea-admin',key);load()};
-async function load(){$('#err').textContent='';
- const r=await fetch('/admin/api/stats',{headers:{'X-Admin-Key':key}});
- if(!r.ok){$('#err').textContent=r.status===404?'Anahtar yanlış ya da panel kapalı.':'Sunucu hatası ('+r.status+'). Sunucu uyanıyorsa biraz bekleyip tekrar dene.';return}
- render(await r.json());loadMnt();loadDis();loadRep();showRev();loadAct()}
-async function loadAct(){const r=await fetch('/admin/api/activity',{headers:{'X-Admin-Key':key}});if(r.ok)renderAct(await r.json())}
-async function block(id,b){if(!confirm(b?'Bu hesap engellensin mi? Oturumu kapanır ve tekrar giremez.':'Engel kaldırılsın mı?'))return;
- await fetch('/admin/api/block',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,blocked:b})});loadAct()}
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const field='width:100%;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);padding:10px 12px;font:inherit;resize:vertical';
-async function loadMnt(){const r=await fetch('/admin/api/maintenance',{headers:{'X-Admin-Key':key}});
- if(r.ok)showMnt(await r.json());else $('#mnt').innerHTML='<h2>Bakım modu</h2><div class="card err">Durum okunamadı ('+r.status+').</div>'}
-function showMnt(m){$('#mnt').innerHTML='<h2>Bakım modu · '+(m.on?'<span style="color:#C0392B">açık</span>':'kapalı')+'</h2><div class="card"'+(m.on?' style="border-color:#C0392B"':'')+'>'+
- '<p class="muted" style="margin:0 0 12px">'+(m.on?'Başlangıç: '+ago(m.since)+'. Uygulamayı kimse kullanamıyor; bu panel çalışmaya devam ediyor.':'Açınca herkes uygulama yerine logo ve aşağıdaki yazıyı görür. Kapatınca uygulama en geç yarım dakikada kendiliğinden geri gelir.')+'</p>'+
- '<label class="muted" for="mTr" style="font-size:12.5px">Yazı (Türkçe)</label><textarea id="mTr" rows="2" maxlength="200" placeholder="Kısa bir bakımdayız, birazdan döneceğiz." style="'+field+'">'+esc(m.tr)+'</textarea>'+
- '<label class="muted" for="mEn" style="font-size:12.5px;display:block;margin-top:8px">Yazı (İngilizce)</label><textarea id="mEn" rows="2" maxlength="200" placeholder="We’re doing a little maintenance. We’ll be right back." style="'+field+'">'+esc(m.en)+'</textarea>'+
- '<p class="muted" style="font-size:12.5px;margin:6px 0 12px">Boş bırakırsan kutuda soluk görünen hazır yazı çıkar.</p>'+
- '<div style="display:flex;gap:8px;flex-wrap:wrap">'+(m.on?'<button onclick="setMnt(false)">Bakımı bitir</button><button onclick="setMnt(true,true)" style="background:none;color:var(--tx);border:1px solid var(--ln)">Yazıyı güncelle</button>':'<button onclick="setMnt(true)" style="background:#C0392B;color:#fff">Bakımı başlat</button>')+'</div><div id="mErr" class="err"></div></div>'}
-async function setMnt(on,textOnly){if(on&&!textOnly&&!confirm('Bakım başlasın mı? Bitirene kadar uygulamayı kimse kullanamaz.'))return;
- const r=await fetch('/admin/api/maintenance',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({on,tr:$('#mTr').value,en:$('#mEn').value})}).catch(()=>null);
- if(r&&r.ok)showMnt(await r.json());else $('#mErr').textContent='Kaydedilemedi'+(r?' ('+r.status+')':'')+'. Tekrar dene.'}
-async function loadDis(){const r=await fetch('/admin/api/discover',{headers:{'X-Admin-Key':key}});
- if(r.ok)renderDis(await r.json());else $('#dis').innerHTML='<h2>Keşfet</h2><div class="card err">Okunamadı ('+r.status+').</div>'}
-async function disPost(path,body){const r=await fetch('/admin/api/discover/'+path,{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>null);
- if(!r||!r.ok)alert('Olmadı'+(r?' ('+r.status+')':'')+'. Tekrar dene.');loadDis()}
-function disAct(b){const d=b.dataset;
- if(d.a==='ban'){if(confirm('Bu kullanıcı Keşfet’ten men edilsin mi? Paylaşımları görünmez olur ve yeni paylaşım yapamaz.'))disPost('ban',{id:d.id,banned:true})}
- else if(d.a==='unban')disPost('ban',{id:d.id,banned:false});
- else if(d.a==='remove'){if(confirm('Paylaşım kaldırılsın mı? Görselleri silinir, geri alınamaz.'))disPost('share',{id:d.id,action:'remove'})}
- else disPost('share',{id:d.id,action:'approve'})}
-function renderDis(d){const why={inappropriate:'uygunsuz görsel',broken:'bozuk görsel',spam:'spam'};
- const b=(a,id,t)=>'<button class="sm" data-a="'+a+'" data-id="'+esc(id)+'" onclick="disAct(this)">'+t+'</button>';
- const row=(s,rep)=>'<tr><td style="text-align:left"><div style="display:flex;gap:12px">'+
-  (s.image?'<a href="'+esc(s.image)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(s.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:64px;height:88px;object-fit:cover;border-radius:8px;background:var(--bg)"></a>':'')+
-  '<div style="min-width:0"><b>'+esc(s.title)+'</b>'+(s.status==='pending'?' <span class="tag">gizli, onay bekliyor</span>':'')+
-  (rep?'<div style="color:#C0392B;font-size:12.5px">'+Object.entries(s.reasons).map(([k,v])=>v+' '+esc(why[k]||k)).join(' · ')+'</div>':'')+
-  '<div class="muted" style="font-size:12.5px">'+esc(s.email||s.user_id)+' · '+(s.author?'“'+esc(s.author)+'” adıyla':'anonim')+' · '+ago(s.created)+'</div>'+
-  '<div class="muted" style="font-size:12.5px">'+esc(s.items.join(', '))+'</div>'+
-  '<div class="muted" style="font-size:12.5px">'+s.likes+' beğeni · '+s.saves+' kaydetme · '+s.wears+' giyeceğim</div></div></div></td>'+
-  '<td style="vertical-align:top"><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">'+b('remove',s.id,'Kaldır')+(rep?b('approve',s.id,'Sorun yok'):'')+b('ban',s.user_id,'Men et')+'</div></td></tr>';
- const none=t=>'<tr><td class="muted" style="text-align:left">'+t+'</td></tr>',c=d.counts||{};
- $('#dis').innerHTML='<h2>Keşfet · '+d.reported.length+' bildirilen</h2>'+(d.storage?'':'<div class="card err">Görsel deposu (R2) ayarlı değil: görselli kombinler paylaşılamaz.</div>')+
-  '<div class="card"><p class="muted" style="margin:0 0 8px">Yayında '+(c.live||0)+' · gizli '+(c.pending||0)+' · kaldırılan '+(c.removed||0)+(d.trash?' · silinmeyi bekleyen görsel '+d.trash:'')+'. 3 farklı kişinin bildirdiği paylaşım kendiliğinden gizlenir.</p>'+
-  '<table class="act">'+(d.reported.length?d.reported.map(s=>row(s,true)).join(''):none('Bildirilen paylaşım yok'))+'</table>'+
-  '<details style="margin-top:12px"><summary class="muted">Son paylaşımlar ('+d.recent.length+')</summary><table class="act">'+(d.recent.length?d.recent.map(s=>row(s,false)).join(''):none('Henüz paylaşım yok'))+'</table></details>'+
-  '<details style="margin-top:12px"'+(d.bans.length?' open':'')+'><summary class="muted">Men edilenler ('+d.bans.length+')</summary><table class="act">'+
-  (d.bans.length?d.bans.map(x=>'<tr><td style="text-align:left">'+esc(x.email)+'<div class="muted" style="font-size:12.5px">'+ago(x.created)+'</div></td><td>'+b('unban',x.id,'Geri al')+'</td></tr>').join(''):none('Men edilen yok'))+'</table></details></div>'}
-async function loadRep(){const r=await fetch('/admin/api/reports',{headers:{'X-Admin-Key':key}});if(r.ok)renderRep((await r.json()).reports)}
-async function resolveRep(id,v){await fetch('/admin/api/reports/resolve',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({id,resolved:v})});loadRep()}
-function renderRep(list){const why={inappropriate:'Uygunsuz',broken:'Yanlış / bozuk görsel',other:'Diğer'},what={image:'Görsel',text:'Açıklama'};
- const open=list.filter(r=>!r.resolved).length;
- const row=r=>{const s=r.summary||{};return '<tr'+(r.resolved?' style="opacity:.55"':'')+'><td style="text-align:left"><b>'+esc(why[r.reason]||r.reason)+'</b> · '+esc(what[r.target]||r.target)+
-  '<div class="muted" style="font-size:12.5px">'+esc(r.email||r.user_id)+' · '+ago(r.created)+'</div>'+
-  (r.note?'<div style="margin-top:4px">“'+esc(r.note)+'”</div>':'')+
-  '<details style="margin-top:4px;font-size:13px"><summary class="muted">Kombin özeti</summary><div><b>'+esc(s.title)+'</b> '+(s.emotion?'· '+esc(s.emotion):'')+'</div><div class="muted">'+esc((s.items||[]).join(', '))+'</div>'+(s.text?'<div style="margin-top:4px">'+esc(s.text)+'</div>':'')+'</details></td>'+
-  '<td style="vertical-align:top"><button class="sm" data-id="'+esc(r.id)+'" data-v="'+(r.resolved?0:1)+'" onclick="resolveRep(this.dataset.id,this.dataset.v==1)">'+(r.resolved?'Geri al':'Çözüldü')+'</button></td></tr>'};
- $('#rep').innerHTML='<h2>Bildirimler · '+open+' açık</h2><div class="card"><table class="act">'+
-  (list.length?list.map(row).join(''):'<tr><td class="muted" style="text-align:left">Henüz bildirim yok</td></tr>')+'</table></div>'+
-  '<p class="muted" style="font-size:12.5px;margin-top:10px">Kullanıcıların bildirdiği yapay zeka içerikleri. Görseller saklanmaz; kayıtlar 90 gün sonra silinir.</p>'}
-function showRev(){$('#rev').innerHTML='<h2>Mağaza inceleme hesabı</h2><div class="card"><p class="muted" style="margin:0 0 10px">Google Play ve App Store incelemesi için Premium Plus bir test hesabı kurar (örnek günlük girişleriyle). Her basışta şifre yenilenir ve eski oturumlar kapanır.</p>'+
- '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="revMail" value="review@example.com" style="min-width:220px"><select id="revLoc" style="height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);padding:0 10px"><option value="tr">Türkçe örnekler</option><option value="en">English samples</option></select><button onclick="makeRev()">Oluştur / şifreyi yenile</button></div><div id="revOut"></div></div>'}
-async function makeRev(){if(!confirm('İnceleme hesabı kurulsun mu? Varsa şifresi değişir.'))return;
- const r=await fetch('/admin/api/review-account',{method:'POST',headers:{'X-Admin-Key':key,'Content-Type':'application/json'},body:JSON.stringify({email:$('#revMail').value.trim(),locale:$('#revLoc').value})});
- if(!r.ok){$('#revOut').innerHTML='<p class="err">Olmadı ('+r.status+').</p>';return}const d=await r.json();
- $('#revOut').innerHTML='<div style="margin-top:12px;padding:12px;border:1px dashed var(--ln);border-radius:10px"><div>E-posta: <b>'+esc(d.email)+'</b></div><div>Şifre: <b style="font-family:ui-monospace,monospace">'+esc(d.password)+'</b></div><div class="muted" style="font-size:12.5px;margin-top:6px">Plan: Premium Plus · '+d.entries+' örnek giriş. Bu şifre bir daha gösterilmez; mağaza formuna hemen kopyala ve kimseyle sohbette paylaşma.</div></div>'}
-function ago(ts){const m=Math.round((Date.now()/1000-ts)/60);return m<1?'şimdi':m<60?m+' dk önce':m<1440?Math.round(m/60)+' sa önce':Math.round(m/1440)+' gün önce'}
-function renderAct(a){const max=Math.max(1,...a.hours);
- const bars=a.hours.map((v,h)=>'<div title="'+h+':00 · '+v+'" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:'+(v/max*110)+'px;background:#3F49D8;border-radius:3px;min-height:2px"></div><span style="font-size:10px;color:var(--t2)">'+(h%3===0?h:'')+'</span></div>').join('');
- const pct=Math.round(a.free_renders_today/Math.max(1,a.free_budget)*100);
- const row=u=>'<tr'+(u.flags.length?' style="background:rgba(192,57,43,.08)"':'')+'><td style="text-align:left"><b>'+esc(u.email)+'</b>'+(u.blocked?' <span class="tag">engelli</span>':'')+
-  (u.flags.length?'<div style="color:#C0392B;font-size:12.5px">⚠ '+u.flags.join(' · ')+'</div>':'')+'<div class="muted" style="font-size:12.5px">'+(u.last?'Son işlem '+ago(u.last):'Son 7 günde işlem yok')+' · '+u.networks+' ağ</div></td>'+
-  '<td>'+u.today.recommend+'</td><td>'+u.today.swap+'</td><td>'+u.today.render+'</td><td>'+u.total_24h+'</td><td>'+u.total_7d+'</td><td>'+u.peak_hour+'</td>'+
-  '<td>'+(u.id.startsWith('u_')?'<button class="sm" data-id="'+u.id+'" data-b="'+(u.blocked?0:1)+'" onclick="block(this.dataset.id,this.dataset.b==1)">'+(u.blocked?'Engeli kaldır':'Engelle')+'</button>':'')+'</td></tr>';
- $('#act').innerHTML='<h2>Güvenlik · son 7 gün</h2><div class="grid">'+
-  '<div class="k"><span>Bugün ücretsiz görsel</span><b>'+a.free_renders_today+' / '+a.free_budget+'</b><span>%'+pct+' günlük bütçe</span></div>'+
-  '<div class="k"><span>Şüpheli hesap</span><b>'+a.users.filter(u=>u.flags.length).length+'</b><span>işaretli kullanıcı</span></div>'+
-  '<div class="k"><span>3+ hesaplı ağ</span><b>'+a.shared_networks.length+'</b><span>aynı internet bağlantısı</span></div>'+
-  '<div class="k"><span>Engelli hesap</span><b>'+a.blocked.length+'</b></div></div>'+
-  '<h2>Saatlere göre işlem (kombin, değiştirme, görsel)</h2><div class="card"><div style="display:flex;height:130px;align-items:flex-end">'+bars+'</div></div>'+
-  '<h2>Kullanıcı etkinliği</h2><div class="card" style="overflow-x:auto"><table class="act"><tr class="muted"><td style="text-align:left">Hesap</td><td>Kombin<br>24 sa</td><td>Değiştir<br>24 sa</td><td>Görsel<br>24 sa</td><td>Toplam<br>24 sa</td><td>Toplam<br>7 gün</td><td>En yoğun<br>1 saat</td><td></td></tr>'+
-  (a.users.length?a.users.map(row).join(''):'<tr><td class="muted" style="text-align:left">Henüz kayıt yok</td></tr>')+'</table></div>'+
-  '<p class="muted" style="font-size:12.5px;margin-top:10px">İşlem kayıtları 30 gün tutulur; IP adresleri sadece tuzlanmış özet olarak saklanır ("ağ" sayısı bundan gelir).</p>'}
-function n(x){return new Intl.NumberFormat('tr-TR').format(x)}
-function chart(series){const W=1000,H=180,P=24,max=Math.max(1,...series.map(s=>Math.max(s.outfits,s.active,s.signups)));
- const x=i=>P+i*(W-2*P)/(series.length-1),y=v=>H-P-(v/max)*(H-2*P);
- const line=(k,c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2.5" points="'+series.map((s,i)=>x(i)+','+y(s[k])).join(' ')+'"/>';
- const bars=series.map((s,i)=>'<rect x="'+(x(i)-6)+'" y="'+y(s.outfits)+'" width="12" height="'+(H-P-y(s.outfits))+'" fill="var(--ln)" rx="2"/>').join('');
- const labels=series.filter((s,i)=>i%5===0||i===series.length-1).map(s=>{const i=series.indexOf(s);return '<text x="'+x(i)+'" y="'+(H-6)+'" font-size="11" text-anchor="middle" fill="var(--t2)">'+s.day.slice(5)+'</text>'}).join('');
- return '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+bars+line('active','#3F49D8')+line('signups','#EF7433')+labels+'</svg>'+
- '<div class="legend"><span><i style="background:var(--ln)"></i>Kombin</span><span><i style="background:#3F49D8"></i>Aktif kullanıcı</span><span><i style="background:#EF7433"></i>Yeni kayıt</span></div>'}
-function render(d){$('#f').style.display='none';$('#when').textContent='Son güncelleme: '+new Date(d.generated*1000).toLocaleString('tr-TR');
- const k=(label,v,sub)=>'<div class="k"><span>'+label+'</span><b>'+n(v)+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>';
- const names={app_open:'Uygulama açılışı',recommend:'Kombin',result_view:'Sonuç görüntüleme',outfit_like:'Beğeni',outfit_dislike:'Beğenmeme',outfit_worn:'Giydim',outfit_saved:'Kaydetme',share_card:'Paylaşım',render:'Gerçekçi görsel',swap:'Parça değiştirme',signup:'Kayıt',login:'Giriş',paywall_view:'Premium ekranı',purchase_start:'Satın alma başladı',purchase_done:'Satın alma',wardrobe_add:'Gardıroba ekleme',onboarding_done:'Karşılama bitti',reminder_on:'Hatırlatma açıldı',weekly_view:'Günlük görüntüleme',anchor_outfit:'Parçadan kombin',prefs_changed:'Tercih değişikliği',error:'Hata',account_deleted:'Hesap silme',invite_share:'Davet paylaşımı',report_view:'Aylık rapor',ask_friends:'Arkadaşına sor',challenge_done:'Görev tamamlandı',capsule_view:'Kapsül plan',content_report:'İçerik bildirimi',entries_deleted:'Günlük silme',trial_view:'Deneme ekranı',trial_outfit:'Deneme kombini',trial_signup:'Denemeden kayıt',trial_skip:'Hesapsız denemeyi atlama',trial_offer_view:'7 gün deneme teklifi',trial_offer_select:'Deneme seçildi',trial_purchase_start:'Deneme satın alma başladı',trial_purchase_done:'Deneme başladı',trial_purchase_cancel:'Deneme vazgeçildi',trial_purchase_fail:'Deneme hatası',trial_converted:'Denemeden ücretliye',trial_expired:'Deneme bitti (ücretsiz)',product_cheap:'Ürün fotoğrafı (ucuz model)',product_fallback:'Ürün fotoğrafı (yedek model)',product_failed:'Ürün fotoğrafı (başarısız)',product_capped:'Ürün fotoğrafı (günlük sınıra takıldı)',tag_failed:'Parça tanınamadı (yoğunluk/hata)',product_pack:'Ek ürün fotoğrafı paketi',tryon_view:'Model üzerinde dene ekranı',tryon_done:'Model üzerinde deneme',tryon_redrawn:'Model üzerinde deneme (2 çizim)',tryon_failed:'Model üzerinde deneme (başarısız)',tryon_saved:'Deneme kaydedildi',tryon_tuck_change:'Denemede içeride / dışarıda seçimi',discover_view:'Keşfet ekranı',discover_filter:'Keşfet filtresi',share_open:'Paylaşma önizlemesi',share_done:'Keşfet paylaşımı',share_blocked_tryon:'Engellenen deneme paylaşımı',share_failed_check:'Paylaşılamadı: kontrol',share_failed_picture:'Paylaşılamadı: görsel',share_failed_store:'Paylaşılamadı: kayıt',like:'Keşfet beğenisi',save_from_discover:'Keşfet kaydetme',will_wear:'Bunu giyeceğim',hide_less:'Daha az göster',report_share:'Paylaşım bildirimi'};
- const pr=d.products_30d||{cheap:0,fallback:0,failed:0},pt=pr.cheap+pr.fallback+pr.failed,pp=v=>pt?Math.round(v*100/pt):0;
- $('#out').innerHTML='<div class="grid">'+k('Toplam kullanıcı',d.users,'+'+n(d.new_7d)+' son 7 gün')+k('Bugün aktif',d.dau)+k('Haftalık aktif',d.wau)+k('Aylık aktif',d.mau,n(d.returning_30d)+' kişi 2+ gün geldi')+
- k('Bugün kombin',d.outfits_today)+k('30 günde kombin',d.outfits_30d)+k('Premium',d.tiers.premium)+k('Premium Plus',d.tiers.plus,n(d.web_subscribers)+' web aboneliği')+'</div>'+
- '<h2>Son 30 gün</h2><div class="card">'+chart(d.series)+'</div>'+
- '<div class="two"><div><h2>Davetler</h2><div class="card"><table><tr><td>Toplam davet</td><td>'+n(d.invites.total)+'</td></tr><tr><td>İlk kombinini yapan</td><td>'+n(d.invites.qualified)+'</td></tr>'+
- d.invites.top.map(t=>'<tr><td class="muted">'+esc(t.who)+'</td><td>'+t.qualified+' / '+t.invited+'</td></tr>').join('')+'</table></div></div>'+
- '<div><h2>Ürün fotoğrafı · 30 gün</h2><div class="card"><table><tr><td>Toplam deneme</td><td>'+n(pt)+'</td></tr><tr><td colspan="2">ürün fotoğrafı: ucuz model %'+pp(pr.cheap)+', yedek %'+pp(pr.fallback)+', başarısız %'+pp(pr.failed)+'</td></tr></table></div>'+
- '<h2>Son 7 günde olaylar</h2><div class="card"><table>'+(d.events_7d.length?d.events_7d.map(e=>'<tr><td>'+(names[e.name]||e.name)+'</td><td>'+n(e.n)+'</td></tr>').join(''):'<tr><td class="muted">Henüz yok</td><td></td></tr>')+'</table></div></div></div>'}
-</script></main></body></html>"""
 
 
 # ---------------------------------------------------------------- public "ask friends" page
