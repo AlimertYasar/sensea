@@ -15,7 +15,7 @@ APP = Path(__file__).resolve().parents[2] / "mobile" / "src" / "lib" / "garmentP
 
 
 def req(**kw):
-    return RecommendRequest(**{"text": "mutluyum", "locale": "tr", "fit": "womenswear", "style": "classic", "patterns": True, "all_types": True, **kw})
+    return RecommendRequest(**{"text": "mutluyum", "locale": "tr", "fit": "womenswear", "style": "classic", "patterns": True, "all_types": True, "types_version": 4, **kw})
 
 
 def raw(*items):
@@ -38,7 +38,7 @@ def test_tables_name_real_garments_and_every_style():
 
 
 def test_the_app_has_every_overlay_the_server_may_ask_for():
-    keys = set(re.findall(r"'([a-z_]+-(?:pinstripe|tartan|dots|leopard))'", APP.read_text()))
+    keys = set(re.findall(r"'([a-z_]+-(?:pinstripe|tartan|dots|leopard|argyle|breton))'", APP.read_text()))
     assert keys == {f"{t}-{p}" for p, ts in patterns.TYPES.items() for t in ts}
 
 
@@ -109,3 +109,19 @@ def test_a_piece_striped_in_its_own_photo_is_the_patterned_one():
     # an app without its photo shows a plain polo, so the trousers may keep theirs
     polo, trousers, _ = one(req(fit="menswear", types_version=1), *items)
     assert polo.type == "polo" and trousers.pattern == "pinstripe"
+
+
+def test_argyle_and_sailor_stripes_wait_for_an_app_that_draws_them():
+    vest = (("sweater_vest", "Baklava desenli süveter", None), ("trousers", "Kumaş pantolon", "pinstripe"), ("loafers", "Deri loafer", None))
+    top, bottom, _ = one(req(fit="menswear", style="old_money"), *vest)
+    assert (top.pattern, top.name, bottom.pattern) == ("argyle", "Baklava desenli süveter", None)
+    top, bottom, _ = one(req(fit="menswear", style="old_money", types_version=3), *vest)
+    assert top.pattern is None and "aklava" not in top.name and bottom.pattern == "pinstripe"
+
+
+def test_a_striped_tee_has_sailor_stripes():
+    items = (("tshirt", "Çizgili tişört", None), ("jeans", "Düz jean", None), ("sneakers", "Sneaker", None))
+    tee = one(req(style="casual"), *items)[0]
+    assert (tee.pattern, tee.name) == ("breton", "Denizci çizgili tişört")
+    assert one(req(style="casual", types_version=3), *items)[0].name == "Tişört"
+    assert one(req(style="casual"), ("shirt", "Çizgili gömlek", None), *items[1:])[0].pattern == "pinstripe"

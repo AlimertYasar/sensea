@@ -173,9 +173,9 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
         "one_piece": [("dress", "Knit polo dress", "Triko polo elbise", "f")],
         "outer": [("blazer", "Structured blazer", "Yapılı blazer", ""), ("coat", "Wool overcoat", "Yün palto", "cold"),
                   ("cardigan", "Cable-knit cardigan", "Saç örgülü hırka", "")],
-        "shoes": [("loafers", "Suede loafers", "Süet loafer", "")],
+        "shoes": [("suede_loafers", "Suede loafers", "Süet loafer", ""), ("loafers", "Penny loafers", "Deri loafer", "")],
         "accessory": [("watch", "Leather-strap watch", "Deri kordon saat", ""), ("belt", "Leather belt", "Deri kemer", ""),
-                      ("sunglasses", "Tortoise sunglasses", "Kaplumbağa desen gözlük", ""), ("necklace", "Pearl necklace", "İnci kolye", "f")],
+                      ("tinted_glasses", "Tortoise glasses", "Kaplumbağa desen gözlük", ""), ("sunglasses", "Dark acetate sunglasses", "Koyu kemik güneş gözlüğü", ""), ("necklace", "Pearl necklace", "İnci kolye", "f")],
     },
     "classic": {
         "top": [("shirt", "Crisp poplin shirt", "Poplin gömlek", ""), ("knit", "Merino crew-neck jumper", "Merino bisiklet yaka kazak", ""), ("blouse", "Tie-neck blouse", "Fular yaka bluz", "f")],
@@ -183,7 +183,7 @@ WARDROBE: dict[str, dict[str, list[P]]] = {
         "one_piece": [("dress", "Wrap dress", "Kruvaze elbise", "f")],
         "outer": [("blazer", "Tailored blazer", "Kesimli blazer", ""), ("coat", "Trench coat", "Trençkot", "")],
         "shoes": [("loafers", "Leather loafers", "Deri loafer", ""), ("boots", "Chelsea boots", "Chelsea bot", "cold"), ("heels", "Block heels", "Kalın topuklu", "f")],
-        "accessory": [("watch", "Steel watch", "Çelik saat", ""), ("belt", "Leather belt", "Deri kemer", ""), ("bag", "Structured leather bag", "Deri çanta", "")],
+        "accessory": [("steel_watch", "Steel watch", "Çelik saat", ""), ("watch", "Leather-strap watch", "Deri kordonlu saat", ""), ("belt", "Leather belt", "Deri kemer", ""), ("bag", "Structured leather bag", "Deri çanta", "")],
     },
     "minimal": {
         "top": [("tshirt", "Heavyweight boxy tee", "Kalın kumaş boxy tişört", ""), ("knit", "Fine-gauge knit", "İnce örgü triko", ""), ("shirt", "Collarless shirt", "Hakim yaka gömlek", "")],

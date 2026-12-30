@@ -15,7 +15,7 @@ STYLES = list(style_looks.LOOKS)
 
 def req(style="sporty", fit="menswear", temp=18, **kw):
     weather = None if temp is None else {"temp_c": temp, "condition": kw.pop("condition", "clear")}
-    return RecommendRequest(**{"text": "iyiyim", "style": style, "styles": [style], "fit": fit, "weather": weather, "all_types": True, "types_version": 3, **kw})
+    return RecommendRequest(**{"text": "iyiyim", "style": style, "styles": [style], "fit": fit, "weather": weather, "all_types": True, "types_version": 4, **kw})
 
 
 def shown(line: str) -> list[list[str]]:

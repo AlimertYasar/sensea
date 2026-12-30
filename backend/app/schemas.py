@@ -219,7 +219,7 @@ class Swatch(BaseModel):
     _hex = field_validator("hex")(classmethod(lambda cls, v: _norm_hex(v)))
 
 
-Pattern = Literal["pinstripe", "tartan", "dots", "leopard"]
+Pattern = Literal["pinstripe", "tartan", "dots", "leopard", "argyle", "breton"]
 
 
 class OutfitItem(BaseModel):

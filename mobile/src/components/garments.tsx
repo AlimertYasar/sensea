@@ -28,7 +28,7 @@ function clothColour(raw: string) {
 /** Stripes and dots: light on dark cloth, dark on light cloth. */
 function patternInk(pattern: Pattern, cloth: string) {
   if (luminance(hex6(cloth)) < 0.35) return '#F3EEE3';
-  return pattern === 'pinstripe' ? '#4A6284' : '#26262B';
+  return pattern === 'pinstripe' ? '#4A6284' : pattern === 'breton' ? '#1F2C4A' : '#26262B';
 }
 
 type GarmentProps = {
@@ -51,7 +51,7 @@ function GarmentImpl({ type, color, pattern, size = 64, tight }: GarmentProps) {
       <View style={{ width: inner, height: inner }}>
         <Cloth source={cloth} color={clothColour(color)} />
         {print && pattern && (
-          pattern === 'pinstripe' || pattern === 'dots'
+          pattern === 'pinstripe' || pattern === 'dots' || pattern === 'breton'
             ? <Cloth source={print} color={patternInk(pattern, color)} />
             : <Image source={print} style={StyleSheet.absoluteFill} contentFit="contain" />
         )}

@@ -1,4 +1,4 @@
-"""Draw the four patterns over the garment photos: one see-through layer per garment and pattern, laid between the
+"""Draw the patterns over the garment photos: one see-through layer per garment and pattern, laid between the
 cloth and its folds by the app. Free: everything is drawn here, no model is asked.
 
     python -m evals.build_patterns [--sheet preview.jpg] [--only shirt-tartan,coat-leopard]     (needs numpy)
@@ -6,6 +6,8 @@ cloth and its folds by the app. Free: everything is drawn here, no model is aske
 mobile/assets/garments/<type>-<pattern>.webp
   pinstripe, dots   white shapes; the app tints them (light on dark cloth, dark on light cloth)
   tartan            dark bands and pale lines that work on any cloth colour
+  argyle            dark and pale diamonds crossed by a thin line, any cloth colour
+  breton            white horizontal stripes, tinted like the pinstripes
   leopard           the whole print in its own colours
 The print follows the folds (it is shifted by the light layer's slope), and stripes and checks turn with the sleeves.
 """
@@ -213,6 +215,14 @@ def layer(kind: str, pattern: str) -> Image.Image:
                 turned = (u * c - v * sn, u * sn + v * c)
                 u, v = np.where(part, turned[0], u), np.where(part, turned[1], v)
         colour, a = {"pinstripe": pinstripe, "dots": dots, "tartan": tartan, "argyle": argyle, "breton": breton}[pattern](u, v, s)
+    if pattern == "argyle":  # the ribbed hem and cuffs of a knit stay plain
+        solid = alpha > 0.5
+        rows = np.flatnonzero(solid[:, N // 2])
+        plain = yy > rows[-1] - 0.085 * (rows[-1] - rows[0])
+        for part, lean in sleeves(solid):
+            along = -xx * math.sin(lean) + yy * math.cos(lean)
+            plain = np.where(part, along > along[part].max() - 0.1 * np.ptp(along[part]), plain)
+        a = a * ~plain.astype(bool)
     px = np.dstack([colour, a * alpha])
     im = Image.fromarray((px.clip(0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
     return im.resize((N // 2, N // 2), Image.LANCZOS)
@@ -223,12 +233,12 @@ def ink(pattern: str, colour: str) -> str:
     r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb(colour))
     if 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.35:
         return "#F3EEE3"
-    return "#4A6284" if pattern == "pinstripe" else "#26262B"
+    return {"pinstripe": "#4A6284", "breton": "#1F2C4A"}.get(pattern, "#26262B")
 
 
 def shown(kind: str, pattern: str, over: Image.Image, colour: str) -> Image.Image:
     cloth, light = (Image.open(OUT / f"{kind}-{x}.webp").convert("RGBA") for x in ("cloth", "light"))
-    if pattern in ("pinstripe", "dots"):
+    if pattern in ("pinstripe", "dots", "breton"):
         over = Image.merge("RGBA", (*Image.new("RGB", over.size, ink(pattern, colour)).split(), over.getchannel("A")))
     over = over.copy()
     over.alpha_composite(light)
