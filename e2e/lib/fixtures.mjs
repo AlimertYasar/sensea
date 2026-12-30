@@ -61,7 +61,7 @@ export const PROFILE = {
   useWeather: false, locationAsked: true, outerwear: true, trialDone: true, onboarded: true, appearance: 'system',
   plannerOn: false, plannerHour: 21, plannerMinute: 0, trialOfferWeek: null, inTrial: false, useWardrobe: true,
   outfitMode: 'drawing', avoidColors: [], avoidTypes: [], reminderOn: false, reminderHour: 8, reminderMinute: 0,
-  weeklyOn: false, eveningOn: false, badges: [], styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, tasteDone: null,
+  weeklyOn: false, eveningOn: false, badges: [], challenge: null, didAt: {}, styleWeights: null, fitPref: { top: null, bottom: null }, coverage: null, tasteDone: null,
 };
 
 export async function outfitFor(user, text = 'Bugün çok mutluyum', extra = {}) {
@@ -147,7 +147,7 @@ export const test = base.extend({
 });
 
 /** What the app writes today (store.ts, `version`); an older number runs its migrations over the seeded data. */
-const VERSION = 16;
+const VERSION = 17;
 
 /** Starts the app with this data on the device; signed in when `user` is given. Reloads keep what the app saved itself. */
 export async function seed(page, { user, profile = {}, entries = [], wardrobe = [], plans = [], tier, version = VERSION } = {}) {

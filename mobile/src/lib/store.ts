@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { useSession } from './session';
+import type { DidAt, WeekList } from './challenges';
 import { fitEntries, normalizeEntry, toggleHeart, withFeedback } from './journal';
 import { prune, type Plan } from './planner';
 import { bigStorage } from './bigStorage';
@@ -55,6 +56,10 @@ export interface Profile {
   eveningOn: boolean; // evening "how was today's outfit?" reminder
   /** weekly challenges finished, e.g. "2026-12-07:days3" (week start date : challenge) */
   badges: string[];
+  /** this week's challenges, chosen once so they stay the same all week and on every device (lib/challenges.ts) */
+  challenge: WeekList | null;
+  /** when a plan was last made and pieces last tried on the model (for the challenges) */
+  didAt: DidAt;
   onboarded: boolean;
 }
 
@@ -103,6 +108,7 @@ interface State {
   updateWardrobeItem: (id: string, patch: Partial<WardrobeItem>) => void;
   removeWardrobeItem: (id: string) => void;
   setPlan: (p: Plan) => void;
+  markDid: (what: keyof DidAt) => void;
   removePlan: (date: string) => void;
   /** the outfit for that day's plan was made (journal entry id) */
   markPlanUsed: (date: string, entryId: string) => void;
@@ -120,6 +126,9 @@ const withRoom = (entries: Entry[]) => {
 
 /** The profile with styles of its own clothing section only. */
 export const ownStyles = (p: Profile): Profile => inSection(p, stylesFor(p.fit), STYLES);
+
+/** Notes when outfit `idx` was liked or disliked (just now). */
+const stamp = (e: Entry, idx: number): Entry => ({ ...e, fedAt: { ...e.fedAt, [idx]: Date.now() } });
 
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -153,6 +162,8 @@ export const DEFAULT_PROFILE: Profile = {
   weeklyOn: false,
   eveningOn: false,
   badges: [],
+  challenge: null,
+  didAt: {},
   onboarded: false,
 };
 
@@ -181,7 +192,7 @@ export const useStore = create<State>()(
         set({ storeTier: tier, tier: granted && rank[granted] > rank[tier] ? granted : tier });
       },
       addEntry: (e) => set((s) => ({ entries: withRoom([e, ...s.entries]) })),
-      toggleHeart: (id, idx) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? toggleHeart(e, idx) : e)) })),
+      toggleHeart: (id, idx) => set((s) => ({ entries: s.entries.map((e) => (e.id === id ? stamp(toggleHeart(e, idx), idx) : e)) })),
       unsave: (list) =>
         set((s) => ({
           entries: s.entries.map((e) => {
@@ -193,7 +204,7 @@ export const useStore = create<State>()(
         set((s) => ({
           entries: s.entries.map((e) => {
             const mine = list.filter((x) => x.id === e.id).map((x) => x.index);
-            return mine.reduce((acc, i) => (acc.feedback?.[i] === 'like' ? acc : withFeedback(acc, i, 'like')), e);
+            return mine.reduce((acc, i) => (acc.feedback?.[i] === 'like' ? acc : stamp(withFeedback(acc, i, 'like'), i)), e);
           }),
         })),
       setRender: (id, idx, uri, pieces) =>
@@ -205,14 +216,14 @@ export const useStore = create<State>()(
           ),
         })),
       setFeedback: (id, idx, v) =>
-        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? withFeedback(e, idx, v) : e)) })),
+        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? stamp(withFeedback(e, idx, v), idx) : e)) })),
       setWorn: (id, idx) =>
-        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx } : e)) })),
+        set((s) => ({ entries: s.entries.map((e) => (e.id === id ? { ...e, worn: e.worn === idx ? null : idx, wornAt: Date.now() } : e)) })),
       setShareId: (id, idx, sid, withPhoto) =>
         set((s) => ({
           entries: s.entries.map((e) =>
             e.id === id
-              ? { ...e, shares: { ...(e.shares ?? {}), [idx]: sid }, sharePhoto: { ...(e.sharePhoto ?? {}), [idx]: !!withPhoto } }
+              ? { ...e, shares: { ...(e.shares ?? {}), [idx]: sid }, sharePhoto: { ...(e.sharePhoto ?? {}), [idx]: !!withPhoto }, sharedAt: Date.now() }
               : e,
           ),
         })),
@@ -278,7 +289,12 @@ export const useStore = create<State>()(
       updateWardrobeItem: (id, patch) =>
         set((s) => ({ wardrobe: s.wardrobe.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
       removeWardrobeItem: (id) => set((s) => ({ wardrobe: s.wardrobe.filter((w) => w.id !== id) })),
-      setPlan: (p) => set((s) => ({ plans: [...prune(s.plans, new Date()).filter((x) => x.date !== p.date), p] })),
+      setPlan: (p) =>
+        set((s) => ({
+          plans: [...prune(s.plans, new Date()).filter((x) => x.date !== p.date), p],
+          profile: { ...s.profile, didAt: { ...s.profile.didAt, plan: Date.now() } },
+        })),
+      markDid: (what) => set((s) => ({ profile: { ...s.profile, didAt: { ...s.profile.didAt, [what]: Date.now() } } })),
       removePlan: (date) => set((s) => ({ plans: s.plans.filter((x) => x.date !== date) })),
       markPlanUsed: (date, entryId) =>
         set((s) => ({ plans: s.plans.map((x) => (x.date === date ? { ...x, entryId, updatedAt: Date.now() } : x)) })),
@@ -295,7 +311,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'sensea-v2',
-      version: 16,
+      version: 17,
       storage: createJSONStorage(() => bigStorage),
       partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
       migrate: (persisted: any, from: number) => ({
@@ -317,6 +333,8 @@ export const useStore = create<State>()(
           weeklyOn: false,
           eveningOn: false,
           badges: [],
+          challenge: null, // v17: chosen once a week and kept; the badges stay
+          didAt: {},
           outerwear: null,
           trialDone: false,
           plannerOn: false,

@@ -255,7 +255,7 @@ export function saveChange(entries: Entry[], s: Share, on: boolean, garment: Rec
   if (!on) return !copy ? {} : copy.discover!.kind === 'saved' ? { remove: copy.id } : { patch: withFeedback(copy, 0, null) };
   if (copy) return {};
   const worn = entries.find((e) => e.discover?.id === s.id && e.discover.kind === 'wear');
-  return worn ? { patch: withFeedback(worn, 0, 'like') } : { add: copyOf(s, 'saved', garment, id, now) };
+  return worn ? { patch: { ...withFeedback(worn, 0, 'like'), fedAt: { 0: now } } } : { add: copyOf(s, 'saved', garment, id, now) };
 }
 
 /** Wearing it moves a saved copy to today (the heart stays); taking it back leaves the saved copy. */
@@ -268,7 +268,8 @@ export function wearChange(entries: Entry[], s: Share, on: boolean, garment: Rec
   if (today) return {};
   const saved = entries.find((e) => e.discover?.id === s.id && e.discover.kind === 'saved');
   const fresh = { ...copyOf(s, 'wear', garment, id, now), ...(saved?.renders ? { renders: saved.renders, pieces: saved.pieces } : {}) };
-  return saved ? { add: withFeedback(fresh, 0, 'like'), remove: saved.id } : { add: fresh };
+  // the heart keeps its own date: wearing it is not saving it again
+  return saved ? { add: { ...withFeedback(fresh, 0, 'like'), fedAt: { 0: saved.fedAt?.[0] ?? saved.createdAt } }, remove: saved.id } : { add: fresh };
 }
 
 /** The shared outfit from the copy on this device, when it can no longer be read from the server. */

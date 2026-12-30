@@ -1,5 +1,6 @@
 import { EMOTIONS } from './catalog';
 import { hasFeeling } from './journal';
+import { weekStart } from './planner';
 import { type Family, familyOf } from './prefs';
 import type { EmotionKey, Entry } from './types';
 
@@ -16,13 +17,6 @@ export interface WeekSummary {
   top: EmotionKey | null;
   positive: number; // 0..1 share of pleasant emotions
   colors: Family[]; // most worn / chosen colour families
-}
-
-export function weekStart(offsetWeeks = 0, now = new Date()) {
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - offsetWeeks * 7);
-  return d.getTime();
 }
 
 export function summarizeWeek(entries: Entry[], offsetWeeks = 0, now = new Date()): WeekSummary {

@@ -224,7 +224,7 @@ export default function Result() {
   const again = async () => {
     // the same request: that day's style, the piece it was built around and the way it is shown
     const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
-    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season);
+    const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
   };
 
