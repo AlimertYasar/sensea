@@ -1,0 +1,3 @@
+{
+  "install": "PYTHON=$(command -v python || command -v python3) && \"$PYTHON\" -m pip install --no-input -r backend/requirements-dev.txt && npm --prefix mobile ci --no-audit --no-fund && npm --prefix e2e ci --no-audit --no-fund && ./e2e/node_modules/.bin/playwright install chromium"
+}
