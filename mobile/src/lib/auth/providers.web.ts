@@ -1,6 +1,8 @@
 // Google and Apple sign-in on the website, with each provider's own browser script.
 // Google: Google Identity Services (a pop-up that returns an ID token).
 // Apple: Sign in with Apple JS (needs a Services ID set up for this domain in the Apple Developer account).
+// Both send people back to the address the site was opened at, so sensea.style and the old sensea-web.onrender.com
+// work side by side as long as each is registered at Google and at Apple.
 
 export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
 // a public id, not a secret; the API accepts the same one (accounts.APPLE_WEB_SERVICE_ID)

@@ -22,7 +22,7 @@ import httpx
 SECRET = os.getenv("STRIPE_SECRET_KEY", "")
 WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 PRICES = {"premium": os.getenv("STRIPE_PRICE_PREMIUM", ""), "plus": os.getenv("STRIPE_PRICE_PLUS", "")}
-WEB_URL = os.getenv("SENSEA_WEB_URL", "https://sensea-web.onrender.com").rstrip("/")
+WEB_URL = os.getenv("SENSEA_WEB_URL", "https://sensea.style").rstrip("/")
 ACTIVE = {"active", "trialing", "past_due"}  # past_due: Stripe is still retrying the card
 
 

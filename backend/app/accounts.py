@@ -33,7 +33,8 @@ SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
 RESET_MINUTES = 30
 
 GOOGLE_CLIENT_IDS = [c.strip() for c in os.getenv("GOOGLE_CLIENT_IDS", "").split(",") if c.strip()]
-APPLE_WEB_SERVICE_ID = "com.alimertyasar.sensea.web"  # the website's Services ID (same as in providers.web.ts)
+APPLE_WEB_SERVICE_ID = "com.alimertyasar.sensea.web"  # the website's Services ID (same as in providers.web.ts). Its domains (sensea.style and the old
+# sensea-web.onrender.com) are listed in the Apple Developer account, not here.
 APPLE_CLIENT_IDS = [c.strip() for c in os.getenv("APPLE_CLIENT_IDS", "com.alimertyasar.sensea").split(",") if c.strip()]
 if APPLE_CLIENT_IDS and APPLE_WEB_SERVICE_ID not in APPLE_CLIENT_IDS:
     APPLE_CLIENT_IDS.append(APPLE_WEB_SERVICE_ID)

@@ -1004,3 +1004,20 @@ def test_terms_page_and_plus_render_limit():
     assert "otomatik olarak yenilenir" in r.text and "sağlık uygulaması değildir" in r.text
     assert "CONTACT_EMAIL" not in r.text
     assert LIMITS["plus"]["render_month"] == 60 and LIMITS["premium"]["render_month"] == 30
+
+
+def test_data_requests_and_support_have_their_own_addresses(monkeypatch):
+    monkeypatch.setenv("SENSEA_CONTACT_EMAIL", "help@example.com")
+    pages = {p: client.get(p).text for p in ("/kvkk", "/privacy", "/terms", "/account-deletion")}
+    for path, html in pages.items():
+        assert "DATA_EMAIL" not in html and "CONTACT_EMAIL" not in html, path
+        assert "help@example.com" in html, path
+    assert "adresinden kvkk@sensea.style adresine gönderebilirsin" in pages["/kvkk"]
+    assert "Kişisel veri başvuruları: kvkk@sensea.style" in pages["/privacy"]
+    assert "Personal data requests: kvkk@sensea.style" in pages["/privacy"]
+
+
+def test_links_people_share_open_the_new_domain():
+    from app import billing
+    assert billing.WEB_URL == "https://sensea.style"
+    assert 'href="https://sensea.style' in client.get("/s/doesnotexist").text

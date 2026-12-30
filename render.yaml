@@ -87,7 +87,7 @@ services:
       - key: STRIPE_PRICE_PLUS
         sync: false
       - key: SENSEA_WEB_URL
-        value: https://sensea-web.onrender.com
+        value: https://sensea.style
       - key: SENSEA_MAIL_FROM
         sync: false
 

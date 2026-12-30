@@ -1,6 +1,7 @@
 // "Apple ile devam et" on the website. Apple's own window can't be opened here: its script is replaced by a stand-in that
 // records how it was called, and the API's answer to the token is the one it gives a returning account.
 import { createHash } from 'node:crypto';
+import { API, WEB } from '../lib/env.mjs';
 import { btn, expect, open, register, seed, test, text } from '../lib/fixtures.mjs';
 
 const SCRIPT = `window.appleCalls = [];
@@ -61,6 +62,20 @@ test('Apple penceresi kapatılırsa hata çıkmaz, ikinci deneme yeni bir nonce 
   const [a, b] = await page.evaluate(() => window.appleCalls);
   expect(a.nonce).not.toBe(b.nonce);
   await expect(text(page, /Bir şeyler ters gitti/)).toHaveCount(0);
+});
+
+// Apple refuses a return address it doesn't know: each domain must send its own, with the slash at the end.
+test.describe('iki alan adı', () => {
+  test.use({ serviceWorkers: 'block' }); // outside localhost the site starts its service worker, which skips the stand-ins below
+  for (const site of ['https://sensea.style', 'https://sensea-web.onrender.com'])
+    test(`Apple dönüş adresi sitenin kendi adresidir: ${site}`, async ({ page }) => {
+      await page.route(`${site}/**`, async (r) => r.fulfill({ response: await r.fetch({ url: r.request().url().replace(site, WEB) }) }));
+      await page.route(`${API}/**`, async (r) => r.fulfill({ response: await r.fetch() }));
+      await seed(page, { profile: { trialDone: true } });
+      await open(page, `${site}/auth`);
+      await page.waitForFunction(() => window.appleInit);
+      expect(await page.evaluate(() => window.appleInit)).toMatchObject({ clientId: 'com.alimertyasar.sensea.web', redirectURI: `${site}/` });
+    });
 });
 
 for (const [name, size, theme] of [['13', [390, 844], 'light'], ['13', [390, 844], 'dark'], ['17', [440, 956], 'light'], ['17', [440, 956], 'dark']])
