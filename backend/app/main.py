@@ -25,7 +25,7 @@ from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Usage, cycle, granted_cycle, rc_pack_purchases,
                            render_limit, resolve_plan, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
-from .llm import MODEL, llm_enabled, recommend_with_llm, tag_with_llm
+from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
 from .llm import check_piece, check_product, check_sleeves, check_tryon, describe_pieces, describe_tryon, swap_with_llm
 from .catalog import GARMENTS, photo_level
@@ -723,6 +723,10 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
                     colour = fresh.color_hex
         except Exception as exc:
             log.warning("re-reading the piece failed: %s", type(exc).__name__)
+    elif llm_enabled():
+        details = await read_old_lines(req.image_b64, details)
+    if req.again:  # how often the first shot wasn't good enough
+        await _count("product_again", tier)
     shot = await _make_product(user, tier, source, req.image_b64, gtype, colour, req.color_name, details,
                                GARMENTS[gtype], req.again)
     left, credits = await _product_left(user, tier)
