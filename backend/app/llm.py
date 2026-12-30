@@ -460,12 +460,10 @@ TAG_TOOL = {
             "color_name": {"type": "string", "description": "Name of exactly that shade, max 20 chars."},
             "patterned": {"type": "boolean", "description": "true for a check, stripe or all-over print in several colours; "
                                                             "a logo or a single print on plain fabric is false."},
-            "lines": {"type": "string", "enum": ["none", "straight", "curved", "unclear"], "description":
-                      "How the lines of a stripe or check run on the garment itself, as if it lay flat and ironed. Folds, the "
-                      "body, a bent arm and perspective bend straight lines in a photo: that is still straight, and so is a "
-                      "bend that follows a crease or differs from place to place. curved = the wave, zigzag or swirl is the "
-                      "design: the same shape repeats regularly, also where the fabric lies flat. unclear = both are "
-                      "possible. none = no pattern of lines."},
+            "lines": {"type": "string", "enum": ["none", "stripes", "checks", "zigzag", "waves"], "description":
+                      "What a shop would call this garment's pattern of lines. stripes, checks: also when folds, the body, a "
+                      "bent arm or the camera make them bend in this photo. zigzag, waves: only for a chevron, wave or swirl "
+                      "print or knit. none = no pattern of lines."},
             "fabric_points": {"type": "array", "minItems": 5, "maxItems": 7, "description":
                               "Points on the main fabric, spread over the garment, on evenly lit areas: not on logos, "
                               "prints, seams, deep folds, shadows, skin or background. x and y in thousandths of the "
@@ -484,7 +482,7 @@ TAG_TOOL = {
                                                          "pockets, hood, length) of the garment itself, not of "
                                                          "separate items worn with it (belt, bag). Only what is "
                                                          "clearly visible: don't guess pleats, pockets, labels "
-                                                         "or patches. Never call stripes wavy when `lines` is straight. "
+                                                         "or patches. Never write that stripes or checks are wavy. "
                                                          "Empty if plain."},
         },
         "required": ["is_garment", "name", "sleeves", "type", "color_hex", "color_name", "patterned", "lines", "fabric_points", "warmth", "cut"],
@@ -537,6 +535,43 @@ def cut_for(gtype: str, cut) -> str | None:
     return cut if gtype in CUT_TYPES and cut in ("slim", "regular", "relaxed") else None
 
 
+WAVE_TOOL = {
+    "name": "read_line_bends",
+    "description": "Say how the lines on a garment bend in a photo.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "seen": {"type": "string", "description": "English, max 120 chars: follow one line from side to side; where does it bend, "
+                                                      "and what is the fabric doing there"},
+            "waves": {"type": "string", "enum": ["few", "many", "unclear"], "description":
+                      "Waves or zigzags side by side on ONE line, across the front. many = three or more of the same height and "
+                      "width; few = fewer, or each bend is different"},
+            "bends": {"type": "string", "enum": ["with_fabric", "own_shape", "unclear"], "description":
+                      "with_fabric = the lines bend where the fabric folds, sags, pulls or turns round the body, and run on "
+                      "calmly where it is smooth; own_shape = they wave the same way on smooth fabric too"},
+        },
+        "required": ["seen", "waves", "bends"],
+    },
+}
+
+
+async def _wave_or_folds(data: str) -> str:
+    """"curved" for a designed wave, "straight" for stripes that folds bend, "" when it can't be told. Asked on its own:
+    in the first real trial (Dec 2026) the tag called a creased Breton sweater "curved by design" three times out of three."""
+    try:
+        r, _ = await call_tool(
+            model=VISION_MODEL, system=None, tool=WAVE_TOOL, max_tokens=200, retries=PHOTO_RETRIES,
+            content=[{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
+                     {"type": "text", "text": "Look only at the lines of this garment's pattern. Fabric in a photo is rarely flat."}])
+    except Exception as exc:
+        log.warning("line bends not read: %s", type(exc).__name__)
+        return ""
+    log.info("tag lines: waves=%s bends=%s (%s)", r.get("waves"), r.get("bends"), str(r.get("seen") or "")[:120])
+    if r.get("bends") == "with_fabric":
+        return "straight"
+    return "curved" if r.get("bends") == "own_shape" and r.get("waves") == "many" else ""
+
+
 async def tag_with_llm(image_b64: str, locale: str, level: int = 0) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
@@ -582,8 +617,9 @@ async def tag_with_llm(image_b64: str, locale: str, level: int = 0) -> TagRespon
         named, hx = hx, garment_color.true_colour(hx, measured)
         log.info("tag colour: named=%s measured=%s used=%s", named, measured, hx)
     warmth = r.get("warmth") if r.get("warmth") in ("light", "medium", "warm") else "medium"
-    details = images.with_lines(" ".join(str(r.get("details") or "").split())[:160],
-                                r.get("lines") if r.get("patterned") is True else None)  # ribs of a plain knit are no stripes
+    kind = r.get("lines") if r.get("patterned") is True else None  # ribs of a plain knit are no stripes
+    lines = "straight" if kind in ("stripes", "checks") else await _wave_or_folds(data) if kind in ("zigzag", "waves") else None
+    details = images.with_lines(" ".join(str(r.get("details") or "").split())[:160], lines)
     return TagResponse(slot=GARMENTS[gtype], type=gtype, name=str(r.get("name", ""))[:48] or cname, color_hex=hx,
                        color_name=cname or name_for(hx, locale), warmth=warmth, details=details,
                        cut=cut_for(gtype, r.get("cut")))
@@ -837,6 +873,50 @@ LINE_RULES = {
 }
 
 
+SHOT_LINES_TOOL = {
+    "name": "read_stripes",
+    "description": "Say how the stripes or check lines run in a product picture.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "seen": {"type": "string", "description": "English, max 160 chars: go through the lines on the body from top to bottom, "
+                                                      "then the sleeves or legs, and name each one that waves, stops, forks or joins another"},
+            "course": {"type": "string", "enum": ["straight", "wavy", "none", "unclear"], "description":
+                       "straight = ruler-straight, or one even slope or arc; wavy = at least one line goes up and down or sags; "
+                       "none = no lines"},
+            "ends": {"type": "string", "enum": ["whole", "broken", "unclear"], "description":
+                     "whole = every line runs to a seam, edge, zip, button band, pocket or collar; broken = at least one stops, "
+                     "forks, joins its neighbour or lies as a loose bit in the middle of the fabric"},
+        },
+        "required": ["seen", "course", "ends"],
+    },
+}
+
+
+async def shot_lines(shot_uri: str) -> tuple[str, str] | None:
+    """How the lines run in the drawn shot ("straight"/"wavy"/..., "whole"/"broken"/...), without showing the user's
+    photo: next to it, waves copied from the folds look right, and the long comparison let broken stripes pass."""
+    try:
+        r, _ = await call_tool(
+            model=VISION_MODEL, system=None, tool=SHOT_LINES_TOOL, max_tokens=250, retries=PHOTO_RETRIES,
+            content=[_image_block(shot_uri), {"type": "text", "text": "Look only at the stripes or check lines of this garment, one by one."}])
+    except Exception as exc:
+        log.warning("stripes of the shot not read: %s", type(exc).__name__)
+        return None
+    log.info("shot lines: course=%s ends=%s (%s)", r.get("course"), r.get("ends"), str(r.get("seen") or "")[:160])
+    return str(r.get("course")), str(r.get("ends"))
+
+
+def _line_fault(compared: str, read: tuple[str, str] | None, lines: str) -> str:
+    """The key in LINE_FAULTS, or "". The reading of the shot alone decides on waves and breaks when it is clear."""
+    course, ends = read or ("", "")
+    if ends == "broken" or (ends != "whole" and compared == "broken"):
+        return "broken"
+    if lines == "straight" and (course == "wavy" or (course != "straight" and compared == "bent")):
+        return "bent"
+    return "straightened" if lines == "curved" and compared == "straightened" else ""
+
+
 async def check_product(original_uri: str, shot_uri: str, garment: str, color_name: str,
                         details: str | None = None) -> tuple[str, str]:
     """Claude compares the user's photo (image 1) with the product shot (image 2): same piece, colour, pattern and
@@ -871,8 +951,12 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
         "and creases that belong to the design are not untidy."
     )
     content.append({"type": "text", "text": rules})
-    r, _ = await call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=250, content=content,
-                           retries=PHOTO_RETRIES)
+    async def no_lines() -> None:
+        return None
+
+    (r, _), read = await asyncio.gather(
+        call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=250, content=content, retries=PHOTO_RETRIES),
+        shot_lines(shot_uri) if lines else no_lines())
     verdict = str(r.get("verdict", "ok"))
     if verdict not in ("ok", "minor", "wrong"):
         verdict = "ok"
@@ -881,9 +965,9 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
     if r.get("broken") == "untidy":  # usable, but worth one try with the stronger model
         verdict = "untidy"
     problem = " ".join(str(r.get("problem") or "").split())[:160]
-    fault = LINE_FAULTS.get(str(r.get("lines")))
     # without a reading of the photo only a broken line is surely a fault: a wave may be the design
-    if fault and (r["lines"] == "broken" or {"bent": "straight", "straightened": "curved"}.get(r["lines"]) == lines):
+    fault = LINE_FAULTS.get(_line_fault(str(r.get("lines")), read, lines))
+    if fault:
         problem = fault if problem.lower().rstrip(".") in ("", "none") else f"{fault}; {problem}"[:200]
         if verdict != "wrong":
             verdict = "lines"

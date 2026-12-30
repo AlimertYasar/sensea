@@ -516,36 +516,58 @@ def test_stripes_bent_by_folds_are_asked_for_straight_and_a_designed_wave_is_kep
     assert images.LINE_PROMPT["straight"] in images.product_prompt("trousers", "#111827", "navy", "leather belt, pinstripes; lines straight", "bottom")
 
 
-@pytest.mark.parametrize("patterned,lines,details", [
-    (True, "straight", "white stripes; lines straight"), (True, "unclear", "white stripes"), (False, "straight", "white stripes")])
-def test_the_line_note_travels_in_the_details(monkeypatch, patterned, lines, details):
+@pytest.mark.parametrize("patterned,lines,look,note", [
+    (True, "stripes", None, "; lines straight"), (True, "checks", None, "; lines straight"), (False, "stripes", None, ""), (True, "none", None, ""),
+    (True, "waves", ("few", "with_fabric"), "; lines straight"),  # his creased sweater
+    (True, "waves", ("many", "own_shape"), "; lines curved by design"), (True, "zigzag", ("many", "own_shape"), "; lines curved by design"),
+    (True, "waves", ("few", "own_shape"), ""), (True, "waves", ("unclear", "unclear"), ""), (True, "waves", RuntimeError(), "")])
+def test_the_line_note_travels_in_the_details(monkeypatch, patterned, lines, look, note):
     from app import llm
+    asked = []
 
     async def fake(**kw):
+        asked.append(kw["tool"]["name"])
+        if kw["tool"]["name"] == "read_line_bends":
+            if isinstance(look, Exception):
+                raise look
+            return {"seen": "", "waves": look[0], "bends": look[1]}, None
         return {"is_garment": True, "name": "Kazak", "sleeves": "long", "type": "knit", "color_hex": "#111827", "color_name": "Lacivert",
-                "patterned": patterned, "lines": lines, "details": "wavy white stripes" if details.endswith("straight") else "white stripes",
-                "warmth": "warm", "cut": "regular"}, None
+                "patterned": patterned, "lines": lines, "details": "white stripes", "warmth": "warm", "cut": "regular"}, None
 
     monkeypatch.setattr(llm, "call_tool", fake)
-    assert asyncio.run(llm.tag_with_llm(_photo_b64(), "tr")).details == details
+    assert asyncio.run(llm.tag_with_llm(_photo_b64(), "tr")).details == "white stripes" + note
+    assert len(asked) == (2 if look else 1)  # ordinary stripes cost no second look
 
 
-@pytest.mark.parametrize("details,lines,broken,verdict", [
-    (STRIPES, "bent", "none", "lines"), (STRIPES, "broken", "untidy", "lines"), (STRIPES, "kept", "none", "ok"),
-    (STRIPES, "bent", "person", "wrong"), ("wavy; lines curved by design", "bent", "none", "ok"),
-    ("wavy; lines curved by design", "straightened", "none", "lines"), ("stripes", "bent", "none", "ok"), ("stripes", "broken", "none", "lines")])
-def test_check_finds_bent_and_broken_stripes(monkeypatch, details, lines, broken, verdict):
+WAVY = "wavy; lines curved by design"
+
+
+@pytest.mark.parametrize("details,compared,shot,broken,verdict", [
+    (STRIPES, "kept", ("wavy", "whole"), "none", "lines"), (STRIPES, "kept", ("straight", "broken"), "small_difference", "lines"),
+    (STRIPES, "kept", ("straight", "whole"), "none", "ok"), (STRIPES, "bent", ("straight", "whole"), "none", "ok"),
+    (STRIPES, "bent", None, "none", "lines"), (STRIPES, "broken", ("unclear", "unclear"), "untidy", "lines"),
+    (STRIPES, "bent", ("wavy", "whole"), "person", "wrong"),
+    (WAVY, "kept", ("wavy", "whole"), "none", "ok"), (WAVY, "kept", ("wavy", "broken"), "none", "lines"),
+    (WAVY, "straightened", ("straight", "whole"), "none", "lines"),
+    ("stripes", "bent", None, "none", "ok"), ("stripes", "broken", None, "none", "lines")])
+def test_check_finds_bent_and_broken_stripes(monkeypatch, details, compared, shot, broken, verdict):
     from app import llm
-    seen = {}
+    seen, reads = {}, []
 
     async def fake(**kw):
+        if kw["tool"]["name"] == "read_stripes":
+            reads.append([c["type"] for c in kw["content"]])
+            if shot is None:
+                raise RuntimeError
+            return {"seen": "", "course": shot[0], "ends": shot[1]}, None
         seen.update(kw)
-        return {"problem": "none", "lines": lines, "broken": broken, "verdict": "wrong" if broken == "person" else "ok"}, None
+        return {"problem": "none", "lines": compared, "broken": broken, "verdict": "wrong" if broken == "person" else "ok"}, None
 
     monkeypatch.setattr(llm, "call_tool", fake)
     got, why = asyncio.run(llm.check_product(PHOTO, PHOTO, "half zip", "navy", details))
     assert got == verdict and (why or verdict == "ok")  # the next drawing is told what was wrong
     assert "lines straight" not in seen["content"][-1]["text"]
+    assert reads == ([["image", "text"]] if ";" in details else [])  # the shot alone, only for pieces with lines
 
 
 def test_bent_stripes_are_redrawn_and_never_cost_the_user_the_photo(monkeypatch):
