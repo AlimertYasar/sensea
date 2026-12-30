@@ -22,7 +22,7 @@ from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .garment_types import basic, family
 from .images import tag_locally
-from . import coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, style_colors, style_looks, taste, weather_rules
+from . import coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, stripes, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, swap_candidates
 from .schemas import SHIRTS, Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -572,6 +572,19 @@ async def _wave_or_folds(data: str) -> str:
     return "curved" if r.get("bends") == "own_shape" and r.get("waves") == "many" else ""
 
 
+_LINE_WORDS = re.compile(r"\b(pin)?strip(e|es|ed|y)\b|\b(checks|checked|check pattern|plaid|tartan|gingham)\b", re.I)
+_WAVE_WORDS = re.compile(r"\b(wav(e|es|y)|zig-?zags?|chevrons?|swirl(s|ed|y)?|curv(ed|y))\b", re.I)
+
+
+async def read_old_lines(image_b64: str, details: str | None) -> str | None:
+    """The notes of a piece added before the line note existed, with the note: its shot can be made right without adding
+    the piece again."""
+    if not details or images.split_lines(details)[1] or not _LINE_WORDS.search(details):
+        return details
+    wave = _WAVE_WORDS.search(details)
+    return images.with_lines(details, await _wave_or_folds(image_b64.split(",", 1)[-1]) if wave else "straight")
+
+
 async def tag_with_llm(image_b64: str, locale: str, level: int = 0) -> TagResponse | None:
     lang = "Turkish" if locale == "tr" else "English"
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
@@ -907,12 +920,23 @@ async def shot_lines(shot_uri: str) -> tuple[str, str] | None:
     return str(r.get("course")), str(r.get("ends"))
 
 
-def _line_fault(compared: str, read: tuple[str, str] | None, lines: str) -> str:
-    """The key in LINE_FAULTS, or "". The reading of the shot alone decides on waves and breaks when it is clear."""
+async def _measured_wavy(shot_uri: str) -> bool:
+    try:
+        bend = await images.off_loop(stripes.worst_bend, shot_uri)
+    except Exception as exc:
+        log.warning("stripes not measured: %s", type(exc).__name__)
+        return False
+    log.info("shot lines: measured bend %s", "none" if bend is None else round(bend, 3))
+    return bend is not None and bend > stripes.WAVY
+
+
+def _line_fault(compared: str, read: tuple[str, str] | None, lines: str, wavy: bool = False) -> str:
+    """The key in LINE_FAULTS, or "". The reading of the shot alone decides on waves and breaks when it is clear, but a wave
+    that was measured is a wave: the second real trial had one only in the middle, and every reading missed it."""
     course, ends = read or ("", "")
     if ends == "broken" or (ends != "whole" and compared == "broken"):
         return "broken"
-    if lines == "straight" and (course == "wavy" or (course != "straight" and compared == "bent")):
+    if lines == "straight" and (wavy or course == "wavy" or (course != "straight" and compared == "bent")):
         return "bent"
     return "straightened" if lines == "curved" and compared == "straightened" else ""
 
@@ -951,12 +975,13 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
         "and creases that belong to the design are not untidy."
     )
     content.append({"type": "text", "text": rules})
-    async def no_lines() -> None:
+    async def skip() -> None:
         return None
 
-    (r, _), read = await asyncio.gather(
+    (r, _), read, wavy = await asyncio.gather(
         call_tool(model=VISION_MODEL, system=None, tool=PRODUCT_CHECK_TOOL, max_tokens=250, content=content, retries=PHOTO_RETRIES),
-        shot_lines(shot_uri) if lines else no_lines())
+        shot_lines(shot_uri) if lines else skip(),
+        _measured_wavy(shot_uri) if lines == "straight" else skip())
     verdict = str(r.get("verdict", "ok"))
     if verdict not in ("ok", "minor", "wrong"):
         verdict = "ok"
@@ -966,7 +991,7 @@ async def check_product(original_uri: str, shot_uri: str, garment: str, color_na
         verdict = "untidy"
     problem = " ".join(str(r.get("problem") or "").split())[:160]
     # without a reading of the photo only a broken line is surely a fault: a wave may be the design
-    fault = LINE_FAULTS.get(_line_fault(str(r.get("lines")), read, lines))
+    fault = LINE_FAULTS.get(_line_fault(str(r.get("lines")), read, lines, bool(wavy)))
     if fault:
         problem = fault if problem.lower().rstrip(".") in ("", "none") else f"{fault}; {problem}"[:200]
         if verdict != "wrong":

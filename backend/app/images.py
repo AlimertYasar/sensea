@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from .color_science import name_for
 from .garment_color import match_shot
 from .garment_looks import look, sleeves
-from . import patterns
+from . import patterns, stripes
 from .schemas import Outfit, RenderRef, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
@@ -745,6 +745,13 @@ def _split_uri(image_b64: str) -> tuple[str, bytes]:
     return content_type, base64.b64decode(data)
 
 
+def _bend(shot: str) -> float | None:
+    try:
+        return stripes.worst_bend(shot)
+    except Exception:
+        return None
+
+
 async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: str = "",
                         details: str | None = None, slot: str = "", check=None,
                         again: bool = False) -> tuple[str | None, int | None]:
@@ -782,6 +789,7 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                 models, max_tries = models[1:], max_tries - 1
             problem, tries, started = "", 0, time.monotonic()
             backup: tuple[str | None, int | None] = (None, None)
+            least: float | None = None  # how crooked the backup's stripes are
             tidy = False  # the backup only has creases: better than one with bent stripes
             while models and tries < max_tries:
                 if tries and time.monotonic() - started > PRODUCT_NEW_TRY_S:
@@ -811,7 +819,9 @@ async def product_photo(image_b64: str, type_: str, color_hex: str, color_name: 
                 if verdict == "untidy" and models:
                     backup, tidy = (shot, idx), True
                 elif verdict == "lines":
-                    backup = backup if tidy else (shot, idx)
+                    bend = await off_loop(_bend, shot)
+                    if not tidy and (least is None or bend is None or bend <= least):  # keep the straightest one
+                        backup, least = (shot, idx), bend
                 elif verdict != "wrong":
                     return shot, idx
                 if slot == "bottom":
