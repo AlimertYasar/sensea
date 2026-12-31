@@ -120,6 +120,11 @@ def _hue_words(hx: str) -> str:
     return ", a yellowish olive-toned brown, not reddish and not chocolate" if 67 <= hue <= 100 and chroma >= 0.03 and lightness < 0.6 else ""
 
 
+def _light_wash(p: TryOnPiece) -> str:
+    """Light jeans came out a shade or two darker in every drawing of the trials (Dec 31 2026)."""
+    return ", a pale light wash, not mid blue and not dark" if p.type in family({"jeans"}) and oklch(p.color_hex)[0] >= 0.65 else ""
+
+
 def _covered(p: TryOnPiece, pieces: list[TryOnPiece]) -> bool:
     layer = tryon_layer(p.slot, p.type)
     return layer in UPPER and any(tryon_layer(q.slot, q.type) in UPPER[UPPER.index(layer) + 1:] for q in pieces)
@@ -287,7 +292,7 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
                 d = _below_waist(d)
             cut = images.cut_words(pieces[n].slot, pieces[n].cut)
             lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}{_EXACT.get(black_or_white(pieces[n].color_hex), '')}"
-                         + (_hue_words(pieces[n].color_hex) if person else "")
+                         + ((_hue_words(pieces[n].color_hex) or _light_wash(pieces[n])) if person else "")
                          + (f" ({d})" if d else "") + "."
                          + (f" Worn {worn_at(pieces[n].type)} at its real, natural size, never lying on the floor or standing apart."
                             if person and pieces[n].slot == "accessory" else "")

@@ -1150,7 +1150,9 @@ async def describe_tryon(photos: list[str], pieces) -> tuple[list[str], list[str
     return out, fronts if len(fronts) == len(pieces) else [""] * len(pieces)
 
 
-def _opened(p: dict) -> bool:
+def _opened(p: dict, layer: str) -> bool:
+    if layer == "outer" and p.get("front_photo") == "closed":
+        return False  # a jacket photographed zipped up is still worn open: this redrew a right picture (Dec 31 2026)
     return p.get("front_photo") in ("closed", "half_zip") and p.get("front_drawn") == "full_opening"
 
 
@@ -1408,7 +1410,7 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
                 verdict, broken = "wrong", "closure"
                 problem = "the shirt was drawn buttoned up; it must hang open over the top underneath"
                 note = "Önü açık olmalıydı, ilikli çizildi" if tr else "Should be open, was drawn buttoned"
-        elif piece.type not in SHIRTS and _opened(p):  # a shirt's front is asked on its own
+        elif piece.type not in SHIRTS and _opened(p, tryon_layer(piece.slot, piece.type)):  # a shirt's front is asked on its own
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
             note = note or ("Önü açık ceket gibi çizildi" if tr else "Drawn like an open jacket")

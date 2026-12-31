@@ -159,7 +159,7 @@ def test_the_watch_goes_on_the_wrist_and_never_shares_with_the_shoes(fal):
     assert "strapped around one wrist at its real, natural size" in prompt
     assert "Image 4: the khaki sneakers" in prompt and "Right half of image 3: the stone grey steel watch" in prompt
     assert "the olive brown jacket, main colour #5C4A28, a yellowish olive-toned brown, not reddish and not chocolate" in prompt
-    assert "dark brown" not in prompt
+    assert "dark brown" not in prompt and "#98A5B0, a pale light wash" in prompt
 
 
 @pytest.mark.parametrize("answer,drawings", [(False, 2), (True, 1)])
@@ -187,3 +187,9 @@ def test_where_the_accessory_is(monkeypatch, said, fine):
 
 def test_every_accessory_has_its_place():
     assert not [t for t, slot in GARMENTS.items() if slot == "accessory" and tryon.worn_at(t) == "on the body"]
+
+
+def test_a_jacket_may_hang_open_though_its_photo_is_zipped():
+    zipped = {"front_photo": "closed", "front_drawn": "full_opening"}
+    assert not llm._opened(zipped, "outer") and llm._opened(zipped, "mid")
+    assert llm._opened({**zipped, "front_photo": "half_zip"}, "outer")
