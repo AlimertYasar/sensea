@@ -8,7 +8,7 @@ import { Garment } from '@/components/garments';
 import { MoodLight } from '@/components/MoodLight';
 import { MoodSwatch } from '@/components/MoodSwatch';
 import { Check, confirmDelete, SelectBar, SelectToggle, useSelection } from '@/components/Selection';
-import { Button, IconButton, Screen, tap, Txt } from '@/components/ui';
+import { Button, IconButton, Screen, tap, Txt, TILE_SCALE, useLargeText } from '@/components/ui';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { summarizeMonth } from '@/lib/insights';
@@ -27,6 +27,7 @@ export default function Journal() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const locale = useLocale();
   const lc = locale === 'tr' ? 'tr-TR' : 'en-GB';
   const entries = useStore((s) => s.entries);
@@ -183,7 +184,7 @@ export default function Journal() {
                   <Txt v="tiny" color={C.textFaint}>
                     {time(e.createdAt)}
                   </Txt>
-                  <Txt v="bodySemi" numberOfLines={1}>
+                  <Txt v="bodySemi" numberOfLines={large ? 2 : 1}>
                     {hasFeeling(e) ? `${t.emotion[e.rec.dominant]} · ${o.title}` : o.title}
                   </Txt>
                   {(!!e.discover || !!e.text) && (
@@ -228,7 +229,7 @@ export default function Journal() {
               </View>
               <View style={styles.figs} accessible accessibilityLabel={`${t.mostFrequent}: ${report.top ? t.emotion[report.top] : '—'}. ${t.moodEntries}: ${report.readings}. ${t.daysCount}: ${report.days}`}>
                 <View style={[styles.fig, { flex: 1.5 }]}>
-                  <Txt v="h2" numberOfLines={1}>
+                  <Txt v="h2" numberOfLines={1} maxFontSizeMultiplier={TILE_SCALE}>
                     {report.top ? t.emotion[report.top] : '—'}
                   </Txt>
                   <Txt v="tiny" color={C.muted}>

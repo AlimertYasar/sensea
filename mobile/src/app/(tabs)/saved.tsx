@@ -266,7 +266,7 @@ export default function MyOutfits() {
           />
         )}
         {sharable && <Button label={t.shareDiscover} icon="compass" kind="ghost" onPress={() => void needAi('share').then((ok) => ok && setPublishing(true))} />}
-        <Button label={fmt(t.deleteSelected, { n: pickedEntries.length })} icon="trash-2" onPress={() => confirmDelete(pickedEntries, t, sel.stop)} />
+        <Button label={fmt(t.deleteSelected, { n: pickedEntries.length })} icon="trash-2" kind="ghost" danger onPress={() => confirmDelete(pickedEntries, t, sel.stop)} />
       </View>
     ) : undefined;
 

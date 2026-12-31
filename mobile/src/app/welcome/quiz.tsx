@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Look, LOOK_RATIO } from '@/components/Look';
 import { SwipeDeck, type DeckItem, type Way } from '@/components/SwipeDeck';
-import { Button, tap, Txt } from '@/components/ui';
+import { Button, tap, Txt, useLargeText } from '@/components/ui';
 import { WelcomeFrame } from '@/components/WelcomeFrame';
 import { FITS } from '@/lib/catalog';
 import { fmt, useT } from '@/lib/i18n';
@@ -25,6 +25,7 @@ export default function StyleQuiz() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const { from = '/settings/style' } = useLocalSearchParams<{ from?: string }>();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -101,14 +102,14 @@ export default function StyleQuiz() {
       title={t.quizTitle}
       hint={t.quizHint}
       footer={
-        <View style={styles.answers}>
+        <View style={[styles.answers, large && { flexDirection: 'column-reverse' }]}>
           {(['no', 'maybe', 'yes'] as Answer[]).map((a) => (
             <Button
               key={a}
               kind="ghost"
               label={a === 'no' ? t.quizNo : a === 'maybe' ? t.quizMaybe : t.quizYes}
               onPress={() => leave(WAY[a])}
-              style={[styles.answer, { flexGrow: a === 'maybe' ? 1.3 : 1 }]}
+              style={large ? undefined : [styles.answer, { flexGrow: a === 'maybe' ? 1.3 : 1 }]}
               testID={`quiz-${a}`}
             />
           ))}

@@ -37,8 +37,8 @@ type Variant = keyof typeof T;
 
 // Web preview only: EXPO_PUBLIC_TEST_FONT_SCALE=1.5 imitates a larger phone text size (phones scale text natively).
 const TEST_SCALE = Number(process.env.EXPO_PUBLIC_TEST_FONT_SCALE) || 1;
-const scaled = (v: Variant) => {
-  const k = Math.min(TEST_SCALE, MAX_SCALE[v]);
+const scaled = (v: Variant, max?: number | null) => {
+  const k = Math.min(TEST_SCALE, max || MAX_SCALE[v]);
   return k === 1 ? null : { fontSize: T[v].fontSize * k, lineHeight: T[v].lineHeight * k };
 };
 
@@ -46,6 +46,13 @@ const scaled = (v: Variant) => {
 export function useTextScale() {
   return Math.max(useWindowDimensions().fontScale || 1, TEST_SCALE);
 }
+
+/** The phone's text is clearly enlarged: side-by-side buttons are stacked and cut labels get a second line. */
+export const useLargeText = () => useTextScale() > 1.15;
+
+/** Short names in narrow tiles and segments grow less than other text, so a word never breaks in the middle. */
+export const TILE_SCALE = 1.2;
+export const SEG_SCALE = 1.35;
 
 /** Text in one of the type scale's sizes. It grows with the phone's text size, up to MAX_SCALE for its size. */
 export function Txt({
@@ -56,7 +63,7 @@ export function Txt({
 }: TextProps & { v?: Variant; color?: string; style?: StyleProp<TextStyle> }) {
   const C = useColors();
   return (
-    <Text maxFontSizeMultiplier={MAX_SCALE[v]} {...rest} style={[T[v], scaled(v), { color: color ?? C.text }, style]} />
+    <Text maxFontSizeMultiplier={MAX_SCALE[v]} {...rest} style={[T[v], scaled(v, rest.maxFontSizeMultiplier), { color: color ?? C.text }, style]} />
   );
 }
 
@@ -143,6 +150,7 @@ export function Button({
   loading,
   disabled,
   kind = 'primary',
+  danger,
   icon,
   small,
   style,
@@ -154,6 +162,8 @@ export function Button({
   disabled?: boolean;
   /** primary: the one main action (flat ink by day, amber at night); ghost: a quiet outlined pill */
   kind?: 'primary' | 'ghost';
+  /** a ghost button that deletes: its icon and label are red */
+  danger?: boolean;
   icon?: keyof typeof Feather.glyphMap;
   /** 36px pill (e.g. "Değiştir") */
   small?: boolean;
@@ -164,7 +174,8 @@ export function Button({
   const styles = useStyles();
   const primary = kind === 'primary';
   const off = primary && !!disabled && !loading && C.scheme === 'light'; // half-faded ink reads as dirty grey on paper
-  const fg = off ? C.muted : primary ? C.actionInk : C.ink;
+  const fg = off ? C.muted : primary ? C.actionInk : danger ? C.danger : C.ink;
+  const large = useLargeText();
   return (
     <Pressable
       testID={testID}
@@ -181,6 +192,7 @@ export function Button({
         primary ? styles.btnPrimary : styles.btnGhost,
         off ? styles.btnOff : (disabled || loading) && { opacity: 0.55 },
         pressed && { transform: [{ translateY: 1 }] },
+        large && { paddingVertical: 6 },
         style,
       ]}>
       {loading ? (
@@ -188,7 +200,7 @@ export function Button({
       ) : icon ? (
         <Feather name={icon} size={small ? 15 : 18} color={fg} />
       ) : null}
-      <Txt v={small ? 'smallSemi' : 'bodySemi'} color={fg} numberOfLines={1}>
+      <Txt v={small ? 'smallSemi' : 'bodySemi'} color={fg} numberOfLines={large ? 2 : 1} style={large && styles.btnLabel}>
         {label}
       </Txt>
     </Pressable>
@@ -380,6 +392,7 @@ export function SegmentItem({
 }) {
   const C = useColors();
   const styles = useStyles();
+  const large = useLargeText();
   return (
     <Pressable
       testID={testID}
@@ -394,7 +407,7 @@ export function SegmentItem({
       }}
       style={({ pressed }) => [styles.segItem, on && styles.segOn, style, pressed && !on && { opacity: 0.7 }]}>
       {children ?? (
-        <Txt v="smallSemi" color={on ? C.segInk : C.muted} numberOfLines={1}>
+        <Txt v="smallSemi" color={on ? C.segInk : C.muted} numberOfLines={large ? 2 : 1} maxFontSizeMultiplier={SEG_SCALE} style={large && styles.segLabel}>
           {label}
         </Txt>
       )}
@@ -495,7 +508,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
         height: 32,
         borderRadius: 16,
         padding: 3,
-        backgroundColor: value ? C.brand : C.scheme === 'light' ? '#CFC9BF' : '#444444',
+        backgroundColor: value ? C.brand : C.scheme === 'light' ? '#8C857A' : '#6B7480',
         justifyContent: 'center',
       }}>
       <View
@@ -537,6 +550,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  btnLabel: { flexShrink: 1, textAlign: 'center' },
   btnSmall: { minHeight: 36, paddingHorizontal: 16, gap: 6 },
   btnPrimary: { backgroundColor: C.action },
   btnOff: { backgroundColor: C.paper3 },
@@ -558,6 +572,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   chipOn: { borderColor: C.accent, backgroundColor: C.accentSoft },
   seg: { flexDirection: 'row', borderRadius: R.pill, padding: 3, gap: 2, borderWidth: 1, borderColor: C.rule },
   segItem: { flex: 1, minHeight: 36, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segLabel: { textAlign: 'center' },
   segOn: { backgroundColor: C.segOn },
   sheetBack: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {

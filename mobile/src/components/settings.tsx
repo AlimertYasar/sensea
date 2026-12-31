@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { S, T, makeStyles, useColors } from '@/lib/theme';
-import { tap, Txt } from './ui';
+import { tap, Txt, TILE_SCALE, useLargeText } from './ui';
 
 // Quiet grouped lists for Profile and its sub-pages: a small caps label, then rows split by hairlines.
 
@@ -51,6 +51,7 @@ export function Row({
   const C = useColors();
   const styles = useStyles();
   const color = danger ? C.danger : C.text;
+  const large = useLargeText();
   const body = (
     <>
       {icon && <Feather name={icon} size={19} color={danger ? C.danger : C.textDim} style={{ width: 22 }} />}
@@ -59,13 +60,13 @@ export function Row({
           {label}
         </Txt>
         {hint && (
-          <Txt v="small" color={C.textFaint} numberOfLines={2}>
+          <Txt v="small" color={C.textFaint} numberOfLines={large ? undefined : 2}>
             {hint}
           </Txt>
         )}
       </View>
       {value !== undefined && (
-        <Txt v="body" color={C.textDim} numberOfLines={1} style={styles.value}>
+        <Txt v="body" color={C.textDim} numberOfLines={1} maxFontSizeMultiplier={TILE_SCALE} style={styles.value}>
           {value}
         </Txt>
       )}
