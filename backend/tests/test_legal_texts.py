@@ -11,7 +11,7 @@ from app import accounts, blocks, consent, images, invites, legal, look_photos, 
 ROOT = Path(__file__).resolve().parents[2]
 MOBILE = ROOT / "mobile"
 client = TestClient(app)
-PATHS = ("/kvkk", "/privacy", "/terms", "/consent", "/account-deletion")
+PATHS = ("/kvkk", "/privacy", "/terms", "/consent", "/account-deletion")  # /support is only an address and answers
 
 # Which sentence must stand in which text. Terms and the deletion page only repeat what belongs to them.
 EVERYTHING = set(legal.SAID["tr"])
@@ -70,7 +70,7 @@ WRONG = [
     r"hesabını silerek geri", r"geri çevrilemez", r"geri döndürülemez", r"irreversibl",
     r"görsel doğrudan telefonuna gelir", r"yalnızca telefonunda kalır\. ?gerçekçi", r"straight to your phone",
     r"\b13 ya", r"(least|under) 13", r"verdiysen? yaş aralığı", r"age range if", r"yaşına uygun", r"kendin seçersin", r"kendim seçerek", r"feeling (yourself|myself)", r"suit your age",
-    r"anında ve kalıcı", r"immediately and permanently", r"kullanmaya devam etmen", r"yapay zekâ", r"sınırsız", r"unlimited",
+    r"anında ve kalıcı", r"immediately and permanently", r"kullanmaya devam etmen", r"open-meteo", r"yapay zekâ", r"sınırsız", r"unlimited",
 ]
 
 
@@ -126,7 +126,7 @@ def test_the_app_names_the_same_companies_and_the_same_address():
         if where in ("/kvkk", "/privacy", "app", "store", "/consent"):
             assert "Anthropic" in text and "fal.ai" in text, (where, lang)
         if where in ("/kvkk", "/privacy", "app", "store"):
-            for company in ("Cloudflare", "RevenueCat", "Sentry", "Open-Meteo"):
+            for company in ("Cloudflare", "RevenueCat", "Sentry", "Apple Weather"):
                 assert company in text, (where, lang, company)
 
 

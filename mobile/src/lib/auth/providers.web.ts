@@ -12,6 +12,7 @@ export interface ProviderResult {
   idToken: string;
   nonce?: string;
   name?: string;
+  code?: string;
 }
 
 const scripts: Record<string, Promise<void>> = {};
@@ -143,7 +144,7 @@ export async function signInWithApple(): Promise<ProviderResult | null> {
     const res = await (window as any).AppleID.auth.signIn();
     const token = res?.authorization?.id_token;
     if (!token) return null;
-    return { idToken: token, nonce, name: res?.user?.name?.firstName };
+    return { idToken: token, nonce, name: res?.user?.name?.firstName, code: res.authorization.code };
   } catch (e: any) {
     if (e?.error === 'popup_closed_by_user' || e?.error === 'user_cancelled_authorize') return null;
     throw e;

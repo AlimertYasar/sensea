@@ -22,6 +22,7 @@ import { splitLeak } from '@/lib/format';
 import { fmt, useLocale, useT } from '@/lib/i18n';
 import { plain } from '@/lib/invite';
 import { closetGaps, hasFeeling, isOwnPiece, isSaved, plateView, wardrobeGap } from '@/lib/journal';
+import { WeatherCredit } from '@/components/WeatherCredit';
 import { HangerIcon } from '@/components/HangerIcon';
 import { reportError, track } from '@/lib/monitoring';
 import { goBack, openTab } from '@/lib/openTab';
@@ -578,6 +579,7 @@ export default function Result() {
             ))}
           </View>
         )}
+        {entry.weather && <WeatherCredit style={{ marginTop: S.md }} />}
         <View style={{ marginTop: S.sm }}>
           <ReportLink label={t.reportText} onPress={() => setReporting('text')} />
         </View>

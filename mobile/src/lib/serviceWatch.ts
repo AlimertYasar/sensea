@@ -7,6 +7,7 @@ import { afterCheck, discoverOpen, nextCheckIn, START, type Answer, type Watch }
 import { syncNow } from './sync';
 
 const CHECK_TIMEOUT_MS = 30_000;
+const SITE = Platform.OS === 'web' ? '' : 'https://sensea.style'; // every address there answers
 
 export const useService = create<Watch & { dismissed: boolean; discover: boolean }>(() => ({ ...START, dismissed: false, discover: true }));
 
@@ -35,11 +36,11 @@ async function ask(): Promise<Answer> {
   return 'unreachable';
 }
 
-/** Does the phone's own internet work? Asks the weather service the app already uses, for a fixed spot (not the user's). */
+/** Does the phone's own internet work? Asks our own website, which is served apart from the API. */
 async function internetWorks(): Promise<boolean> {
   if (Platform.OS === 'web' && navigator.onLine === false) return false;
   try {
-    return (await get('https://api.open-meteo.com/v1/forecast?latitude=0&longitude=0', 8000)).status > 0;
+    return (await get(`${SITE}/online?${Date.now()}`, 8000)).status > 0;
   } catch {
     return false;
   }

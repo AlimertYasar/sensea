@@ -2,18 +2,21 @@
 
 Görseller bu klasörde:
 
-- `screenshots/<tr|en>/android-1080x1920/` ve `android-1080x2400/`: Google Play telefon ekran görüntüleri (6 adet: Bugün, kombin, günlük, aylık rapor, gardırop, Premium)
+- `screenshots/<tr|en>/android-1080x1920/` ve `android-1080x2400/`: Google Play telefon ekran görüntüleri (6 adet: Bugün, kombin, Keşfet, gardırop, günlük, Kombinlerim)
 - `screenshots/<tr|en>/ios-6.9-1320x2868/`: App Store 6.9" iPhone ekran görüntüleri
+- Hepsi `e2e/tests/store.spec.js` ile gerçek uygulamadan çekilir (`npm run build`, sonra `STORE_SHOTS=1 npm test -- store --workers 1`). Görsellerde fiyat ve mağaza adı olmaz; ücretli özelliğin ekranında hangi plan gerektiği yazar. Uygulamanın görünümü değişince yeniden çek.
 - `play-feature-graphic-tr.png`, `play-feature-graphic-en.png`: Google Play tanıtım görseli (1024×500)
 - `play-icon-512.png`: Google Play uygulama simgesi (512×512)
 
-Kategori: Yaşam Tarzı / Lifestyle. İçerik derecelendirmesi: uygulamada **herkese açık kullanıcı içeriği** var (Keşfet). Anketleri doldururken:
+Kategori: Yaşam Tarzı / Lifestyle (iki mağazada da; Google Play'de "Sosyal" seçme). İçerik derecelendirmesi: uygulamada **herkese açık kullanıcı içeriği** var (Keşfet). Anketleri doldururken:
 
 - Google Play (IARC): "Kullanıcılar birbiriyle etkileşime girebiliyor ya da içerik paylaşabiliyor mu?" → **Evet** (kombin görselleri; mesajlaşma, yorum ve serbest metin yok). "Bildirme, engelleme ve kaldırma var mı?" → **Evet**. "Konum paylaşılıyor mu?" → **Hayır**. Şiddet, cinsellik, kumar, uyuşturucu → Hayır. Play'de "Etkileşimli öğeler: Kullanıcılar etkileşime girer" etiketi çıkması normaldir. Hedef yaş grubu: yalnızca **16-17** ve **18 ve üzeri**. 13-15 grubunu işaretleme: içinde 13 ve 14 yaş da var, Kullanım Koşulları ise en az 15 yaş ister.
 - App Store (yaş derecelendirmesi): "User-Generated Content" → **Yes**; sosyal medya sorusu (paylaşımları bir akışta gösterme, beğenme) → **Yes** (Keşfet); "Messaging and Chat" → No; "Advertising" → No; olgun içerik soruları → None. "Age Categories and Override" → **Override to Higher Age Rating** → **16+**. Apple, koşullardaki en küçük yaş hesapladığı dereceden büyükse yükseltmeni şart koşuyor; 15 seçeneği olmadığı için bir üstü 16+.
-- App Store 1.2 ve Play kullanıcı içeriği kuralları için: yayından önce otomatik kontrol, "Bildir", "Kullanıcıyı engelle", 3 bildirimde otomatik gizleme, admin panelinden kaldırma/men, Kullanım Koşulları'nda "Keşfet kuralları", Yardım ekranında iletişim adresi.
+- App Store'un Ocak 2027'de eklenen iki sorusu (12 Ocak 2027'ye kadar cevaplanmalı): "Shared Location" → **No**; "Dating and Relationships" → **No**.
+- Google Play "Sağlık uygulamaları" beyanı: "Uygulamamda sağlık özelliği yok".
+- App Store 1.2 ve Play kullanıcı içeriği kuralları için: yayından önce otomatik kontrol, "Bildir", "Kullanıcıyı engelle" (adıyla ya da anonim paylaşan), 3 bildirimde otomatik gizleme, admin panelinden kaldırma/men, Kullanım Koşulları'nda "Keşfet kuralları", Yardım ekranında iletişim adresi.
 
-Mağaza formlarındaki iletişim alanları: web sitesi (Play "Web sitesi", App Store "Marketing URL") https://sensea.style, destek e-postası destek@sensea.style. Gizlilik politikası adresi https://sensea-api.onrender.com/privacy olarak kalır.
+Mağaza formlarındaki iletişim alanları: web sitesi (Play "Web sitesi", App Store "Marketing URL") https://sensea.style, destek e-postası destek@sensea.style, App Store "Support URL" https://sensea-api.onrender.com/support. Gizlilik politikası adresi https://sensea-api.onrender.com/privacy olarak kalır.
 
 ---
 
@@ -37,7 +40,7 @@ Bugün nasıl hissettiğini birkaç kelimeyle yaz: "Uykusuz kalktım ama akşamk
 Neler var:
 • Karışık duyguları anlayan, Türkçe ve İngilizce yazılabilen yapay zeka
 • Her okumada sana özel bir renk paleti
-• Casual, Sportif, Old Money, Klasik, Minimal ve Streetwear stilleri
+• Casual, Old Money, Klasik, Minimal, Streetwear, Sportif, Clean, Vintage ve Y2K dahil 22 stil
 • İş, buluşma, spor, gece ve seyahat için öneriler
 • Hava durumuna göre kombin (soğukta dış giyim eklenir)
 • Beğenmediğin parçayı tek dokunuşla değiştirme
@@ -57,7 +60,7 @@ Sensea Premium Plus (aylık):
 • Kendi parçalarınla yapay zeka fotoğrafları (ayda 60)
 • Model üzerinde dene: mankeni kendi kıyafetlerinle giydir (60 fotoğrafın içinden)
 
-Abonelikler aylık otomatik yenilenir; istediğin zaman Google Play ya da App Store'dan iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 1 gerçekçi görsel hakkın var.
+Abonelikler aylık otomatik yenilenir; istediğin zaman mağaza hesabının abonelikler bölümünden iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 1 gerçekçi görsel hakkın var.
 
 Günlüğün ve gardırobun hesabında saklanır, tüm cihazlarında görünür. Hesabını ve verilerini uygulamadan tek adımda silebilirsin.
 
@@ -100,7 +103,7 @@ Write a few words about your day: "Slept badly, but excited about tonight's conc
 What's inside:
 • AI that understands mixed feelings, in English and Turkish
 • A personal colour palette for every reading
-• Casual, Sporty, Old Money, Classic, Minimal and Streetwear styles
+• 22 styles, including Casual, Old Money, Classic, Minimal, Streetwear, Sporty, Clean, Vintage and Y2K
 • Suggestions for work, dates, sport, nights out and travel
 • Weather-aware outfits (an outer layer when it's cold)
 • Swap any piece you don't like with one tap
@@ -120,7 +123,7 @@ Sensea Premium Plus (monthly):
 • AI photos with your own pieces (60 a month)
 • Try on a model: dress a model in your own clothes (part of the 60 photos)
 
-Subscriptions renew monthly; cancel any time in Google Play or the App Store. The free plan includes 3 outfits a day and 1 realistic photo a week.
+Subscriptions renew monthly; cancel any time in the subscriptions section of your store account. The free plan includes 3 outfits a day and 1 realistic photo a week.
 
 Your journal and wardrobe are kept with your account and appear on all your devices. You can delete your account and data from the app in one step.
 
@@ -143,6 +146,58 @@ Sensea is here! In this version:
 
 ---
 
+## App Store Connect: abonelikler ve paketler
+
+- Premium ve Premium Plus **aynı abonelik grubunda**, Plus üstte (seviye 1), Premium altta (seviye 2). Yoksa bir kişi ikisini birden alabilir.
+- Her ürün (iki abonelik, iki ek paket) bir "Review Screenshot" ister ve ilk sürümle **birlikte** incelemeye gönderilir. Aboneliklerde ödeme ekranı, paketlerde gardırop ekranındaki paket kutusu.
+- Mağaza metinleri iki mağazada da aynıdır ve başka mağazanın adını anmaz; değiştirirken de yazma.
+
+## App Store inceleme notu
+
+"App Review Information" alanına. İki hesap da admin panelindeki "Mağaza inceleme hesabı" kartından kurulur (Plus ve Ücretsiz); şifreler yalnızca o ekranda görünür, buraya yazılmaz. İnceleme sürerken Keşfet açık, bakım modu kapalı olmalı.
+
+```
+Two accounts are ready. Passwords are in the fields above / below.
+1) review@example.com: Premium Plus is on. Use it for the wardrobe, photos on a model and Discover.
+2) review-free@example.com: free plan. Use it to see and buy the subscriptions (Profile > plan row).
+
+Where things are
+- Subscriptions: Profile > plan row, or any locked feature. "Restore purchases", Terms of Use and Privacy are on the same screen.
+- Extra photo packs (consumables): only for Premium Plus members, on Wardrobe > add a piece, once the 60 photos of the month are used up.
+- Discover (public outfits): compass icon at the top left. Every picture is checked before it is published. In the three-dot menu of an outfit: Report, and Block (also for people who share anonymously). Three reports hide an outfit; we look at reports within 24 hours. There are no comments or messages.
+- Account deletion: Profile > Account > Delete account. For accounts made with Sign in with Apple the link to Apple is ended as well.
+
+Why an account is needed: one outfit can be made without it. After that outfits, the journal, the wardrobe and Discover are stored in the account so that they appear on all devices.
+AI permission: the text a person writes and the photos they add are sent to our AI providers (Anthropic, fal.ai) only after they allow it in the window that names them. It can be taken back in Profile > Privacy.
+Invites: friends who join with an invite and really use the app earn both sides a few extra photos, and the inviter a free month at some milestones. Codes are never sold and unlock nothing by themselves.
+Location (approximate) is optional and only used for the weather, from Apple Weather. Sensea is a style app and gives no medical advice.
+```
+
+Türkçesi (bilgi için): iki hesap hazır (Plus ve ücretsiz); abonelikler Profil'deki plan satırında, ek paketler aylık 60 fotoğraf bitince gardırobun parça ekleme ekranında; Keşfet'te bildirme ve engelleme (anonim paylaşan dahil) üç nokta menüsünde; hesap silme Profil > Hesap'ta; hesapsız bir kombin yapılabilir, sonrası cihazlar arasında saklandığı için hesap ister; yapay zekaya izinsiz hiçbir şey gitmez; davet kodu satılmaz, tek başına bir şey açmaz; konum yalnızca hava durumu içindir.
+
+## App Store "App Privacy" formu
+
+"Do you or your third-party partners collect data?" → **Yes**. Hiçbiri takip (Tracking) için kullanılmaz: "Used to track you" → hepsinde **No**.
+
+| Veri (Apple) | Ne | Amaç | Kimliğe bağlı mı |
+|---|---|---|---|
+| Contact Info > Name | Kullanıcının yazdığı ad | App Functionality, Product Personalization | Evet |
+| Contact Info > Email Address | Hesap e-postası | App Functionality | Evet |
+| Location > Coarse Location | Hava durumu için yaklaşık konum; saklanmaz | App Functionality | **Hayır** |
+| User Content > Photos or Videos | Gardırop fotoğrafları, kombin görselleri | App Functionality | Evet |
+| User Content > Other User Content | His metni, günlük, kombinler, Keşfet paylaşımları, "Bildir" notları | App Functionality, Product Personalization | Evet |
+| User Content > Customer Support | Destek adresine yazılan e-posta | App Functionality | Evet |
+| Identifiers > User ID | Hesap kimliği, Google/Apple kimlik numarası, uygulama kurulum kimliği | App Functionality | Evet |
+| Identifiers > Device ID | Hesap güvenliği için cihaz kimliği; yalnızca `SENSEA_DEVICE_TRACE` açıksa işaretle | App Functionality | Evet |
+| Purchases > Purchase History | Abonelik ve ek paketler | App Functionality | Evet |
+| Usage Data > Product Interaction | Son kullanım günü ve sınır sayaçları (hesapta); toplam olay sayıları | App Functionality, Analytics | Evet |
+| Diagnostics > Crash Data | Sentry çökme raporu | App Functionality | Hayır |
+| Other Data > Other Data Types | İsteğe bağlı yaş aralığı, giyim bölümü ve stil tercihleri | App Functionality, Product Personalization, Analytics | Evet |
+
+"Health & Fitness" ve "Sensitive Info" işaretlenmez: his metni kombin önerisi için yazılan kullanıcı içeriğidir.
+
+---
+
 ## Google Play Veri Güvenliği formu
 
 Genel cevaplar:
@@ -150,7 +205,7 @@ Genel cevaplar:
 - **Uygulama kullanıcı verisi topluyor veya paylaşıyor mu?** Evet.
 - **Aktarım sırasında şifreleniyor mu?** Evet (tüm bağlantılar HTTPS).
 - **Kullanıcı verilerinin silinmesini isteyebilir mi?** Evet. Uygulamada Profil > Hesap > Hesabı sil; web: https://sensea-api.onrender.com/account-deletion
-- **Paylaşım (sharing):** Hayır. Veriler yalnızca hizmeti bizim adımıza sunan sağlayıcılara (Anthropic, fal.ai, Cloudflare, Render, Resend, RevenueCat, Sentry, Open-Meteo) gider. Anthropic ve fal.ai'ye yalnızca kullanıcı yapay zekaya izin verdiyse gider; izin Profil > Gizlilik'ten geri alınır. Google'ın tanımına göre bu "paylaşım" sayılmaz. Reklam ağı veya veri satışı yok. Keşfet'te bir kombini herkese açık yapan kullanıcının kendisidir (kullanıcının başlattığı, açıkça bilgilendirildiği aktarım); Google bunu da "paylaşım" saymaz.
+- **Paylaşım (sharing):** Hayır. Veriler yalnızca hizmeti bizim adımıza sunan sağlayıcılara (Anthropic, fal.ai, Cloudflare, Render, Resend, RevenueCat, Sentry, Apple Weather) gider. Anthropic ve fal.ai'ye yalnızca kullanıcı yapay zekaya izin verdiyse gider; izin Profil > Gizlilik'ten geri alınır. Google'ın tanımına göre bu "paylaşım" sayılmaz. Reklam ağı veya veri satışı yok. Keşfet'te bir kombini herkese açık yapan kullanıcının kendisidir (kullanıcının başlattığı, açıkça bilgilendirildiği aktarım); Google bunu da "paylaşım" saymaz.
 - **Hesap oluşturma:** E-posta/şifre, Google veya Apple ile. Hesap silme bağlantısı yukarıda.
 
 Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam için kullanılmaz):
@@ -161,7 +216,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Kişisel bilgiler > Ad | Kullanıcının yazdığı ad | Hesap yönetimi, kişiselleştirme | İsteğe bağlı | Evet |
 | Kişisel bilgiler > Diğer bilgiler | Kullanıcının profilinde isterse belirttiği yaş aralığı (ör. 25-34; doğum tarihi değil). Yalnızca toplam sayılar için kullanılır | Analiz | İsteğe bağlı | Evet |
 | Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası; kabul edilen metinlerin ve yapay zeka izninin sürümü ile zamanı | Hesap yönetimi | Zorunlu | Evet |
-| Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
+| Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Sunucumuz üzerinden Apple Weather'a gider, hesaba bağlanmaz, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
 | Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
 | Fotoğraflar ve videolar > Fotoğraflar | "Arkadaşlarına sor" ile oylatılan kombinin yapay zeka ile üretilmiş model görseli (kombinin adı, parçaları ve duygu etiketiyle); bağlantıya sahip herkes görebilir | Uygulama işlevi | İsteğe bağlı | Evet; 30 gün sonra kendiliğinden ya da hesap silinince |
@@ -184,7 +239,7 @@ Notlar:
   - Gerçekçi görsellerin hesabınla birlikte, yalnızca senin açabildiğin gizli bir alanda (Cloudflare R2) saklanır. Favori olmayanlar yaklaşık bir hafta sonra silinir.
   - Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir.
   - Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.
-  - Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) cihazından doğrudan Open-Meteo’ya gönderilir; sunucumuza gelmez.
+  - Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) hava bilgisini almak için sunucumuz üzerinden Apple Weather’a (Apple, ABD) gönderilir. Hesabınla birlikte saklanmaz, Apple’a kim olduğun iletilmez.
   - Hesabında uygulamayı en son kullandığın gün ve abonelik planın tutulur.
   - Kabul ettiğin metinlerin ve yapay zeka izninin sürümü ile zamanı hesabında tutulur.
   - IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur.

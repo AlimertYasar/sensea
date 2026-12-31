@@ -4,8 +4,9 @@ import { ActivityIndicator, Alert, Platform, StyleSheet, TextInput, View } from 
 import { Row, Section } from '@/components/settings';
 import { Button, Chip, Screen, Sheet, TopBar, Txt } from '@/components/ui';
 import { deleteMyAccount, refreshAccount, signOut } from '@/lib/account';
-import { ApiError, changePassword } from '@/lib/api';
+import { ApiError, authConfig, changePassword } from '@/lib/api';
 import { proveWith, useProveWith } from '@/lib/auth/prove';
+import { signInWithApple, type ProviderResult } from '@/lib/auth/providers';
 import { useLocale, useT } from '@/lib/i18n';
 import { updateAccount, useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
@@ -23,6 +24,9 @@ function confirm(title: string, message: string, action: string, cancel: string,
     { text: action, style: 'destructive', onPress: onYes },
   ]);
 }
+
+const tell = (title: string, message: string) =>
+  Platform.OS === 'web' ? globalThis.alert?.(`${title}\n\n${message}`) : Alert.alert(title, message);
 
 export default function AccountSettings() {
   const C = useColors();
@@ -43,8 +47,11 @@ export default function AccountSettings() {
   const [busy, setBusy] = useState<null | 'pw' | 'apple' | 'google' | 'out' | 'delete'>(null);
   const providers = useProveWith(account);
 
+  const [appleEnds, setAppleEnds] = useState(false); // can the server end the link to Apple? Known before the tap (Safari)
+
   useEffect(() => {
     refreshAccount();
+    authConfig().then((c) => setAppleEnds(!!c.apple_ends), () => {});
   }, []);
 
   if (!account) return null;
@@ -74,6 +81,29 @@ export default function AccountSettings() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const byApple = account.providers.includes('apple');
+  const askApple = byApple && appleEnds && providers.includes('apple');
+
+  const remove = async (apple: ProviderResult | null) => {
+    setBusy('delete');
+    try {
+      const ended = await deleteMyAccount(apple);
+      if (byApple && !ended) tell(t.deleteAccount, t.appleByHand);
+    } catch (e) {
+      setBusy(null);
+      fail(e);
+    }
+  };
+  /** Apple wants the link to go with the account. It takes one more sign-in; not giving it never stops the deletion. */
+  const removeWithApple = async () => {
+    if (!askApple) return remove(null);
+    setBusy('delete');
+    const r = await signInWithApple().catch(() => null);
+    if (r?.code) return remove(r);
+    setBusy(null);
+    confirm(t.deleteAccount, t.appleNotGiven, t.deleteAnyway, t.cancel, () => void remove(null));
   };
 
   return (
@@ -213,15 +243,9 @@ export default function AccountSettings() {
           disabled={!!busy}
           right={busy === 'delete' ? <ActivityIndicator size="small" color={C.danger} /> : undefined}
           onPress={() =>
-            confirm(t.deleteAccount, t.deleteAccountConfirm, t.delete, t.cancel, async () => {
-              setBusy('delete');
-              try {
-                await deleteMyAccount();
-              } catch (e) {
-                setBusy(null);
-                fail(e);
-              }
-            })
+            confirm(t.deleteAccount, askApple ? `${t.deleteAccountConfirm}\n\n${t.appleAsks}` : t.deleteAccountConfirm, t.delete, t.cancel, () =>
+              void removeWithApple(),
+            )
           }
         />
       </Section>

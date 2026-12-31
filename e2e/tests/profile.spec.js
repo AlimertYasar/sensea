@@ -32,6 +32,7 @@ test('dil ve tema değişir, yenileyince kalır', async ({ page }) => {
   await btn(page, /^Dil/).click();
   await page.getByRole('button', { name: 'English' }).or(page.getByRole('radio', { name: 'English' })).or(page.getByRole('tab', { name: 'English' })).click();
   await expect(tab(page, 'journal')).toHaveText('JOURNAL');
+  await expect.poll(async () => (await saved(page)).profile.locale).toBe('en');
   await page.reload();
   await ready(page);
   await expect(tab(page, 'journal')).toHaveText('JOURNAL');

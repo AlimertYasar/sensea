@@ -86,7 +86,7 @@ test('cihaz kimliği gönderilen yerde bunu söyleyen satır var, web’de yok',
   await expect(btn(page, NOTE)).toBeVisible();
 
   const web = await (await browser.newContext()).newPage();
-  await web.route(/open-meteo/, (r) => r.abort());
+  await web.route(/\/v1\/weather$/, (r) => r.abort());
   await seed(web, { profile: { trialDone: false } });
   const plain = web.waitForRequest((r) => r.url().endsWith('/v1/trial'));
   await open(web);
@@ -169,7 +169,7 @@ for (const [device, viewport] of [['iphone13', { width: 390, height: 844 }], ['i
       await fits(panel);
       if (E2E_SHOTS) await panel.screenshot({ path: path.join(E2E_SHOTS, `panel-kullanici-${device}-${appearance}.png`), fullPage: true });
 
-      await page.route(/open-meteo/, (r) => r.abort());
+      await page.route(/\/v1\/weather$/, (r) => r.abort());
       sql("UPDATE users SET store_tier = 'plus', store_until = unixepoch() + 86400 WHERE id = ?", u.id);
       await asPhone(page, phone);
       await seed(page, { profile: { trialDone: false, appearance } });
