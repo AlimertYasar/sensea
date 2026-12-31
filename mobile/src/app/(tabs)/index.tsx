@@ -15,6 +15,7 @@ import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodayStylePicker } from '@/components/OutfitOptions';
 import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Toggle, Txt } from '@/components/ui';
+import { WeatherCredit } from '@/components/WeatherCredit';
 import { mayMake } from '@/lib/askAi';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
@@ -408,6 +409,7 @@ export default function Home() {
               />
             </View>
           </View>
+          {useWeather && weather && <WeatherCredit style={styles.credit} />}
         </View>
       </Panel>
       <Sheet visible={sheet === 'season'} onClose={closeSheet} title={t.chooseSeason}>
@@ -610,6 +612,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   day: { flexDirection: 'row', gap: S.lg },
   dayHalf: { flex: 1, minWidth: 0 },
   weatherRow: { minHeight: 60, justifyContent: 'center', paddingVertical: S.sm, borderTopWidth: 1, borderTopColor: C.rule, gap: 2 },
+  credit: { paddingBottom: S.sm },
   weatherValue: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   error: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: S.lg },
   upgrade: { marginTop: S.md },

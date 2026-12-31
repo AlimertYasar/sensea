@@ -137,13 +137,14 @@ test('duygu ve hava filtresi, boş sonuçta gevşetme önerisi', async ({ page }
 test('daha az göster, engelle ve bildir; üç bildirimde gizlenir', async ({ page }) => {
   const [a, b] = [word(), word()];
   const named = await register({ name: `Ada ${randomUUID().slice(0, 5)}` });
-  const id = await put(await register(), a);
+  const quiet = await register();
+  const [id, id3, more] = [await put(await register(), a), await put(quiet, word()), word()];
+  const id4 = await put(quiet, more);
   const id2 = await put(named, b, { named: true });
   await seed(page, { user: await register(), profile: { fit: 'womenswear' } });
   page.on('dialog', (d) => d.accept());
   await open(page, `/discover/${id}`);
   await btn(page, 'Daha fazla').click();
-  await expect(btn(page, 'Kullanıcıyı engelle')).toHaveCount(0); // anonymous: nobody to block
   await btn(page, 'Bildir').click();
   await btn(page, 'Bozuk görsel').click();
   await btn(page, 'Gönder').click();
@@ -160,6 +161,19 @@ test('daha az göster, engelle ve bildir; üç bildirimde gizlenir', async ({ pa
   await expect(text(page, named.account.name)).toBeVisible();
   await btn(page, 'Engeli kaldır').click();
   await expect(text(page, named.account.name)).toHaveCount(0);
+
+  // anonymous: the person's other anonymous outfit leaves the open feed as well, the list doesn't say who it is
+  for (let i = 0; i < 3; i++) await api(`/v1/discover/${id4}/wear`, { token: (await register()).token, body: { on: true } }); // to the top of the feed
+  await open(page, '/discover');
+  await expect(card(page, more)).toBeVisible();
+  await page.evaluate((to) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); }, `/discover/${id3}`);
+  await btn(page, 'Daha fazla').click();
+  await btn(page, 'Kullanıcıyı engelle').click();
+  await expect(card(page, more)).toHaveCount(0);
+  await open(page, '/discover/mine');
+  await expect(text(page, /^Anonim · /)).toBeVisible();
+  await btn(page, 'Engeli kaldır').click();
+  await expect(text(page, /^Anonim · /)).toHaveCount(0);
 });
 
 test('panel: bildirilen paylaşım kaldırılır, kişi men edilir', async ({ page }) => {

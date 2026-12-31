@@ -25,12 +25,14 @@ interface DiscoverState {
 }
 
 let round = 0; // an answer to an older question is thrown away
+let asked: [FeedFilter, Weather | null] | null = null;
 const EMPTY: DiscoverState = { shares: {}, ids: [], more: false, relax: [], phase: 'loading' };
 export const useDiscover = create<DiscoverState>()(() => EMPTY);
 
 /** Signed out: the hearts and names seen belong to the account that left. */
 export const resetDiscover = () => {
   round++;
+  asked = null;
   useDiscover.setState(EMPTY);
 };
 
@@ -41,6 +43,7 @@ const takeOut = (gone: (s: Share) => boolean) =>
 /** The first page for a filter, or (`next`) the page after what is shown. */
 export async function loadFeed(filter: FeedFilter, weather: Weather | null, next = false) {
   const mine = next ? round : ++round;
+  asked = [filter, weather];
   if (!next) useDiscover.setState({ phase: 'loading' });
   const { profile } = useStore.getState();
   try {
@@ -126,7 +129,9 @@ export async function showLess(s: Share) {
 
 export async function block(s: Share) {
   await discoverBlock(s.id);
-  takeOut((x) => !!x.author && x.author === s.author);
+  takeOut((x) => (s.author ? x.author === s.author : x.id === s.id));
+  // which other anonymous shares are theirs is never told, so the feed is asked again
+  if (!s.author && asked) void loadFeed(...asked);
 }
 
 /** Take one's own share out of Discover, pictures and all. */

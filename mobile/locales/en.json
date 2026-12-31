@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Sensea",
-    "NSLocationWhenInUseUsageDescription": "Sensea uses your approximate location only to check the local weather for your outfit suggestions. Your location is never sent to our server.",
+    "NSLocationWhenInUseUsageDescription": "Sensea uses your approximate location only to check the local weather for your outfit suggestions. It is not stored with your account.",
     "NSCameraUsageDescription": "Sensea uses the camera so you can photograph your clothes and add them to your digital wardrobe.",
     "NSPhotoLibraryUsageDescription": "Sensea adds the clothing photos you pick from your library to your digital wardrobe. Only the photos you choose are used."
   },

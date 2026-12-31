@@ -24,6 +24,7 @@ export default function MySharesScreen() {
 
 function MyShares() {
   const C = useColors();
+  const locale = useLocale();
   const styles = useStyles();
   const t = useT();
   const [data, setData] = useState<Mine | null>(null);
@@ -98,7 +99,7 @@ function MyShares() {
               {data.blocked.map((b) => (
                 <Row
                   key={b.n}
-                  label={b.name || t.discoverNoName}
+                  label={[b.name || t.discoverNoName, !b.name && b.created ? shortDate(b.created * 1000, locale) : ''].filter(Boolean).join(' · ')}
                   right={
                     <Button
                       small

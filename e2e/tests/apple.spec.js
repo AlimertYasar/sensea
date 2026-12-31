@@ -2,14 +2,14 @@
 // records how it was called, and the API's answer to the token is the one it gives a returning account.
 import { createHash } from 'node:crypto';
 import { API, WEB } from '../lib/env.mjs';
-import { btn, expect, open, register, seed, test, text } from '../lib/fixtures.mjs';
+import { api, btn, expect, open, register, seed, sql, test, text } from '../lib/fixtures.mjs';
 
 const SCRIPT = `window.appleCalls = [];
 window.AppleID = { auth: {
   init: (o) => { window.appleInit = o; },
   signIn: () => {
     window.appleCalls.push({ ...window.appleInit });
-    return window.appleCancel ? Promise.reject({ error: 'popup_closed_by_user' }) : Promise.resolve({ authorization: { id_token: 'token-from-apple' } });
+    return window.appleCancel ? Promise.reject({ error: 'popup_closed_by_user' }) : Promise.resolve({ authorization: { id_token: 'token-from-apple', code: 'code-from-apple' } });
   },
 } };`;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -62,6 +62,72 @@ test('Apple penceresi kapatılırsa hata çıkmaz, ikinci deneme yeni bir nonce 
   const [a, b] = await page.evaluate(() => window.appleCalls);
   expect(a.nonce).not.toBe(b.nonce);
   await expect(text(page, /Bir şeyler ters gitti/)).toHaveCount(0);
+});
+
+test.describe('hesap silinince Apple bağlantısı', () => {
+  /** An account made with Apple, on a server that can end the link. */
+  async function appleAccount(page, ends = true) {
+    const u = await register();
+    sql("INSERT INTO identities (provider, subject, user_id) VALUES ('apple', ?, ?)", u.id, u.id);
+    sql("UPDATE users SET providers = 'password,apple' WHERE id = ?", u.id);
+    u.account = { ...u.account, providers: ['apple'] };
+    await page.route('**/v1/auth/config', async (r) => {
+      const res = await r.fetch();
+      return r.fulfill({ json: { ...(await res.json()), apple_ends: ends } });
+    });
+    await seed(page, { user: u });
+    return u;
+  }
+  const gone = async (u) => (await api('/v1/account', { token: u.token })).status;
+
+  test('silmeden önce Apple ile yeniden giriş istenir ve kodu gider', async ({ page }) => {
+    const u = await appleAccount(page);
+    const said = [];
+    page.on('dialog', (d) => (said.push(d.message()), d.accept()));
+    let sent;
+    await page.route('**/v1/account/delete', (r) => {
+      sent = r.request().postDataJSON();
+      return r.fulfill({ json: { apple_ended: true } });
+    });
+    await open(page, '/settings/account');
+    await page.waitForFunction(() => window.appleInit);
+    await btn(page, /Hesabı sil/).click();
+    await expect(btn(page, /^(Giriş yap|Hesap oluştur)$/).first()).toBeVisible();
+    expect(sent).toMatchObject({ apple_token: 'token-from-apple', apple_code: 'code-from-apple' });
+    expect(sent.apple_nonce).toBeTruthy();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/Apple’ın penceresi bir kez daha açılacak/);
+    expect(u.id).toBeTruthy();
+  });
+
+  test('Apple penceresi kapatılırsa sorulur, hesap yine silinir ve elle kaldırma yolu yazar', async ({ page }) => {
+    const u = await appleAccount(page);
+    const said = [];
+    page.on('dialog', (d) => (said.push(d.message()), said.length === 2 ? d.dismiss() : d.accept()));
+    await open(page, '/settings/account');
+    await page.waitForFunction(() => window.appleInit);
+    await page.evaluate(() => { window.appleCancel = true; });
+    await btn(page, /Hesabı sil/).click();
+    await expect.poll(() => said.length).toBe(2);
+    expect(await gone(u), 'said no the second time').toBe(200);
+    await btn(page, /Hesabı sil/).click();
+    await expect.poll(() => said.length).toBe(5);
+    expect(said[3]).toMatch(/yine de silinebilir/);
+    expect(said[4]).toMatch(/Apple ile Giriş Yap bölümünü aç/);
+    await expect.poll(() => gone(u)).toBe(401);
+  });
+
+  test('sunucu bağlantıyı kaldıramıyorsa pencere açılmaz, yol söylenir', async ({ page }) => {
+    const u = await appleAccount(page, false);
+    const said = [];
+    page.on('dialog', (d) => (said.push(d.message()), d.accept()));
+    await open(page, '/settings/account');
+    await btn(page, /Hesabı sil/).click();
+    await expect.poll(() => said.length).toBe(2);
+    expect(said[1]).toMatch(/Apple ile Giriş Yap bölümünü aç/);
+    expect(await page.evaluate(() => window.appleCalls?.length ?? 0)).toBe(0);
+    await expect.poll(() => gone(u)).toBe(401);
+  });
 });
 
 // Apple refuses a return address it doesn't know: each domain must send its own, with the slash at the end.
