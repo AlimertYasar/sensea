@@ -208,7 +208,7 @@ def test_linking_keeps_the_password_once_the_address_is_proven(fake_google, monk
 
 
 def test_auth_config():
-    assert set(client.get("/v1/auth/config").json()) == {"google", "apple", "reset", "billing", "device"}
+    assert set(client.get("/v1/auth/config").json()) == {"google", "apple", "reset", "billing", "device", "apple_ends"}
 
 
 def test_account_deletion_page():
@@ -445,6 +445,17 @@ def test_review_account_setup(monkeypatch):
     assert d2["password"] != d["password"]
     assert client.get("/v1/account", headers={"Authorization": f"Bearer {tok}"}).status_code == 401
     assert client.post("/v1/auth/login", json={"email": "review@example.com", "password": d["password"]}).status_code == 401
+
+
+def test_free_review_account_sees_what_is_sold(monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "ADMIN_KEY", "k-test")
+    ask = lambda **b: client.post("/admin/api/review-account", json={"email": "review-free@example.com", **b}, headers={"X-Admin-Key": "k-test"}).json()  # noqa: E731
+    ask()  # was Plus once
+    d = ask(plan="free")
+    assert d["tier"] == "free" and d["entries"] == 6
+    tok = client.post("/v1/auth/login", json={"email": d["email"], "password": d["password"]}).json()["token"]
+    assert client.get("/v1/me", headers=_auth(tok)).json()["tier"] == "free"
 
 
 def test_sync_carries_tomorrow_plans_between_devices():

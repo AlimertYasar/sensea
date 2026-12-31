@@ -4,7 +4,7 @@ import type { Account } from './session';
 // changing the meaning of a text means a new date in both, and everyone is asked again.
 
 /** Terms of Use and the KVKK notice. */
-export const TEXTS_VERSION = '2027-01-03';
+export const TEXTS_VERSION = '2027-01-04';
 /** The explicit consent to AI (the /consent page). */
 export const AI_VERSION = '2026-12-30';
 

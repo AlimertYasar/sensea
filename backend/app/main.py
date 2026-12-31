@@ -21,9 +21,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import blocks, closet, consent, images, legal, outfit_text, pictures, tryon
-from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names
-from .accounts import Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
+from . import apple, blocks, closet, consent, images, legal, outfit_text, pictures, tryon
+from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names, weather
+from .accounts import APPLE_WEB_SERVICE_ID, Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, StorePlan, Usage, cycle, granted_cycle, rc_pack_purchases,
                            render_limit, resolve_plan, saved_plan, sign_in_key, started_cycle, store_cycle)
@@ -388,6 +388,20 @@ async def service_status():
     """Is the app under maintenance, and what should it say? (Empty text = the app's own words.) Is Discover open?"""
     m, open_ = await asyncio.gather(maintenance.read(accounts().q), maintenance.discover.on(accounts().q))
     return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}, "discover": open_}
+
+
+@app.post("/v1/weather")
+async def weather_here(body: weather.PlaceIn, request: Request, x_sensea_key: str | None = Header(default=None)):
+    """Today's weather and the coming days. In the body, so that no log line holds a place; also before there is an account."""
+    if _bearer(request):
+        await _signed_in(request, x_sensea_key, background=True)
+    else:
+        _check_key(x_sensea_key)
+        _burst(f"weather:{client_ip(request) or 'anon'}", IP_BURST_LIMIT)
+    try:
+        return await weather.at(body)
+    except weather.NoWeather:
+        raise HTTPException(status_code=503, detail="NO_WEATHER") from None
 
 
 @app.get("/v1/me", response_model=MeResponse)
@@ -1391,12 +1405,40 @@ async def account_password(body: PasswordIn, request: Request, x_sensea_key: str
     await accounts().end_all_sessions(u["id"], keep=_bearer(request))  # whoever knew the old password is out
 
 
+class DeleteIn(BaseModel):
+    """A fresh sign-in with Apple, so that its link to Sensea ends as well. Without it (older apps, another device, the person
+    didn't want to) the account goes all the same."""
+    apple_token: str = Field(default="", max_length=8000)
+    apple_nonce: str | None = Field(default=None, max_length=200)
+    apple_code: str = Field(default="", max_length=2000)
+
+
+async def _apple_link(u: dict, body: DeleteIn, request: Request) -> tuple[str, str] | None:
+    """(refresh token, client id) to end the link with, when the sign-in is really this account's."""
+    if not (body.apple_code and body.apple_token and apple.ready()):
+        return None
+    try:
+        info = await asyncio.to_thread(verify_apple, body.apple_token, body.apple_nonce)
+    except AuthError:
+        return None
+    if await accounts().identity_owner("apple", info["sub"]) != u["id"]:
+        return None
+    # the website's window was opened with a return address, and Apple wants to hear it again
+    back = f"{request.headers.get('origin', '')}/" if info["client"] == APPLE_WEB_SERVICE_ID else ""
+    token = await apple.exchange(body.apple_code, info["client"], info["sub"], back)
+    return (token, info["client"]) if token else None
+
+
 @app.post("/v1/account/delete", status_code=204)
-async def account_delete(request: Request, x_sensea_key: str | None = Header(default=None)):
-    """Deletes the account and everything stored with it (sessions, sign-in links, synced data)."""
+async def account_delete(request: Request, body: DeleteIn | None = None, x_sensea_key: str | None = Header(default=None)):
+    """Deletes the account and everything stored with it (sessions, sign-in links, synced data). When a sign-in with Apple came
+    along, says whether its link was ended too."""
     u = await _signed_in(request, x_sensea_key)
+    link = await _apple_link(u, body, request) if body else None
     (request.scope.get("asked_by") or []).clear()  # everything else running for them ends (blocks.stop), this answer goes out
     await delete_everything(u["id"])
+    if body and body.apple_code:  # last: an account that couldn't be deleted keeps its sign-in
+        return JSONResponse({"apple_ended": bool(link) and await apple.revoke(*link)})
 
 
 async def delete_everything(uid: str) -> None:
@@ -1729,6 +1771,12 @@ def account_deletion():
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
     return legal.page(legal.PRIVACY)
+
+
+@app.get("/support", response_class=HTMLResponse)
+def support():
+    """The stores ask for a page people can get help at (App Store Connect: Support URL)."""
+    return legal.support()
 
 
 @app.get("/terms", response_class=HTMLResponse)

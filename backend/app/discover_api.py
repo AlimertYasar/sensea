@@ -213,7 +213,7 @@ class DiscoverReportIn(BaseModel):
 
 
 class UnblockIn(BaseModel):
-    n: int = Field(ge=0)
+    n: int  # below zero: someone who shares anonymously (Discover.blocks)
 
 
 EVENT = {"like": "like", "save": "save_from_discover", "wear": "will_wear", "hide": "hide_less"}

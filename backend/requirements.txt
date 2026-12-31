@@ -8,3 +8,4 @@ httpx==0.29.0
 pillow==13.0.0
 pyjwt[crypto]==2.15.1
 cryptography==51.0.1
+tzdata==2026.6

@@ -1,7 +1,11 @@
 import { getLocales } from 'expo-localization';
+import { Platform } from 'react-native';
 
 import { useStore } from './store';
 import type { Condition, Coverage, Cut, EmotionKey, Fit, Locale, Occasion, Season, Slot, Style } from './types';
+
+/** Each store wants only its own name in the app; the website may name both. */
+const byStore = (ios: string, android: string, web: string) => Platform.select({ ios, android, default: web });
 
 const tr = {
   appName: 'Sensea',
@@ -481,6 +485,7 @@ const tr = {
   syncTitle: 'Senkron',
   deleteAccountNote: 'Hesabın ve hesabında saklanan her şey kalıcı olarak silinir.',
   weatherShort: 'Kombinleri havaya göre ayarlar',
+  weatherSources: 'Veri kaynakları',
   occasionLabel: 'Etkinlik',
   styleLabel: 'Stil',
   todayFeeling: 'Bugünkü duygu',
@@ -553,7 +558,7 @@ const tr = {
   aiOff: 'Kapalı',
   aiWithdrawTitle: 'Yapay zeka iznini geri al?',
   aiWithdrawBody: 'Bundan sonra Anthropic ve fal.ai’ye veri göndermeyiz. Hesabın, günlüğün ve gardırobun kalır, ama yeniden izin verene kadar yalnızca gardırobundan, duygu yazmadan kombin oluşturabilirsin (Premium Plus). Daha önce gönderilenler bu şirketlerin saklama süresi dolunca silinir.',
-  aiWithdrawPaid: 'Mağazadan aldığın abonelik sürer. İstersen App Store ya da Google Play’deki abonelik ayarlarından iptal edebilirsin.',
+  aiWithdrawPaid: `Mağazadan aldığın abonelik sürer. İstersen ${byStore('App Store’daki', 'Google Play’deki', 'App Store ya da Google Play’deki')} abonelik ayarlarından iptal edebilirsin.`,
   aiWithdraw: 'İzni geri al',
   aiWithdrawn: 'Yapay zeka izni kapatıldı.',
   dataDownload: 'Verilerimi indir',
@@ -603,8 +608,12 @@ const tr = {
   signOutUnsent: 'Son değişikliklerin hesabına gönderilemedi. Şimdi çıkarsan kaybolur. İnternet bağlantını kontrol edip tekrar deneyebilirsin.',
   signOutAnyway: 'Yine de çık',
   deleteAccount: 'Hesabı sil',
+  deleteAnyway: 'Yine de sil',
+  appleAsks: 'Apple ile giriş bağlantısı da kaldırılsın diye Apple’ın penceresi bir kez daha açılacak.',
+  appleNotGiven: 'Apple ile giriş yapılmadı. Hesabın yine de silinebilir; o zaman Apple’daki Sensea bağlantısını kendin kaldırman gerekir.',
+  appleByHand: 'Hesabın silindi. Apple’daki Sensea bağlantısını kaldırmak için iPhone’unda Ayarlar > adın > Apple ile Giriş Yap bölümünü aç, Sensea’yı seç ve sil.',
   deleteAccountConfirm:
-    'Hesabın ve hesaba kayıtlı tüm verilerin (günlük, gardırop, tercihler) kalıcı olarak silinsin mi? Bu geri alınamaz. Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.\n\nDavet kodun hemen geçersiz olur. Davetlerin, ek görsellerin ve bekleyen ödüllerin silinir; yeniden hesap açarsan geri gelmez.',
+    `Hesabın ve hesaba kayıtlı tüm verilerin (günlük, gardırop, tercihler) kalıcı olarak silinsin mi? Bu geri alınamaz. Aktif bir aboneliğin varsa onu ${byStore('App Store', 'Google Play', 'App Store ya da Google Play')} üzerinden ayrıca iptal etmelisin.\n\nDavet kodun hemen geçersiz olur. Davetlerin, ek görsellerin ve bekleyen ödüllerin silinir; yeniden hesap açarsan geri gelmez.`,
   changePassword: 'Şifreyi değiştir',
   setPassword: 'Şifre belirle',
   currentPassword: 'Mevcut şifre',
@@ -689,6 +698,7 @@ const tr = {
   discoverLessDone: 'Tamam, bunu ve benzerlerini daha az göreceksin.',
   discoverBlock: 'Kullanıcıyı engelle',
   discoverBlockConfirm: '{name} adıyla paylaşılan kombinleri artık görmeyeceksin. Karşı tarafa haber verilmez.',
+  discoverBlockAnonConfirm: 'Bu kişinin anonim paylaşımlarını artık görmeyeceksin. Kim olduğu belli olmasın diye adıyla paylaştıkları gizlenmez. Karşı tarafa haber verilmez.',
   discoverReportTitle: 'Paylaşımı bildir',
   discoverReportSub: 'Kuralları bozan paylaşımları inceleyip kaldırıyoruz. Paylaşan kişi kimin bildirdiğini görmez.',
   discoverClosed: 'Keşfet şu an kapalı. Kaydettiğin kombinler Kombinlerim’de duruyor.',
@@ -736,7 +746,7 @@ const tr = {
   } as Record<string, string>,
   helpFaq: [
     ['Kombin ve görsel sınırları neler?', 'Sınırlar planına göre değişir. Hepsini Profil’de Abonelik satırından görebilirsin.'],
-    ['Aboneliğimi nasıl iptal ederim?', 'iPhone’da Ayarlar > adın > Abonelikler, Android’de Google Play > Ödemeler ve abonelikler. Dönem sonuna kadar kullanmaya devam edersin. Uygulamayı ya da hesabını silmek aboneliği iptal etmez.'],
+    ['Aboneliğimi nasıl iptal ederim?', `${byStore('iPhone’da Ayarlar > adın > Abonelikler', 'Google Play > Ödemeler ve abonelikler', 'iPhone’da Ayarlar > adın > Abonelikler, Android’de Google Play > Ödemeler ve abonelikler')}. Dönem sonuna kadar kullanmaya devam edersin. Uygulamayı ya da hesabını silmek aboneliği iptal etmez.`],
     ['Satın aldım ama planım değişmedi', 'Premium ekranının altındaki “Satın alımları geri yükle” düğmesine dokun. Düzelmezse bize yaz.'],
     ['Telefonumu değiştirirsem kayıtlarım gelir mi?', 'Evet. Aynı hesapla girince günlüğün, kombinlerin ve gardırobun geri gelir. Favori kombinlerinin gerçekçi görselleri de gelir. Favori olmayanların görselleri bir hafta sonra silinir, kombinin kendisi kalır.'],
     ['Görsel ya da öneri hatalı çıktı', 'Kombin ekranında sağ üstteki üç noktadan “Bildir”i seç. Her bildirimi inceliyoruz.'],
@@ -745,7 +755,7 @@ const tr = {
   ] as [string, string][],
   passwordRemovedTitle: 'Eski şifre kapatıldı',
   passwordRemovedBody: 'Bu e-postayla daha önce şifreyle hesap açılmıştı, ama e-posta doğrulanmamıştı. Güvenliğin için o şifreyi kapattık ve diğer cihazlardaki oturumları sonlandırdık. İstersen Profil > Hesap bölümünden yeni şifre belirleyebilirsin.',
-  blockedStore: 'Mağaza aboneliğin sürüyor. Yenilenmemesi için App Store ya da Google Play’deki aboneliklerinden iptal et.',
+  blockedStore: `Mağaza aboneliğin sürüyor. Yenilenmemesi için ${byStore('App Store’daki', 'Google Play’deki', 'App Store ya da Google Play’deki')} aboneliklerinden iptal et.`,
   deviceNote: 'Hesap güvenliği için cihaz kimliğinin özeti saklanır.',
   deviceNoteMore: 'Ayrıntılar',
   obPrivacyLink: 'Gizlilik bilgilendirmesini oku',
@@ -779,7 +789,11 @@ const tr = {
   trialOfferAll: 'Tüm planları gör',
   premium: 'Premium',
   plus: 'Premium Plus',
-  premiumFeatures: ['Günde 60 kombin önerisi', 'Kombinlerin gerçekçi AI fotoğrafları (ayda 30)', 'Öncelikli yeni özellikler'],
+  premiumFeatures: ['Günde 60 kombin önerisi', 'Kombinlerin gerçekçi AI fotoğrafları (ayda 30)'],
+  trialFeatures: ['Günde 60 kombin önerisi', 'Kombinlerin gerçekçi AI fotoğrafları (denemede 10, sonra ayda 30)'],
+  trialThen: '7 gün ücretsiz, sonra {price}/ay',
+  trialNote: 'İlk 7 gün ücretsiz, sonra {price}/ay. Denemede 10 gerçekçi görsel var.',
+  storeDown: 'Mağazaya ulaşılamadı, fiyatlar gösterilemiyor.',
   plusFeatures: [
     'Premium’daki her şey',
     'Dijital gardırop: kıyafetlerini fotoğrafla, Sensea tanısın',
@@ -795,7 +809,7 @@ const tr = {
   restoreNone: 'Geri yüklenecek aktif bir abonelik bulunamadı.',
   restored: 'Aboneliğin geri yüklendi.',
   storeUnavailable:
-    'Satın alma bu sürümde kullanılamıyor. Mağazadan indirilen veya development build ile kurulan uygulamada açılır.',
+    'Satın alma şu an kullanılamıyor. Biraz sonra tekrar dene.',
   legal:
     'Abonelik, dönem bitmeden en az 24 saat önce iptal edilmezse otomatik yenilenir. Ödeme mağaza hesabından alınır; aboneliği mağaza ayarlarından yönetebilir veya iptal edebilirsin.',
   terms: 'Kullanım Koşulları',
@@ -1136,6 +1150,7 @@ const en: Dict = {
   discoverLessDone: 'Got it. You’ll see less like this.',
   discoverBlock: 'Block this person',
   discoverBlockConfirm: 'You won’t see outfits shared as {name} any more. They aren’t told.',
+  discoverBlockAnonConfirm: 'You won’t see this person’s anonymous shares any more. Anything shared under their name stays, so blocking doesn’t reveal who they are. They aren’t told.',
   discoverReportTitle: 'Report this share',
   discoverReportSub: 'We look at shares that break the rules and take them down. The person who shared it can’t see who reported it.',
   discoverClosed: 'Discover is closed right now. The outfits you saved are still in My outfits.',
@@ -1657,6 +1672,7 @@ const en: Dict = {
   syncTitle: 'Sync',
   deleteAccountNote: 'Your account and everything stored in it are deleted for good.',
   weatherShort: 'Fits outfits to the weather',
+  weatherSources: 'Data sources',
   occasionLabel: 'Occasion',
   styleLabel: 'Style',
   todayFeeling: 'Today’s feeling',
@@ -1728,7 +1744,7 @@ const en: Dict = {
   aiOff: 'Off',
   aiWithdrawTitle: 'Withdraw AI permission?',
   aiWithdrawBody: 'We will stop sending data to Anthropic and fal.ai. Your account, journal and wardrobe stay, but until you allow it again you can only make outfits from your wardrobe without writing a feeling (Premium Plus). Data already sent is deleted when those companies’ retention period ends.',
-  aiWithdrawPaid: 'A subscription bought in the store goes on. You can cancel it in your App Store or Google Play subscription settings.',
+  aiWithdrawPaid: `A subscription bought in the store goes on. You can cancel it in your ${byStore('App Store', 'Google Play', 'App Store or Google Play')} subscription settings.`,
   aiWithdraw: 'Withdraw',
   aiWithdrawn: 'AI permission is off.',
   dataDownload: 'Download my data',
@@ -1778,8 +1794,12 @@ const en: Dict = {
   signOutUnsent: 'Your latest changes could not be sent to your account. If you sign out now they are lost. You can check your connection and try again.',
   signOutAnyway: 'Sign out anyway',
   deleteAccount: 'Delete account',
+  deleteAnyway: 'Delete anyway',
+  appleAsks: 'Apple’s window will open once more, so that the sign-in with Apple is removed too.',
+  appleNotGiven: 'You didn’t sign in with Apple. Your account can still be deleted; you would then have to remove Sensea from your Apple account yourself.',
+  appleByHand: 'Your account is deleted. To remove Sensea from your Apple account, open Settings > your name > Sign in with Apple on your iPhone, choose Sensea and delete it.',
   deleteAccountConfirm:
-    'Permanently delete your account and everything saved in it (journal, wardrobe, preferences)? This cannot be undone. If you have an active subscription, cancel it separately in the App Store or Google Play.\n\nYour invite code stops working at once. Your invites, extra images and waiting rewards are deleted and won’t come back if you sign up again.',
+    `Permanently delete your account and everything saved in it (journal, wardrobe, preferences)? This cannot be undone. If you have an active subscription, cancel it separately in ${byStore('the App Store', 'Google Play', 'the App Store or Google Play')}.\n\nYour invite code stops working at once. Your invites, extra images and waiting rewards are deleted and won’t come back if you sign up again.`,
   changePassword: 'Change password',
   setPassword: 'Set a password',
   currentPassword: 'Current password',
@@ -1818,7 +1838,7 @@ const en: Dict = {
   helpContactBody: 'A question, an idea or something broken? Send an email.',
   helpFaq: [
     ['What are the outfit and image limits?', 'They depend on your plan. You can see them all from the Subscription row in Profile.'],
-    ['How do I cancel my subscription?', 'On iPhone: Settings > your name > Subscriptions. On Android: Google Play > Payments and subscriptions. You keep your plan until the period ends. Deleting the app or your account doesn’t cancel it.'],
+    ['How do I cancel my subscription?', `${byStore('On iPhone: Settings > your name > Subscriptions.', 'Google Play > Payments and subscriptions.', 'On iPhone: Settings > your name > Subscriptions. On Android: Google Play > Payments and subscriptions.')} You keep your plan until the period ends. Deleting the app or your account doesn’t cancel it.`],
     ['I paid but my plan hasn’t changed', 'Tap “Restore purchases” at the bottom of the Premium screen. If that doesn’t fix it, write to us.'],
     ['Will I keep everything on a new phone?', 'Yes. Sign in with the same account and your journal, outfits and wardrobe come back. So do the realistic images of your favourite outfits. Images of the others are deleted after a week; the outfit itself stays.'],
     ['An image or suggestion is wrong', 'On the outfit screen, open the three dots at the top right and choose “Report”. We look at every report.'],
@@ -1827,7 +1847,7 @@ const en: Dict = {
   ] as [string, string][],
   passwordRemovedTitle: 'Old password turned off',
   passwordRemovedBody: 'An account with this email was opened earlier with a password, but the email was never confirmed. To keep you safe we turned that password off and signed out other devices. You can set a new one in Profile > Account.',
-  blockedStore: 'Your store subscription is still active. To stop it renewing, cancel it in your App Store or Google Play subscriptions.',
+  blockedStore: `Your store subscription is still active. To stop it renewing, cancel it in your ${byStore('App Store', 'Google Play', 'App Store or Google Play')} subscriptions.`,
   deviceNote: 'A hashed device ID is stored for account security.',
   deviceNoteMore: 'Details',
   obPrivacyLink: 'Read the privacy notice',
@@ -1861,7 +1881,11 @@ const en: Dict = {
   trialOfferAll: 'See all plans',
   premium: 'Premium',
   plus: 'Premium Plus',
-  premiumFeatures: ['Up to 60 outfit suggestions a day', 'Realistic AI photos of your outfits (30 a month)', 'New features first'],
+  premiumFeatures: ['Up to 60 outfit suggestions a day', 'Realistic AI photos of your outfits (30 a month)'],
+  trialFeatures: ['Up to 60 outfit suggestions a day', 'Realistic AI photos of your outfits (10 in the trial, then 30 a month)'],
+  trialThen: '7 days free, then {price}/month',
+  trialNote: 'First 7 days free, then {price}/month. The trial includes 10 realistic images.',
+  storeDown: 'Couldn’t reach the store, so prices can’t be shown.',
   plusFeatures: [
     'Everything in Premium',
     'Digital wardrobe: photograph your clothes and Sensea recognises them',
@@ -1876,7 +1900,7 @@ const en: Dict = {
   restore: 'Restore purchases',
   restoreNone: 'No active subscription was found to restore.',
   restored: 'Your subscription has been restored.',
-  storeUnavailable: 'Purchases aren’t available in this build. They work in the store version or a development build.',
+  storeUnavailable: 'Purchases aren’t available right now. Try again in a little while.',
   legal:
     'Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period. Payment is charged to your store account; manage or cancel any time in your store settings.',
   terms: 'Terms of Use',

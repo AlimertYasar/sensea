@@ -243,7 +243,7 @@ def verify_apple(id_token: str, nonce: str | None) -> dict:
     if nonce is not None and claims.get("nonce") not in (nonce, _sha(nonce)):
         raise AuthError("TOKEN_INVALID", 401)
     verified = claims.get("email_verified") in (True, "true")
-    return {"sub": claims["sub"], "iat": claims["iat"], "email": claims.get("email") if verified else None, "name": None}
+    return {"sub": claims["sub"], "iat": claims["iat"], "email": claims.get("email") if verified else None, "name": None, "client": claims.get("aud")}
 
 
 # ---------------------------------------------------------------- store
@@ -545,8 +545,8 @@ class Accounts:
         await self.q(f"UPDATE shares SET {col}=COALESCE({col},0)+1 WHERE id=?", (sid,))
 
     # -- store review account (App Review / Google Play review)
-    async def setup_review_account(self, email: str, pw: str, name: str, entries: list[dict]) -> dict:
-        """Create (or reset) the review account: new password, Premium Plus with no end, sample journal entries.
+    async def setup_review_account(self, email: str, pw: str, name: str, entries: list[dict], plus: bool = True) -> dict:
+        """Create (or reset) the review account: new password, Premium Plus with no end (or the free plan), sample journal entries.
         Every call rotates the password and signs the account out everywhere."""
         email = valid_email(email)
         u = await self.user_by_email(email)
@@ -556,7 +556,8 @@ class Accounts:
             await self.set_password(u["id"], pw)
             await self.end_all_sessions(u["id"])
         await self.q("INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING", (REVIEW_KEY + u["id"],))
-        await self.q("UPDATE users SET granted_tier='plus', granted_until=NULL, consent_at=COALESCE(consent_at, ?) WHERE id=?", (_now(), u["id"]))
+        await self.q("UPDATE users SET granted_tier=?, granted_until=NULL, consent_at=COALESCE(consent_at, ?) WHERE id=?",
+                     ("plus" if plus else None, _now(), u["id"]))
         await self.set_blocked(u["id"], False)  # its trace goes too: reviewers must get in
         now_ms = _now() * 1000
         await self.push(u["id"], [{"k": f"e:{e['id']}", "v": e, "mtime": now_ms} for e in entries])
@@ -824,7 +825,8 @@ async def send_code_mail(email: str, code: str, text: tuple[str, str, str]) -> N
 
 
 def public_config() -> dict[str, Any]:
-    from . import billing
-    return {"google": bool(GOOGLE_CLIENT_IDS), "apple": bool(APPLE_CLIENT_IDS), "reset": bool(RESEND_KEY),
+    from . import apple, billing
+    return {"apple_ends": apple.ready(),  # deleting an account can end its "Sign in with Apple" too
+            "google": bool(GOOGLE_CLIENT_IDS), "apple": bool(APPLE_CLIENT_IDS), "reset": bool(RESEND_KEY),
             "billing": billing.enabled(),
             "device": blocks.device_on()}  # may the app send its device ID?

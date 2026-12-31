@@ -1,6 +1,6 @@
 // Signing in and out, tying together the session, subscriptions and sync.
 import { DEV_TIER, deleteAccount as deleteRemote, getAccount, logoutRemote, type AuthReply } from './api';
-import { googleSignOut } from './auth/providers';
+import { googleSignOut, type ProviderResult } from './auth/providers';
 import { resetDiscover } from './discoverStore';
 import { forgetDownload } from './exportData';
 import { track } from './monitoring';
@@ -73,8 +73,10 @@ export async function signOut(anyway = false): Promise<boolean> {
   return true;
 }
 
-export async function deleteMyAccount() {
-  await deleteRemote();
+/** `apple`: the sign-in repeated just now. Returns whether Apple's link to Sensea is gone as well. */
+export async function deleteMyAccount(apple?: ProviderResult | null): Promise<boolean> {
+  const r = await deleteRemote(apple?.code ? { apple_token: apple.idToken, apple_nonce: apple.nonce, apple_code: apple.code } : undefined);
   track('account_deleted');
   await forgetHere();
+  return r?.apple_ended === true;
 }

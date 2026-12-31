@@ -92,6 +92,16 @@ services:
       # Apple: the app's bundle id. The website's Services ID is always accepted too (accounts.APPLE_WEB_SERVICE_ID).
       - key: APPLE_CLIENT_IDS
         value: com.alimertyasar.sensea
+      # Apple's key (.p8, for WeatherKit and Sign in with Apple): the weather, and ending "Sign in with Apple" when an account is
+      # deleted. Without these three outfits are made without the weather.
+      - key: APPLE_TEAM_ID
+        sync: false
+      - key: APPLE_KEY_ID
+        sync: false
+      - key: APPLE_PRIVATE_KEY   # the whole text of the .p8 file
+        sync: false
+      - key: APPLE_WEATHER_ID    # optional: the Services ID the weather is asked as (default com.alimertyasar.sensea.weather)
+        sync: false
       # Password reset emails (resend.com). Without it, "Forgot password" is hidden.
       - key: RESEND_API_KEY
         sync: false

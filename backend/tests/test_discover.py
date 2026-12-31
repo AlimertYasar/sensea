@@ -21,7 +21,7 @@ def fresh(tmp_path, monkeypatch):
     st = discover_api.store()
     asyncio.run(st.q("SELECT 1"))
     for t in ("discover_shares", "share_likes", "share_saves", "share_wears", "share_hidden", "share_reports", "share_blocks",
-              "share_bans", "share_trash"):
+              "share_mutes", "share_bans", "share_trash"):
         asyncio.run(st.q(f"DELETE FROM {t}"))
     st._pool = None
     return tmp_path / "media"
@@ -369,10 +369,26 @@ def test_a_banned_or_blocked_account_disappears(monkeypatch):
     assert ids(a) == []
 
 
-def test_blocking_covers_named_shares_only():
+def test_blocking_an_anonymous_share_hides_only_the_anonymous_ones():
+    h, uid = user("Zeynep")
+    named, anon, other, a = shared(h, named=True), shared(h, title="Adsız"), shared(h, title="Adsız 2"), user()[0]
+    stranger = shared(user()[0], title="Başkası")
+    assert post(h, f"{anon}/block").json()["detail"] == "NOT_ALLOWED"  # one's own
+    assert post(a, f"{anon}/block").status_code == 204 and post(a, f"{other}/block").status_code == 204
+    assert set(ids(a)) == {named, stranger}  # a missing named share would tell who is behind the anonymous ones
+    d = client.get("/v1/discover/mine", headers=a).json()
+    assert [b["name"] for b in d["blocked"]] == [""] and uid not in str(d) and "Zeynep" not in str(d)
+    assert post(a, f"{named}/block").status_code == 204 and ids(a) == [stranger]
+    blocked = client.get("/v1/discover/mine", headers=a).json()["blocked"]
+    assert sorted(b["name"] for b in blocked) == ["", "Zeynep"]
+    n = next(b["n"] for b in blocked if not b["name"])
+    assert post(user()[0], "unblock", {"n": n}).status_code == 204 and ids(a) == [stranger]  # not somebody else's to undo
+    assert post(a, "unblock", {"n": n}).status_code == 204 and set(ids(a)) == {anon, other, stranger}
+
+
+def test_blocking_a_named_share_leaves_the_anonymous_ones():
     h, uid = user("Zeynep")
     named, anon, a = shared(h, named=True), shared(h, title="Adsız"), user()[0]
-    assert post(a, f"{anon}/block").json()["detail"] == "NOT_ALLOWED"  # would tell who is behind it
     assert post(a, f"{named}/block").status_code == 204
     assert ids(a) == [anon] and set(ids(user()[0])) == {named, anon}
     blocked = client.get("/v1/discover/mine", headers=a).json()["blocked"]
@@ -407,7 +423,7 @@ def test_deleting_the_account_deletes_shares_pictures_and_marks(fresh):
     assert files(fresh) == [] and ids(keep) == [kept]
     s = feed(keep)["shares"][0]
     assert (s["likes"], s["saves"], s["wears"]) == (0, 0, 0)
-    for t in ("discover_shares", "share_likes", "share_saves", "share_wears", "share_hidden", "share_reports", "share_blocks"):
+    for t in ("discover_shares", "share_likes", "share_saves", "share_wears", "share_hidden", "share_reports", "share_blocks", "share_mutes"):
         assert uid not in str(asyncio.run(st.q(f"SELECT * FROM {t}")))
 
 

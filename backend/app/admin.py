@@ -161,14 +161,16 @@ SHARE_TEXT = {
            "up": "Giysin", "down": "Bence olmamış", "thanks": "Oyun iletildi, teşekkürler!",
            "votes": "{n} oy", "cta": "Sen de hislerine göre kombin al.", "cta_btn": "Sen de dene",
            "pieces": "Parçalar", "total": "Toplam {n} oy",
-           "gone": "Bu kombin artık oylamada değil.", "mood": "Bugünün ruh hali", "og_title": "Bu kombin sence nasıl?", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır."},
+           "gone": "Bu kombin artık oylamada değil.", "mood": "Bugünün ruh hali", "og_title": "Bu kombin sence nasıl?", "gone_hint": "Paylaşılan kombinler 30 gün sonra kaldırılır.",
+           "report": "Bu sayfayı bildir", "report_subject": "Oylama sayfası bildirimi"},
     "en": {"ask": "{name} is feeling {emotion} today and thinking about this outfit. What do you think?",
            "ask_anon": "Today's mood: {emotion}. What do you think of this outfit?",
            "ask_plain": "{name} is thinking about this outfit. What do you think?", "ask_plain_anon": "What do you think of this outfit?",
            "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you!",
            "votes": "{n} votes", "cta": "Get outfits for how you feel.", "cta_btn": "Try it yourself",
            "pieces": "Pieces", "total": "{n} votes in total",
-           "gone": "This outfit is no longer up for votes.", "mood": "Today's mood", "og_title": "What do you think of this outfit?", "gone_hint": "Shared outfits are removed after 30 days."},
+           "gone": "This outfit is no longer up for votes.", "mood": "Today's mood", "og_title": "What do you think of this outfit?", "gone_hint": "Shared outfits are removed after 30 days.",
+           "report": "Report this page", "report_subject": "Vote page report"},
 }
 
 
@@ -229,6 +231,7 @@ _SHARE_CSS = (
     '.vr.up .tr i{background:var(--b)}.vr.down .tr i{background:var(--d);opacity:.55}'
     '.tot{color:var(--d);font-size:14px;line-height:19px;margin-top:12px}'
     '.cta{margin-top:28px;padding:20px;border-radius:16px;background:var(--s);border:1px solid var(--l);text-align:center}'
+    '.rep{display:block;margin:20px auto 0;padding:12px;text-align:center;color:var(--d);font-size:13px}'
     '.cta p{color:var(--d);margin:0 0 14px}'
     '@media(prefers-reduced-motion:reduce){.tr i{transition:none}.res.on{animation:none}}'
 )
@@ -250,6 +253,9 @@ try{if(localStorage.getItem(KEY))fetch("/v1/share/"+SID).then(r=>r.json()).then(
 def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool = True) -> str:
     import json
     from html import escape as e
+    from urllib.parse import quote
+
+    from . import legal
     loc = (sh or {}).get("locale", "tr") if (sh or {}).get("locale") in SHARE_TEXT else "tr"
     t = SHARE_TEXT[loc]
     head = ('<!doctype html><html lang="LANG"><head><meta charset="utf-8">'
@@ -302,4 +308,5 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool =
         f'<div class="vr down"><div class="vh"><b>👎 {e(t["down"])}</b><span id="pd"></span></div><div class="tr"><i id="bd"></i></div></div>'
         f'<div class="tot" id="tot"></div></div>'
         f'<div class="cta"><p>{e(t["cta"])}</p><a class="btn" href="{e(link)}">{e(t["cta_btn"])}</a></div>'
+        f'<a class="rep" href="mailto:{e(legal.contact())}?subject={quote(t["report_subject"] + " " + sh["id"])}">{e(t["report"])}</a>'
         f'</main><script>{js}{_SHARE_JS}</script></body></html>')

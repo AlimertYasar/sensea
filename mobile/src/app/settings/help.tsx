@@ -4,10 +4,9 @@ import { useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Screen, tap, TopBar, Txt } from '@/components/ui';
+import { CONTACT } from '@/lib/contact';
 import { useT } from '@/lib/i18n';
 import { S, makeStyles, useColors } from '@/lib/theme';
-
-const CONTACT = process.env.EXPO_PUBLIC_CONTACT_EMAIL;
 
 /** Common questions (tap to open) and the contact address. */
 export default function Help() {
@@ -52,25 +51,23 @@ export default function Help() {
         ))}
       </View>
 
-      {!!CONTACT && (
-        <View style={{ marginTop: S.xxl }}>
-          <Txt v="h2" accessibilityRole="header">
-            {t.helpContact}
-          </Txt>
-          <Txt v="body" color={C.muted} style={{ marginTop: S.xs }}>
-            {t.helpContactBody}
-          </Txt>
-          <Txt v="body" selectable style={{ marginTop: S.md }}>
-            {CONTACT}
-          </Txt>
-          <Button
-            label={t.helpContact}
-            icon="mail"
-            onPress={() => Linking.openURL(`mailto:${CONTACT}?subject=${subject}`).catch(() => {})}
-            style={{ marginTop: S.lg }}
-          />
-        </View>
-      )}
+      <View style={{ marginTop: S.xxl }}>
+        <Txt v="h2" accessibilityRole="header">
+          {t.helpContact}
+        </Txt>
+        <Txt v="body" color={C.muted} style={{ marginTop: S.xs }}>
+          {t.helpContactBody}
+        </Txt>
+        <Txt v="body" selectable style={{ marginTop: S.md }}>
+          {CONTACT}
+        </Txt>
+        <Button
+          label={t.helpContact}
+          icon="mail"
+          onPress={() => Linking.openURL(`mailto:${CONTACT}?subject=${subject}`).catch(() => {})}
+          style={{ marginTop: S.lg }}
+        />
+      </View>
     </Screen>
   );
 }

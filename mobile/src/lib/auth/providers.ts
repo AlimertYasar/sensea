@@ -10,6 +10,8 @@ export interface ProviderResult {
   idToken: string;
   nonce?: string;
   name?: string;
+  /** Apple's one-time code: lets the server end the link when the account is deleted */
+  code?: string;
 }
 
 export function googleAvailable(): boolean {
@@ -66,7 +68,7 @@ export async function signInWithApple(): Promise<ProviderResult | null> {
       nonce: hashed,
     });
     if (!cred.identityToken) return null;
-    return { idToken: cred.identityToken, nonce, name: cred.fullName?.givenName ?? undefined };
+    return { idToken: cred.identityToken, nonce, name: cred.fullName?.givenName ?? undefined, code: cred.authorizationCode ?? undefined };
   } catch (e: any) {
     if (e?.code === 'ERR_REQUEST_CANCELED') return null;
     throw e;

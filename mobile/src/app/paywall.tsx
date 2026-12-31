@@ -13,6 +13,7 @@ import { reportError, track } from '@/lib/monitoring';
 import { fmt, useT } from '@/lib/i18n';
 import { buy, buyTrial, getPlans, getTrialOffer, type Plan, purchasesAvailable, restore } from '@/lib/purchases';
 import { goBack } from '@/lib/openTab';
+import { priceOf, storeDown } from '@/lib/plans';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import { type TrialOffer, TRIAL_DAYS, weekKey } from '@/lib/trialOffer';
@@ -35,30 +36,41 @@ export default function Paywall() {
 
   const [webBilling, setWebBilling] = useState(false);
   const paysOnWeb = useSession((s) => !!s.account?.web_billing);
-  // undefined while checking; null = no eligible trial, so the normal paywall shows
-  const [trial, setTrial] = useState<TrialOffer | null | undefined>(offer === 'trial' && tier === 'free' ? undefined : null);
+  // The trial the store would give this person; undefined while checking. The store applies it to any first Premium
+  // purchase, so the normal paywall says it too.
+  const [trial, setTrial] = useState<TrialOffer | null | undefined>(tier === 'free' ? undefined : null);
+  const [all, setAll] = useState(offer !== 'trial'); // the normal paywall, not the trial's own page
+  const [ask, setAsk] = useState(0);
   const setProfile = useStore((s) => s.setProfile);
+  const own = !all && !!trial;
 
   useEffect(() => {
-    if (trial !== undefined) return;
-    (FAKE_TRIAL ? Promise.resolve(FAKE_TRIAL) : purchasesAvailable ? getTrialOffer() : Promise.resolve(null))
-      .then((o) => {
-        setTrial(o);
-        if (o) {
-          track('trial_offer_view');
-          setProfile({ trialOfferWeek: weekKey() });
-        }
-      })
-      .catch(() => setTrial(null));
-  }, [trial, setProfile]);
+    let live = true;
+    const wait = FAKE_TRIAL ? Promise.resolve(FAKE_TRIAL) : purchasesAvailable ? getTrialOffer() : Promise.resolve(null);
+    // together: a price must not change to "free for 7 days" under the finger
+    void Promise.all([getPlans().catch(() => []), tier === 'free' ? wait.catch(() => null) : null]).then(([p, o]) => {
+      if (!live) return;
+      setPlans(p);
+      setTrial(o);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ask, tier]);
+
+  useEffect(() => {
+    if (!own) return;
+    track('trial_offer_view');
+    setProfile({ trialOfferWeek: weekKey() });
+  }, [own, setProfile]);
 
   // the normal paywall counts a view whenever it is what the user sees (also after "See all plans")
+  const normal = all || trial === null;
   useEffect(() => {
-    if (trial === null) track('paywall_view');
-  }, [trial]);
+    if (normal) track('paywall_view');
+  }, [normal]);
 
   useEffect(() => {
-    getPlans().then(setPlans).catch(() => setPlans([]));
     if (Platform.OS === 'web') {
       authConfig()
         .then((c) => setWebBilling(c.billing))
@@ -129,7 +141,9 @@ export default function Paywall() {
 
   const card = (key: 'premium' | 'plus') => {
     const on = selected === key;
-    const features = key === 'plus' ? t.plusFeatures : t.premiumFeatures;
+    const free = key === 'premium' && tier === 'free' ? trial : null;
+    const features = key === 'plus' ? t.plusFeatures : free ? t.trialFeatures : t.premiumFeatures;
+    const price = priceOf(plans, key, Platform.OS !== 'web', key === 'plus' ? t.plusPrice : t.premiumPrice);
     const own = plans?.filter((p) => p.tier === key) ?? [];
     const current = tier === key;
     return (
@@ -143,9 +157,16 @@ export default function Paywall() {
         <View style={styles.cardHead}>
           <View style={{ flex: 1 }}>
             <Txt v="h2">{key === 'plus' ? t.plus : t.premium}</Txt>
-            <Txt v="bodySemi" style={{ marginTop: 2 }}>
-              {(own.find((p) => p.period === 'month')?.price ?? (key === 'plus' ? t.plusPrice : t.premiumPrice)) + t.perMonth}
-            </Txt>
+            {!!price && (
+              <Txt v="bodySemi" style={{ marginTop: 2 }}>
+                {price + t.perMonth}
+              </Txt>
+            )}
+            {!!free && (
+              <Txt v="small" color={C.textDim} style={{ marginTop: 2 }}>
+                {fmt(t.trialNote, { price: free.price })}
+              </Txt>
+            )}
           </View>
           {current && (
             <View style={styles.badge}>
@@ -163,9 +184,17 @@ export default function Paywall() {
             </View>
           ))}
         </View>
-        {on && !current && own.length > 0 && (
+        {on && !current && (own.length > 0 || !!free) && (
           <View style={{ gap: 8, marginTop: S.lg }}>
-            {own.map((p) => (
+            {!!free && (
+              <>
+                <Button label={t.trialOfferCta} onPress={() => startTrial(free)} loading={busy === 'trial'} />
+                <Txt v="tiny" color={C.textDim}>
+                  {fmt(t.trialOfferTerms, { price: free.price })}
+                </Txt>
+              </>
+            )}
+            {own.filter((p) => !free || p.period === 'year').map((p) => (
               <Button
                 key={p.id}
                 label={`${t.subscribe}: ${p.price}${p.period === 'year' ? t.perYear : t.perMonth}`}
@@ -182,7 +211,7 @@ export default function Paywall() {
 
   const close = () => goBack();
 
-  if (trial === undefined) {
+  if (!all && trial === undefined) {
     return (
       <Screen edges={['top', 'bottom']}>
         <View style={styles.header}>
@@ -193,7 +222,7 @@ export default function Paywall() {
     );
   }
 
-  if (trial) {
+  if (!all && trial) {
     return (
       <Screen edges={['top', 'bottom']}>
         <View style={styles.header}>
@@ -207,8 +236,11 @@ export default function Paywall() {
         </Txt>
         <View style={[styles.card, styles.cardOn, { marginTop: S.xl }]}>
           <Txt v="h2">{t.premium}</Txt>
+          <Txt v="bodySemi" style={{ marginTop: 2 }}>
+            {fmt(t.trialThen, { price: trial.price })}
+          </Txt>
           <View style={{ gap: 8, marginTop: S.md }}>
-            {t.premiumFeatures.map((f) => (
+            {t.trialFeatures.map((f) => (
               <View key={f} style={styles.feature}>
                 <Feather name="check" size={16} color={C.brandSoft} style={{ marginTop: 3 }} />
                 <Txt v="small" style={{ flex: 1 }}>
@@ -224,7 +256,7 @@ export default function Paywall() {
           {fmt(t.trialOfferTerms, { price: trial.price })}
         </Txt>
         {images === 'out' && <InviteOffer />}
-        <Button label={t.trialOfferAll} kind="ghost" onPress={() => setTrial(null)} style={{ marginTop: S.lg }} />
+        <Button label={t.trialOfferAll} kind="ghost" onPress={() => setAll(true)} style={{ marginTop: S.lg }} />
         <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.sm }} />
         <View style={styles.links}>
           <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
@@ -259,6 +291,21 @@ export default function Paywall() {
       <View style={{ gap: S.md, marginTop: S.xl }}>{(['premium', 'plus'] as const).map(card)}</View>
 
       {plans === null && purchasesAvailable && <ActivityIndicator color={C.text} style={{ marginTop: S.xl }} />}
+      {storeDown(plans, purchasesAvailable) && (
+        <View style={{ gap: S.md, marginTop: S.xl }}>
+          <Txt v="small" color={C.textDim}>
+            {t.storeDown}
+          </Txt>
+          <Button
+            label={t.discoverRetry}
+            kind="ghost"
+            onPress={() => {
+              setPlans(null);
+              setAsk(ask + 1);
+            }}
+          />
+        </View>
+      )}
       {Platform.OS === 'web' && webBilling ? (
         <>
           <Button
