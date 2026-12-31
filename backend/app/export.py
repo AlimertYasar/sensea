@@ -47,16 +47,23 @@ def _lift(z: zipfile.ZipFile, value, name: str):
     return value
 
 
-async def _account(accounts, usage, u: dict) -> dict:
+def _vote_page(s: dict) -> dict:
+    page = json.loads(s["payload"] or "{}")
+    if page.get("image"):
+        page["image"] = "data:image/jpeg;base64," + page["image"]
+    return {"id": s["id"], "created": _when(s["created"]), "up": s["up"], "down": s["down"], **{k: v for k, v in page.items() if v not in (None, "")}}
+
+
+async def _account(z: zipfile.ZipFile, accounts, usage, u: dict) -> dict:
     uid, key, q = u["id"], f"u:{u['id']}", accounts.q
     consents, counters, activity, credits, purchases, reports, shares, invited = await asyncio.gather(
         accounts.consents(uid),
-        q("SELECT kind, period, n FROM usage WHERE user=? ORDER BY period, kind", (key,)),
+        q("SELECT kind, period, n FROM usage WHERE user IN (?, ?) ORDER BY period, kind", (key, u.get("store_sub") or key)),
         q("SELECT ts, kind, ip, device FROM activity WHERE user=? ORDER BY ts", (key,)),
         usage.credits(key),
         q("SELECT product, n, ts FROM credit_purchases WHERE user=? ORDER BY ts", (key,)),
         q("SELECT created, target, reason, note, summary FROM reports WHERE user_id=? ORDER BY created", (uid,)),
-        q("SELECT id, created, up, down FROM shares WHERE user_id=? ORDER BY created", (uid,)),
+        q("SELECT id, created, up, down, payload FROM shares WHERE user_id=? ORDER BY created", (uid,)),
         invites.for_export(q, u))
     return {
         "id": uid, "email": u.get("email"), "name": u.get("name"), "created": _when(u.get("created")),
@@ -72,7 +79,7 @@ async def _account(accounts, usage, u: dict) -> dict:
         "product_photo_credits": credits,
         "product_photo_purchases": [{"product": p["product"], "photos": p["n"], "at": _when(p["ts"])} for p in purchases],
         "content_reports": [{**r, "created": _when(r["created"]), "summary": json.loads(r["summary"] or "{}")} for r in reports],
-        "vote_pages": [{**s, "created": _when(s["created"])} for s in shares],
+        "vote_pages": [_lift(z, _vote_page(s), f"vote-{s['id']}") for s in shares],
     }
 
 
@@ -110,7 +117,7 @@ async def build(accounts, usage, d: discover.Discover, photos: look_photos.LookP
     uid = u["id"]
     try:
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            _json(z, "account.json", {"made_at": _when(time.time()), **await _account(accounts, usage, u)})
+            _json(z, "account.json", {"made_at": _when(time.time()), **await _account(z, accounts, usage, u)})
             data: dict = {}
             last = ""
             while True:  # wardrobe photos are big: a few items at a time

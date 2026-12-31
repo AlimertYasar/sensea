@@ -43,7 +43,7 @@ export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
   | 'closet' | 'no_own' | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily' | 'render_daily'
   // sign-in errors (from the server's detail codes)
-  | 'LOGIN_FAILED' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
+  | 'LOGIN_FAILED' | 'PROVE_FIRST' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
   | 'TOKEN_INVALID' | 'PROVIDER_NOT_CONFIGURED' | 'PROVIDER_UNREACHABLE' | 'EMAIL_NOT_CONFIGURED' | 'EMAIL_FAILED' | 'CONSENT_REQUIRED'
   | 'ACCOUNT_BLOCKED' | 'SIGNUP_REFUSED' | 'TRIAL_REFUSED' | 'TEXTS_CHANGED' | 'NOT_YOUR_ACCOUNT'
   | 'AI_CONSENT_REQUIRED'
@@ -62,7 +62,7 @@ export class ApiError extends Error {
 }
 
 const AUTH_CODES = new Set([
-  'LOGIN_FAILED', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
+  'LOGIN_FAILED', 'PROVE_FIRST', 'EMAIL_TAKEN', 'EMAIL_INVALID', 'PASSWORD_SHORT', 'PASSWORD_LONG', 'CODE_INVALID',
   'TOKEN_INVALID', 'PROVIDER_NOT_CONFIGURED', 'PROVIDER_UNREACHABLE', 'EMAIL_NOT_CONFIGURED', 'EMAIL_FAILED',
   'ACCOUNT_BLOCKED', 'SIGNUP_REFUSED', 'TRIAL_REFUSED', 'CONSENT_REQUIRED', 'TEXTS_CHANGED', 'NOT_YOUR_ACCOUNT',
   'INVITE_LATE', 'INVITE_GONE', 'INVITE_OWN', 'INVITE_USED',
@@ -435,8 +435,9 @@ export const resetPassword = (email: string, code: string, password: string) =>
 export const logoutRemote = () => call<void>('/v1/auth/logout', '', {});
 export const getAccount = () => call<Account>('/v1/account', '');
 export const renameAccount = (name: string) => call<Account>('/v1/account', '', { name });
-export const changePassword = (password: string, current?: string) =>
-  call<void>('/v1/account/password', '', { password, current });
+/** `proof`: the current password, or signing in once more when the account has none. */
+export const changePassword = (password: string, proof: { current: string } | Exclude<Proof, { password: string }>) =>
+  call<void>('/v1/account/password', '', { password, ...proof });
 export const deleteAccount = () => call<void>('/v1/account/delete', '', {});
 
 export interface SyncItem {

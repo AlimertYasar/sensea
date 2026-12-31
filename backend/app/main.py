@@ -12,6 +12,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -20,12 +21,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import blocks, closet, consent, images, legal, outfit_text, tryon
+from . import blocks, closet, consent, images, legal, outfit_text, pictures, tryon
 from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names
 from .accounts import Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, StorePlan, Usage, cycle, granted_cycle, rc_pack_purchases,
-                           render_limit, resolve_plan, started_cycle, store_cycle)
+                           render_limit, resolve_plan, saved_plan, sign_in_key, started_cycle, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
 from .fallback import swap_fallback
@@ -98,7 +99,7 @@ async def _gate(request: Request, call_next):
 
 
 app.add_middleware(guard.KeepResults)
-app.add_middleware(guard.BodyLimit)
+app.add_middleware(guard.BodyLimit, known=lambda token: _sender(token))
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("SENSEA_CORS", "*").split(","),
@@ -259,6 +260,20 @@ async def _note(u: dict, store=None, tier: str | None = None) -> None:
         log.warning("statistics not written: %s", type(exc).__name__)
 
 
+async def _sender(token: bytes) -> str | None:
+    """Whose big request is this? Asked before its body is read (guard.BodyLimit)."""
+    if not REQUIRE_AUTH:
+        return "anyone"
+    u = await accounts().session_user(token.decode("latin-1")) if token else None
+    return u["id"] if u else None
+
+
+async def _store_plan(u: dict, dev_tier: str | None = None) -> StorePlan:
+    """What the store says about this account. When it can't be asked, what it said last (kept in the account)."""
+    store = await resolve_plan(u["id"], dev_tier)
+    return saved_plan(u) if not store.known and store.tier == "free" else store
+
+
 async def _signed_in(request: Request, x_sensea_key: str | None, background: bool = False) -> dict:
     """The account behind the request. `background`: sent by the app itself, not by a tap (see SYNC_BURST_LIMIT)."""
     _check_key(x_sensea_key)
@@ -266,7 +281,7 @@ async def _signed_in(request: Request, x_sensea_key: str | None, background: boo
     if not u:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     blocks.asks(request, u["id"])
-    consent.allow(bool(consent.ai_state(u)))
+    consent.allow(bool(consent.ai_state(u)), u["id"])
     await _note(u)
     if background:
         _burst(f"s:{u['id']}", SYNC_BURST_LIMIT)
@@ -281,7 +296,7 @@ async def _start_month(u: dict, store: StorePlan | None = None) -> dict:
     waiting = [m for m in invites.months(u) if m.started is None]
     if not waiting:
         return u
-    store = store or await resolve_plan(u["id"])
+    store = store or await _store_plan(u)
     if entitlements.RC_SECRET and not store.known:
         return u
     now = TIER_RANK[best_tier(store.tier, Accounts.server_tier(u))]
@@ -328,12 +343,12 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     acct = await accounts().session_user(token) if token else None
     if acct:
         blocks.asks(request, acct["id"])
-        consent.allow(bool(consent.ai_state(acct)))
+        consent.allow(bool(consent.ai_state(acct)), acct["id"])
         user = f"u:{acct['id']}"
         batch = request.url.path in WARDROBE_BATCH_PATHS
         if not batch:
             _burst(user)
-        store = await resolve_plan(acct["id"], x_dev_tier)
+        store = await _store_plan(acct, x_dev_tier)
         given = Accounts.server_plan(await _start_month(acct, store))
         tier = best_tier(store.tier, given.tier)
         await _note(acct, store, tier)
@@ -346,10 +361,12 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     if REQUIRE_AUTH and not optional:
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
     _guest_ai(request)
-    user = (x_install_id or "").strip()[:64] or (f"ip:{ip}" if ip else "anon")
+    # a made-up ID can't pass for an account or a network: their counters have a colon in the name
+    install = re.sub(r"[^\w.-]", "", (x_install_id or "").strip()[:64])
+    user = install or (f"ip:{ip}" if ip else "anon")
     if user != f"ip:{ip}":
         _burst(user)
-    store = await resolve_plan(x_install_id, x_dev_tier)
+    store = await resolve_plan(None, x_dev_tier)  # a plan needs an account, so the store isn't asked about an ID anyone can make up
     cycle.set(store_cycle(store))
     return user, store.tier, ip
 
@@ -830,9 +847,9 @@ async def product_credits(request: Request, x_sensea_key: str | None = Header(de
     """Credit the product shot packs this user bought in the store (asked by the app right after a purchase and on
     the wardrobe screen). RevenueCat is the source of truth; each store transaction is credited once."""
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    rc_id = user[2:] if user.startswith("u:") else (x_install_id or "").strip()[:64]
     added = 0
-    for tx, pid in await rc_pack_purchases(rc_id):
+    await usage().settle_credits(user)  # what an earlier try wrote down and couldn't add
+    for tx, pid in await rc_pack_purchases(user.removeprefix("u:")):
         if await usage().add_credits(user, tx, pid, PRODUCT_PACKS[pid]):
             added += PRODUCT_PACKS[pid]
             await usage().log(user, "credits", client_ip(request))
@@ -1153,6 +1170,9 @@ class AccountPatch(BaseModel):
 class PasswordIn(BaseModel):
     current: str | None = Field(default=None, max_length=200)
     password: str = Field(max_length=200)
+    provider: Literal["google", "apple"] | None = None  # proved with that sign-in instead of the current password
+    id_token: str = Field(default="", max_length=8000)
+    nonce: str | None = Field(default=None, max_length=200)
 
 
 class SyncItem(BaseModel):
@@ -1225,6 +1245,7 @@ async def _seen(uid: str, request: Request) -> None:
 async def register(body: RegisterIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     ip = _auth_guard(request, x_sensea_key)
     if ip and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+        await _count("signup_refused", "")
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     try:
         u = await accounts().register(body.email, body.password, body.name, body.enough(), _device(request))
@@ -1238,11 +1259,27 @@ async def register(body: RegisterIn, request: Request, x_sensea_key: str | None 
     return await _session_reply(u, created=True)
 
 
+GUESSES = 30          # wrong or right, a day, for one address from one network
+GUESSES_TOGETHER = 150  # from all networks
+
+
+async def _guess(who: str, ip: str | None, uid: str | None = None) -> None:
+    """Counts one try of a password. Somebody else's tries must not lock the owner out: past the common limit, the networks
+    this account signed in from lately still get in. `who`: the address, or the ID of an account without one."""
+    u, key = usage(), sign_in_key("login", who)
+    if not await u.take(f"{key}:{ip or 'anon'}", "login_day", GUESSES):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    if await u.take(key, "login_day", GUESSES_TOGETHER):
+        return
+    uid = uid or (await accounts().user_by_email(who) or {}).get("id", "")
+    if not ip or not await accounts().q("SELECT 1 AS n FROM activity WHERE user=? AND ip=? AND kind IN ('login', 'signup') LIMIT 1", (f"u:{uid}", ip)):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+
+
 @app.post("/v1/auth/login")
 async def login(body: LoginIn, request: Request, x_sensea_key: str | None = Header(default=None)):
-    _auth_guard(request, x_sensea_key)
-    if not await usage().take(f"login:{body.email.strip().lower()[:254]}", "login_day", 30):
-        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    ip = _auth_guard(request, x_sensea_key)
+    await _guess(body.email.strip().lower()[:254], ip)
     try:
         u = await accounts().login(body.email, body.password)
     except Blocked as e:
@@ -1256,6 +1293,7 @@ async def _provider(provider: str, info: dict, body: ProviderIn, request: Reques
     ip = client_ip(request)
     counted = bool(ip) and not await accounts().has_identity(provider, info["sub"])
     if counted and not await usage().take(f"ip:{ip}", "signup_day", SIGNUPS_PER_IP_DAY):
+        await _count("signup_refused", "")
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     created = False
     try:
@@ -1289,7 +1327,7 @@ async def login_apple(body: ProviderIn, request: Request, x_sensea_key: str | No
 @app.post("/v1/auth/forgot", status_code=204)
 async def forgot(body: ForgotIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     _auth_guard(request, x_sensea_key)
-    if not await usage().take(f"reset:{body.email.strip().lower()[:254]}", "reset_day", 5):
+    if not await usage().take(sign_in_key("reset", body.email.strip().lower()[:254]), "reset_day", 5):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     await accounts().start_reset(body.email, body.locale)
 
@@ -1356,8 +1394,9 @@ async def account_email(body: VerifyIn, request: Request, x_sensea_key: str | No
 @app.post("/v1/account/password", status_code=204)
 async def account_password(body: PasswordIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
-    if u.get("pw"):
-        await accounts().login(u.get("email") or "", body.current or "")  # raises LOGIN_FAILED if wrong
+    if not u.get("pw") and not body.provider:  # opened with Google or Apple: that sign-in again, or a code sent to the address
+        raise AuthError("PROVE_FIRST", 403)
+    await _proved(u, ProveIn(password=body.current, provider=body.provider, id_token=body.id_token, nonce=body.nonce), client_ip(request))
     await accounts().set_password(u["id"], body.password)
     await accounts().end_all_sessions(u["id"], keep=_bearer(request))  # whoever knew the old password is out
 
@@ -1365,13 +1404,24 @@ async def account_password(body: PasswordIn, request: Request, x_sensea_key: str
 @app.post("/v1/account/delete", status_code=204)
 async def account_delete(request: Request, x_sensea_key: str | None = Header(default=None)):
     """Deletes the account and everything stored with it (sessions, sign-in links, synced data)."""
-    await delete_everything((await _signed_in(request, x_sensea_key))["id"])
+    u = await _signed_in(request, x_sensea_key)
+    (request.scope.get("asked_by") or []).clear()  # everything else running for them ends (blocks.stop), this answer goes out
+    await delete_everything(u["id"])
 
 
 async def delete_everything(uid: str) -> None:
-    await discover_api.store().purge_user(uid)  # what they shared with everyone, pictures included
-    await look_photos.store().purge_user(uid)
-    await accounts().delete_user(uid)
+    blocks.stop(uid)  # what is still running for them writes nothing more
+    try:
+        await discover_api.store().purge_user(uid)  # what they shared with everyone, pictures included
+        await look_photos.store().purge_user(uid)
+        await accounts().delete_user(uid)
+    except BaseException:  # the account is still there: it must work, and can be deleted again
+        blocks.resume(uid)
+        raise
+    try:  # what a request that was already past every check wrote while the rows above were going
+        await asyncio.gather(discover_api.store().purge_user(uid), look_photos.store().purge_user(uid), accounts().sweep_user(uid))
+    except Exception as exc:
+        log.warning("second look after a deletion failed: %s", type(exc).__name__)
 
 
 EXPORTS_PER_DAY = int(os.getenv("SENSEA_EXPORTS_PER_DAY", "3"))
@@ -1391,15 +1441,14 @@ class ProveIn(BaseModel):
     nonce: str | None = Field(default=None, max_length=200)
 
 
-async def _proved(u: dict, body: ProveIn) -> None:
+async def _proved(u: dict, body: ProveIn, ip: str | None) -> None:
     if body.provider:
         info = await (asyncio.to_thread(verify_google, body.id_token) if body.provider == "google"
                       else asyncio.to_thread(verify_apple, body.id_token, body.nonce))
         if time.time() - info.get("iat", 0) > FRESH_S or await accounts().identity_owner(body.provider, info["sub"]) != u["id"]:
             raise AuthError("NOT_YOUR_ACCOUNT", 403)  # another Google / Apple account, or an old sign-in
         return
-    if not await usage().take(f"login:{(u.get('email') or u['id']).lower()}", "login_day", 30):  # guesses count as sign-ins do
-        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+    await _guess((u.get("email") or u["id"]).lower(), ip, u["id"])  # guesses count as sign-ins do
     if not await in_hashing(check_password, body.password or "", u.get("pw")):
         raise AuthError("LOGIN_FAILED", 401)
 
@@ -1407,7 +1456,7 @@ async def _proved(u: dict, body: ProveIn) -> None:
 @app.post("/v1/account/export/pass")
 async def export_pass(body: ProveIn, request: Request, x_sensea_key: str | None = Header(default=None)):
     u = await _signed_in(request, x_sensea_key)
-    await _proved(u, body)
+    await _proved(u, body, client_ip(request))
     now = time.monotonic()
     for k in [k for k, (_, until) in _passes.items() if until < now]:
         del _passes[k]
@@ -1522,7 +1571,7 @@ async def create_share(body: ShareIn, request: Request, x_sensea_key: str | None
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
     ref = await accounts().invite_code(u["id"])
     data = body.model_dump()
-    data["image"] = await asyncio.to_thread(_small_jpeg, body.image) if body.image else None
+    data["image"] = await images.off_loop(_small_jpeg, body.image) if body.image else None
     sid = await accounts().create_share(u["id"], {**data, "named": named, "name": "", "ref": ref})
     return {"id": sid, "url": f"{PUBLIC_API_URL}/s/{sid}"}
 
@@ -1556,6 +1605,13 @@ async def share_page(sid: str):
     return HTMLResponse(admin.share_page(sh, billing.WEB_URL, PUBLIC_API_URL, expired), status_code=200 if sh else 404)
 
 
+@app.get("/fonts/{name}.woff2")
+async def font(name: Literal["geist-latin", "geist-latin-ext"]):
+    """The vote page's letters (admin._FONT)."""
+    path = Path(__file__).parent / "assets" / "fonts" / f"{name}-wght-normal.woff2"
+    return FileResponse(path, media_type="font/woff2", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.get("/s/{sid}/img.jpg")
 async def share_image(sid: str):
     sh = await accounts().share(sid[:20])
@@ -1568,9 +1624,8 @@ async def share_image(sid: str):
 def _small_jpeg(uri: str) -> str | None:
     """Re-encode the shared photo small (it is stored for 30 days and shown on a phone screen)."""
     try:
-        from PIL import Image
         raw = base64.b64decode(uri.split(",", 1)[1] if uri.startswith("data:") else uri)
-        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        im = pictures.load(raw).convert("RGB")
         im.thumbnail((720, 960))
         buf = io.BytesIO()
         im.save(buf, "JPEG", quality=80)
@@ -1586,7 +1641,7 @@ async def invite(request: Request, x_sensea_key: str | None = Header(default=Non
     device = _device(request)
     if device:  # the inviter's own phone never counts as a friend's
         await usage().log(f"u:{u['id']}", "invite", client_ip(request), device)
-    code, store = await asyncio.gather(accounts().invite_code(u["id"]), resolve_plan(u["id"], x_dev_tier))
+    code, store = await asyncio.gather(accounts().invite_code(u["id"]), _store_plan(u, x_dev_tier))
     u = await _start_month(u, store)
     paying = store.tier != "free" or (u.get("stripe_tier") in TIER_RANK and int(u.get("stripe_until") or 1 << 40) > time.time())
     return {"code": code, "link": f"{billing.WEB_URL}/?ref={code}", **await invites.view(accounts().q, u, paying)}

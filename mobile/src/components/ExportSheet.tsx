@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { ApiError, exportPass, type Proof } from '@/lib/api';
-import { appleAvailable, googleAvailable, signInWithApple, signInWithGoogle } from '@/lib/auth/providers';
+import { ApiError, exportPass } from '@/lib/api';
+import { proveWith, useProveWith } from '@/lib/auth/prove';
 import { useT } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
@@ -26,25 +26,16 @@ function Body({ onPass }: { onPass: (pass: string) => void }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState<null | 'password' | 'google' | 'apple'>(null);
   const [error, setError] = useState<string | null>(null);
-  const [apple, setApple] = useState(false);
-  useEffect(() => {
-    void appleAvailable().then(setApple);
-  }, []);
   const withPassword = !!account?.has_password;
-  const providers = (['apple', 'google'] as const).filter((p) => account?.providers.includes(p) && (p === 'apple' ? apple : googleAvailable()));
+  const providers = useProveWith(account);
 
   const prove = async (how: NonNullable<typeof busy>) => {
     if (busy) return;
     setBusy(how);
     setError(null);
     try {
-      let proof: Proof;
-      if (how === 'password') proof = { password };
-      else {
-        const r = how === 'google' ? await signInWithGoogle() : await signInWithApple();
-        if (!r) return; // cancelled
-        proof = { provider: how, id_token: r.idToken, nonce: r.nonce };
-      }
+      const proof = how === 'password' ? { password } : await proveWith(how);
+      if (!proof) return; // cancelled
       onPass((await exportPass(proof)).pass);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'other';

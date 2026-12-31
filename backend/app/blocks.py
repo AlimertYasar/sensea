@@ -44,11 +44,16 @@ def _hash(kind: str, value: str) -> str:
     return hmac.new(KEY.encode(), f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()[:40]
 
 
+PLUS = {"outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.com.tr", "hotmail.com.tr", "icloud.com", "me.com", "mac.com", "ya.ru"}
+
+
 def mailbox(email: str) -> str:
-    """The inbox behind an address: Gmail ignores dots and everything after a plus sign."""
+    """The inbox behind an address: Gmail ignores dots and everything after a plus sign, others only the latter."""
     name, _, domain = email.strip().lower().rpartition("@")
     if domain in ("gmail.com", "googlemail.com"):
         name, domain = name.split("+", 1)[0].replace(".", ""), "gmail.com"
+    elif domain in PLUS or domain.startswith("yandex."):
+        name = name.split("+", 1)[0]
     return f"{name}@{domain}"
 
 

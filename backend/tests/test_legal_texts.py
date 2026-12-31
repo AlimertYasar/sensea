@@ -22,7 +22,7 @@ CARRIES = {
     "/privacy": EVERYTHING - DEVICE - RULES,
     "/terms": {"CONSENT", "AGE", "CHANGE"} | RULES,
     "/consent": {"ANTHROPIC", "FAL"},
-    "/account-deletion": {"DELETE", "LEFT", "IP", "TRACE_PLAIN", "INVITE_PLAIN"},
+    "/account-deletion": {"DELETE", "LEFT", "IP", "COUNTERS", "TRACE_PLAIN", "INVITE_PLAIN"},
     "app": EVERYTHING - RULES,
     "store": EVERYTHING - {"CHANGE"} - RULES,
 }
@@ -136,3 +136,14 @@ def test_the_consent_page_is_what_was_approved():
     for lang, words in (("tr", ("kombinin ve parçaların adı", "adımla paylaşıyorsam adım")), ("en", ("the names of the outfit and its pieces", "my name if I share with it"))):
         assert all(w in text["/consent", lang] for w in words) and "yaş" not in text["/consent", lang].replace("yaşı", "")
     assert "The text about how I feel is not sent to fal.ai." in text["/consent", "en"]
+
+
+def test_the_vote_page_asks_no_other_company_for_anything():
+    from app import admin
+    page = admin.share_page(None, "https://sensea.style")
+    assert "googleapis" not in page and "gstatic" not in page
+    for name in ("geist-latin", "geist-latin-ext"):
+        assert f"/fonts/{name}.woff2" in page
+        r = client.get(f"/fonts/{name}.woff2")
+        assert r.status_code == 200 and r.content[:4] == b"wOF2" and r.headers["content-type"] == "font/woff2"
+    assert client.get("/fonts/main.woff2").status_code == 422

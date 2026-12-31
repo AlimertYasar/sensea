@@ -13,6 +13,8 @@ app_user_id, so entitlements can be checked server-side without accounts.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import logging
 import os
 import sqlite3
 import threading
@@ -20,11 +22,14 @@ import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
+from urllib.parse import quote
 
 import httpx
 
 from . import blocks, retention
 from .d1 import D1
+
+log = logging.getLogger("sensea")
 
 RC_SECRET = os.getenv("REVENUECAT_SECRET_KEY", "")
 DEV_TIERS = os.getenv("SENSEA_DEV_TIERS", "") == "1"  # lets the X-Dev-Tier header choose a tier (testing only!)
@@ -82,13 +87,16 @@ async def rc_pack_purchases(user_id: str) -> list[tuple[str, str]]:
                                  headers={"Authorization": f"Bearer {RC_SECRET}"})
     except httpx.HTTPError:
         return []
-    if r.status_code != 200:
+    if r.status_code not in (200, 201):
         return []
     out = []
     for pid, txs in (r.json().get("subscriber", {}).get("non_subscriptions") or {}).items():
-        if pid in PRODUCT_PACKS:
-            out += [(str(t.get("id") or t.get("store_transaction_id")), pid) for t in txs or []
-                    if t.get("id") or t.get("store_transaction_id")]
+        if pid not in PRODUCT_PACKS:
+            continue
+        txs = [t for t in txs or [] if t.get("id") or t.get("store_transaction_id")]
+        out += [(str(t.get("id") or t.get("store_transaction_id")), pid) for t in txs if not t.get("is_sandbox")]
+        if any(t.get("is_sandbox") for t in txs):  # nobody paid: one pack is enough for testers and store reviewers to see it work
+            out.append((f"test:{user_id}:{pid}", pid))
     return out
 
 
@@ -103,12 +111,15 @@ class StorePlan(NamedTuple):
     until: datetime | None = None  # when the paid time ends (None = no end)
     counts: bool = True  # False: a store test purchase or one given in RevenueCat, so nobody paid
     known: bool = False  # the store really answered (not "no key" or "unreachable")
+    sub: str | None = None  # whose the monthly counters are: a hash of the store's transaction, the same on every account
+    late: bool = False  # the renewal isn't paid yet and the store keeps the plan open while it tries again
 
 
 class Cycle(NamedTuple):
     """The period the monthly quotas of this request count in. No key: the calendar month."""
     key: str | None = None
     trial: bool = False
+    owner: str | None = None  # monthly counters under this name instead of the account's: one payment, one month of rights
 
 
 # Set for every request once its plan is known, and read by Usage.period. With calendar months, someone who subscribed on
@@ -123,11 +134,11 @@ def _cycle_key(start: datetime) -> str:
 def store_cycle(plan: StorePlan) -> Cycle:
     """A store subscription: from one renewal to the next."""
     if plan.since is None:
-        return Cycle(None, plan.trial)
+        return Cycle(None, plan.trial, plan.sub)
     start, age = plan.since, datetime.now(timezone.utc) - plan.since
-    if age > timedelta(days=32):  # longer than a monthly period: count on in steps
+    if age > timedelta(days=32) and not plan.late:  # longer than a monthly period: count on in steps
         start += timedelta(days=CYCLE_DAYS) * (age // timedelta(days=CYCLE_DAYS))
-    return Cycle(_cycle_key(start), plan.trial)
+    return Cycle(_cycle_key(start), plan.trial, plan.sub)
 
 
 def granted_cycle(until: int | None) -> Cycle:
@@ -150,14 +161,60 @@ def render_limit(tier: str) -> int:
     return min(limit, TRIAL_RENDERS) if cycle.get().trial else limit
 
 
+_SALT = os.getenv("SENSEA_IP_SALT", "sensea")
+
+
+def sign_in_key(kind: str, who: str) -> str:
+    """The counter of sign-in or reset tries for an address. Anyone can type any address, so only a hash of it is written."""
+    return f"{kind}:{hashlib.sha256(f'{_SALT}:mail:{who}'.encode()).hexdigest()[:24]}"
+
+
 _cache: dict[str, tuple[float, StorePlan]] = {}
 _CACHE_S = 300
 # A "free" answer is kept briefly: right after a purchase or a store trial starts, the next image must see the new plan.
 _CACHE_FREE_S = 20
+_CACHE_MAX = 5000
+_SLACK = timedelta(days=1)  # while the store can't be asked, a plan whose end just passed has most likely been renewed
 
 
 def _date(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _still(plan: StorePlan) -> bool:
+    return plan.until is None or plan.until + _SLACK > datetime.now(timezone.utc)
+
+
+def _read_plan(sub: dict) -> StorePlan:
+    """The plan in RevenueCat's answer about one subscriber."""
+    ents, now = sub.get("entitlements") or {}, datetime.now(timezone.utc)
+
+    def ends(name: str) -> tuple[bool, str | None, bool]:
+        """(active, when it ends, only thanks to the store's extra days)"""
+        e = ents.get(name)
+        if not e:
+            return False, None, False
+        exp, grace = e.get("expires_date"), e.get("grace_period_expires_date")
+        if exp is None or _date(exp) > now:
+            return True, exp, False
+        return bool(grace) and _date(grace) > now, grace, True
+
+    for tier in ("plus", "premium"):
+        on, until, late = ends(tier)
+        if not on:
+            continue
+        pid = ents[tier].get("product_identifier")
+        bought = (sub.get("subscriptions") or {}).get(pid) or {}
+        start, test = bought.get("purchase_date") or ents[tier].get("purchase_date"), bool(bought.get("is_sandbox"))
+        counts = bool(bought) and not test and bought.get("store") != "promotional"
+        # some stores move the end date itself while an unpaid renewal is tried again
+        late = late or bool(bought.get("billing_issues_detected_at"))
+        payment = bought.get("store_transaction_id") or f"{pid} {bought.get('original_purchase_date')} {start}"
+        return StorePlan(tier,
+                         _date(start) if start and not test else None,  # test purchases renew every few minutes: calendar months
+                         bought.get("period_type") == "trial", _date(until) if until else None, counts, True,
+                         "s:" + hashlib.sha256(f"{_SALT}:{bought.get('store')} {payment}".encode()).hexdigest()[:32] if counts else None, late)
+    return StorePlan(known=True)
 
 
 async def resolve_plan(user_id: str | None, dev_tier: str | None = None) -> StorePlan:
@@ -166,44 +223,41 @@ async def resolve_plan(user_id: str | None, dev_tier: str | None = None) -> Stor
     if not user_id or not RC_SECRET:
         return StorePlan()
     hit = _cache.get(user_id)
-    if hit and time.monotonic() - hit[0] < (_CACHE_FREE_S if hit[1].tier == "free" else _CACHE_S):
+    keep = _CACHE_FREE_S if hit and hit[1].tier == "free" else _CACHE_S
+    if hit and time.monotonic() - hit[0] < keep:
         return hit[1]
-    plan = StorePlan()
     try:
         async with httpx.AsyncClient(timeout=6) as client:
             r = await client.get(
-                f"https://api.revenuecat.com/v1/subscribers/{user_id}",
+                f"https://api.revenuecat.com/v1/subscribers/{quote(user_id, safe='')}",
                 headers={"Authorization": f"Bearer {RC_SECRET}"},
             )
-        if r.status_code == 200:
-            sub = r.json().get("subscriber", {})
-            ents = sub.get("entitlements", {})
-            now = datetime.now(timezone.utc)
-
-            def active(name: str) -> bool:
-                e = ents.get(name)
-                if not e:
-                    return False
-                exp = e.get("expires_date")
-                return exp is None or _date(exp) > now
-
-            until, counts = None, True
-            tier = "plus" if active("plus") else "premium" if active("premium") else "free"
-            if tier != "free":
-                bought = (sub.get("subscriptions") or {}).get(ents[tier].get("product_identifier")) or {}
-                start = bought.get("purchase_date") or ents[tier].get("purchase_date")
-                # test purchases renew every few minutes; their quotas stay on calendar months
-                since = _date(start) if start and not bought.get("is_sandbox") else None
-                exp = ents[tier].get("expires_date")
-                until = _date(exp) if exp else None
-                counts = bool(bought) and not bought.get("is_sandbox") and bought.get("store") != "promotional"
-                plan = StorePlan(tier, since, bought.get("period_type") == "trial")
-            plan = plan._replace(until=until, counts=counts, known=True)
-    except httpx.HTTPError:
-        # RevenueCat unreachable: keep the last known tier rather than locking paying users out
-        return hit[1] if hit else StorePlan()
+        if r.status_code not in (200, 201):  # 201: RevenueCat hears of this account for the first time
+            raise ValueError(f"status {r.status_code}")
+        plan = _read_plan(r.json().get("subscriber") or {})
+    except (httpx.HTTPError, ValueError) as e:
+        # No usable answer (unreachable, 429, 5xx): that never means "free". The last known plan goes on, and is asked again soon.
+        log.warning("store plan not read: %s", str(e)[:40] if isinstance(e, ValueError) else type(e).__name__)
+        if not hit or not _still(hit[1]):
+            return StorePlan()
+        _cache[user_id] = (time.monotonic() - keep + _CACHE_FREE_S, hit[1])
+        return hit[1]
+    if len(_cache) >= _CACHE_MAX:
+        for k in sorted(_cache, key=lambda k: _cache[k][0])[:_CACHE_MAX // 4]:
+            del _cache[k]
     _cache[user_id] = (time.monotonic(), plan)
     return plan
+
+
+def saved_plan(u: dict) -> StorePlan:
+    """The plan the store reported last, from the account itself: for when the store can't be asked and this server hasn't
+    asked since it started. Not `known`, so nothing is concluded from it beyond the running plan."""
+    tier, until, since = u.get("store_tier"), u.get("store_until"), u.get("store_since")
+    if tier not in LIMITS or not RC_SECRET:
+        return StorePlan()
+    at = lambda ts: datetime.fromtimestamp(int(ts), timezone.utc) if ts is not None else None  # noqa: E731
+    plan = StorePlan(tier, at(since), bool(int(u.get("store_trial") or 0)), at(until), sub=u.get("store_sub"))
+    return plan if _still(plan) else StorePlan()
 
 
 class Usage:
@@ -224,13 +278,16 @@ class Usage:
         "CREATE INDEX IF NOT EXISTS activity_ts ON activity (ts)",
         "CREATE INDEX IF NOT EXISTS activity_user ON activity (user, ts)",
         # bought product shot credits (never expire) and the store transactions already credited (no double credit)
-        "CREATE TABLE IF NOT EXISTS product_credits (user TEXT PRIMARY KEY, n INTEGER)",
+        "CREATE TABLE IF NOT EXISTS product_credits (user TEXT PRIMARY KEY, n INTEGER, bought INTEGER)",
         "CREATE TABLE IF NOT EXISTS credit_purchases (tx TEXT PRIMARY KEY, user TEXT, product TEXT, n INTEGER, ts INTEGER)",
     ]
 
-    # `device` came after launch
-    HAS_DEVICE = "SELECT COUNT(*) AS n FROM pragma_table_info('activity') WHERE name='device'"
-    ADD_DEVICE = "ALTER TABLE activity ADD COLUMN device TEXT"
+    # columns that came after launch: (is it there?, add it). bought = how much of the purchases is in `n` already
+    LATER = {"device": ("activity", "TEXT"), "bought": ("product_credits", "INTEGER")}
+    THERE = ("SELECT (SELECT COUNT(*) FROM pragma_table_info('activity') WHERE name='device') AS device, "
+             "(SELECT COUNT(*) FROM pragma_table_info('product_credits') WHERE name='bought') AS bought")
+    OLD_CREDITS = ("UPDATE product_credits SET bought=(SELECT COALESCE(SUM(p.n), 0) FROM credit_purchases p WHERE p.user=product_credits.user) "
+                   "WHERE bought IS NULL")
 
     def __init__(self, path: str | None = None):
         self.d1 = None
@@ -246,11 +303,13 @@ class Usage:
             self._lock = threading.Lock()
             for stmt in self.SCHEMA:
                 self._db.execute(stmt)
-            if not self._db.execute(self.HAS_DEVICE).fetchone()[0]:
-                self._db.execute(self.ADD_DEVICE)
+            for (col, (table, kind)), there in zip(self.LATER.items(), self._db.execute(self.THERE).fetchone()):
+                if not there:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         self._ready = self.d1 is None
         self._setting_up = asyncio.Lock()
         self._takes = 0
+        self._old_credits = True  # rows from before `bought` may still be there
         self._d1 = D1(self._post)
 
     @property
@@ -290,11 +349,13 @@ class Usage:
             async with self._setting_up:  # many people can be waiting for the server to wake up: once is enough
                 if not self._ready:
                     await self.setup(self.SCHEMA)
-                    if not int((await self._q(self.HAS_DEVICE))[0]["n"]):
-                        try:
-                            await self._q(self.ADD_DEVICE)
-                        except Exception:  # "duplicate column": added a moment ago
-                            pass
+                    there = (await self._q(self.THERE))[0]
+                    for col, (table, kind) in self.LATER.items():
+                        if not int(there[col]):
+                            try:
+                                await self._q(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                            except Exception:  # "duplicate column": added a moment ago
+                                pass
                     self._ready = True
 
     @staticmethod
@@ -306,8 +367,14 @@ class Usage:
             return now.strftime("%G-W%V")  # ISO week, starts Monday
         return cycle.get().key or now.strftime("%Y-%m")
 
+    @staticmethod
+    def _whose(user: str, kind: str) -> str:
+        """Monthly rights belong to the subscription that pays for them, so moving it to another account brings no new ones."""
+        return (kind.endswith("_month") and cycle.get().owner) or user
+
     async def used(self, user: str, kind: str) -> int:
         await self._ensure()
+        user = self._whose(user, kind)
         rows = await self._q("SELECT n FROM usage WHERE user=? AND kind=? AND period=?", (user, kind, self.period(kind)))
         return int(rows[0]["n"]) if rows else 0
 
@@ -319,7 +386,7 @@ class Usage:
         rows = await self._q(
             "INSERT INTO usage (user, kind, period, n) VALUES (?, ?, ?, 1) "
             "ON CONFLICT(user, kind, period) DO UPDATE SET n = n + 1 WHERE usage.n < ? RETURNING n",
-            (user, kind, self.period(kind), limit),
+            (self._whose(user, kind), kind, self.period(kind), limit),
         )
         self._takes += 1
         if self._takes % 500 == 1:
@@ -329,7 +396,7 @@ class Usage:
     async def give_back(self, user: str, kind: str) -> None:
         await self._ensure()
         await self._q("UPDATE usage SET n = MAX(0, n - 1) WHERE user=? AND kind=? AND period=?",
-                      (user, kind, self.period(kind)))
+                      (self._whose(user, kind), kind, self.period(kind)))
 
     async def left(self, user: str, kind: str, limit: int) -> int:
         return max(0, limit - await self.used(user, kind))
@@ -341,14 +408,26 @@ class Usage:
 
     async def add_credits(self, user: str, tx: str, product: str, n: int) -> bool:
         """Credit one store transaction once; False if it was credited before."""
-        await self._ensure()
+        await self._old_balances()
         new = await self._q("INSERT INTO credit_purchases (tx, user, product, n, ts) VALUES (?, ?, ?, ?, ?) "
                             "ON CONFLICT(tx) DO NOTHING RETURNING tx", (tx[:120], user, product[:80], n, int(time.time())))
-        if not new:
-            return False
-        await self._q("INSERT INTO product_credits (user, n) VALUES (?, ?) "
-                      "ON CONFLICT(user) DO UPDATE SET n = n + excluded.n", (user, n))
-        return True
+        await self.settle_credits(user)
+        return bool(new)
+
+    async def _old_balances(self) -> None:
+        """Balances from before `bought` hold everything bought until then. Has to be written down before anything new is bought."""
+        await self._ensure()
+        if self._old_credits:
+            await self._q(self.OLD_CREDITS)
+            self._old_credits = False
+
+    async def settle_credits(self, user: str) -> None:
+        """Adds what was bought and isn't in the balance yet. One statement that can be repeated at any time: when it fails
+        right after a purchase was written down, the next one makes up for it."""
+        await self._old_balances()
+        await self._q("INSERT INTO product_credits (user, n, bought) SELECT user, SUM(n), SUM(n) FROM credit_purchases WHERE user=? GROUP BY user "
+                      "ON CONFLICT(user) DO UPDATE SET n = n + excluded.bought - bought, bought = excluded.bought "
+                      "WHERE excluded.bought > bought", (user,))
 
     async def spend_credit(self, user: str) -> bool:
         if blocks.stopped(user):
@@ -371,12 +450,16 @@ class Usage:
         await self.expire()
 
     async def expire(self) -> None:
-        """The security log after its days (retention.py). Every hour, from the server's clock."""
+        """The security log after its days (retention.py), and yesterday's sign-in attempts. Every hour, from the server's clock."""
         await self._ensure()
+        yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
         await self._q("DELETE FROM activity WHERE ts < ?", (int(time.time()) - retention.SECURITY_LOG_DAYS * 86400,))
+        await self._q("DELETE FROM usage WHERE ((user >= 'login:' AND user < 'login;') OR (user >= 'reset:' AND user < 'reset;')) AND period < ?", (yesterday,))
 
     async def log(self, user: str, kind: str, ip: str | None, device: str | None = None) -> None:
         """One line in the security log (never blocks the request if it fails). `device`: a hash (blocks.device_hash)."""
+        if blocks.stopped(user):  # blocked, or being deleted: nothing new about them
+            return
         try:
             await self._ensure()
             await self._q("INSERT INTO activity (ts, user, kind, ip, device) VALUES (?, ?, ?, ?, ?)",

@@ -60,7 +60,7 @@ def _public(s: dict, user_id: str, v: dict) -> dict:
     st = store().store
 
     def url(name: str) -> str | None:
-        return st.url(f"discover/{s['id']}/{name}.webp") if st else None
+        return st.url(f"discover/{s.get('folder') or s['id']}/{name}.webp") if st else None
 
     return {
         "id": s["id"], "created": s["created"], "title": s["title"], "author": s["author"] or None, "mine": s["user_id"] == user_id,
@@ -101,7 +101,7 @@ async def media(path: str):
     and for the local folder. Only while the share is public."""
     if not storage.KEY_RE.match(path) or not path.startswith("discover/") or path.count("/") != 2 or store().store is None:
         raise HTTPException(status_code=404, detail="NOT_FOUND")
-    s = await store().share(path.split("/")[1])
+    s = await store().share(discover.share_of(path))
     local = store().store.name == "folder"  # there the owner's and the admin's links come here as well
     if not s or s["status"] not in (("live", "pending") if local else ("live",)) or path not in discover.keys_of(s["id"], s) \
             or await store().owner_blocked(s):

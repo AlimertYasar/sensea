@@ -56,6 +56,39 @@ test('ad ve şifre değişir', async ({ page }) => {
   expect((await api('/v1/auth/login', { body: { email: u.email, password: 'yeni-sifre-22' } })).status).toBe(200);
 });
 
+test('Apple ile açılan hesap şifreyi yeniden giriş yaparak belirler', async ({ page, context }) => {
+  await context.route(/appleid\.cdn-apple\.com/, (r) => r.fulfill({
+    contentType: 'text/javascript',
+    body: "window.AppleID = { auth: { init: () => {}, signIn: () => (window.appleCancel ? Promise.reject({ error: 'popup_closed_by_user' }) : Promise.resolve({ authorization: { id_token: 'token-from-apple' } })) } };",
+  }));
+  const u = await register();
+  sql("UPDATE users SET pw='', providers='apple' WHERE id=?", u.id);
+  sql('INSERT INTO identities (provider, subject, user_id) VALUES (?, ?, ?)', 'apple', `apple-${u.id}`, u.id);
+  expect((await api('/v1/account/password', { token: u.token, body: { password: 'yeni-sifre-22' } })).json.detail).toBe('PROVE_FIRST');
+  u.account = (await api('/v1/account', { token: u.token })).json;
+  await seed(page, { user: u });
+  await open(page, '/settings/account');
+  await btn(page, 'Şifre belirle').click();
+  await expect(page.getByLabel('Mevcut şifre')).toHaveCount(0);
+  await expect(btn(page, 'Kaydet')).toHaveCount(0);
+  const apple = btn(page, 'Apple ile devam et');
+  await expect(apple).toBeDisabled(); // no password typed yet
+  await page.getByLabel('Yeni şifre').fill('yeni-sifre-22');
+  await page.evaluate(() => { window.appleCancel = true; });
+  await apple.click();
+  await expect(apple).toBeEnabled();
+  let sent; // the API can't check a made-up token: only what is sent, and what the screen does with a yes
+  await page.route('**/v1/account/password', (r) => {
+    sent = r.request().postDataJSON();
+    return r.fulfill({ status: 204 });
+  });
+  await page.evaluate(() => { window.appleCancel = false; });
+  await apple.click();
+  await expect(text(page, 'Şifren değişti.')).toBeVisible();
+  expect(sent).toMatchObject({ password: 'yeni-sifre-22', provider: 'apple', id_token: 'token-from-apple' });
+  expect(sent.nonce).toBeTruthy();
+});
+
 test('çıkış yapınca bu cihazda kayıt kalmaz, hesapta kalır', async ({ page }) => {
   const u = await register();
   const e = await entryFor(u);

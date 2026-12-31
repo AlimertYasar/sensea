@@ -292,6 +292,7 @@ def numbers(events: list[dict]) -> dict:
         if e["name"] == "active_user" and e["day"] in active:
             active[e["day"]] += int(e["n"])
     return {"active": active, "funnels": {k: [{"label": label, "n": total.get(name, 0)} for name, label in steps] for k, steps in FUNNELS.items()},
+            "refused_signups": total.get("signup_refused", 0),
             "features": [{"label": label, "n": sum(total.get(x, 0) for x in names)} for label, names in FEATURES]}
 
 

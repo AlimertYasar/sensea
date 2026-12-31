@@ -133,7 +133,8 @@ def test_store_answer_gives_period_start_and_trial(monkeypatch):
     monkeypatch.setattr(ent, "RC_SECRET", "test")
     ask = lambda: asyncio.run(ent.resolve_plan(f"acct-{time.time_ns()}"))  # noqa: E731
     end = datetime(2099, 1, 1, tzinfo=timezone.utc)
-    assert ask() == ent.StorePlan("premium", start, True, until=end, known=True)
+    plan = ask()
+    assert plan == ent.StorePlan("premium", start, True, until=end, known=True, sub=plan.sub) and plan.sub
     sub["period_type"] = "normal"
     assert ask().trial is False
     sub["is_sandbox"] = True

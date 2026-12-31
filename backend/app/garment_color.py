@@ -13,6 +13,7 @@ import math
 
 from PIL import Image
 
+from . import pictures
 from .color_science import name_for
 from .color_validation.harmony import delta_e, hue_distance, oklab, oklch
 
@@ -63,13 +64,16 @@ def _median(im: Image.Image, mask: Image.Image | None = None) -> str:
 
 
 def _open(image: str) -> Image.Image:
-    return Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[1] if image.startswith("data:") else image))).convert("RGB")
+    return pictures.load(base64.b64decode(image.split(",", 1)[1] if image.startswith("data:") else image)).convert("RGB")
 
 
 def measure(image_b64: str, points) -> str | None:
     """Main fabric colour at the points Claude gave ([{x, y}] in thousandths of the photo). None when they disagree
     (a check or stripe, or points that missed the garment)."""
-    im = _open(image_b64)
+    try:
+        im = _open(image_b64)
+    except pictures.TooBig:
+        return None
     r = max(2, round(max(im.size) * 0.012))
     found = []
     for p in points if isinstance(points, list) else []:

@@ -8,6 +8,8 @@ import io
 
 from PIL import Image
 
+from . import pictures
+
 SIZE = 384
 MIDDLE = (0.33, 0.67)  # the part of the garment's width between the sleeves
 MIN_CONTRAST = 40
@@ -79,7 +81,7 @@ def _bends(im: Image.Image) -> list[float] | None:
 def worst_bend(shot_uri: str) -> float | None:
     """The bend of the most crooked stripe across or along the middle of the garment (WAVY and up is wavy), None when the
     stripes can't be measured."""
-    im = Image.open(io.BytesIO(base64.b64decode(shot_uri.split(",", 1)[1]))).convert("RGBA")
+    im = pictures.load(base64.b64decode(shot_uri.split(",", 1)[1])).convert("RGBA")
     paper = Image.new("RGBA", im.size, "white")
     paper.alpha_composite(im)
     grey = paper.convert("L")

@@ -5,6 +5,7 @@ import { Row, Section } from '@/components/settings';
 import { Button, Chip, Screen, Sheet, TopBar, Txt } from '@/components/ui';
 import { deleteMyAccount, refreshAccount, signOut } from '@/lib/account';
 import { ApiError, changePassword } from '@/lib/api';
+import { proveWith, useProveWith } from '@/lib/auth/prove';
 import { useLocale, useT } from '@/lib/i18n';
 import { updateAccount, useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
@@ -39,7 +40,8 @@ export default function AccountSettings() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState<null | 'pw' | 'out' | 'delete'>(null);
+  const [busy, setBusy] = useState<null | 'pw' | 'apple' | 'google' | 'out' | 'delete'>(null);
+  const providers = useProveWith(account);
 
   useEffect(() => {
     refreshAccount();
@@ -54,11 +56,14 @@ export default function AccountSettings() {
   const status = sync.busy ? t.syncing : sync.error ? t.syncError : sync.last ? t.syncedAt.replace('{time}', time) : t.syncing;
   const fail = (e: unknown) => setMsg({ ok: false, text: t.authErr[e instanceof ApiError ? e.code : 'other'] ?? t.authErr.other });
 
-  const savePassword = async () => {
-    setBusy('pw');
+  /** An account without a password signs in once more instead of typing the current one. */
+  const savePassword = async (how: 'pw' | 'apple' | 'google') => {
+    setBusy(how);
     setMsg(null);
     try {
-      await changePassword(next, account.has_password ? current : undefined);
+      const proof = how === 'pw' ? { current } : await proveWith(how);
+      if (!proof) return; // cancelled
+      await changePassword(next, proof);
       setMsg({ ok: true, text: t.passwordChanged });
       setPwOpen(false);
       setCurrent('');
@@ -133,25 +138,45 @@ export default function AccountSettings() {
                 accessibilityLabel={t.currentPassword}
               />
             )}
-            <TextInput
-              keyboardAppearance={C.scheme}
-              value={next}
-              onChangeText={setNext}
-              placeholder={`${t.authNewPassword} (${t.authPasswordHint.toLocaleLowerCase(locale)})`}
-              placeholderTextColor={C.textFaint}
-              secureTextEntry
-              autoComplete="new-password"
-              textContentType="newPassword"
-              style={styles.input}
-              accessibilityLabel={t.authNewPassword}
-            />
-            <Button
-              label={t.save}
-              onPress={savePassword}
-              loading={busy === 'pw'}
-              disabled={next.length < 8 || (account.has_password && !current)}
-              style={{ minHeight: 48 }}
-            />
+            {(account.has_password || providers.length > 0) && (
+              <TextInput
+                keyboardAppearance={C.scheme}
+                value={next}
+                onChangeText={setNext}
+                placeholder={`${t.authNewPassword} (${t.authPasswordHint.toLocaleLowerCase(locale)})`}
+                placeholderTextColor={C.textFaint}
+                secureTextEntry
+                autoComplete="new-password"
+                textContentType="newPassword"
+                style={styles.input}
+                accessibilityLabel={t.authNewPassword}
+              />
+            )}
+            {account.has_password ? (
+              <Button
+                label={t.save}
+                onPress={() => void savePassword('pw')}
+                loading={busy === 'pw'}
+                disabled={next.length < 8 || !current || !!busy}
+                style={{ minHeight: 48 }}
+              />
+            ) : (
+              <>
+                <Txt v="small" color={C.muted}>
+                  {providers.length ? t.passwordProve : t.passwordProveElsewhere}
+                </Txt>
+                {providers.map((p) => (
+                  <Button
+                    key={p}
+                    kind="ghost"
+                    label={p === 'apple' ? t.authApple : t.authGoogle}
+                    onPress={() => void savePassword(p)}
+                    loading={busy === p}
+                    disabled={next.length < 8 || !!busy}
+                  />
+                ))}
+              </>
+            )}
           </View>
         )}
         <Row

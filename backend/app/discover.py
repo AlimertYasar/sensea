@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from . import discover_feed
 from .catalog import GARMENTS
-from . import names
+from . import names, pictures
 from .schemas import (EmotionKey, EmotionScore, Fit, Locale, Occasion, Pattern, Slot, Style, StyleMix, WardrobeItem, Prefs, Weather,
                       _norm_hex)
 
@@ -142,8 +142,8 @@ def prepare(uri: str, kinds: tuple[str, ...]) -> list[bytes]:
 
     try:
         raw = base64.b64decode(uri.split(",", 1)[1] if uri.startswith("data:") else uri, validate=True)
-        im = Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP"))
-        if im.width * im.height > 24_000_000 or min(im.size) < 32:
+        im = pictures.load(raw)
+        if min(im.size) < 32:
             raise ValueError("size")
         im = ImageOps.exif_transpose(im)
         alpha = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
@@ -196,10 +196,14 @@ def payload_of(body: ShareOutfitIn) -> dict:
     }
 
 
+ID_LEN = 16  # token_urlsafe(12)
+
+
 def keys_of(sid: str, p: dict) -> list[str]:
     """Where a share's pictures are kept. The id is random and says nothing about who shared it."""
-    return ([f"discover/{sid}/model.webp", f"discover/{sid}/thumb.webp"] if p["model"] else []) + [
-        f"discover/{sid}/p{n}.webp" for n, i in enumerate(p["items"]) if i["image"]]
+    folder = p.get("folder") or sid  # another one once the links to the first had to stop working (Discover.new_links)
+    return ([f"discover/{folder}/model.webp", f"discover/{folder}/thumb.webp"] if p["model"] else []) + [
+        f"discover/{folder}/p{n}.webp" for n, i in enumerate(p["items"]) if i["image"]]
 
 
 def _row(r: dict) -> dict:
@@ -208,6 +212,11 @@ def _row(r: dict) -> dict:
             # named = shared with the name, also while the name can't be shown (unsuitable, or hidden by the admin)
             "author": author if names.ok(author) else "", "named": bool(author) or bool(p.get("named")), "emotion": p["emotions"][0]["key"],
             "likes": int(r["likes"]), "saves": int(r["saves"]), "wears": int(r["wears"])}
+
+
+def share_of(path: str) -> str:
+    """The share a picture belongs to."""
+    return path.split("/")[1][:ID_LEN]
 
 
 class Discover:
@@ -393,6 +402,27 @@ class Discover:
             "RETURNING id", (user_id, HIDE_AT))
         self._pool = None
         return [r["id"] for r in hidden]
+
+    async def new_links(self, user_id: str) -> None:
+        """A link to a picture works for two days without a sign-in. When an account is blocked its pictures move, so the links
+        people already have stop at once. One that can't be moved now stays where it is."""
+        if self.store is None:
+            return
+        for r in await self.q("SELECT * FROM discover_shares WHERE user_id=? AND status<>'removed'", (user_id,)):
+            s, folder = _row(r), f"{r['id']}-{secrets.token_urlsafe(12)}"
+            old, new = keys_of(s["id"], s), keys_of(s["id"], {**s, "folder": folder})
+            try:
+                for a, b in zip(old, new):
+                    data = await self.store.get(a)
+                    if data is not None:
+                        await self.store.put(b, data)
+                await self.q("UPDATE discover_shares SET payload=json_set(payload, '$.folder', ?) WHERE id=?", (folder, s["id"]))
+            except Exception as e:
+                log.warning("shared pictures not moved: %s", type(e).__name__)
+                await self._discard(new)
+                continue
+            await self._discard(old)
+        self._pool = None
 
     # -- what viewers do
     async def mark(self, kind: str, s: dict, user_id: str, on: bool) -> tuple[bool, dict]:
