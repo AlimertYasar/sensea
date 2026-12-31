@@ -126,7 +126,7 @@ export default function Trial() {
         </Txt>
         <View style={styles.cta}>
           <Txt v="bodySemi">{t.trialSignup}</Txt>
-          <Pressable accessibilityRole="button" onPress={() => toAuth('login')} hitSlop={6}>
+          <Pressable accessibilityRole="button" onPress={() => toAuth('login')} style={{ minHeight: 44, justifyContent: 'center', marginVertical: -12 }}>
             <Txt v="smallSemi" color={C.brandSoft}>
               {t.trialLogin}
             </Txt>
@@ -177,7 +177,7 @@ export default function Trial() {
           {blocked}
         </Txt>
       )}
-      <Pressable accessibilityRole="button" onPress={() => toAuth('login')} hitSlop={6} style={styles.login}>
+      <Pressable accessibilityRole="button" onPress={() => toAuth('login')} style={styles.login}>
         <Txt v="smallSemi" color={C.brandSoft}>
           {t.trialLogin}
         </Txt>
@@ -201,7 +201,7 @@ const useStyles = makeStyles((C) =>
       fontFamily: F.body,
       fontSize: 17,
     },
-    login: { alignSelf: 'center', marginTop: S.xl, paddingVertical: 6 },
+    login: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: S.xl - 6 },
     piece: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
     dot: { width: 14, height: 14, borderRadius: 7 },
     cta: { marginTop: S.xl, padding: S.lg, gap: S.md, borderRadius: R.card, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },

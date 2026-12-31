@@ -4,6 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
+import { useReducedMotion } from 'react-native-reanimated';
+
 import { useLocale, useT } from '@/lib/i18n';
 import { fromWardrobe, hasFeeling, isSaved, type OutfitRef } from '@/lib/journal';
 import { HEART, R, lit, makeStyles, useColors } from '@/lib/theme';
@@ -65,6 +67,7 @@ export function OutfitCard({
   const t = useT();
   const large = useLargeText();
   const locale = useLocale();
+  const still = useReducedMotion();
   const pager = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
   const { entry, index } = item;
@@ -88,7 +91,7 @@ export function OutfitCard({
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: !!picked } : undefined}
       aria-checked={selecting ? !!picked : undefined}
-      accessibilityLabel={`${o.title}, ${feeling}, ${shortDate(entry.createdAt, locale)}`}
+      accessibilityLabel={[o.title, feeling, shortDate(entry.createdAt, locale), own && t.pieceOwn, saved && t.saved].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.card, { width }, picked && styles.cardOn, pressed && { opacity: 0.85 }]}>
       <LinearGradient colors={[C.paper2, C.paper3]} style={[StyleSheet.absoluteFill, { borderRadius: R.card, zIndex: -1 }]} pointerEvents="none" />
       <Tray style={[styles.board, { height: boardH }]}>
@@ -154,8 +157,8 @@ export function OutfitCard({
         accessibilityRole="button"
         accessibilityLabel={`${page ? t.showPhoto : t.showDrawing}, ${o.title}`}
         hitSlop={8}
-        onPress={() => pager.current?.scrollTo({ x: page ? 0 : inner, animated: true })}
-        style={[styles.dots, { top: boardH + 2 }]}>
+        onPress={() => pager.current?.scrollTo({ x: page ? 0 : inner, animated: !still })}
+        style={[styles.dots, { top: boardH - 14 }]}>
         {[0, 1].map((i) => (
           <View key={i} style={[styles.dot, i === page && styles.dotOn]} />
         ))}
@@ -181,7 +184,7 @@ const useStyles = makeStyles((C) =>
       justifyContent: 'center',
       backgroundColor: C.photoFrame,
     },
-    dots: { position: 'absolute', alignSelf: 'center', height: 18, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+    dots: { position: 'absolute', alignSelf: 'center', height: 44, minWidth: 44, justifyContent: 'center', paddingTop: 6, flexDirection: 'row', alignItems: 'center', gap: 5 },
     dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.ink, opacity: 0.28 },
     dotOn: { opacity: 1 },
     check: { position: 'absolute', top: 8, right: 8 },

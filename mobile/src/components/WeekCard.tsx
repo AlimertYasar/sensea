@@ -62,7 +62,7 @@ export function WeekCard({ entries }: { entries: Entry[] }) {
         </Txt>
       ) : (
         <>
-          <View style={styles.bar} accessibilityLabel={week.mix.map((m) => `${t.emotion[m.key]} ${Math.round(m.share * 100)}%`).join(', ')}>
+          <View style={styles.bar} accessible accessibilityRole="image" accessibilityLabel={week.mix.map((m) => `${t.emotion[m.key]} ${Math.round(m.share * 100)}%`).join(', ')}>
             {week.mix.map((m) => (
               <View key={m.key} style={{ flex: m.share, backgroundColor: EMOTION_COLOR[m.key] }} />
             ))}

@@ -31,7 +31,7 @@ export function DeviceNote() {
           </Txt>
         </Txt>
       </Pressable>
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)} aria-label={t.privacy}>
         <PrivacyContent onClose={() => setOpen(false)} />
       </Modal>
     </>

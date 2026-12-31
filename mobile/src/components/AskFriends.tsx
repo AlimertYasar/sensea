@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type React from 'react';
 import { Animated, Easing, Platform, Share, StyleSheet, View } from 'react-native';
 
+import { useReducedMotion } from 'react-native-reanimated';
+
 import { Button, Txt, useLargeText } from '@/components/ui';
 import { API_URL, ApiError, createShare, shareVotes } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
@@ -150,11 +152,13 @@ function VoteBars({ up, down }: { up: number; down: number }) {
     { key: 'up', label: t.voteUp, n: up, p: pu, color: C.accent },
     { key: 'down', label: t.voteDown, n: down, p: total ? 100 - pu : 0, color: C.muted },
   ];
+  const still = useReducedMotion();
   const [grow] = useState(() => new Animated.Value(0));
   useEffect(() => {
+    if (still) return grow.setValue(1);
     grow.setValue(0);
     Animated.timing(grow, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [grow, up, down]);
+  }, [grow, up, down, still]);
   const pct = (p: number) => (locale === 'tr' ? `%${p}` : `${p}%`);
   return (
     <View style={{ gap: 8, marginTop: S.md }} accessible accessibilityLabel={rows.map((r) => `${r.label} ${pct(r.p)}, ${fmt(t.votesN, { n: r.n })}`).join('. ')}>

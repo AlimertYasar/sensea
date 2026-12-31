@@ -167,8 +167,8 @@ SHARE_TEXT = {
            "ask_anon": "Today's mood: {emotion}. What do you think of this outfit?",
            "ask_plain": "{name} is thinking about this outfit. What do you think?", "ask_plain_anon": "What do you think of this outfit?",
            "up": "Wear it", "down": "Not this one", "thanks": "Vote sent, thank you!",
-           "votes": "{n} votes", "cta": "Get outfits for how you feel.", "cta_btn": "Try it yourself",
-           "pieces": "Pieces", "total": "{n} votes in total",
+           "votes": "{n} votes", "vote1": "1 vote", "cta": "Get outfits for how you feel.", "cta_btn": "Try it yourself",
+           "pieces": "Pieces", "total": "{n} votes in total", "total1": "1 vote in total",
            "gone": "This outfit is no longer up for votes.", "mood": "Today's mood", "og_title": "What do you think of this outfit?", "gone_hint": "Shared outfits are removed after 30 days.",
            "report": "Report this page", "report_subject": "Vote page report"},
 }
@@ -238,10 +238,10 @@ _SHARE_CSS = (
 
 _SHARE_JS = """
 const $=id=>document.getElementById(id);
-function line(n,p){return PCT.replace("{p}",p)+" · "+VOTES.replace("{n}",n)}
+function line(n,p){return PCT.replace("{p}",p)+" · "+(n===1?VOTE1:VOTES).replace("{n}",n)}
 function show(r,voted){$("ask").style.display="none";$("res").classList.add("on");$("th").style.display=voted?"flex":"none";
 const n=r.up+r.down,pu=n?Math.round(r.up*100/n):0,pd=n?100-pu:0;
-$("pu").textContent=line(r.up,pu);$("pd").textContent=line(r.down,pd);$("tot").textContent=TOTAL.replace("{n}",n);
+$("pu").textContent=line(r.up,pu);$("pd").textContent=line(r.down,pd);$("tot").textContent=(n===1?TOTAL1:TOTAL).replace("{n}",n);
 requestAnimationFrame(()=>requestAnimationFrame(()=>{$("bu").style.width=pu+"%";$("bd").style.width=pd+"%";}));}
 async function vote(v,b){b.disabled=true;try{const r=await fetch("/s/"+SID+"/vote",{method:"POST",
 headers:{"Content-Type":"application/json"},body:JSON.stringify({v})});const j=await r.json();
@@ -297,10 +297,12 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool =
     cards = "".join(f'<div class="pc"><i style="background:{e(i["color_hex"])}"></i><span>{e(i["name"])}</span></div>'
                     for i in items)
     consts = {"SID": sh["id"], "KEY": f'sensea-vote-{sh["id"]}', "PCT": "%{p}" if loc == "tr" else "{p}%",
-              "VOTES": t["votes"], "TOTAL": t["total"]}
+              "VOTES": t["votes"], "TOTAL": t["total"],
+              "VOTE1": t.get("vote1", t["votes"]), "TOTAL1": t.get("total1", t["total"])}
     js = "".join(f"const {k}={json.dumps(v, ensure_ascii=False)};" for k, v in consts.items()).replace("</", "<\\/")
     return head + (
-        f'{hero}<h3>{e(t["pieces"])}</h3><div class="rail">{cards}</div><p class="q">{q}</p>'
+        f'{hero}<h3 id="pcs" aria-level="2">{e(t["pieces"])}</h3><div class="rail" tabindex="0" role="group" aria-labelledby="pcs">{cards}</div>'
+        f'<p class="q" role="heading" aria-level="{2 if "<h1>" in hero else 1}">{q}</p>'
         f'<div class="btns" id="ask"><button class="up" onclick="vote(\'up\',this)"><span class="e">👍</span>{e(t["up"])}</button>'
         f'<button onclick="vote(\'down\',this)"><span class="e">👎</span>{e(t["down"])}</button></div>'
         f'<div class="res" id="res" aria-live="polite"><div class="thanks" id="th"><i>✓</i>{e(t["thanks"])}</div>'

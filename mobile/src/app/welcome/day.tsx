@@ -138,7 +138,7 @@ export default function WelcomeDay() {
         </View>
       </View>
 
-      <Modal visible={showPrivacy} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowPrivacy(false)}>
+      <Modal visible={showPrivacy} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowPrivacy(false)} aria-label={t.privacy}>
         <PrivacyContent onClose={() => setShowPrivacy(false)} />
       </Modal>
     </WelcomeFrame>

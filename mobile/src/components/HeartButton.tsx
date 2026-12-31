@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Animated, Platform, Pressable } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { HEART, useColors } from '@/lib/theme';
@@ -12,10 +13,11 @@ const D = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.7
 export function HeartButton({ on, onPress, label, color }: { on: boolean; onPress: () => void; label: string; color?: string }) {
   const C = useColors();
   const [scale] = useState(() => new Animated.Value(1));
+  const still = useReducedMotion();
   const press = () => {
     if (Platform.OS !== 'web')
       (on ? Haptics.selectionAsync() : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)).catch(() => {});
-    if (!on) {
+    if (!on && !still) {
       scale.setValue(0.8);
       Animated.spring(scale, { toValue: 1, friction: 3, tension: 160, useNativeDriver: Platform.OS !== 'web' }).start();
     }

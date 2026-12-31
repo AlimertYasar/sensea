@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 
-import { Button, Chip, IconButton, Txt } from '@/components/ui';
+import { Backdrop, Button, Chip, IconButton, Txt } from '@/components/ui';
 import { ApiError, discoverReport, reportContent, type ReportReason, type ReportTarget, type ShareReportReason } from '@/lib/api';
 import { splitLeak } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
@@ -149,9 +149,9 @@ function ReportForm<K extends string>({
   };
 
   return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={close} aria-label={title}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
-        <Pressable accessibilityLabel={t.close} style={StyleSheet.absoluteFill} onPress={close} />
+        <Backdrop onPress={close} />
         <View style={styles.sheet} accessibilityViewIsModal>
           <View style={styles.head}>
             <Txt v="h3" accessibilityRole="header" style={{ flex: 1 }}>

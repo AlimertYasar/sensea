@@ -31,6 +31,17 @@ export function warmUpApi(): void {
   fetch(`${API_URL}/health`, { method: 'GET', mode: 'cors' }).catch(() => {});
 }
 
+/** Space works on choices, ticks, switches and tabs as on a button: react-native-web only handles Enter there. */
+export function spacePresses(): void {
+  if (!isWeb || typeof document === 'undefined') return;
+  document.addEventListener('keydown', (e) => {
+    const el = e.target as HTMLElement | null;
+    if (e.key !== ' ' || e.defaultPrevented || !el || !/^(radio|checkbox|switch|tab)$/.test(el.getAttribute?.('role') ?? '')) return;
+    e.preventDefault(); // the page would scroll
+    if (!e.repeat) el.click();
+  });
+}
+
 const HINT_KEY = 'sensea-install-hint-dismissed';
 
 export function installHintDismissed(): boolean {

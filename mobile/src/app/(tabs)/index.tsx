@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import type React from 'react';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
@@ -14,7 +15,7 @@ import { MoodLight } from '@/components/MoodLight';
 import { PlannerSheet } from '@/components/PlannerSheet';
 import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodayStylePicker } from '@/components/OutfitOptions';
 import { OutfitCard } from '@/components/OutfitCard';
-import { Button, Chip, Panel, Screen, Sheet, Toggle, Txt } from '@/components/ui';
+import { Button, Chip, Panel, Screen, Sheet, Toggle, Txt, useLargeText } from '@/components/ui';
 import { WeatherCredit } from '@/components/WeatherCredit';
 import { mayMake } from '@/lib/askAi';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
@@ -24,7 +25,7 @@ import { CALM_MOODS, moodsOf, seedOf } from '@/lib/moodLight';
 import { track } from '@/lib/monitoring';
 import { OCCASION_FOR, addDays, dateKey, planFor, planLine, planText, upcoming } from '@/lib/planner';
 import { useStore } from '@/lib/store';
-import { R, S, T, makeStyles, useColors } from '@/lib/theme';
+import { R, S, T, makeStyles, useColors, withAlpha } from '@/lib/theme';
 import type { EmotionKey, Occasion, OutfitMode, Season, Style, Weather } from '@/lib/types';
 import { ChallengeCheer } from '@/components/ChallengeCheer';
 import { useChallenges } from '@/lib/useChallenges';
@@ -204,6 +205,7 @@ export default function Home() {
 
   const season = autoSeason(useWeather ? weather : null, now);
   const moods = useMemo(() => (last ? moodsOf(last.rec.emotions) : CALM_MOODS), [last]);
+  const large = useLargeText();
   const narrow = width < 420;
   const heroH = insets.top + (narrow ? 340 : 380);
 
@@ -232,6 +234,15 @@ export default function Home() {
           paused={loading || sheet !== null || planShown} // something lies over it
           style={StyleSheet.absoluteFill}
         />
+        {/* a larger question reaches down into the ribbons: dim them behind it */}
+        {large && (
+          <LinearGradient
+            pointerEvents="none"
+            colors={[withAlpha(C.nightTop, 0.85), withAlpha(C.nightTop, 0.7), withAlpha(C.nightTop, 0)]}
+            locations={[0, 0.8, 1]}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: heroH - 40 }}
+          />
+        )}
         <View style={{ marginTop: insets.top }}>
           <BrandBar tint={C.nightInk} />
         </View>
