@@ -215,6 +215,8 @@ _PROMISES: list[tuple[str, set[str], set[str]]] = [  # (words, types that show i
     (r"uzun kollu|long[- ]sleeved?", _TOPS, _SHORT_SLEEVE | _SLEEVELESS | _TOPS),
     (r"kolsuz|sleeveless", _SLEEVELESS, _SHORT_SLEEVE | _SLEEVELESS | _TOPS),
     (r"balıkçı yaka|boğazlı|turtleneck|roll[- ]neck", {"turtleneck"}, {"knit", "turtleneck", "cable_knit", "vneck_knit", "longsleeve", "sweatshirt", "half_zip"}),
+    (r"çelik|metal|steel", {"steel_watch"}, {"watch", "steel_watch"}),
+    (r"deri|leather", {"watch"}, {"watch", "steel_watch"}),
     (r"v yaka|v[- ]neck", {"vneck_knit", "sweater_vest", "cardigan", "waistcoat", "jersey", "blouse", "slip_dress", "jumpsuit"},
      {"knit", "tshirt", "longsleeve", "cable_knit", "sweatshirt", "oversize_tee", "vneck_knit"}),
     (r"yarım fermuarlı|half[- ]zip", {"half_zip"}, {"knit", "sweatshirt", "longsleeve", "half_zip", "turtleneck", "hoodie"}),

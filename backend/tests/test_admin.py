@@ -449,15 +449,15 @@ def ago(days):
 
 def test_spending_follows_the_counters():
     count("srv_recommend", 100)          # 10 TL
-    count("srv_render_full", 2)          # 6,60
+    count("srv_render_full", 2)          # 3
     count("product_failed", 1, ago(3))   # 2,80
     count("tryon_done", 4, ago(10))      # 6
     count("srv_swap", 50, ago(29))       # 1
     count("srv_recommend", 999, ago(30))  # out of the 30 days
     count("app_open", 500)               # costs nothing
     d = panel().get("/admin/api/stats").json()["costs"]
-    assert (d["today"], d["week"], d["month"]) == (16.6, 19.4, 26.4) and d["estimate"] is True
-    assert [x["tl"] for x in d["days"][-4:]] == [2.8, 0, 0, 16.6] and len(d["days"]) == 30
+    assert (d["today"], d["week"], d["month"]) == (13.0, 15.8, 22.8) and d["estimate"] is True
+    assert [x["tl"] for x in d["days"][-4:]] == [2.8, 0, 0, 13.0] and len(d["days"]) == 30
     top = d["items"][0]
     assert (top["key"], top["n7"], top["n30"], top["tl30"]) == ("srv_recommend", 100, 100, 10.0)
 

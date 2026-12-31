@@ -791,69 +791,6 @@ async def swap_with_llm(req) -> dict:
     return raw
 
 
-# ---------------------------------------------------------------- quality check of a piece photo
-CHECK_TOOL = {
-    "name": "check_piece",
-    "description": "Judge a generated product photo.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"],
-                        "description": "ok: all good; minor: small differences only (shade, fabric look, small "
-                                       "details); wrong: breaks a hard rule"},
-            "problem": {"type": "string", "description": "short reason when not ok"},
-        },
-        "required": ["verdict"],
-    },
-}
-
-DESCRIBE_TOOL = {
-    "name": "describe_pieces",
-    "description": "English product descriptions of outfit pieces, in the same order.",
-    "input_schema": {
-        "type": "object",
-        "properties": {"pieces": {"type": "array", "items": {"type": "string"},
-                                  "description": "2-6 word English description per piece, keeping cut and "
-                                                 "material details, without colour (e.g. 'pleated wool trousers')"}},
-        "required": ["pieces"],
-    },
-}
-
-
-async def describe_pieces(items) -> list[str] | None:
-    """Translate piece names (often Turkish) into short English garment descriptions for the image models."""
-    lines = "\n".join(f"{n + 1}. {i.name} (type: {i.type})" for n, i in enumerate(items))
-    r, _ = await call_tool(model=MODEL, system=None, tool=DESCRIBE_TOOL, max_tokens=300,
-                           content=f"Describe each clothing piece in English, same order:\n{lines}")
-    out = [str(x).strip()[:60] for x in r.get("pieces", [])]
-    return out if len(out) == len(items) and all(out) else None
-
-
-async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
-    """Claude looks at a piece shot before the user sees it: exactly the requested item, nothing else, no defects."""
-    head, data = image_uri.split(",", 1)
-    mime = head[5:].split(";")[0] or "image/jpeg"
-    rules = (
-        f"This should be a shop product photo of ONE {garment} (colour roughly {color_name}) on a plain white background.\n"
-        "Hard rules (any broken = wrong): 1) it is clearly that kind of garment; 2) no OTHER clothing, shoes or "
-        "accessories anywhere in the image; 3) no person, mannequin or body parts; 4) nothing deformed, duplicated, "
-        "merged or overlapping (a shoe photo shows one well-formed shoe); 5) no large printed text, watermark or "
-        "big logo across the image; 6) sleeve length, trouser, skirt or coat length, neckline and collar are as described.\n"
-        "These are fine and NOT a problem: a small sewn-in neck or waist label, buttons, stitching, a hanger loop, "
-        "a soft shadow, a slightly different shade, fabric look or small detail ('minor' at most). "
-        "Only answer 'wrong' when a hard rule is clearly broken."
-    )
-    r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=CHECK_TOOL, max_tokens=120,
-        content=[{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}},
-                 {"type": "text", "text": rules}],
-    )
-    if str(r.get("verdict", "ok")) == "wrong":
-        log.info("piece shot rejected (%s): %s", garment, str(r.get("problem", ""))[:160])
-        return False
-    return True
-
-
 SLEEVE_TOOL = {
     "name": "read_sleeves",
     "description": "Say how long the sleeves of one garment are in a photo.",

@@ -638,7 +638,7 @@ def test_the_admin_sees_this_months_rewards_and_their_cost():
     person(screen(me)["code"])
     i = panel().get("/admin/api/stats").json()["invites"]
     assert (i["total"], i["qualified"], i["pending"], i["images"], i["premium"], i["plus"], i["on"]) == (4, 3, 1, 12, 1, 0, True)
-    assert i["cost"] == pytest.approx(42 * 3.3, rel=.1) and me["email"] not in json.dumps(i)
+    assert i["cost"] == pytest.approx(42 * 1.5, rel=.1) and me["email"] not in json.dumps(i)
     db("UPDATE invite_rewards SET given=given-?", 40 * DAY)
     assert panel().get("/admin/api/stats").json()["invites"]["images"] == 0
 

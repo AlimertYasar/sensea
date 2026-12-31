@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { ApiError, renderOutfit, type ApiErrorCode } from './api';
-import { resizeToBase64, saveJpeg } from './media';
+import { pictureForServer, saveJpeg } from './media';
 import { reportError, track } from './monitoring';
 import { lookOf } from './photoSync';
 import { useStore } from './store';
@@ -59,14 +59,11 @@ async function make(entryId: string, index: number, locale: Locale): Promise<Ren
   if (!entry || !outfit) return undefined;
   let refs: { wardrobe_id: string; image_b64: string }[] | undefined;
   if (tier === 'plus' && (entry.mode === 'wardrobe' || entry.rec.uses_wardrobe)) {
-    const photos = new Map(wardrobe.map((w) => [w.id, w.photoUri]));
-    const owned = outfit.items.filter((i) => i.wardrobe_id && photos.get(i.wardrobe_id)).slice(0, 4);
-    refs = await Promise.all(
-      owned.map(async (i) => ({
-        wardrobe_id: i.wardrobe_id!,
-        image_b64: (await resizeToBase64(photos.get(i.wardrobe_id!)!, 512, 0.7)).base64,
-      })),
-    );
+    // the picture the gallery shows of the piece: the model is drawn from it, so the two can't differ
+    const photos = new Map(wardrobe.map((w) => [w.id, w.cutoutUri || w.photoUri]));
+    const owned = outfit.items.filter((i) => i.wardrobe_id && photos.get(i.wardrobe_id));
+    refs = [];
+    for (const i of owned) refs.push({ wardrobe_id: i.wardrobe_id!, image_b64: await pictureForServer(photos.get(i.wardrobe_id!)!) });
     if (!refs.length) refs = undefined;
   }
   // after a swap the other pieces' shots are still right: only the model and the changed piece are redrawn

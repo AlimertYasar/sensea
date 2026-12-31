@@ -293,7 +293,7 @@ class Recommendation(BaseModel):
 # ---- premium: realistic render ---------------------------------------------------
 class RenderRef(BaseModel):
     wardrobe_id: str = Field(max_length=40)
-    image_b64: str = Field(max_length=700_000)  # ~500 KB jpeg, resized on device
+    image_b64: str = Field(max_length=1_500_000)  # the picture the app shows of it: a JPEG photo or a see-through PNG
 
 
 class RenderRequest(BaseModel):
@@ -301,9 +301,9 @@ class RenderRequest(BaseModel):
     fit: Fit = "unisex"
     dominant: EmotionKey = "calm"
     locale: Locale = "tr"
-    refs: Optional[list[RenderRef]] = Field(default=None, max_length=4)
-    pieces: bool = False  # also make a clean product shot of each piece (shop-style gallery)
-    # only these pieces (indexes); the app keeps its earlier shots of the others, e.g. after swapping one piece
+    refs: Optional[list[RenderRef]] = Field(default=None, max_length=7)
+    pieces: bool = False  # also send a picture of each suggested piece (shop-style gallery)
+    # after swapping one piece the app names the ones it has no picture of; every suggested piece is sent anyway
     piece_indexes: Optional[list[int]] = Field(default=None, max_length=8)
 
 
@@ -312,7 +312,7 @@ class RenderResponse(BaseModel):
     provider: str
     remaining: int
     extra: int = 0  # images earned with invites that are left
-    # one product shot per outfit item (same order); None where the user's own wardrobe photo is used
+    # one picture per outfit item (same order); None where the user's own wardrobe photo is used
     pieces: list[Optional[str]] = []
 
 

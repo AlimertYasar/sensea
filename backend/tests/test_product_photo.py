@@ -65,7 +65,7 @@ def test_prompt_is_english_and_built_from_the_tag():
     p = images.product_prompt("sweatshirt", "#1F2A44", "Navy", "white NASA logo on the chest", "top")
     assert "exact same sweatshirt" in p and "navy (#1F2A44)" in p and "NASA logo" in p
     assert "Remove any person, face, hands, hanger" in p and "spread out to the sides" in p
-    assert images.PACKSHOT_STYLE in p and images.PACKSHOT_STYLE in images.piece_prompt("tshirt", "#FFFFFF", "unisex")
+    assert images.PACKSHOT_STYLE in p
     pants = images.product_prompt("trousers", "#111111", "black", None, "bottom").lower()
     assert "sleeve" not in pants.replace("do not add a top, sleeves", "") and "waistband" in pants
     assert "do not add a top, sleeves" in pants and "remove any belt" in pants

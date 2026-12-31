@@ -69,11 +69,6 @@ def test_the_model_is_told_the_cut_only_when_there_is_one():
 
 
 def test_model_photo_and_try_on_are_drawn_in_that_cut():
-    items = [OutfitItem(slot="bottom", type="jeans", name="Kot", color_hex="#35507A", color_name="Mavi", cut="relaxed"),
-             OutfitItem(slot="shoes", type="sneakers", name="Ayakkabı", color_hex="#FFFFFF", color_name="Beyaz")]
-    assert images.with_cuts(items, ["denim jeans", "sneakers"]) == ["baggy, wide loose-leg denim jeans", "sneakers"]
-    assert images.with_cuts(items, None) == ["baggy, wide loose-leg jeans", "sneakers"]
-    assert images.with_cuts(items[1:], None) is None
     p = [TryOnPiece(id="a", slot="top", type="tshirt", color_hex="#FFFFFF", image_b64=_photo_b64(), cut="relaxed"),
          TryOnPiece(id="b", slot="bottom", type="jeans", color_hex="#35507A", image_b64=_photo_b64())]
     text = tryon.build_prompt(p, [[0], [1]], ["", ""])
