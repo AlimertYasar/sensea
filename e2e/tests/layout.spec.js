@@ -116,6 +116,15 @@ for (const [device, viewport] of Object.entries(SIZES))
           await btn(q, en ? 'Download my data' : 'Verilerimi indir').click();
           await shot('export');
           await expect(q.getByTestId('data-go')).toBeInViewport({ ratio: 1 });
+          // an account opened with Apple has no password yet: it signs in once more to set one
+          sql("UPDATE users SET pw='', providers='apple' WHERE id=?", paid.id);
+          paid.account = (await api('/v1/account', { token: paid.token })).json;
+          await seed(q, { user: paid, profile: { locale } });
+          await open(q, '/settings/account');
+          await btn(q, en ? 'Set a password' : 'Şifre belirle').click();
+          await q.getByLabel(en ? 'New password' : 'Yeni şifre').fill('yeni-sifre-22');
+          await expect(btn(q, en ? 'Continue with Apple' : 'Apple ile devam et')).toBeInViewport({ ratio: 1 });
+          await shot('set-password');
           await c2.close();
           // how it really comes up: over Bugün, on the first press
           const c3 = await browser.newContext({ viewport, colorScheme });

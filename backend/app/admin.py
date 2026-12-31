@@ -178,6 +178,12 @@ def _readable(hex_: str) -> str:
     return "#141414" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 else "#FFFFFF"
 
 
+# Served from here (main.font): fetching it from a font service would hand every voter's address to that company.
+_FONT = "".join(
+    f"@font-face{{font-family:Geist;font-weight:100 900;font-display:swap;src:url(/fonts/{name}.woff2) format('woff2');unicode-range:{letters}}}"
+    for name, letters in (("geist-latin", "U+20-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122"),
+                          ("geist-latin-ext", "U+100-130,U+132-151,U+154-2BB,U+20BA")))
+
 # The vote page (/s/<id>) follows the app: warm paper / near-black, Geist, 16px cards, 12px buttons, light and dark.
 _SHARE_CSS = (
     ':root{--bg:#F5F2ED;--s:#FBFAF7;--sh:#ECE8E1;--l:#E2DDD4;--t:#141414;--d:#57534D;--b:#1A1A1A;--ob:#FFF;--board:#EFEBE4}'
@@ -250,9 +256,7 @@ def share_page(sh: dict | None, web_url: str, api_url: str = '', expired: bool =
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<meta name="color-scheme" content="light dark">'
             '<title>Sensea</title><meta name="robots" content="noindex">OGTAGS'
-            '<link rel="preconnect" href="https://fonts.googleapis.com">'
-            '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">'
-            '<style>' + _SHARE_CSS + '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
+            '<style>' + _FONT + _SHARE_CSS + '</style></head><body><main><div class="brand">Sensea</div>').replace("LANG", loc)
     og = ""
     emotion = (sh or {}).get("emotion", "")  # empty: made without a feeling, so the page speaks of none
     anon = t["ask_anon"].format(emotion=emotion.lower()) if emotion else t["ask_plain_anon"]

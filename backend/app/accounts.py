@@ -28,7 +28,7 @@ import httpx
 import jwt
 
 from . import blocks, consent, invites, names
-from .entitlements import StorePlan, Usage
+from .entitlements import StorePlan, Usage, sign_in_key
 
 SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
 RESET_MINUTES = 30
@@ -71,7 +71,8 @@ ADDED_COLUMNS = [
     "blocked INTEGER",  # 1 = blocked by the admin (abuse / bots)
     "blocked_at INTEGER",  # when, and the reason if one was written; both go when the block is taken back
     "block_reason TEXT",
-    # What the store said last, for the admin's statistics only (never for what an account may do: that is best_tier).
+    # What the store said last: for the admin's statistics, and for the plan itself only while the store can't be asked
+    # (entitlements.saved_plan).
     # NULL = no paid plan; test purchases are not written.
     "store_tier TEXT",
     "store_until INTEGER",
@@ -83,6 +84,8 @@ ADDED_COLUMNS = [
     "ai_v TEXT",  # version of the explicit consent for AI (NULL = not allowed)
     "ai_at INTEGER",
     "ai_off INTEGER",  # 1 = refused or taken back, so it isn't asked again by itself
+    "store_since INTEGER",  # start of the running paid period, and the hash its monthly counters go by (entitlements.StorePlan.sub)
+    "store_sub TEXT",
     "email_verified INTEGER",  # 1 = the owner of the address proved it (Google/Apple, or a reset code sent to it)
 ]
 LATER_SCHEMA = [
@@ -355,7 +358,16 @@ class Accounts:
         have = ",".join(p for p in (u.get("providers") or "").split(",") if p and p != "password")
         await self.q("UPDATE users SET pw='', providers=?, email_verified=1 WHERE id=?", (have, u["id"]))
         await self.end_all_sessions(u["id"])
+        await self._ask_ai_again(u)
         return {**u, "pw": "", "providers": have, "email_verified": 1, "password_removed": had_pw}
+
+    async def _ask_ai_again(self, u: dict) -> None:
+        """Whoever opened the account may be someone else, so their permission for AI doesn't count for the owner of the address:
+        the next outfit asks again."""
+        if u.get("ai_v"):
+            await self.set_ai(u["id"], False, u["ai_v"], "owner")
+        await self.q("UPDATE users SET ai_v=NULL, ai_at=NULL, ai_off=NULL WHERE id=?", (u["id"],))
+        u.update(ai_v=None, ai_at=None, ai_off=None)
 
     async def _welcome(self, **known) -> None:
         """A new account is refused when the address, the Google/Apple ID or the device belongs to a blocked one."""
@@ -456,15 +468,15 @@ class Accounts:
         return bool(rows)
 
     async def note_store_plan(self, u: dict, plan: StorePlan) -> None:
-        """Keeps what the store said for the statistics; writes only when it changed."""
+        """Keeps what the store said; writes only when it changed."""
         if not plan.known:
             return
         paid = plan.tier != "free" and plan.counts
         new = (plan.tier if paid else None, int(plan.until.timestamp()) if paid and plan.until else None,
-               1 if paid and plan.trial else None)
-        old = (u.get("store_tier"), *(int(u[k]) if u.get(k) is not None else None for k in ("store_until", "store_trial")))
+               1 if paid and plan.trial else None, int(plan.since.timestamp()) if paid and plan.since else None, plan.sub if paid else None)
+        old = (u.get("store_tier"), *(int(u[k]) if u.get(k) is not None else None for k in ("store_until", "store_trial", "store_since")), u.get("store_sub"))
         if new != old:
-            await self.q("UPDATE users SET store_tier=?, store_until=?, store_trial=? WHERE id=?", (*new, u["id"]))
+            await self.q("UPDATE users SET store_tier=?, store_until=?, store_trial=?, store_since=?, store_sub=? WHERE id=?", (*new, u["id"]))
 
     async def note_seen(self, u: dict) -> bool:
         """The first request of the day: True once per account and day."""
@@ -491,6 +503,7 @@ class Accounts:
     async def set_ai(self, user_id: str, on: bool, version: str, via: str, at: int | None = None) -> None:
         """`at`: when a guest allowed it, before there was an account (never later than now)."""
         at = min(at or _now(), _now())
+        (consent.renew if on else consent.withdraw)(user_id)
         await asyncio.gather(
             self.q("UPDATE users SET ai_v=?, ai_at=?, ai_off=? WHERE id=?", (version if on else None, at, 0 if on else 1, user_id)),
             self._write_consent(user_id, "ai", version, on, at, via))
@@ -499,9 +512,14 @@ class Accounts:
         return await self.q("SELECT kind, version, given, at, via FROM consents WHERE user_id=? ORDER BY at, rowid", (user_id,))
 
     # -- shared outfits (friends vote without signing in)
+    async def expire(self) -> None:
+        """Every hour: vote pages and reports whose days are over."""
+        await asyncio.gather(self.q("DELETE FROM shares WHERE created<?", (_now() - SHARE_DAYS * 86400,)),
+                             self.q("DELETE FROM reports WHERE created<?", (_now() - REPORT_DAYS * 86400,)))
+
     async def create_share(self, user_id: str, payload: dict) -> str:
         sid = secrets.token_urlsafe(8)
-        await self.q("DELETE FROM shares WHERE created<?", (_now() - SHARE_DAYS * 86400,))
+        await self.expire()
         await self.q("INSERT INTO shares (id, user_id, created, payload, up, down) VALUES (?, ?, ?, ?, 0, 0)",
                      (sid, user_id, _now(), json.dumps(payload, ensure_ascii=False)))
         return sid
@@ -547,7 +565,7 @@ class Accounts:
     # -- reports of AI content (kept 90 days)
     async def add_report(self, user_id: str, target: str, reason: str, note: str, summary: dict) -> str:
         rid = secrets.token_urlsafe(8)
-        await self.q("DELETE FROM reports WHERE created<?", (_now() - REPORT_DAYS * 86400,))
+        await self.expire()
         await self.q("INSERT INTO reports (id, user_id, created, target, reason, note, summary, resolved) "
                      "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
                      (rid, user_id, _now(), target, reason, note, json.dumps(summary, ensure_ascii=False)))
@@ -581,7 +599,13 @@ class Accounts:
             await blocks.keep(self.q, u, int(u.get("blocked_at") or _now()))
             await blocks.let_go(self.q, user_id)
         await invites.leave(self.q, {"id": user_id})
+        await self.sweep_user(user_id, email)
+        await self.q("DELETE FROM users WHERE id=?", (user_id,))  # last: a failure above can be tried again
+
+    async def sweep_user(self, user_id: str, email: str = "") -> None:
+        """Every row that belongs to the account, except the account itself."""
         key = f"u:{user_id}"
+        tries = [sign_in_key(kind, who) for kind in ("login", "reset") for who in (email.lower(), user_id.lower()) if who]
         await asyncio.gather(*(self.q(sql, params) for sql, params in (
             ("DELETE FROM user_data WHERE user_id=?", (user_id,)), ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
             ("DELETE FROM reports WHERE user_id=?", (user_id,)), ("DELETE FROM consents WHERE user_id=?", (user_id,)),
@@ -590,10 +614,10 @@ class Accounts:
             ("DELETE FROM settings WHERE key=?", (REVIEW_KEY + user_id,)),
             ("DELETE FROM resets WHERE email IN (?, ?)", (email, VERIFY + user_id)),
             ("DELETE FROM activity WHERE user=?", (key,)),
-            ("DELETE FROM usage WHERE user IN (?, ?, ?)", (key, f"login:{email}", f"reset:{email}")),
+            ("DELETE FROM usage WHERE user=?", (key,)),
+            *(("DELETE FROM usage WHERE user=? OR (user >= ? AND user < ?)", (t, f"{t}:", f"{t};")) for t in tries),
             ("DELETE FROM product_credits WHERE user=?", (key,)),
         )))
-        await self.q("DELETE FROM users WHERE id=?", (user_id,))  # last: a failure above can be tried again
 
     # -- invites
     async def invite_code(self, user_id: str) -> str:
@@ -698,6 +722,8 @@ class Accounts:
         if not u:
             raise AuthError("CODE_INVALID")
         await self.set_password(u["id"], pw)
+        if not u.get("email_verified"):
+            await self._ask_ai_again(u)
         await self.q("UPDATE users SET email_verified=1 WHERE id=?", (u["id"],))  # the code reached their inbox
         await self.end_all_sessions(u["id"])  # sign out everywhere else
         return u
@@ -749,10 +775,11 @@ class Accounts:
                 return False
             value = "NULL" if v is None else "?"  # D1 takes every parameter as text: a deletion is written out
             rows = await self.q(
-                f"INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, ?, {value}, ?, ?) "
+                f"INSERT INTO user_data (user_id, k, v, mtime, rev) SELECT ?, ?, {value}, ?, ? "
+                "WHERE EXISTS (SELECT 1 FROM users WHERE id=?) "  # the account may have been deleted a moment ago
                 "ON CONFLICT(user_id, k) DO UPDATE SET v=excluded.v, mtime=excluded.mtime, rev=excluded.rev "
                 "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
-                (user_id, it["k"], *([] if v is None else [v]), int(it["mtime"]), now + n),
+                (user_id, it["k"], *([] if v is None else [v]), int(it["mtime"]), now + n, user_id),
             )
             return bool(rows)
 

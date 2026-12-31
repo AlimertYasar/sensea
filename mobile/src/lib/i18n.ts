@@ -574,6 +574,7 @@ const tr = {
   authErr: {
     NOT_YOUR_ACCOUNT: 'Bu, Sensea’daki hesabın değil. Aynı hesapla yeniden dene.',
     LOGIN_FAILED: 'E-posta ya da şifre hatalı.',
+    PROVE_FIRST: 'Şifre belirlemek için önce Google ya da Apple ile yeniden giriş yap.',
     EMAIL_TAKEN: 'Bu e-postayla zaten bir hesap var. Giriş yapmayı dene.',
     EMAIL_INVALID: 'Geçerli bir e-posta adresi yaz.',
     PASSWORD_SHORT: 'Şifre en az 8 karakter olmalı.',
@@ -608,6 +609,8 @@ const tr = {
   setPassword: 'Şifre belirle',
   currentPassword: 'Mevcut şifre',
   passwordChanged: 'Şifren değişti.',
+  passwordProve: 'Hesabının güvenliği için şifreyi yeniden giriş yaparak kaydet.',
+  passwordProveElsewhere: 'Bu cihazda yeniden giriş yapılamıyor. Çıkış yapıp “Şifremi unuttum” ile e-postana gelen kodla şifre belirleyebilirsin.',
   close: 'Kapat',
   demoQuote: 'Bugün büyük sunumum var, gerginim ama hazırım',
   notFoundTitle: 'Bu sayfa yok',
@@ -1746,6 +1749,7 @@ const en: Dict = {
   authErr: {
     NOT_YOUR_ACCOUNT: 'That isn’t the account you use in Sensea. Try again with the same one.',
     LOGIN_FAILED: 'Wrong email or password.',
+    PROVE_FIRST: 'To set a password, sign in with Google or Apple once more first.',
     EMAIL_TAKEN: 'There is already an account with this email. Try signing in.',
     EMAIL_INVALID: 'Enter a valid email address.',
     PASSWORD_SHORT: 'The password needs at least 8 characters.',
@@ -1780,6 +1784,8 @@ const en: Dict = {
   setPassword: 'Set a password',
   currentPassword: 'Current password',
   passwordChanged: 'Your password was changed.',
+  passwordProve: 'To keep your account safe, sign in once more to save the password.',
+  passwordProveElsewhere: 'You can’t sign in again on this device. Sign out and use “Forgot password” to set one with a code sent to your email.',
   close: 'Close',
   demoQuote: 'Big presentation today. I’m nervous, but ready',
   notFoundTitle: 'This page doesn’t exist',

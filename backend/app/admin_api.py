@@ -73,7 +73,7 @@ async def clock() -> None:
                     await main.usage()._ensure()
                     await asyncio.gather(blocks.drop_devices(q), invites.drop_devices(q))
                     cleared = True
-                await asyncio.gather(main.usage().expire(), blocks.expire(q))
+                await asyncio.gather(main.usage().cleanup(), blocks.expire(q), main.accounts().expire())
                 await invites.tick(q)
             except Exception as e:
                 log.warning("nothing expired: %s", type(e).__name__)
@@ -271,7 +271,7 @@ async def user(body: UserIn):
     u = await main.accounts().user(body.id)
     if not u:
         raise HTTPException(status_code=404)
-    store = await entitlements.resolve_plan(u["id"])
+    store = await main._store_plan(u)
     plan = admin_ops.plan_of(u, store, int(time.time()))
     # the monthly counters run from this person's own renewal day, as in main._context
     entitlements.cycle.set(main.cycle_of(store, Accounts.server_plan(u)))
@@ -298,6 +298,8 @@ async def _block(uid: str, blocked: bool, reason: str = "") -> bool:
         return False
     for sid in await discover_api.store().blocked_changed(uid):
         tell_hidden(sid)
+    if blocked:
+        await discover_api.store().new_links(uid)
     alerts().dirty = True  # reports may have come back into the queue
     # the reason stays with the account, where it goes when the account is deleted; the record of what was done lasts longer
     await admin_ops.audit(q, "block" if blocked else "unblock", "user", uid)
@@ -342,7 +344,6 @@ async def delete_user(body: DeleteIn):
     if not await main.accounts().user(body.id):
         raise HTTPException(status_code=404)
     await admin_ops.audit(q, "user_delete", "user", body.id)  # first: the deletion takes the account's id out of it
-    blocks.stop(body.id)
     await main.delete_everything(body.id)
     return {"ok": True}
 

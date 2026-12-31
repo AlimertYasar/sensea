@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from .color_science import name_for
 from .garment_color import match_shot
 from .garment_looks import look, sleeves
-from . import consent, patterns, stripes
+from . import consent, patterns, pictures, stripes
 from .schemas import Outfit, RenderRef, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
@@ -211,7 +211,7 @@ def _whiten(im: Image.Image) -> Image.Image:
 
 def _jpeg(data: bytes, size: int) -> str:
     """Re-encode as a reasonably small JPEG data URI (renders are stored on the phone)."""
-    im = Image.open(io.BytesIO(data)).convert("RGB")
+    im = pictures.load(data).convert("RGB")
     im.thumbnail((size, size))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=84)
@@ -223,7 +223,7 @@ def _shrink(data: bytes, size: int = 640, colour: str = "", whiten: bool = True)
     `colour`: the wanted fabric colour, when the shot must match a real piece. `whiten=False` leaves the backdrop as
     drawn: on a white garment the whitening also bleaches the fabric, and its edge is lost for the cutout."""
     buf = io.BytesIO()
-    im = Image.open(io.BytesIO(data)).convert("RGB")
+    im = pictures.load(data).convert("RGB")
     if whiten:
         im = _whiten(im)
     if colour:
@@ -372,7 +372,7 @@ def demo_image(outfit: Outfit, dominant: str) -> str:
 def tag_locally(image_b64: str, locale: str) -> TagResponse:
     """Fallback tagger without AI: dominant colour of the centre of the photo; type must be reviewed."""
     data = image_b64.split(",", 1)[1] if image_b64.startswith("data:") else image_b64
-    im = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB")
+    im = pictures.load(base64.b64decode(data)).convert("RGB")
     cw, ch = im.size
     im = im.crop((cw // 4, ch // 4, cw * 3 // 4, ch * 3 // 4)).resize((64, 64))
     q = im.quantize(colors=4)
@@ -474,7 +474,7 @@ def _eaten(alpha: Image.Image) -> bool:
 
 def see_through(data: bytes) -> bool:
     """The picture already has a transparent background."""
-    im = Image.open(io.BytesIO(data))
+    im = pictures.load(data)
     if im.mode not in ("RGBA", "LA", "PA") and "transparency" not in im.info:
         return False
     hist = im.convert("RGBA").getchannel("A").histogram()
@@ -487,7 +487,7 @@ def clean_cutout(png: bytes, light: bool = False) -> bytes | None:
     Returns PNG bytes, or None when the model gave back the photo unchanged, an empty or an all-black image.
     `light`: a white garment on white, where a cut that ate into the fabric is refused too.
     """
-    im = Image.open(io.BytesIO(png))
+    im = pictures.load(png)
     im.load()
     has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
     if not has_alpha:

@@ -183,7 +183,8 @@ def test_google_owner_takes_over_an_unproven_password_account(fake_google):
     assert client.post("/v1/auth/login", json={"email": email, "password": "squatter pw"}).json()["detail"] == "LOGIN_FAILED"
     # the owner stays in, and a password they set themselves survives the next sign-in
     h = _auth(linked["token"])
-    assert client.post("/v1/account/password", json={"password": "owner password"}, headers=h).status_code == 204
+    proof = {"provider": "google", "id_token": fake_google("g-own", email)}
+    assert client.post("/v1/account/password", json={"password": "owner password", **proof}, headers=h).status_code == 204
     again = client.post("/v1/auth/google", json={"id_token": fake_google("g-own", email)}).json()
     assert not again["password_removed"] and set(again["user"]["providers"]) == {"password", "google"}
     assert client.get("/v1/account", headers=h).status_code == 200

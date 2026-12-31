@@ -37,7 +37,7 @@ from pathlib import Path
 import httpx
 from PIL import Image, ImageOps
 
-from . import images
+from . import images, pictures
 from .catalog import family
 from .garment_color import black_or_white, colour_name
 from .garment_looks import sleeves
@@ -148,7 +148,7 @@ def _groups(pieces: list[TryOnPiece], hidden: set[int] = frozenset(), lost: set[
 def _side_by_side(uris: list[str]) -> str:
     sheet = Image.new("RGB", (768 * len(uris), 1024), "white")
     for i, uri in enumerate(uris):
-        im = ImageOps.exif_transpose(Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))).convert("RGB")
+        im = ImageOps.exif_transpose(pictures.load(base64.b64decode(uri.split(",", 1)[1]))).convert("RGB")
         im = ImageOps.contain(im, (748, 1004))
         sheet.paste(im, (768 * i + (768 - im.width) // 2, (1024 - im.height) // 2))
     buf = io.BytesIO()

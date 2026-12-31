@@ -164,6 +164,7 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Cihazdan doğrudan Open-Meteo'ya gider, sunucumuza gelmez, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
 | Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
 | Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
+| Fotoğraflar ve videolar > Fotoğraflar | "Arkadaşlarına sor" ile oylatılan kombinin yapay zeka ile üretilmiş model görseli (kombinin adı, parçaları ve duygu etiketiyle); bağlantıya sahip herkes görebilir | Uygulama işlevi | İsteğe bağlı | Evet; 30 gün sonra kendiliğinden ya da hesap silinince |
 | Fotoğraflar ve videolar > Fotoğraflar | Kombinlerin yapay zeka ile üretilmiş gerçekçi görselleri; hesapta gizli | Uygulama işlevi (yedek ve senkron) | İsteğe bağlı | Evet; favori değilse ~1 hafta sonra kendiliğinden, yoksa kombin ya da hesap silinince |
 | Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | İsteğe bağlı (his metni yazmadan da gardıroptan kombin oluşturulabilir) | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
@@ -193,6 +194,10 @@ Notlar:
   - Davet kodun, seni kimin davet ettiği, davetinle katılanların sayısı, bir davetin sayılması için kaç ayrı günde kombin oluşturulduğu ve kazandığın ödüller hesabında tutulur. Seni davet eden kişi adını, e-postanı ya da duygularını görmez; yalnızca davetinin sayılıp sayılmadığını ve neyi beklediğini görür.
   - Davetle katıldığında, aynı kişinin birden çok kez sayılmasını önlemek için ağının, cihazının, e-posta adresinin ve Google/Apple kimliğinin özetleri 90 gün tutulur; hesabını silsen de bu süre dolana kadar kalır. Silinen hesabın davet kodu, hesap bilgisi olmadan saklanır ve başkasına verilmez. (Yalnızca `SENSEA_DEVICE_TRACE` açıkken.)
   - Cihaz izi kapalıyken: Davetle katıldığında, aynı kişinin birden çok kez sayılmasını önlemek için ağının, e-posta adresinin ve Google/Apple kimliğinin özetleri 90 gün tutulur; hesabını silsen de bu süre dolana kadar kalır. Silinen hesabın davet kodu, hesap bilgisi olmadan saklanır ve başkasına verilmez.
+  - Giriş ve şifre sıfırlama denemelerini sınırlamak için yazılan e-posta adresinin yalnızca tuzlanmış özeti, en fazla iki gün tutulur.
+  - Aboneliğin varsa aylık kullanım sayaçların mağaza aboneliğinin tuzlanmış özetine bağlanır; hesabını silsen de en geç iki ay içinde silinir.
+  - Abonelik durumunu ve paket satın alımlarını RevenueCat doğrular; ona yalnızca hesabının (hesap açmadıysan uygulama kurulumunun) rastgele kimlik numarası ile satın alma bilgisi iletilir.
+  - Bir kombini arkadaşlarına oylatmak için paylaştığında kombinin adı, parçaları, varsa model fotoğrafı, duygu etiketi ve adınla paylaşmayı seçtiysen ilk adın, bağlantıya sahip herkesin görebileceği bir sayfada 30 gün tutulur.
   - Engelleme tarihi ve sebebi hesabında tutulur.
   - Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin.
   - Sensea 15 yaş altı çocuklara yönelik değildir.

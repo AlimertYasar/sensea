@@ -182,7 +182,8 @@ def test_shares_leave_the_feed_the_link_and_the_saved_page_but_copies_stay():
     kept = client.get("/v1/sync", headers=other["h"]).json()["items"]
     assert [i["v"]["discover"]["id"] for i in kept if i["k"] == "e:kopya"] == [sid]
     unblock(u)
-    assert ids(other["h"]) == [sid] and client.get(photo).status_code == 200
+    assert ids(other["h"]) == [sid] and client.get(photo).status_code == 404  # the old link stays dead, the page has a new one
+    assert client.get(client.get(f"/v1/discover/{sid}", headers=other["h"]).json()["image"]).status_code == 200
 
 
 def test_their_likes_saves_and_wears_stop_counting():

@@ -22,7 +22,7 @@ from .color_science import PAD, in_tune_palette, lift_palette
 from .color_science import name_for
 from .garment_types import basic, family
 from .images import tag_locally
-from . import closet, consent, coverage, garment_color, images, outfit_pairs, outfit_text, patterns, recents, stripes, style_colors, style_looks, taste, weather_rules
+from . import closet, consent, coverage, garment_color, images, outfit_pairs, outfit_text, patterns, pictures, recents, stripes, style_colors, style_looks, taste, weather_rules
 from .postprocess import _hex, finalize, own_recommendation, swap_candidates
 from .schemas import SHIRTS, Recommendation, RecommendRequest, TagResponse, tryon_layer
 
@@ -1281,7 +1281,7 @@ WAIST = (0.2, 0.25, 0.8, 0.65)  # where our models' waist is, as parts of the pi
 
 
 def _waist_crop(uri: str) -> str:
-    im = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1]))).convert("RGB")
+    im = pictures.load(base64.b64decode(uri.split(",", 1)[1])).convert("RGB")
     im = im.crop([round(part * side) for part, side in zip(WAIST, im.size * 2)])
     im = im.resize((im.width * 2, im.height * 2), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
