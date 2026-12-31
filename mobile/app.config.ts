@@ -6,7 +6,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 export default ({ config }: ConfigContext): ExpoConfig => {
   const iosClient = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
   const reversed = iosClient ? iosClient.split('.').reverse().join('.') : '';
-  const plugins = [...(config.plugins ?? []), 'expo-apple-authentication', 'expo-secure-store'];
+  const plugins = [...(config.plugins ?? []), 'expo-apple-authentication', ['expo-secure-store', { faceIDPermission: false }] as [string, object]]; // Face ID isn't used
   if (reversed) plugins.push(['@react-native-google-signin/google-signin', { iosUrlScheme: reversed }]);
   return {
     ...(config as ExpoConfig),

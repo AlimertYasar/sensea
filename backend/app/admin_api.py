@@ -428,6 +428,7 @@ async def set_maintenance(body: MaintenanceIn):
 
 class ReviewIn(BaseModel):
     email: str = Field(default="review@example.com", max_length=200)
+    plan: Literal["plus", "free"] = "plus"  # a free one next to it, so reviewers can also see and buy the subscriptions
     locale: Literal["tr", "en"] = "tr"
 
 
@@ -437,7 +438,7 @@ async def review_account(body: ReviewIn):
     admin only; it is never stored in plain text."""
     pw = "Rv-" + secrets.token_urlsafe(12)
     entries = main.review_entries(body.locale)
-    u = await main.accounts().setup_review_account(body.email.strip().lower(), pw, "App Review", entries)
+    u = await main.accounts().setup_review_account(body.email.strip().lower(), pw, "App Review", entries, body.plan == "plus")
     await discover_api.store().blocked_changed(u["id"])  # it is let back in when it was blocked
     await admin_ops.audit(q, "review_account", "user", u["id"])
-    return {"email": u["email"], "password": pw, "tier": "plus", "entries": len(entries)}
+    return {"email": u["email"], "password": pw, "tier": body.plan, "entries": len(entries)}

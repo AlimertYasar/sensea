@@ -25,7 +25,7 @@ SAID = {
         "IMAGES": "Gerçekçi görsellerin hesabınla birlikte, yalnızca senin açabildiğin gizli bir alanda (Cloudflare R2) saklanır. Favori olmayanlar yaklaşık bir hafta sonra silinir.",
         "DELETE": "Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir.",
         "LEFT": "Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.",
-        "WEATHER": "Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) cihazından doğrudan Open-Meteo’ya gönderilir; sunucumuza gelmez.",
+        "WEATHER": "Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) hava bilgisini almak için sunucumuz üzerinden Apple Weather’a (Apple, ABD) gönderilir. Hesabınla birlikte saklanmaz, Apple’a kim olduğun iletilmez.",
         "SEEN": "Hesabında uygulamayı en son kullandığın gün ve abonelik planın tutulur.",
         "RECORD": "Kabul ettiğin metinlerin ve yapay zeka izninin sürümü ile zamanı hesabında tutulur.",
         "IP": f"IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla {LOG['tr']} tutulur.",
@@ -65,7 +65,7 @@ SAID = {
         "IMAGES": "Your realistic images are kept with your account in a private area only you can open (Cloudflare R2). Those that aren’t favourites are deleted after about a week.",
         "DELETE": "When you delete your account, your account data is deleted from the app’s database and image storage. It may remain in our database provider’s automatic backups for up to 30 more days.",
         "LEFT": "If you made purchases, the store transaction record of extra packs and your purchase records at RevenueCat and the store remain after you delete your account.",
-        "WEATHER": "If you turn on weather, your approximate location (about 10 km) is sent from your device directly to Open-Meteo; it never reaches our server.",
+        "WEATHER": "If you turn on weather, your approximate location (about 10 km) is sent through our server to Apple Weather (Apple, USA) to get the weather. It is not stored with your account, and Apple isn’t told who you are.",
         "SEEN": "Your account holds the last day you used the app and your subscription plan.",
         "RECORD": "The version and time of the texts you accepted and of your AI permission are kept in your account.",
         "IP": f"Your IP address itself is not stored; a salted hash of it is kept with usage counters for at most two months, and with security records for {LOG['en']}.",
@@ -114,7 +114,15 @@ def page(html: str) -> str:
     """The page as it is sent, with today's contact addresses, and with what is kept about devices only while it is kept."""
     for lang, said in SAID.items():
         html = html.replace(f"[[BLOCKED:{lang}]]", " ".join(said[k] for k in (("DEVICE", "TRACE", "INVITE") if blocks.device_on() else ("TRACE_PLAIN", "INVITE_PLAIN"))))
-    return html.replace("DATA_EMAIL", DATA_EMAIL).replace("CONTACT_EMAIL", os.getenv("SENSEA_CONTACT_EMAIL", "contact@example.com"))
+    return html.replace("DATA_EMAIL", DATA_EMAIL).replace("CONTACT_EMAIL", contact())
+
+
+def contact() -> str:
+    return os.getenv("SENSEA_CONTACT_EMAIL") or "destek@sensea.style"  # same as in the app's contact.ts
+
+
+def support() -> str:
+    return page(SUPPORT)
 
 
 KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -153,7 +161,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <li><b>Anthropic</b> (Claude API), yalnızca yapay zekaya izin verdiysen: kombin önerisi için yazdığın metin ve tercihler, gardırop fotoğrafının tanınması, Keşfet'te paylaşmak istediğin görsellerin yayından önce uygunluk kontrolü,</li>
 <li><b>fal.ai</b>, yalnızca yapay zekaya izin verdiysen: görsel üretimi, gardırop fotoğrafının ürün fotoğrafına dönüştürülmesi ve arka planının temizlenmesi,</li>
 <li><b>Resend</b>: şifre sıfırlama ve e-posta doğrulama kodları,</li>
-<li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri,</li>
+<li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: abonelik ve giriş işlemleri (Apple ayrıca hava durumu, açtıysan),</li>
 <li><b>Sentry</b>: çökme raporları (metinlerin ve fotoğrafların eklenmez).</li>
 </ul><p>[[CHECK]] [[ANTHROPIC]] [[FAL]]</p><p>Yurt dışına aktarım KVKK m.9 kapsamında açık rızana dayanır. [[CONSENT]] Açık rıza metni: <a href="/consent">Yapay zeka için açık rıza metni</a>.</p>
 <h2>6. Saklama süresi</h2><p>Hesap verilerin hesabın açık olduğu sürece saklanır. [[DELETE]] [[LEFT]] [[IMAGES]] Güvenlik kayıtları [[LOG]], arkadaşlarına oy için paylaştığın kombinler 30 gün sonra kendiliğinden silinir. Yapay zeka içeriği bildirimleri 90 gün sonra silinir. Keşfet'te paylaştığın kombin, sen kaldırana ya da hesabını silene kadar yayında kalır; kaldırdığında kayıt ve görselleri sunucularımızdan silinir. Kurallara aykırı bulunup kaldırılan paylaşımın görselleri silinir, kısa kaydı aynı içeriğin yeniden paylaşılmaması için hesabın açık olduğu sürece tutulur. Başka kullanıcıların kendi hesabına daha önce kaydettiği kopyalar onlarda kalabilir; bu kopyalarda adın yer almaz.</p>
@@ -193,7 +201,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <li><b>Anthropic</b> (Claude API), only if you allowed AI: the text you write and your preferences for outfit suggestions, recognising wardrobe photos, checking pictures you want to share in Discover before they are published,</li>
 <li><b>fal.ai</b>, only if you allowed AI: making images, turning a wardrobe photo into a product shot and cleaning its background,</li>
 <li><b>Resend</b>: password reset and email confirmation codes,</li>
-<li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: subscriptions and sign-in,</li>
+<li><b>RevenueCat</b>, <b>Apple</b>, <b>Google</b>: subscriptions and sign-in (Apple also the weather, if you turn it on),</li>
 <li><b>Sentry</b>: crash reports (your text and photos are not included).</li>
 </ul><p>[[CHECK]] [[ANTHROPIC]] [[FAL]]</p><p>Transfer abroad is based on your explicit consent under KVKK art. 9. [[CONSENT]] The consent text: <a href="/consent#en">Explicit consent for AI</a>.</p>
 <h2>6. How long we keep it</h2><p>Your account data is kept as long as your account is open. [[DELETE]] [[LEFT]] [[IMAGES]] Security records are deleted automatically after [[LOG]], and outfits shared with friends for a vote after 30 days. Reports of AI content are deleted after 90 days. An outfit you share in Discover stays there until you remove it or delete your account; when you remove it, the record and its pictures are deleted from our servers. The pictures of a share taken down for breaking the rules are deleted, and a short record is kept while your account is open so the same content can't be shared again. Copies other users saved to their own account earlier may stay with them, without your name.</p>
@@ -284,11 +292,35 @@ DELETION = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><
 <p><b>Uygulamadan:</b> Profil &gt; Hesap &gt; <b>Hesabı sil</b>. Hesabın ve hesabında saklanan her şey (duygu günlüğü, gardırop parçaları ve fotoğrafları, kombin görselleri, Keşfet paylaşımların ve görselleri, tercihler, oturumlar) silinir. [[DELETE]]</p>
 <p><b>Uygulamaya giremiyorsan:</b> hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine “Hesabımı sil” konulu bir e-posta gönder; hesabın 7 gün içinde silinir ve sana bilgi verilir.</p>
 <p>[[LEFT]] [[IP]] [[COUNTERS]] [[BLOCKED]] Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.</p>
+<p>Apple ile giriş yaptıysan silerken Apple’ın onay penceresi bir kez daha açılır ve Sensea bağlantısı da kaldırılır. Bu yapılamazsa bağlantıyı iPhone’unda Ayarlar &gt; adın &gt; Apple ile Giriş Yap bölümünden Sensea’yı seçip kendin kaldırabilirsin.</p>
 <hr><h1 id="en">Deleting your Sensea account</h1>
 <p><b>In the app:</b> Profile &gt; Account &gt; <b>Delete account</b>. Your account and everything stored in it (mood journal, wardrobe pieces and photos, outfit images, your Discover shares and their pictures, preferences, sessions) are deleted. [[DELETE]]</p>
 <p><b>If you can't open the app:</b> email DATA_EMAIL from the address on your account with the subject “Delete my account”; it is deleted within 7 days and you are notified.</p>
 <p>[[LEFT]] [[IP]] [[COUNTERS]] [[BLOCKED]] If you have an active subscription, cancel it separately in the App Store or Google Play.</p>
+<p>If you signed in with Apple, Apple’s window opens once more while deleting, and the link to Sensea is removed too. If that can’t be done, remove it yourself on your iPhone in Settings &gt; your name &gt; Sign in with Apple by choosing Sensea.</p>
 </body></html>""")
+
+
+SUPPORT = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sensea destek / Support</title>
+<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6;color:#141414;background:#F5F2ED}h1{font-size:26px}h2{font-size:18px;margin-top:28px}a{color:#035F5C}</style></head><body>
+<h1>Sensea destek</h1>
+<p>Soru, sorun ve önerilerin için bize yaz: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Telefonunun modelini ve uygulamanın sürümünü eklersen daha hızlı yardımcı oluruz.</p>
+<h2>Sık sorulanlar</h2>
+<p><b>Aboneliğimi nasıl iptal ederim?</b> iPhone’da Ayarlar &gt; adın &gt; Abonelikler, Android’de Google Play &gt; Ödemeler ve abonelikler. Dönem sonuna kadar kullanmaya devam edersin.</p>
+<p><b>Aboneliğim görünmüyor.</b> Satın aldığın hesapla giriş yap, ödeme ekranında “Satın alımları geri yükle”ye dokun.</p>
+<p><b>Hesabımı nasıl silerim?</b> Profil &gt; Hesap &gt; Hesabı sil. Uygulamaya giremiyorsan: <a href="/account-deletion">hesap silme</a>.</p>
+<p><b>Uygunsuz bir paylaşım gördüm.</b> Paylaşımın sağ üstündeki üç noktadan “Bildir” ya da “Kullanıcıyı engelle”yi seç.</p>
+<p><a href="/terms">Kullanım Koşulları</a> · <a href="/privacy">Gizlilik Politikası</a></p>
+<hr><h1 id="en">Sensea support</h1>
+<p>Write to us with questions, problems and ideas: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Your phone’s model and the app version help us answer faster.</p>
+<h2>Common questions</h2>
+<p><b>How do I cancel my subscription?</b> On iPhone: Settings &gt; your name &gt; Subscriptions. On Android: Google Play &gt; Payments and subscriptions. You keep your plan until the period ends.</p>
+<p><b>I can’t see my subscription.</b> Sign in with the account you bought it with and tap “Restore purchases” on the subscription screen.</p>
+<p><b>How do I delete my account?</b> Profile &gt; Account &gt; Delete account. If you can’t open the app: <a href="/account-deletion">account deletion</a>.</p>
+<p><b>I saw something inappropriate.</b> Open the share, tap the three dots at the top right and choose “Report” or “Block this person”.</p>
+<p><a href="/terms#en">Terms of Use</a> · <a href="/privacy#en">Privacy Policy</a></p>
+</body></html>"""
 
 
 TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -322,7 +354,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>Gerçek kişilerin fotoğrafları ve kendi fotoğrafından üretilen model görselleri paylaşılamaz.</li>
 <li>Adında ya da paylaşımında reklam, bağlantı veya iletişim bilgisi yer alamaz; başkasının adını kullanamazsın. Uygunsuz bir ad başkalarına gösterilmez; paylaşımların anonim görünür.</li>
 <li>Görseller yayınlanmadan önce otomatik olarak kontrol edilir; uygun olmayan paylaşım reddedilebilir.</li>
-<li>Her paylaşımı “Bildir” ile bize iletebilir, adıyla paylaşan bir kullanıcıyı engelleyebilirsin. Birden çok kişinin bildirdiği paylaşım, biz inceleyene kadar gizlenir. Bildirimleri 24 saat içinde incelemeye çalışırız.</li>
+<li>Her paylaşımı “Bildir” ile bize iletebilir, paylaşan kullanıcıyı engelleyebilirsin; anonim paylaşan birini engellediğinde yalnızca anonim paylaşımları gizlenir, böylece kim olduğu belli olmaz. Birden çok kişinin bildirdiği paylaşım, biz inceleyene kadar gizlenir. Bildirimleri 24 saat içinde incelemeye çalışırız.</li>
 <li>Kurallara aykırı paylaşımları önceden haber vermeden kaldırabilir, paylaşan kişinin Keşfet'te paylaşımını ya da hesabını kapatabiliriz.</li>
 <li>Kendi paylaşımını istediğin an Profil &gt; Paylaşımlarım'dan kaldırabilirsin. Paylaştığın kombinin Keşfet'te gösterilmesine ve diğer kullanıcıların onu kendi kombinlerine kaydetmesine izin vermiş olursun; bu izin paylaşımı kaldırdığında sona erer, daha önce kaydedilmiş kopyalar kaydeden kişide kalabilir.</li>
 </ul>
@@ -353,7 +385,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>Photos of real people, and model images made from your own photos, can't be shared.</li>
 <li>Your name and share may not contain advertising, links or contact details, and you may not use someone else's name. An unsuitable name isn't shown to others; your shares appear without it.</li>
 <li>Pictures are checked automatically before they are published, and an unsuitable share may be refused.</li>
-<li>You can report any share with “Report” and block a person who shares under a name. A share reported by several people is hidden until we have looked at it. We aim to review reports within 24 hours.</li>
+<li>You can report any share with “Report” and block the person who shared it. Blocking someone who shares anonymously hides only their anonymous shares, so it does not reveal who they are. A share reported by several people is hidden until we have looked at it. We aim to review reports within 24 hours.</li>
 <li>We may remove shares that break these rules without notice, and turn off sharing for the person or close their account.</li>
 <li>You can remove your own share any time in Profile &gt; My shares. By sharing you allow the outfit to be shown in Discover and saved by other users to their own outfits; this ends when you remove the share, though copies saved earlier may stay with the people who saved them.</li>
 </ul>

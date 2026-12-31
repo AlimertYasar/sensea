@@ -137,7 +137,7 @@ test('hava servisi yanıt vermezse kombin yine gelir', async ({ page, context })
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 41, longitude: 29 });
   await seed(page, { user: await register(), profile: { useWeather: true } });
-  await page.route(/open-meteo\.com/, () => {}); // never answers
+  await page.route(/\/v1\/weather$/, () => {}); // never answers
   await open(page);
   await makeOutfit(page);
 });

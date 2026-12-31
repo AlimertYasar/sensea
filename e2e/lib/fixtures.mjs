@@ -43,7 +43,7 @@ export function sql(query, ...args) {
 export const newEmail = () => `e2e-${randomUUID().slice(0, 12)}@example.com`;
 
 /** Same values as the app's consent.ts. */
-export const TEXTS = '2027-01-03';
+export const TEXTS = '2027-01-04';
 export const AI = '2026-12-30';
 /** What the sign-up form sends; `ai: false` is an account that didn't allow AI (and was not asked yet). */
 export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: AI } : {}) });
@@ -121,16 +121,12 @@ export const piece = (over = {}) => ({
 });
 
 // ---------------------------------------------------------------- the app
-/** Weather and the "is the phone online" probe answer from here; nothing leaves the machine. */
-export async function mockWeather(target, { temp = 21, code = 0 } = {}) {
-  await target.route(/open-meteo\.com/, (route) => {
+/** The API's weather answer: without Apple's key it has none. */
+export async function mockWeather(target, { temp = 21, condition = 'clear' } = {}) {
+  await target.route(/\/v1\/weather$/, (route) => {
     const days = Array.from({ length: 9 }, (_, i) => new Date(Date.now() + i * DAY).toISOString().slice(0, 10));
-    return route.fulfill({
-      json: {
-        current: { temperature_2m: temp, apparent_temperature: temp, weather_code: code, wind_speed_10m: 5 },
-        daily: { time: days, weather_code: days.map(() => code), temperature_2m_max: days.map(() => temp + 2), temperature_2m_min: days.map(() => temp - 2), wind_speed_10m_max: days.map(() => 5) },
-      },
-    });
+    const sky = { temp_c: temp, condition };
+    return route.fulfill({ json: { now: sky, days: Object.fromEntries(days.map((d) => [d, sky])) } });
   });
 }
 

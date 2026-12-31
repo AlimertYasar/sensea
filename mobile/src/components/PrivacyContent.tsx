@@ -1,16 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 
 import { IconButton, Screen, Txt } from './ui';
 import { deviceWanted } from '@/lib/api';
+import { CONTACT } from '@/lib/contact';
 import { useLocale } from '@/lib/i18n';
 import { S, useColors } from '@/lib/theme';
 
-const CONTACT = process.env.EXPO_PUBLIC_CONTACT_EMAIL;
 const DATA_CONTACT = 'kvkk@sensea.style'; // personal data requests; same as DATA_EMAIL in the API's legal.py
 
 // Sentences shared with /kvkk, /privacy, /terms and the store text live in the API's legal.py (SAID) and are repeated here
 // word for word; backend/tests/test_legal_texts.py fails when one of them differs.
+// The sentences name both stores, as on the website; the app shows only the store it came from.
+const ownStore = (text: string) => {
+  const name = Platform.select({ ios: 'App Store', android: 'Google Play', default: '' });
+  return name ? text.replace('App Store veya Google Play', name).replace('the App Store or Google Play', name === 'App Store' ? 'the App Store' : name) : text;
+};
+
 const CONTENT = {
   tr: {
     title: 'Gizlilik',
@@ -36,7 +42,7 @@ const CONTENT = {
       ['Hatırlatmalar', 'Sabah hatırlatması ve haftalık özet bildirimleri yalnızca telefonunda planlanır; hiçbir sunucu üzerinden geçmez. Profilden istediğin an kapatabilirsin.'],
       ['Abonelik', 'Ödemeler App Store veya Google Play üzerinden yapılır; kart bilgilerin bize ulaşmaz. Abonelik durumunu ve paket satın alımlarını RevenueCat doğrular; ona yalnızca hesabının (hesap açmadıysan uygulama kurulumunun) rastgele kimlik numarası ile satın alma bilgisi iletilir. Böylece aboneliğin tüm cihazlarında geçerli olur.'],
       ['Kullanım istatistikleri ve hata raporları', 'Uygulamayı geliştirmek için yalnızca olay adları (ör. “kombin oluşturuldu”) ve abonelik seviyesi günlük toplam sayı olarak kaydedilir; kimlik, metin ya da içerik kaydedilmez. Yaş aralığını profilinde belirtirsen (isteğe bağlı) hesabında saklanır, yalnızca toplam sayılar için kullanılır; önerilerini değiştirmez, yapay zekaya gönderilmez ve başkalarına gösterilmez. İstediğin zaman “Belirtilmedi” yapabilirsin. Giyim bölümü seçimlerine istatistik için yalnızca toplam sayı olarak bakarız. Uygulama çökerse teknik bir hata raporu (cihaz modeli, işletim sistemi, hata ayrıntısı) Sentry’e gönderilir; yazdıkların ve fotoğrafların bu rapora eklenmez.'],
-      ['Konum', 'Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) cihazından doğrudan Open-Meteo’ya gönderilir; sunucumuza gelmez.'],
+      ['Konum', 'Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) hava bilgisini almak için sunucumuz üzerinden Apple Weather’a (Apple, ABD) gönderilir. Hesabınla birlikte saklanmaz, Apple’a kim olduğun iletilmez.'],
       ['Davetler', 'Davet kodun, seni kimin davet ettiği, davetinle katılanların sayısı, bir davetin sayılması için kaç ayrı günde kombin oluşturulduğu ve kazandığın ödüller hesabında tutulur. Seni davet eden kişi adını, e-postanı ya da duygularını görmez; yalnızca davetinin sayılıp sayılmadığını ve neyi beklediğini görür.'],
       ['Kötüye kullanımı önleme', 'Kullanım sınırlarını uygulamak ve kötüye kullanımı engellemek için hesap ya da uygulama kimliğinle birlikte günlük ve aylık sayaçlar tutulur. IP adresinin kendisi saklanmaz; tuzlanmış özeti kullanım sayaçlarıyla en geç iki ay, güvenlik kayıtlarıyla 30 gün tutulur. Giriş ve şifre sıfırlama denemelerini sınırlamak için yazılan e-posta adresinin yalnızca tuzlanmış özeti, en fazla iki gün tutulur. Aboneliğin varsa aylık kullanım sayaçların mağaza aboneliğinin tuzlanmış özetine bağlanır; hesabını silsen de en geç iki ay içinde silinir. Engelleme tarihi ve sebebi hesabında tutulur.', 'blocked'],
       ['İndirme ve silme', 'Hesabını Profil > Hesap > Hesabı sil ile silebilirsin. Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir. Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır. Verilerini Profil > Gizlilik’ten tek bir ZIP dosyası olarak indirebilirsin. Profil > Geçmişi temizle günlüğünü, Gardırop da parçalarını tüm cihazlarından siler. Çıkış yaptığında verilerin bu cihazdan kaldırılır, hesabında kalır.'],
@@ -67,7 +73,7 @@ const CONTENT = {
       ['Reminders', 'Morning reminders and weekly summary notifications are scheduled on your phone only and never go through a server. Turn them off any time in Profile.'],
       ['Subscriptions', 'Payments go through the App Store or Google Play; we never see your card details. RevenueCat verifies your subscription status and pack purchases; it receives only the random ID of your account (or of the app installation, if you have no account) and purchase information. This way your subscription works on all your devices.'],
       ['Usage statistics and crash reports', 'To improve the app, only event names (e.g. “outfit created”) and subscription tier are stored as daily totals; no identifiers, text or content are recorded. If you give your age range in your profile (optional), it is kept in your account and used only for overall totals; it doesn’t change your suggestions, is not sent to AI and is not shown to others. You can set it back to “Not specified” any time. For statistics we look at clothing section choices only as totals. If the app crashes, a technical report (device model, OS, error details) is sent to Sentry; your text and photos are never included.'],
-      ['Location', 'If you turn on weather, your approximate location (about 10 km) is sent from your device directly to Open-Meteo; it never reaches our server.'],
+      ['Location', 'If you turn on weather, your approximate location (about 10 km) is sent through our server to Apple Weather (Apple, USA) to get the weather. It is not stored with your account, and Apple isn’t told who you are.'],
       ['Invites', 'Your invite code, who invited you, how many people joined with your invite, on how many days outfits were made for an invite to count, and the rewards you earned are kept with your account. The person who invited you doesn’t see your name, email or feelings, only whether the invite counted and what it is waiting for.'],
       ['Preventing abuse', 'To enforce usage limits and prevent abuse, daily and monthly counters are kept with your account or app identifier. Your IP address itself is not stored; a salted hash of it is kept with usage counters for at most two months, and with security records for 30 days. To limit sign-in and password reset attempts, only a salted hash of the email address that was typed is kept, for at most two days. If you have a subscription, your monthly usage counters are tied to a salted hash of the store subscription; they are deleted within two months at the latest, even if you delete your account. The date and reason of a block are kept with your account.', 'blocked'],
       ['Downloading and deleting', 'You can delete your account in Profile > Account > Delete account. When you delete your account, your account data is deleted from the app’s database and image storage. It may remain in our database provider’s automatic backups for up to 30 more days. If you made purchases, the store transaction record of extra packs and your purchase records at RevenueCat and the store remain after you delete your account. You can download your data as a single ZIP file in Profile > Privacy. Profile > Clear history removes your journal, and the Wardrobe tab removes pieces, on all your devices. Signing out removes your data from this device; it stays in your account.'],
@@ -115,14 +121,14 @@ export function PrivacyContent({ onClose, children }: { onClose: () => void; chi
         <View key={h} style={{ marginTop: S.xl }}>
           <Txt v="h3">{h}</Txt>
           <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
-            {more ? `${b} ${c.blocked[devices ? 0 : 1]}` : b}
+            {more ? `${b} ${c.blocked[devices ? 0 : 1]}` : ownStore(b)}
           </Txt>
         </View>
       ))}
       <View style={{ marginTop: S.xl }}>
         <Txt v="h3">{c.contact}</Txt>
         <MailLine label={c.dataContact} address={DATA_CONTACT} />
-        {!!CONTACT && <MailLine label={c.support} address={CONTACT} />}
+        <MailLine label={c.support} address={CONTACT} />
       </View>
     </Screen>
   );

@@ -9,6 +9,7 @@ import { SharedBoard } from '@/components/DiscoverCard';
 import { LookGallery } from '@/components/LookGallery';
 import { ShareReportSheet } from '@/components/ReportSheet';
 import { Button, GlowDot, IconButton, Panel, Screen, tap, TopBar, Txt } from '@/components/ui';
+import { WeatherCredit } from '@/components/WeatherCredit';
 import { ApiError, discoverShare } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { outfitOf, savedCopy, shareFromCopy, wornToday, type Share } from '@/lib/discover';
@@ -165,15 +166,18 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
     : [
         { icon: 'eye-off', label: t.discoverLess, press: () => void showLess(s).then(() => setNote({ at: 'top', text: t.discoverLessDone }), () => fail('top')) },
         { icon: 'flag', label: t.report, press: () => setReporting(true) },
-        ...(s.author
-          ? [
-              {
-                icon: 'slash' as const,
-                label: t.discoverBlock,
-                press: () => confirm(t.discoverBlock, fmt(t.discoverBlockConfirm, { name: s.author! }), t.discoverBlock, t.cancel, () => void block(s).then(away, () => fail('top'))),
-              },
-            ]
-          : []),
+        {
+          icon: 'slash',
+          label: t.discoverBlock,
+          press: () =>
+            confirm(
+              t.discoverBlock,
+              s.author ? fmt(t.discoverBlockConfirm, { name: s.author }) : t.discoverBlockAnonConfirm,
+              t.discoverBlock,
+              t.cancel,
+              () => void block(s).then(away, () => fail('top')),
+            ),
+        },
       ];
 
   const tags = [
@@ -243,6 +247,7 @@ function Detail({ share: s, gone, offline }: { share: Share; gone: boolean; offl
           </View>
         ))}
       </View>
+      {s.weather && <WeatherCredit style={{ marginTop: S.sm }} />}
 
       {!offline && (
         <View style={styles.counts}>

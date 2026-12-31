@@ -389,6 +389,10 @@ export const swapPiece = (input: SwapInput, installId: string) =>
 export const getMe = (installId: string) =>
   call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number; products_left?: number; product_credits?: number; tryons_left?: number }>('/v1/me', installId);
 
+/** In the body, not the address: addresses end up in logs. */
+export const weatherAt = (lat: number, lon: number, tz: string) =>
+  call<{ now: Weather; days: Record<string, Weather> }>('/v1/weather', '', { lat, lon, tz }, 10_000);
+
 // ---------------------------------------------------------------- accounts
 export interface AuthReply {
   token: string;
@@ -398,7 +402,7 @@ export interface AuthReply {
   password_removed?: boolean;
 }
 
-type AuthConfig = { google: boolean; apple: boolean; reset: boolean; billing: boolean; device?: boolean };
+type AuthConfig = { google: boolean; apple: boolean; reset: boolean; billing: boolean; device?: boolean; apple_ends?: boolean };
 let config: Promise<AuthConfig> | null = null; // the last answer, for `deviceWanted`
 export const authConfig = () => {
   const asked = call<AuthConfig>('/v1/auth/config', '');
@@ -438,7 +442,9 @@ export const renameAccount = (name: string) => call<Account>('/v1/account', '', 
 /** `proof`: the current password, or signing in once more when the account has none. */
 export const changePassword = (password: string, proof: { current: string } | Exclude<Proof, { password: string }>) =>
   call<void>('/v1/account/password', '', { password, ...proof });
-export const deleteAccount = () => call<void>('/v1/account/delete', '', {});
+/** `apple`: a fresh sign-in with Apple, so that its link to Sensea ends too. */
+export const deleteAccount = (apple?: { apple_token: string; apple_nonce?: string; apple_code: string }) =>
+  call<{ apple_ended: boolean } | undefined>('/v1/account/delete', '', apple ?? {});
 
 export interface SyncItem {
   k: string;
@@ -561,7 +567,8 @@ export interface FeedPage {
 export type MyShare = Share & { status: ShareStatus };
 export interface MyShares {
   shares: MyShare[];
-  blocked: { n: number; name: string }[];
+  /** An anonymous one has no name; `created` tells them apart. */
+  blocked: { n: number; name: string; created?: number }[];
   left: number; // shares left today
   banned: boolean;
 }

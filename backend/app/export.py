@@ -94,7 +94,8 @@ async def _discover(d: discover.Discover, z: zipfile.ZipFile, uid: str) -> dict:
     for kind, (table, _) in discover.MARKS.items():
         out[kind] = await d.q(f"SELECT share_id, created FROM {table} WHERE user_id=?", (uid,))
     out["reported"] = await d.q("SELECT share_id, reason, created FROM share_reports WHERE user_id=?", (uid,))
-    out["blocked_people"] = len(await d.q("SELECT author_id FROM share_blocks WHERE user_id=?", (uid,)))  # who they are is theirs
+    out["blocked_people"] = len(await d.q("SELECT author_id FROM share_blocks WHERE user_id=? "
+                                             "UNION ALL SELECT author_id FROM share_mutes WHERE user_id=?", (uid, uid)))  # who they are is theirs
     return out
 
 

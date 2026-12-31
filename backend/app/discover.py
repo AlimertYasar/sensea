@@ -50,6 +50,8 @@ SCHEMA = [
     # user_id doesn't want to see what `author_id` shares under their name (name = what it said when it was blocked)
     "CREATE TABLE IF NOT EXISTS share_blocks (user_id TEXT, author_id TEXT, name TEXT, created INTEGER, "
     "PRIMARY KEY (user_id, author_id))",
+    # ... or what they share anonymously. Kept apart: one block never touches the other kind, or it would tell who is behind it
+    "CREATE TABLE IF NOT EXISTS share_mutes (user_id TEXT, author_id TEXT, created INTEGER, PRIMARY KEY (user_id, author_id))",
     "CREATE TABLE IF NOT EXISTS share_bans (user_id TEXT PRIMARY KEY, created INTEGER)",
     # pictures that must go; a row leaves once the storage confirmed the deletion
     "CREATE TABLE IF NOT EXISTS share_trash (path TEXT PRIMARY KEY, created INTEGER)",
@@ -258,7 +260,7 @@ class Discover:
         """What this person did: ids of liked / saved / worn / hidden / reported shares and the people they blocked."""
         kinds = [("like", "share_likes", "share_id"), ("save", "share_saves", "share_id"), ("wear", "share_wears", "share_id"),
                  ("hide", "share_hidden", "share_id"), ("report", "share_reports", "share_id"),
-                 ("block", "share_blocks", "author_id")]
+                 ("block", "share_blocks", "author_id"), ("mute", "share_mutes", "author_id")]
         out: dict[str, set[str]] = {k: set() for k, _, _ in kinds}
         for part in (kinds[:3], kinds[3:]):  # D1 refuses more than five SELECTs in one query
             sql = " UNION ALL ".join(f"SELECT '{k}' AS k, {col} AS id FROM {t} WHERE user_id=?" for k, t, col in part)
@@ -268,9 +270,9 @@ class Discover:
 
     @staticmethod
     def visible(s: dict, v: dict) -> bool:
-        """Blocking covers what a person shared under their name. Their anonymous shares stay, otherwise blocking
-        would tell who is behind them."""
-        return s["id"] not in v["hide"] and s["id"] not in v["report"] and not (s["named"] and s["user_id"] in v["block"])
+        """A block covers either what a person shared under their name or what they shared anonymously, never both:
+        otherwise blocking would tell who is behind the anonymous ones."""
+        return s["id"] not in v["hide"] and s["id"] not in v["report"] and s["user_id"] not in v["block" if s["named"] else "mute"]
 
     async def feed(self, user_id: str, body: FeedIn, limit: int) -> tuple[list[dict], bool, list[dict], dict]:
         pool, v = await self.pool(), await self.viewer(user_id)
@@ -381,7 +383,8 @@ class Discover:
         for table, _ in MARKS.values():
             await self.q(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
         await self.q("DELETE FROM share_reports WHERE user_id=?", (user_id,))
-        await self.q("DELETE FROM share_blocks WHERE user_id=? OR author_id=?", (user_id, user_id))
+        for t in ("share_blocks", "share_mutes"):
+            await self.q(f"DELETE FROM {t} WHERE user_id=? OR author_id=?", (user_id, user_id))
         await self.q("DELETE FROM share_bans WHERE user_id=?", (user_id,))
         self._pool = None
 
@@ -451,18 +454,24 @@ class Discover:
         return bool(new), bool(hidden)
 
     async def block(self, s: dict, user_id: str) -> None:
-        if not s["author"] or s["user_id"] == user_id:
+        if s["user_id"] == user_id:
             raise DiscoverError("NOT_ALLOWED")
+        if not s["named"]:
+            await self.q("INSERT INTO share_mutes (user_id, author_id, created) VALUES (?, ?, ?) "
+                         "ON CONFLICT(user_id, author_id) DO NOTHING", (user_id, s["user_id"], int(time.time())))
+            return
         await self.q("INSERT INTO share_blocks (user_id, author_id, name, created) VALUES (?, ?, ?, ?) "
                      "ON CONFLICT(user_id, author_id) DO NOTHING", (user_id, s["user_id"], s["author"], int(time.time())))
 
     async def blocks(self, user_id: str) -> list[dict]:
-        """The people someone blocked: a number to unblock them by and the name, never their account id."""
-        rows = await self.q("SELECT rowid AS n, name FROM share_blocks WHERE user_id=? ORDER BY created DESC", (user_id,))
-        return [{"n": int(r["n"]), "name": r["name"] if names.ok(r["name"] or "") else ""} for r in rows]
+        """The people someone blocked: a number to unblock them by and the name, never their account id. An anonymous one has
+        no name and a number below zero."""
+        rows = await self.q("SELECT rowid AS n, name, created FROM share_blocks WHERE user_id=? "
+                            "UNION ALL SELECT -rowid AS n, '' AS name, created FROM share_mutes WHERE user_id=? ORDER BY 3 DESC", (user_id, user_id))
+        return [{"n": int(r["n"]), "name": r["name"] if names.ok(r["name"] or "") else "", "created": int(r["created"])} for r in rows]
 
     async def unblock(self, user_id: str, n: int) -> None:
-        await self.q("DELETE FROM share_blocks WHERE user_id=? AND rowid=?", (user_id, n))
+        await self.q(f"DELETE FROM {'share_blocks' if n >= 0 else 'share_mutes'} WHERE user_id=? AND rowid=?", (user_id, abs(n)))
 
     # -- admin
     def _seen_by_admin(self, r: dict) -> dict:
