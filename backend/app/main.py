@@ -29,8 +29,9 @@ from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, St
                            render_limit, resolve_plan, saved_plan, sign_in_key, started_cycle, store_cycle)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
+from .fabric_photos import fabric_photo
 from .fallback import swap_fallback
-from .llm import check_piece, check_product, check_sleeves, check_tryon, describe_pieces, describe_tryon, swap_with_llm
+from .llm import check_product, check_sleeves, check_tryon, check_worn, describe_tryon, swap_with_llm
 from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
@@ -634,45 +635,34 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
         await give_back()
         raise HTTPException(status_code=429, detail="RENDER_LIMIT")
     taken.append((user, EXTRA if extra else kind))
-    whole = req.pieces and req.piece_indexes is None
+    whole = req.piece_indexes is None
     await asyncio.gather(usage().log(user, "render", ip), _count("srv_render_full" if whole else "srv_render_part", tier))
     refs = req.refs if tier == "plus" else None
-    # pieces made in parallel with the model photo; own wardrobe pieces are shown from the user's photos
-    own = {r.wardrobe_id for r in refs or []}
-    refused = 0
-
-    async def check(*args) -> bool:  # Claude checks each piece shot before it is shown; a refused one is drawn and paid again
-        nonlocal refused
-        ok = await check_piece(*args)
-        refused += not ok
-        return ok
-
-    checked = llm_enabled()
-    items = req.outfit.items
-    mine = [n for n, i in enumerate(items) if i.wardrobe_id]
-    said: dict[int, str] = {}
-    if mine and llm_enabled() and images.render_enabled():  # English descriptions keep details like "pleated" of their own clothes
-        try:
-            said = dict(zip(mine, await describe_pieces([items[n] for n in mine]) or []))
-        except Exception as exc:
-            log.warning("describe pieces failed: %s", type(exc).__name__)
-    descs = images.with_cuts(items, images.piece_words(items, said))
-    worn = images.with_cuts(items, images.piece_words(items, said, worn=True))
-    only = set(req.piece_indexes) if req.piece_indexes is not None else None
-    pieces_job = (asyncio.create_task(images.render_pieces(req.outfit, req.fit, own, check if checked else None, descs, only))
-                  if req.pieces else None)
+    # The model is drawn from the pictures the pieces view shows: the user's own, and the app's fabric photo of a suggested piece.
+    # Those fabric photos are also the answer's `pieces`, so both views show the same garment.
+    own = {r.wardrobe_id: r.image_b64 for r in refs or []}
+    shots, fabrics = [], []
+    for item in req.outfit.items:
+        mine = None
+        if item.wardrobe_id in own:
+            try:
+                mine = await images.off_loop(images.as_reference, own[item.wardrobe_id])
+            except Exception as exc:
+                log.warning("wardrobe picture unreadable: %s", type(exc).__name__)
+        fabric = None if mine else await images.off_loop(fabric_photo, item.type, item.color_hex, item.pattern)
+        shots.append(mine or fabric)
+        fabrics.append(fabric)
+    ai = llm_enabled()
     try:
-        image, provider = await images.render(req.outfit, req.fit, req.dominant, refs, worn,
-                                              check_sleeves if checked else None)
+        image, provider, drawn = await images.render(req.outfit, req.fit, req.dominant, req.locale, shots, describe_tryon if ai else None,
+                                                     check_tryon if ai else None, check_sleeves if ai else None, check_worn if ai else None)
     except Exception as exc:
-        if pieces_job:
-            pieces_job.cancel()
         await give_back()  # nobody got a picture: neither the person nor the free budget pays for it
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
-    pieces = await pieces_job if pieces_job else []
-    if refused:
-        await _count("srv_piece_redraw", tier, refused)
+    if drawn > 1:
+        await _count("srv_render_redraw", tier)
+    pieces = fabrics if req.pieces else []
     return RenderResponse(image=image, provider=provider, pieces=pieces,
                           remaining=await usage().left(user, kind, limit), extra=await _extra(user))
 

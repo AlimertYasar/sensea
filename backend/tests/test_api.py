@@ -238,26 +238,6 @@ def test_render_with_piece_shots_costs_one_render():
     assert r2["remaining"] == r["remaining"] - 1
 
 
-def test_render_prompt_mentions_pieces_and_refs():
-    from app.garment_looks import look
-    from app.images import build_prompt
-    from app.schemas import Outfit
-
-    o = Outfit(**_outfit())
-    p = build_prompt(o, "menswear", "sad", with_refs=True)
-    assert look(o.items[0].type, worn=True) in p and "reference photos" in p and "a young adult man" in p and "studio" in p
-    from app.images import piece_prompt
-    pp = piece_prompt("leather_belt", "#4A4540", "menswear", "accessory")
-    assert "white #FFFFFF background" in pp and "one men's leather belt" in pp and "No shoes" in pp
-    sp = piece_prompt("loafers", "#E8E2D6", "menswear", "shoes")
-    assert "single men's matte leather penny loafer, leather upper, thin dark brown sole (just ONE shoe" in sp and "No second shoe" in sp
-    from app.images import _whiten
-    from PIL import Image
-    im = Image.new("RGB", (8, 8), (240, 238, 236)); im.putpixel((0, 0), (80, 60, 40))
-    w = _whiten(im)
-    assert w.getpixel((4, 4)) == (255, 255, 255) and w.getpixel((0, 0)) == (80, 60, 40)
-
-
 def _png_b64(color):
     import base64
     import io
@@ -783,38 +763,6 @@ def test_single_feeling_is_not_watered_down():
     assert abs(sum(mixed.values()) - 1) < 0.01
 
 
-def test_piece_check_redraws_then_drops(monkeypatch):
-    import asyncio
-    from app import images
-    from app.schemas import OutfitItem
-    monkeypatch.setattr(images, "FAL_KEY", "x")
-    calls = {"n": 0}
-
-    async def fake_fal(client, prompt, seed, strong=False):
-        calls["n"] += 1
-        calls["strong"] = strong
-        return f"data:image/jpeg;base64,{seed}"
-
-    monkeypatch.setattr(images, "_fal_piece", fake_fal)
-    item = OutfitItem(slot="shoes", type="loafers", name="Süet loafer", color_hex="#E8E2D6", color_name="Yulaf")
-    verdicts = iter([False, True])
-
-    async def check(uri, garment, color):
-        return next(verdicts)
-
-    shot = asyncio.run(images.render_piece(None, item, "menswear", check))
-    assert shot and calls["n"] == 2  # the first (bad) shot was redrawn
-
-    async def never(uri, garment, color):
-        return False
-
-    calls["n"] = 0
-    assert asyncio.run(images.render_piece(None, item, "menswear", never)) is None and calls["n"] == 3
-    assert calls["strong"] is True  # the last try used the stronger model
-    pp = images.piece_prompt("trousers", "#3E342E", "menswear", "bottom", "Pleated wool trousers")
-    assert "pleated wool trousers" in pp
-
-
 def test_swap_returns_rewritten_why_and_tip(monkeypatch):
     from app import main as m
     o = _outfit()
@@ -900,12 +848,12 @@ def test_leaked_tool_markup_is_cleaned():
     assert t2 == "Ayrı ipucu." and "<" not in w2
 
 
-def test_render_only_some_pieces():
+def test_render_sends_every_suggested_piece():
     h = {"X-Install-Id": "r-only", "X-Dev-Tier": "premium"}
     o = _outfit()
     r = client.post("/v1/render", json={"outfit": o, "fit": "menswear", "pieces": True, "piece_indexes": [1]},
                     headers=h).json()
-    assert [p is not None for p in r["pieces"]] == [i == 1 for i in range(len(o["items"]))]
+    assert len(r["pieces"]) == len(o["items"]) and all(r["pieces"])  # the app drops the ones it keeps from before
 
 
 def _cold_raw(*items):

@@ -1,8 +1,7 @@
 """Realistic outfit renders (Premium) + local helpers for wardrobe photos.
 
-Provider: fal.ai (FLUX.2 [pro] by default). Swap models with env vars; any fal text-to-image
-endpoint that accepts `prompt` + `image_size` works. When the request carries wardrobe photos
-(Premium Plus) the edit endpoint is used so the render follows the user's real clothes.
+Provider: fal.ai. The model photo is drawn from pictures of the pieces, never from words alone (tryon.outfit_photo): the
+user's own wardrobe pictures and, for suggested pieces, the app's fabric photos (fabric_photos.py).
 Without FAL_KEY a clearly-labelled demo image is returned so the app flow can be tested.
 """
 
@@ -24,32 +23,11 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .color_science import name_for
 from .garment_color import match_shot
-from .garment_looks import look, sleeves
-from . import consent, patterns, pictures, stripes
-from .schemas import Outfit, RenderRef, TagResponse
+from . import consent, pictures, stripes
+from .schemas import Outfit, TagResponse
 
 FAL_KEY = os.getenv("FAL_KEY", "")
-FAL_MODEL = os.getenv("SENSEA_IMAGE_MODEL", "fal-ai/flux-2-pro")
-FAL_EDIT_MODEL = os.getenv("SENSEA_IMAGE_EDIT_MODEL", "fal-ai/flux-2-pro/edit")
-# product shots of single pieces: FLUX.2 [turbo] follows prompts far better than schnell for about
-# $0.008 a shot; schnell is the fallback
-FAL_PIECE_MODEL = os.getenv("SENSEA_PIECE_MODEL", "fal-ai/flux-2/turbo")
-FAL_PIECE_FALLBACK = "fal-ai/flux/schnell"
-# last attempt when the fast shots don't pass the check: the stronger model (~3 cents)
-FAL_PIECE_STRONG = os.getenv("SENSEA_PIECE_STRONG_MODEL", "fal-ai/flux-2-pro")
 log = logging.getLogger("sensea.images")
-
-# Settings carried over from the original Sensea image prompts, softened where needed.
-SCENES = {
-    "happy": "a sunny botanical garden with blooming flowers and bright greenery, warm natural light",
-    "excited": "a colourful evening street festival with soft bokeh lights",
-    "calm": "a minimalist beige living room with soft morning sunlight and wooden furniture",
-    "confident": "a modern glass-walled office lobby with clean architectural lines",
-    "tired": "a cosy bedroom corner with a warm reading lamp and soft blankets, early evening",
-    "sad": "a quiet room by a large window on a rainy grey day, soft diffused light",
-    "anxious": "a calm, quiet park path in soft overcast light",
-    "angry": "a city street at dusk with cool blue light and gentle motion blur in the background",
-}
 
 PERSON = {
     "menswear": "a young adult man",
@@ -99,49 +77,10 @@ async def fal_post(client: httpx.AsyncClient, model: str, body: dict) -> httpx.R
         delay = min(delay * 1.6, 5.0)
 
 
-# Worn over other clothes: a bare arm here belongs to what is underneath
-_VESTS = {"gilet", "waistcoat", "sweater_vest", "overalls"}
-
-
-def arms_seen(items) -> tuple[int, str] | None:
-    """The piece that covers the arms on the model, and the sleeves it must have; None when that isn't known for sure
-    (the user's own clothes, or a vest or two-in-one top)."""
-    worn = [n for slot in ("outer", "top", "one_piece") for n, i in enumerate(items) if i.slot == slot and i.type not in _VESTS]
-    if not worn or items[worn[0]].wardrobe_id or items[worn[0]].type == "layered_tee":
-        return None
-    want = sleeves(items[worn[0]].type)
-    return (worn[0], want) if want else None
-
-
-def sleeve_line(items) -> str:
-    """Each piece keeps its own sleeves: said out loud, or the model copies them from one layer to the other."""
-    seen = arms_seen(items)
-    line = " Every garment keeps exactly its own described sleeve length."
-    if seen and seen[1] == "long" and items[seen[0]].slot == "outer" and any(i.slot in ("top", "one_piece") for i in items):
-        line += (f" The {_garment(items[seen[0]].type)} is the outer layer: its long sleeves cover both arms down to the wrists, "
-                 "and the sleeves of the garment underneath are hidden inside them.")
-    return line
-
-
 FRAMING = "head-to-toe framing with space above the head and below the feet"
 # an outfit of own clothes may have no shoes: none are made up, the picture ends above them
 FRAMING_NO_SHOES = ("three-quarter framing with space above the head, cropped just above the ankles so that the feet are outside the picture and no "
                     "shoes are visible")
-
-
-def build_prompt(outfit: Outfit, fit: str, dominant: str, with_refs: bool, descs: list[str] | None = None) -> str:
-    descs = patterns.described(outfit.items, descs or [look(i.type, worn=True) for i in outfit.items])
-    pieces = "; ".join(f"{d}, main colour {name_for(i.color_hex, 'en').lower()} ({i.color_hex})"
-                       for d, i in zip(descs, outfit.items))
-    ref = (" The garments must match the reference photos exactly in cut, colour and details." if with_refs else "")
-    # shop-style lookbook: a seamless studio backdrop keeps the clothes the hero (like a fashion e-shop)
-    return (
-        f"{'Full-body' if any(i.slot == 'shoes' for i in outfit.items) else 'Head-to-ankle'} e-commerce fashion lookbook photograph of {PERSON.get(fit, PERSON['unisex'])} model wearing: "
-        f"{pieces}.{sleeve_line(outfit.items)}{ref} Plain seamless light warm-grey studio backdrop, soft even studio lighting, "
-        f"natural relaxed standing pose, {FRAMING if any(i.slot == 'shoes' for i in outfit.items) else FRAMING_NO_SHOES}, "
-        "sharp focus, realistic fabric texture and skin, premium fashion brand catalogue style. "
-        "No text, no logos, no watermark."
-    )
 
 
 CUT_WORDS = {
@@ -153,20 +92,6 @@ CUT_WORDS = {
 def cut_words(slot: str, cut: str | None) -> str:
     """The cut in words an image model follows; empty when it isn't known."""
     return CUT_WORDS.get(slot, {}).get(cut or "", "")
-
-
-def with_cuts(items, descs: list[str] | None) -> list[str] | None:
-    """Descriptions that also say how the user's own pieces fit (None when there is nothing to say)."""
-    if not any(cut_words(i.slot, i.cut) for i in items):
-        return descs
-    return [f"{cut_words(i.slot, i.cut)} {d}".strip()
-            for i, d in zip(items, descs or [_garment(i.type) for i in items])]
-
-
-def piece_words(items, own: dict[int, str] | None = None, worn: bool = False) -> list[str]:
-    """What to draw for each piece. A suggested one looks as the app's own photo of its type does, so both views show the same
-    garment; the user's own clothes are described from their name (`own`, by index)."""
-    return [((own or {}).get(n) or _garment(i.type)) if i.wardrobe_id else look(i.type, worn) for n, i in enumerate(items)]
 
 
 def _garment(type_: str) -> str:
@@ -182,25 +107,6 @@ PACKSHOT_STYLE = ("Seamless pure white #FFFFFF background filling the whole fram
 
 SHOE_WORDS = ("shoe", "sneaker", "loafer", "boot", "sandal", "heel", "flat", "mule", "oxford", "derby", "trainer",
               "slipper", "espadrille", "brogue", "pump")
-
-
-def piece_prompt(type_: str, color_hex: str, fit: str, slot: str = "", desc: str | None = None) -> str:
-    who = {"menswear": "men's ", "womenswear": "women's "}.get(fit, "")
-    thing = (desc or look(type_)).lower()
-    shoe = slot == "shoes" if slot else any(w in _garment(type_).lower() for w in SHOE_WORDS)
-    colour = f"main colour {name_for(color_hex, 'en').lower()} ({color_hex})"
-    if shoe:
-        subject = (f"a single {who}{thing} (just ONE shoe, not a pair), {colour}, shown in clean side profile, "
-                   "toe pointing left, the whole shoe in frame")
-        exclude = "No second shoe, no clothing"
-    else:
-        subject = (f"one {who}{thing}, {colour}, laid perfectly flat and symmetrical, seen straight from above, "
-                   "fully in frame, no brand label")
-        exclude = "No shoes, no accessories, no other garments"
-    return (
-        f"E-commerce product photo of {subject}. {PACKSHOT_FRAME} {PACKSHOT_STYLE} {exclude}, no person, "
-        "no mannequin, no hanger, no text, no logos, no watermark."
-    )
 
 
 def _whiten(im: Image.Image) -> Image.Image:
@@ -232,64 +138,6 @@ def _shrink(data: bytes, size: int = 640, colour: str = "", whiten: bool = True)
     return _jpeg(buf.getvalue(), size)
 
 
-async def _fal_piece(client: httpx.AsyncClient, prompt: str, seed: int, strong: bool = False) -> str:
-    body = {"prompt": prompt, "image_size": "square_hd", "num_images": 1, "seed": seed,
-            "output_format": "jpeg", "sync_mode": True, "enable_safety_checker": True}
-    last: Exception | None = None
-    models = [FAL_PIECE_STRONG, FAL_PIECE_MODEL] if strong else [FAL_PIECE_MODEL, FAL_PIECE_FALLBACK]
-    for model in dict.fromkeys(models):
-        try:
-            r = await fal_post(client, model, body)
-            r.raise_for_status()
-            url = r.json()["images"][0]["url"]
-            if url.startswith("data:"):
-                return await off_loop(_shrink, base64.b64decode(url.split(",", 1)[1]))
-            img = await client.get(url)
-            img.raise_for_status()
-            return await off_loop(_shrink, img.content)
-        except Exception as exc:
-            last = exc
-            log.warning("piece shot failed on %s: %s", model, type(exc).__name__)
-    raise last or RuntimeError("no piece model")
-
-
-async def render_piece(client: httpx.AsyncClient, item, fit: str, check=None, tries: int = 3,
-                       desc: str | None = None) -> str | None:
-    """One piece shot. With `check` (a vision model), wrong or broken shots are redrawn (the last try with the
-    stronger model); only if every try is wrong is the piece left out instead of showing a wrong picture."""
-    if not FAL_KEY:
-        return demo_piece(item.name, item.color_hex)
-    words = patterns.described([item], [desc or piece_words([item])[0]])[0]
-    prompt = piece_prompt(item.type, item.color_hex, fit, item.slot, words)
-    for attempt in range(tries):
-        try:
-            last = check is not None and attempt == tries - 1
-            shot = await _fal_piece(client, prompt, seed=1000 + attempt * 7919, strong=last)
-        except Exception:
-            return None
-        if check is None:
-            return shot
-        try:
-            if await check(shot, words, name_for(item.color_hex, "en").lower()):
-                return shot
-            log.info("piece shot rejected by check (%s, attempt %d)", item.type, attempt + 1)
-        except Exception as exc:  # the check itself failed: don't block the photo on it
-            log.warning("piece check failed: %s", type(exc).__name__)
-            return shot
-    return None
-
-
-async def render_pieces(outfit: Outfit, fit: str, skip: set[str], check=None,
-                        descs: list[str] | None = None, only: set[int] | None = None) -> list[str | None]:
-    """A product shot for every piece except the ones shown from the user's own wardrobe photos."""
-    async with httpx.AsyncClient(timeout=90) as client:
-        descs = descs or [None] * len(outfit.items)
-        jobs = [render_piece(client, i, fit, check, desc=d)
-                if not (i.wardrobe_id and i.wardrobe_id in skip) and (only is None or n in only)
-                else asyncio.sleep(0, result=None) for n, (i, d) in enumerate(zip(outfit.items, descs))]
-        return list(await asyncio.gather(*jobs))
-
-
 def demo_piece(name: str, color_hex: str) -> str:
     im = Image.new("RGB", (512, 512), "#FFFFFF")
     d = ImageDraw.Draw(im)
@@ -300,55 +148,28 @@ def demo_piece(name: str, color_hex: str) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-async def render(outfit: Outfit, fit: str, dominant: str, refs: list[RenderRef] | None,
-                 descs: list[str] | None = None, check=None) -> tuple[str, str]:
-    """Returns (data URI, provider name). With `check` (a vision model) a photo with the wrong sleeves is drawn once more;
-    if the check or the second drawing fails, the first photo is kept."""
-    prompt = build_prompt(outfit, fit, dominant, bool(refs), descs)
-    image, provider = await _draw_model(prompt, outfit, dominant, refs)
-    seen = arms_seen(outfit.items)
-    if check is None or provider == "demo" or not seen:
-        return image, provider
-    n, want = seen
-    name = _garment(outfit.items[n].type)
-    try:
-        if await check(image, name, want):
-            return image, provider
-        log.info("model photo redrawn: wrong sleeves on %s", outfit.items[n].type)
-        return await _draw_model(f"{prompt} Important: the {name} {SLEEVE_FIX[want]}.", outfit, dominant, refs)
-    except Exception as exc:
-        log.warning("model photo check or redraw failed: %s", type(exc).__name__)
-        return image, provider
-
-
-SLEEVE_FIX = {"long": "has full-length long sleeves that end at the wrists, no bare forearms",
-              "short": "has short sleeves that end above the elbow, bare forearms",
-              "none": "is sleeveless, bare arms and shoulders"}
-
-
-async def _draw_model(prompt: str, outfit: Outfit, dominant: str, refs: list[RenderRef] | None) -> tuple[str, str]:
+async def render(outfit: Outfit, fit: str, dominant: str, locale: str, pictures_: list[str], describe=None, check=None, sleeves_ok=None,
+                 worn_ok=None) -> tuple[str, str, int]:
+    """The outfit on a model, drawn from the same picture of every piece that the pieces view shows (`pictures_`, in the outfit's
+    order): (data URI, provider, drawings made). Raises when nothing usable came out."""
     if not FAL_KEY:
-        return demo_image(outfit, dominant), "demo"
-    body: dict = {
-        "prompt": prompt,
-        "image_size": {"width": 768, "height": 1024},
-        "output_format": "jpeg",
-        "sync_mode": True,  # the image comes back inline
-        "safety_tolerance": "2",
-    }
-    model = FAL_MODEL
-    if refs:
-        model = FAL_EDIT_MODEL
-        body["image_urls"] = [r.image_b64 if r.image_b64.startswith("data:") else f"data:image/jpeg;base64,{r.image_b64}" for r in refs]
-    async with httpx.AsyncClient(timeout=120) as client:
-        r = await fal_post(client, model, body)
-        r.raise_for_status()
-        url = r.json()["images"][0]["url"]
-        if url.startswith("data:"):
-            return url, "fal"
-        img = await client.get(url)
-        img.raise_for_status()
-        return "data:image/jpeg;base64," + base64.b64encode(img.content).decode(), "fal"
+        return demo_image(outfit, dominant), "demo", 0
+    from . import tryon  # it imports this module
+
+    image, drawn = await tryon.outfit_photo(outfit.items, pictures_, fit, locale, describe, check, sleeves_ok, worn_ok)
+    return image, "fal", drawn
+
+
+def as_reference(image_b64: str) -> str:
+    """A wardrobe picture as the image models get it: a cutout goes on white, and nothing is larger than it needs to be."""
+    im = pictures.load(_split_uri(image_b64)[1])
+    im.thumbnail((1024, 1024))
+    im = im.convert("RGBA")
+    page = Image.new("RGB", im.size, "#FFFFFF")
+    page.paste(im, (0, 0), im)
+    buf = io.BytesIO()
+    page.save(buf, "JPEG", quality=88)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 def demo_image(outfit: Outfit, dominant: str) -> str:

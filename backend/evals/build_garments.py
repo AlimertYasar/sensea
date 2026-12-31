@@ -10,6 +10,7 @@ mobile/assets/garments/<type>-light.webp  laid over it: folds as transparent bla
 from __future__ import annotations
 
 import argparse
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,12 @@ from evals.garment_photos import GREEN, SHOTS
 SIZE = 440
 FILL = 0.94  # how much of the square the piece takes
 OUT = Path(__file__).resolve().parents[2] / "mobile/assets/garments"
+SERVER = Path(__file__).resolve().parents[1] / "app/assets/garments"  # the same files for the server (app/fabric_photos.py)
+
+
+def to_server() -> None:
+    for f in OUT.glob("*.webp"):
+        shutil.copyfile(f, SERVER / f.name)
 
 
 EVEN = {"jeans", "slim_jeans", "baggy_jeans", "flared_jeans", "denim_shorts", "long_denim_shorts", "denim_skirt", "denim_mini"}  # denim comes back with faded thighs: level its broad light and dark areas
@@ -108,6 +115,8 @@ def main() -> None:
         rows.append([preview(cloth, light, c, b) for b, c in (
             ("#EFEAE1", "#26262A"), ("#EFEAE1", "#F4F1EA"), ("#EFEAE1", "#C8553D"), ("#EFEAE1", "#2F4468"),
             ("#141C28", "#33343A"), ("#141C28", "#F4F1EA"), ("#141C28", "#8FB4CC"))])
+    if out == OUT:
+        to_server()
     if args.sheet:
         s = Image.new("RGB", (240 * len(rows[0]), 240 * len(rows)))
         for r, row in enumerate(rows):

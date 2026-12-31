@@ -172,7 +172,8 @@ BASE_RATE = 51.3  # the prices below were written down at this rate; most bills 
 # TL each, from the cost table in CLAUDE.md (the middle of a range). A try that failed is billed as well.
 COST = {
     "srv_recommend": ("Kombin", 0.10), "srv_trial": ("Misafir denemesi", 0.10), "srv_swap": ("Parça değiştirme", 0.02),
-    "srv_render_full": ("Gerçekçi görsel (tam)", 3.3), "srv_render_part": ("Gerçekçi görsel (kısmi)", 2.0),
+    "srv_render_full": ("Gerçekçi görsel", 1.5), "srv_render_part": ("Gerçekçi görsel (parça değişince)", 1.5),
+    "srv_render_redraw": ("Gerçekçi görsel (yeniden çizim)", 3.3),
     "srv_piece_redraw": ("Parça fotoğrafı yeniden çizim", 0.43),
     "product_cheap": ("Ürün fotoğrafı", 0.7), "product_fallback": ("Ürün fotoğrafı (yedek model)", 1.8),
     "product_failed": ("Ürün fotoğrafı (başarısız)", 2.8),

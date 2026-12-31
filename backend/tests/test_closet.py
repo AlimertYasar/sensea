@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app import closet, consent, images, llm, main, outfit_text
+from app import closet, consent, images, llm, main, outfit_text, tryon
 from app.catalog import GARMENTS, OCCASIONS
 from app.color_validation import tones
 from app.fallback import recommend_fallback
@@ -344,8 +344,12 @@ def test_a_feeling_with_only_own_pieces(monkeypatch):
 
 
 def test_the_model_photo_has_no_invented_shoes():
+    def asked(o):
+        ps = [tryon.TryOnPiece(id=str(n), slot=i.slot, type=i.type, color_hex=i.color_hex, image_b64="x" * 100) for n, i in enumerate(o.items)]
+        return tryon.build_prompt(ps, tryon._groups(ps, photos=4), person="a man")
+
     rec = recommend_fallback(req(own(TEE, JEANS)), "plus")
-    prompt = images.build_prompt(rec.outfits[0], "menswear", "calm", False)
+    prompt = asked(rec.outfits[0])
     assert "above the ankles" in prompt and "below the feet" not in prompt and "Full-body" not in prompt
     full = recommend_fallback(req(MEN), "plus")
-    assert "below the feet" in images.build_prompt(full.outfits[0], "menswear", "calm", False)
+    assert "below the feet" in asked(full.outfits[0])

@@ -22,10 +22,15 @@ waistcoat on it is always buttoned, so no more than three tops ever need a photo
 The top seen at the waist is tucked in or left out as the user says (`TryOnPiece.tuck`); left out, it covers a belt.
 A black piece that came out charcoal, a white one that came out cream and a label the photo doesn't have are small ones.
 Smaller differences are told to the user piece by piece instead. Image data is never logged.
+
+The realistic photo of an outfit (`outfit_photo`) is drawn and checked the same way, from the pictures in its pieces view. It has no
+model photo to keep: the prompt describes the person, so all four reference photos are for the pieces. Until Dec 2026 it was
+drawn from words ("charcoal" for a black sweater, "no logos" for shoes with one) and nobody compared it with the pieces.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import logging
@@ -39,23 +44,32 @@ from PIL import Image, ImageOps
 
 from . import images, pictures
 from .catalog import family
-from .garment_color import black_or_white, colour_name
-from .garment_looks import sleeves
+from .garment_color import black_or_white, colour_name, oklch
+from .garment_looks import look, sleeves
+from .patterns import described
 from .schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
 log = logging.getLogger("sensea.tryon")
 
 MODELS = [m.strip() for m in os.getenv("SENSEA_TRYON_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit").split(",")
           if m.strip()]
+# the same for the photo of an outfit
+LOOK_MODELS = [m.strip() for m in os.getenv("SENSEA_LOOK_MODELS", "fal-ai/flux-2/flash/edit,fal-ai/flux-2/edit").split(",")
+               if m.strip()]
 MAX_TRIES = 2  # the first drawing and one more after a serious fault
 PHOTOS = 3  # reference photos for the pieces; the fourth is the model
-SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves"}
+SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves", "unworn"}
 HIDEABLE = family({"tshirt", "longsleeve", "tank"})  # no collar: a closed top leaves only the neckline to see
 CLOSED = family({"knit", "hoodie"}) - {"half_zip", "zip_hoodie"}  # pulled over the head
 UPPER = ["base", "shirt", "one_piece", "mid", "outer"]  # inner to outer
 INNER_FIRST = [*UPPER, "bottom", "shoes", "accessory"]
 _AT_WAIST = re.compile(r"\b(belts?|buckles?|waist\w*|high-rise|mid-rise|low-rise|drawstrings?|fly|buttons?)\b", re.I)
 _EXACT = {"black": ", deep black, not charcoal or grey", "white": ", clean white, not cream or off-white"}
+# Where an accessory goes on the person: without it a watch was drawn giant, lying on the floor (Dec 31 2026)
+_WORN_AT = [({"ring"}, "on one finger"), ({"earrings"}, "on the ears"), ({"gloves"}, "on both hands"), ({"tie"}, "around the shirt collar"),
+            ({"tights"}, "on the legs"), (family({"watch"}), "strapped around one wrist"), (family({"sunglasses"}), "on the face"),
+            (family({"cap", "beanie"}), "on the head"), (family({"scarf", "necklace"}), "around the neck"),
+            (family({"belt"}), "around the waist"), (family({"bag"}), "carried in one hand or on the shoulder")]
 ASSETS = Path(__file__).parent / "assets" / "tryon"
 
 STOCK_WEAR = "a plain opaque light-grey crew-neck tank top and plain opaque light-grey mid-thigh shorts, barefoot"
@@ -96,6 +110,21 @@ def _name(p: TryOnPiece) -> str:
     return f"{colour_name(p.color_hex)} {images._garment(p.type)}"
 
 
+def worn_at(type_: str) -> str:
+    return next((where for types, where in _WORN_AT if type_ in types), "on the body")
+
+
+def _hue_words(hx: str) -> str:
+    """A yellowish brown kept coming out as reddish chocolate, whatever its hex code said."""
+    lightness, chroma, hue = oklch(hx)
+    return ", a yellowish olive-toned brown, not reddish and not chocolate" if 67 <= hue <= 100 and chroma >= 0.03 and lightness < 0.6 else ""
+
+
+def _light_wash(p: TryOnPiece) -> str:
+    """Light jeans came out a shade or two darker in every drawing of the trials (Dec 31 2026)."""
+    return ", a pale light wash, not mid blue and not dark" if p.type in family({"jeans"}) and oklch(p.color_hex)[0] >= 0.65 else ""
+
+
 def _covered(p: TryOnPiece, pieces: list[TryOnPiece]) -> bool:
     layer = tryon_layer(p.slot, p.type)
     return layer in UPPER and any(tryon_layer(q.slot, q.type) in UPPER[UPPER.index(layer) + 1:] for q in pieces)
@@ -119,22 +148,26 @@ def _hidden(pieces: list[TryOnPiece], fronts: list[str] | None) -> set[int]:
             or (untucked and p.type == "belt")}
 
 
-def _groups(pieces: list[TryOnPiece], hidden: set[int] = frozenset(), lost: set[int] = frozenset()) -> list[list[int]]:
-    """Which pieces (by index) share a reference photo: one each up to three, then pairs. A covered top shares with shoes or
+def _groups(pieces: list[TryOnPiece], hidden: set[int] = frozenset(), lost: set[int] = frozenset(),
+            photos: int = PHOTOS, look: bool = False) -> list[list[int]]:
+    """Which pieces (by index) share a reference photo: one each up to `photos`, then pairs. A covered top shares with shoes or
     trousers, never with another top: a shirt and a sweater side by side swapped logos (Dec 2026). The sweater under a jacket
     keeps a photo of its own if it can: sharing one with the trousers it was left out twice (Dec 30 2026). So does a piece
-    that the first drawing `lost`."""
+    that the first drawing `lost`. In an outfit's photo (`look`) the shoes come last to share: a watch in the same picture as
+    the shoes was drawn on the floor beside them."""
     left = set(range(len(pieces))) - hidden
-    if len(left) <= PHOTOS:
+    if len(left) <= photos:
         return [[n] for n in sorted(left)]
     layers = [tryon_layer(p.slot, p.type) for p in pieces]
     seen = {n for n in left if layers[n] == "mid" and "outer" in layers}  # through the jacket's open front
     tops = sorted((n for n in left if layers[n] in UPPER), key=lambda n: (n in lost, n in seen, -n))
     covered = [n for n in sorted(left - seen - lost) if _covered(pieces[n], pieces)]
     lower = sorted((n for n in left if layers[n] not in UPPER),
-                   key=lambda n: (n in lost, ("shoes", "accessory", "bottom").index(layers[n])))
+                   key=lambda n: (n in lost, (("accessory", "bottom", "shoes") if look else ("shoes", "accessory", "bottom")).index(layers[n])))
     pairs = []
-    for more in reversed(range(len(left) - PHOTOS)):  # pairs still to make after this one: each starts with one of `lower`
+    for more in reversed(range(len(left) - photos)):  # pairs still to make after this one: each starts with one of `lower`
+        if not lower or not (covered or len(lower) > 1 or tops):
+            break
         first = lower.pop(0)
         second = covered[0] if covered else lower[0] if len(lower) > more else tops[0]
         for pool in (covered, lower, tops):
@@ -189,8 +222,9 @@ def _waist(pieces: list[TryOnPiece]) -> str:
     return out + (f" The open {_name(over)} always hangs loose outside, never tucked in." if over else "")
 
 
-def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
-    """Which upper-body piece goes over which, and how each one closes in its photo."""
+def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None, coat_open: bool = False) -> str:
+    """Which upper-body piece goes over which, and how each one closes in its photo. `coat_open`: a jacket or coat is worn
+    open over the rest, though the app's photo of it is closed."""
     upper = [(n, p) for n, p in enumerate(pieces) if tryon_layer(p.slot, p.type) in UPPER]
     hidden, out = _hidden(pieces, fronts), []
     pulled = next((p for n, p in upper if tryon_layer(p.slot, p.type) == "mid" and _front(p, n, fronts) in ("closed", "half_zip")), None)
@@ -223,7 +257,7 @@ def _layering(pieces: list[TryOnPiece], fronts: list[str] | None = None) -> str:
             out.append(f"The {_name(over)} is worn over the {_name(under)} and covers its whole front: only the collar comes out at "
                        f"the neckline, with at most a thin edge at the cuffs and hem. No button or front of the {_name(under)} "
                        "shows on the chest or belly.")
-        elif under is pulled and _front(over, b, fronts) not in ("closed", "half_zip"):
+        elif (under is pulled or (coat_open and over.slot == "outer")) and _front(over, b, fronts) not in ("closed", "half_zip"):
             out.append(f"The {_name(over)} is worn open over the {_name(under)}: between its front edges the {_name(under)} covers "
                        "the chest and belly, from neckline to hem.")
         elif _front(over, b, fronts) in ("closed", "half_zip"):
@@ -246,41 +280,53 @@ def _below_waist(details: str) -> str:
 
 
 def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: list[str] | None = None, fix: str = "",
-                 fronts: list[str] | None = None, lost: set[int] = frozenset()) -> str:
-    """The model is image 1; `groups` says which pieces are in image 2, 3 and 4. `lost`: left out of the first drawing."""
+                 fronts: list[str] | None = None, lost: set[int] = frozenset(), person: str = "") -> str:
+    """The model is image 1; `groups` says which pieces are in image 2, 3 and 4. `lost`: left out of the first drawing.
+    With a `person` in words there is no model photo, and the pieces start at image 1."""
     lines = []
     loose = next((p for p in pieces if p.tuck == "out"), None)  # said first too: at the end alone it was drawn tucked in
-    for image, group in enumerate(groups, 2):
+    for image, group in enumerate(groups, 1 if person else 2):
         for side, n in zip(("Left half of image", "Right half of image") if len(group) > 1 else ("Image",), group):
             d = (details[n] if details else "").strip().rstrip(".")
             if loose and tryon_layer(pieces[n].slot, pieces[n].type) == "bottom":  # a belt or waistband named here gets drawn
                 d = _below_waist(d)
             cut = images.cut_words(pieces[n].slot, pieces[n].cut)
             lines.append(f"{side} {image}: the {_name(pieces[n])}, main colour {pieces[n].color_hex}{_EXACT.get(black_or_white(pieces[n].color_hex), '')}"
+                         + ((_hue_words(pieces[n].color_hex) or _light_wash(pieces[n])) if person else "")
                          + (f" ({d})" if d else "") + "."
+                         + (f" Worn {worn_at(pieces[n].type)} at its real, natural size, never lying on the floor or standing apart."
+                            if person and pieces[n].slot == "accessory" else "")
                          + (f" Its owner says how it fits when worn, whatever the photo suggests: {cut}." if cut else ""))
-    layering, hidden = _layering(pieces, fronts), _hidden(pieces, fronts)
+    layering, hidden = _layering(pieces, fronts, bool(person)), _hidden(pieces, fronts)
     tops = [_name(p) for n, p in enumerate(pieces) if tryon_layer(p.slot, p.type) in UPPER and n not in hidden]
-    return (
-        "Dress the person in image 1 in the garments shown in the other images, all of them at once. "
+    shod = any(p.slot == "shoes" for p in pieces)
+    prompt = (
+        (f"Fashion catalogue photograph of {person} wearing the garments shown in the images, all of them at once. " if person else
+         "Dress the person in image 1 in the garments shown in the other images, all of them at once. ")
         + (f"The upper body wears {len(tops)} layers, from the inside out: {', then '.join(tops)}. None is left out. "
            if len(tops) > 2 else "")
         + "".join(f"The {_name(pieces[n])} was left out of an earlier attempt: this time it must be plainly visible. " for n in sorted(lost))
         + (f"The {_name(loose)} hangs loose over the hips, untucked. " if loose else "") + " ".join(lines)
-        + " Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1."
-        + (f" {layering}" if layering else "")
-        + " The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show "
-        "under or below a garment that covers them."
-        " Reproduce each garment faithfully: the main colour given by its hex code (the light in "
+        + (f" Standing, relaxed natural pose, facing the camera, {images.FRAMING if shod else images.FRAMING_NO_SHOES}. Plain seamless "
+           "light warm-grey studio backdrop, soft even light." if person else
+           " Keep the same person: same face, hair, body, skin, pose, framing, light and studio background as image 1.")
+        + (f" {layering.replace('no grey tank top or bare chest shows', 'no bare chest shows') if person else layering}" if layering else "")
+        + ("" if person else " The plain grey tank top and shorts are only a base layer: they stay where nothing else is worn and never show "
+        "under or below a garment that covers them.")
+        + " Reproduce each garment faithfully: the main colour given by its hex code (the light in "
         "the photo may tint it), "
         "same cut, closure, looseness, leg width, length, fabric, pattern, and "
         "the same logos and lettering in the same place and size, each only on its own garment. Do not add any label, "
         "tag, logo or lettering that its photo does not show: a plain hem, pocket or chest stays plain. Do not add any "
         "zip, lining, belt, garment or accessory that is not listed. Take only the garments "
-        "from the other images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. The whole body "
-        "stays in frame, head to toe. Photorealistic fabric and skin. No watermark."
+        f"from the {'' if person else 'other '}images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. "
+        + ("" if person else "The whole body stays in frame, head to toe. ") + "Photorealistic fabric and skin. No watermark."
         + (f" An earlier attempt was rejected: {fix.rstrip('.')}. Avoid exactly this." if fix else "")
     )
+    for p in pieces if person else []:  # "dark brown" in words won over the hex code
+        if _hue_words(p.color_hex):
+            prompt = prompt.replace(_name(p), f"olive brown {images._garment(p.type)}")
+    return prompt
 
 
 async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[str]) -> str:
@@ -308,17 +354,19 @@ def _faults(report: dict) -> list[str]:
 
 
 async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
-                 check=None, early=None) -> tuple[str | None, list[TryOnVerdict], int]:
+                 check=None, early=None, person: str = "", models: list[str] | None = None) -> tuple[str | None, list[TryOnVerdict], int]:
     """(JPEG data URI, one verdict per piece in the order asked, drawings made). The image is None when every try had a
     broken body; raises when no image could be made at all.
 
     `describe(photos, pieces)` gives English details per piece; `check(photos, image, pieces, locale)` the comparison.
     Without a check (or when it fails) the verdicts are None: the app says the piece wasn't compared.
+    `person`: the model in words, instead of our own model photo.
     `early(image, verdicts)` gets the first drawing when it is about to be drawn again, so the user can look at it
     meanwhile; not one with a broken body.
     """
-    stock = stock_photo(fit)
-    if not stock:
+    stock = None if person else stock_photo(fit)
+    models, places = models or MODELS, PHOTOS + bool(person)
+    if not stock and not person:
         raise RuntimeError(f"model photo missing: {fit}")
     asked, pieces = pieces, sorted(pieces, key=_order)
     photos = [_uri(p.image_b64) for p in pieces]
@@ -332,10 +380,10 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
     hidden = _hidden(pieces, fronts)
 
     async def references(groups: list[list[int]]) -> list[str]:
-        return ["data:image/jpeg;base64," + base64.b64encode(stock).decode(),
+        return [*(["data:image/jpeg;base64," + base64.b64encode(stock).decode()] if stock else []),
                 *[photos[g[0]] if len(g) == 1 else await images.off_loop(_side_by_side, [photos[n] for n in g]) for g in groups]]
 
-    groups, lost = _groups(pieces, hidden), set()
+    groups, lost = _groups(pieces, hidden, photos=places, look=bool(person)), set()
     refs = await references(groups)
 
     def told(report: dict) -> list[TryOnVerdict]:
@@ -347,9 +395,9 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
     fix, drawn, error = "", 0, None
     async with _client() as client:
         for attempt in range(MAX_TRIES):
-            model = MODELS[min(attempt, len(MODELS) - 1)]
+            model = models[min(attempt, len(models) - 1)]
             try:
-                shot = await _draw(client, model, build_prompt(pieces, groups, details, fix, fronts, lost), refs)
+                shot = await _draw(client, model, build_prompt(pieces, groups, details, fix, fronts, lost, person), refs)
             except Exception as exc:
                 error = exc
                 continue
@@ -368,7 +416,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                                            for n, r in enumerate(report["pieces"])]}
             faults = _faults(report)
             score = len(faults) + (10 if report["body"] else 0) + 5 * any(p["broken"] == "sleeves" for p in report["pieces"])
-            score += 3 * sum(p["broken"] in ("missing", "other_garment") for p in report["pieces"])  # worse than a wrong shade
+            score += 3 * sum(p["broken"] in ("missing", "other_garment", "unworn") for p in report["pieces"])  # worse than a wrong shade
             score += 2 * any(p["broken"] == "closure" for p in report["pieces"])  # open or buttoned is the user's own choice
             score += 2 * bool(report.get("tuck"))  # so is inside or outside; wrong both times, the first drawing stays
             if attempt and report.get("tuck"):
@@ -379,7 +427,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                 break
             fix = "; ".join(faults)[:300]
             lost = {n for n, p in enumerate(report["pieces"]) if p["broken"] == "missing"}
-            if lost and (again := _groups(pieces, hidden, lost)) != groups:
+            if lost and (again := _groups(pieces, hidden, lost, places, bool(person))) != groups:
                 groups, refs = again, await references(again)
             log.info("try-on fault: model=%s %s", model, fix)
             if early and attempt + 1 < MAX_TRIES and not report["body"]:
@@ -390,3 +438,73 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
     if report["body"]:
         return None, [], drawn
     return shot, told(report), drawn
+
+
+# Worn over other clothes: a bare arm here belongs to what is underneath
+_VESTS = {"gilet", "waistcoat", "sweater_vest", "overalls"}
+_SLEEVE_FIX = {"long": "it must have full-length sleeves that end at the wrists, no bare forearms",
+               "short": "its sleeves must end above the elbow, bare forearms", "none": "it must be sleeveless, bare arms and shoulders"}
+
+
+def arms_seen(items) -> tuple[int, str] | None:
+    """The piece that covers the arms on the model, and the sleeves it must have; None when that isn't known for sure
+    (the user's own clothes, or a vest or two-in-one top)."""
+    worn = [n for slot in ("outer", "top", "one_piece") for n, i in enumerate(items) if i.slot == slot and i.type not in _VESTS]
+    if not worn or items[worn[0]].wardrobe_id or items[worn[0]].type == "layered_tee":
+        return None
+    want = sleeves(items[worn[0]].type)
+    return (worn[0], want) if want else None
+
+
+async def outfit_photo(items, photos: list[str], fit: str, locale: str, describe=None, check=None, sleeves_ok=None,
+                       worn_ok=None) -> tuple[str, int]:
+    """(JPEG data URI, drawings made): the outfit on a model, drawn from `photos`, the picture of each piece in the pieces view.
+    Compared with them like a try-on, and drawn once more after a serious fault. `describe` is only asked about the user's own
+    pieces: what the app's own photos show is known (garment_looks). `sleeves_ok(image, garment, "long")` reads the sleeves of a
+    suggested piece on their own, because the comparison let a cardigan with short sleeves through (Dec 2026); `worn_ok(image, accessory, where)` does the same for
+    each accessory, because it called a watch lying on the floor right."""
+    pieces = [TryOnPiece(id=str(n), slot=i.slot, type=i.type, color_hex=i.color_hex, image_b64=p, cut=i.cut)
+              for n, (i, p) in enumerate(zip(items, photos))]
+    mine = [n for n, i in enumerate(items) if i.wardrobe_id]
+
+    async def details(_, ordered):
+        said, fronts = described(items, [look(i.type, worn=True) for i in items]), [""] * len(items)
+        if mine and describe:
+            try:
+                told = await describe([photos[n] for n in mine], [pieces[n] for n in mine])
+            except Exception as exc:
+                log.warning("outfit describe failed: %s", type(exc).__name__)
+                told = None
+            for k, n in enumerate(mine):
+                said[n], fronts[n] = (told[0][k], told[1][k]) if told else ("", "")
+        at = [int(p.id) for p in ordered]
+        return [said[n] for n in at], [fronts[n] for n in at]
+
+    seen = arms_seen(items)
+
+    async def compare(uris, image, ordered, lang):
+        async def right(ask, *what) -> bool:
+            try:
+                return await ask(image, *what)
+            except Exception as exc:
+                log.warning("sleeve or accessory check failed: %s", type(exc).__name__)
+                return True
+
+        asked = [(str(seen[0]), "sleeves", _SLEEVE_FIX[seen[1]], right(sleeves_ok, images._garment(items[seen[0]].type), seen[1]))
+                 ] if seen and sleeves_ok else []
+        for p in ordered if worn_ok else []:
+            if p.slot == "accessory":
+                asked.append((p.id, "unworn", f"it must be worn {worn_at(p.type)} at its natural size, not placed on the floor or beside the person",
+                              right(worn_ok, images._garment(p.type), worn_at(p.type))))
+        report, *answers = await asyncio.gather(check(uris, image, ordered, lang), *(a[3] for a in asked))
+        for (at, broken, problem, _), fine in zip(asked, answers):
+            row = report["pieces"][[p.id for p in ordered].index(at)]
+            if not fine and row["broken"] not in SERIOUS:
+                row.update(verdict="wrong", broken=broken, problem=problem)
+        return report
+
+    image, _, drawn = await try_on(pieces, fit, locale, details, compare if check else None,
+                                   person=f"{images.PERSON.get(fit, images.PERSON['unisex'])}, a professional fashion model,", models=LOOK_MODELS)
+    if image is None:
+        raise RuntimeError("every drawing had a broken body")
+    return image, drawn

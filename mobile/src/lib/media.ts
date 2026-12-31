@@ -33,6 +33,12 @@ export async function resizeToPng(uri: string, width: number) {
   return (await ref.saveAsync({ base64: true, format: SaveFormat.PNG })).base64 ?? '';
 }
 
+/** A wardrobe picture as shown in the app, for the realistic photo: PNG, because a cleaned piece is see-through. */
+export const pictureForServer = oneByOne(async (uri: string) => {
+  const ref = await ImageManipulator.manipulate(uri, { maxWidth: 640, maxHeight: 640 }).renderAsync();
+  return (await ref.saveAsync({ base64: true, format: SaveFormat.PNG })).base64 ?? '';
+});
+
 /** Keeps a picture from the server on this device (inline on the website) and returns its uri. */
 export async function savePicture(id: string, url: string, headers?: Record<string, string>): Promise<string> {
   if (isWeb) {

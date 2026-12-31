@@ -791,69 +791,6 @@ async def swap_with_llm(req) -> dict:
     return raw
 
 
-# ---------------------------------------------------------------- quality check of a piece photo
-CHECK_TOOL = {
-    "name": "check_piece",
-    "description": "Judge a generated product photo.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "verdict": {"type": "string", "enum": ["ok", "minor", "wrong"],
-                        "description": "ok: all good; minor: small differences only (shade, fabric look, small "
-                                       "details); wrong: breaks a hard rule"},
-            "problem": {"type": "string", "description": "short reason when not ok"},
-        },
-        "required": ["verdict"],
-    },
-}
-
-DESCRIBE_TOOL = {
-    "name": "describe_pieces",
-    "description": "English product descriptions of outfit pieces, in the same order.",
-    "input_schema": {
-        "type": "object",
-        "properties": {"pieces": {"type": "array", "items": {"type": "string"},
-                                  "description": "2-6 word English description per piece, keeping cut and "
-                                                 "material details, without colour (e.g. 'pleated wool trousers')"}},
-        "required": ["pieces"],
-    },
-}
-
-
-async def describe_pieces(items) -> list[str] | None:
-    """Translate piece names (often Turkish) into short English garment descriptions for the image models."""
-    lines = "\n".join(f"{n + 1}. {i.name} (type: {i.type})" for n, i in enumerate(items))
-    r, _ = await call_tool(model=MODEL, system=None, tool=DESCRIBE_TOOL, max_tokens=300,
-                           content=f"Describe each clothing piece in English, same order:\n{lines}")
-    out = [str(x).strip()[:60] for x in r.get("pieces", [])]
-    return out if len(out) == len(items) and all(out) else None
-
-
-async def check_piece(image_uri: str, garment: str, color_name: str) -> bool:
-    """Claude looks at a piece shot before the user sees it: exactly the requested item, nothing else, no defects."""
-    head, data = image_uri.split(",", 1)
-    mime = head[5:].split(";")[0] or "image/jpeg"
-    rules = (
-        f"This should be a shop product photo of ONE {garment} (colour roughly {color_name}) on a plain white background.\n"
-        "Hard rules (any broken = wrong): 1) it is clearly that kind of garment; 2) no OTHER clothing, shoes or "
-        "accessories anywhere in the image; 3) no person, mannequin or body parts; 4) nothing deformed, duplicated, "
-        "merged or overlapping (a shoe photo shows one well-formed shoe); 5) no large printed text, watermark or "
-        "big logo across the image; 6) sleeve length, trouser, skirt or coat length, neckline and collar are as described.\n"
-        "These are fine and NOT a problem: a small sewn-in neck or waist label, buttons, stitching, a hanger loop, "
-        "a soft shadow, a slightly different shade, fabric look or small detail ('minor' at most). "
-        "Only answer 'wrong' when a hard rule is clearly broken."
-    )
-    r, _ = await call_tool(
-        model=VISION_MODEL, system=None, tool=CHECK_TOOL, max_tokens=120,
-        content=[{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}},
-                 {"type": "text", "text": rules}],
-    )
-    if str(r.get("verdict", "ok")) == "wrong":
-        log.info("piece shot rejected (%s): %s", garment, str(r.get("problem", ""))[:160])
-        return False
-    return True
-
-
 SLEEVE_TOOL = {
     "name": "read_sleeves",
     "description": "Say how long the sleeves of one garment are in a photo.",
@@ -881,6 +818,35 @@ async def check_sleeves(image_uri: str, garment: str, want: str) -> bool:
                                           "as drawn? Don't count the sleeves of another garment worn under or over it."}],
     )
     return str(r.get("sleeves", "unclear")) not in SLEEVES_OFF.get(want, set())
+
+
+WORN_TOOL = {
+    "name": "find_accessory",
+    "description": "Say where one accessory is in a fashion photo.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "loose_object": {"type": "boolean", "description": "true when one is lying, standing or floating in the picture apart from the "
+                                                                "person: on the floor, beside the feet, in the background"},
+            "place": {"type": "string", "enum": ["on_person", "apart", "not_visible"],
+                      "description": "on_person: worn or carried at a natural size; apart: only as a separate object; not_visible: nowhere, "
+                                     "or hidden by clothes, hair or the pose"},
+        },
+        "required": ["loose_object", "place"],
+    },
+}
+
+
+async def check_worn(image_uri: str, accessory: str, where: str) -> bool:
+    """Claude says where the accessory is, the code decides: a watch lay giant on the floor and the comparison called it right
+    (Dec 31 2026). One that can't be seen is no fault here: a sleeve covers a wrist."""
+    r, _ = await call_tool(
+        model=VISION_MODEL, system=None, tool=WORN_TOOL, max_tokens=80,
+        content=[_image_block(image_uri), {"type": "text", "text": (
+            f"The person should wear one {accessory} {where}. Look at the whole picture, also the floor, the area around the feet and "
+            f"the corners. Is there a {accessory} lying or standing there as a separate object, and where is the {accessory}?")}],
+    )
+    return r.get("loose_object") is not True and r.get("place") != "apart"
 
 
 SHARE_RULES = ["not_dressed", "sexual", "minor_unsafe", "deformed_body", "text_in_image", "real_snapshot", "person_in_piece",
@@ -1184,7 +1150,9 @@ async def describe_tryon(photos: list[str], pieces) -> tuple[list[str], list[str
     return out, fronts if len(fronts) == len(pieces) else [""] * len(pieces)
 
 
-def _opened(p: dict) -> bool:
+def _opened(p: dict, layer: str) -> bool:
+    if layer == "outer" and p.get("front_photo") == "closed":
+        return False  # a jacket photographed zipped up is still worn open: this redrew a right picture (Dec 31 2026)
     return p.get("front_photo") in ("closed", "half_zip") and p.get("front_drawn") == "full_opening"
 
 
@@ -1442,7 +1410,7 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
                 verdict, broken = "wrong", "closure"
                 problem = "the shirt was drawn buttoned up; it must hang open over the top underneath"
                 note = "Önü açık olmalıydı, ilikli çizildi" if tr else "Should be open, was drawn buttoned"
-        elif piece.type not in SHIRTS and _opened(p):  # a shirt's front is asked on its own
+        elif piece.type not in SHIRTS and _opened(p, tryon_layer(piece.slot, piece.type)):  # a shirt's front is asked on its own
             verdict, broken = "wrong", "closure"
             problem = "a pullover was drawn as a jacket open down the front; its front must be closed"
             note = note or ("Önü açık ceket gibi çizildi" if tr else "Drawn like an open jacket")

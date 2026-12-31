@@ -1,5 +1,5 @@
 // Bugün and the result: from a sentence to an outfit, and everything one can do with it.
-import { DAY, PASSWORD, PROFILE, api, btn, entryFor, expect, makeOutfit, mockWeather, open, ready, register, saved, seed, tab, test, text, used } from '../lib/fixtures.mjs';
+import { DAY, DOT, PASSWORD, PROFILE, api, btn, entryFor, expect, makeOutfit, mockWeather, open, photo, piece, ready, register, saved, seed, tab, test, text, used } from '../lib/fixtures.mjs';
 
 const field = (page) => page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true });
 
@@ -293,6 +293,21 @@ test.describe('gerçekçi görsel', () => {
     await ready(page);
     await expect(btn(page, 'Parçaları göster'), 'the photo is still there, no new one is made').toBeVisible();
     expect((await api('/v1/me', { token: u.token })).json.renders_left).toBe(29);
+  });
+
+  test('gardırop parçasında model, ekranda görünen temiz fotoğraftan çizilir', async ({ page }) => {
+    const u = await register({ tier: 'plus' });
+    const e = await entryFor(u, { mode: 'wardrobe' });
+    const own = piece({ photoUri: await photo(page), cutoutUri: DOT });
+    e.rec.outfits[0].items[0] = { ...e.rec.outfits[0].items[0], wardrobe_id: own.id, source: 'wardrobe' };
+    await seed(page, { user: u, entries: [e], wardrobe: [own] });
+    await open(page, `/result/${e.id}`);
+    const asked = page.waitForRequest('**/v1/render');
+    await btn(page, /Gerçekçi görsel oluştur/).click();
+    const { refs } = (await asked).postDataJSON();
+    expect(refs.map((r) => r.wardrobe_id)).toEqual([own.id]);
+    expect(refs[0].image_b64.replace(/^data:.*,/, ''), 'a PNG, so the cutout, not the photo').toMatch(/^iVBOR/);
+    await expect.poll(async () => (await saved(page)).entries[0].pieces?.[0]?.map(Boolean)).toEqual(e.rec.outfits[0].items.map((_, i) => i > 0));
   });
 
   test('görsel çıkmazsa neden söylenir, kombin parçalarıyla kalır ve yeniden denenir', async ({ page }) => {

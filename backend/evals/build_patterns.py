@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 from app.patterns import TYPES
-from evals.build_garments import OUT, preview
+from evals.build_garments import OUT, preview, to_server
 
 MAP = OUT.parents[1] / "src/lib/garmentPatterns.ts"
 N = 880  # drawn at twice the app's size
@@ -272,6 +272,7 @@ def main() -> None:
             print(path.name, path.stat().st_size // 1024, "KB")
             cells += [shown(kind, pattern, over, c) for c in (("#C99C61",) if pattern == "leopard" else ("#7C2F2C", "#EFE8DA", "#1F2A44"))]
     write_map()
+    to_server()
     if args.sheet and cells:
         cols = 9
         sheet = Image.new("RGB", (cols * 240, -(-len(cells) // cols) * 240), "#EFEAE1")
