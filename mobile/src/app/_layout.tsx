@@ -34,10 +34,11 @@ import { watchService } from "@/lib/serviceWatch";
 import { startSync } from "@/lib/sync";
 import { refreshAccount } from "@/lib/account";
 import { useColors } from "@/lib/theme";
-import { warmUpApi } from "@/lib/web";
+import { spacePresses, warmUpApi } from "@/lib/web";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 warmUpApi(); // website: wake a sleeping API while the page loads
+spacePresses();
 
 // Pages opened from the main tabs: they slide in above the bottom menu.
 const PAGES = [
@@ -109,6 +110,10 @@ function RootLayout() {
 
   // Keep scheduled reminders in line with settings and language (also re-done after app updates).
   const locale = useLocale();
+  useEffect(() => {
+    // website: screen readers and the browser's translator go by this
+    if (typeof document !== "undefined") document.documentElement.lang = locale;
+  }, [locale]);
   const reminderOn = useStore((s) => s.profile.reminderOn);
   const reminderHour = useStore((s) => s.profile.reminderHour);
   const reminderMinute = useStore((s) => s.profile.reminderMinute);

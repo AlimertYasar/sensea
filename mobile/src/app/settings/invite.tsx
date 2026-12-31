@@ -146,7 +146,7 @@ function Progress({ info }: { info: InviteInfo }) {
           {n} / {need}
         </Txt>
       </View>
-      <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: need, now: n }}>
+      <View style={styles.track} accessible accessibilityRole="progressbar" accessibilityLabel={plain(t.inviteNext, { reward: rewardText(t, tier, info) })} accessibilityValue={{ min: 0, max: need, now: n }}>
         {n > 0 && <View style={[styles.fill, { width: `${(n / need) * 100}%` }]} />}
       </View>
     </View>

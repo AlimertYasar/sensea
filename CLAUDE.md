@@ -486,6 +486,9 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Renkleri `useColors()` ve `makeStyles` ile kullan, ham hex ve sabit `#fff` yazma.
   - Renk örnekleri (nokta, çubuk, kapak): `rimOf(C, hex)` ekle; zemine karışan renge (açık temada beyaz, koyu temada siyah) ince çerçeve verir, diğerlerine vermez.
   - Erişilebilirlik: web `accessibilityState`'i yok sayar; seçili/işaretli/açık durumunu `aria-selected` / `aria-checked` / `aria-expanded` ile de yaz. Sayfa kapatırken `router.back()` yerine `goBack()` (`src/lib/openTab.ts`) kullan; yenilenmiş ya da bağlantıyla açılmış sayfada geri gidecek yer yoktur.
+    - Yeni pencerede `Sheet` kullan; kendi `Modal`'ını yazarsan `aria-label` ve arkasına `Backdrop` ver. Kendi animasyonunu yazarsan `useReducedMotion()` sor.
+    - Web'de `hitSlop` çalışmaz: küçük bağlantıya `minHeight: 44` ver, yer açılmasın diye eksi `margin` kullan. Boşluk tuşu `lib/web.ts` `spacePresses`'te. Resmin üstünde ikon varsa ışığı yalnızca ikonun arkasında kıs (Sonuç'ta `Halo`), bütün şeridi karartma.
+    - Sayılı İngilizce metin: `{n} {n|entry|entries}` (`fmt`). Türkçe metinde "AI" ya da "yapay zekâ" değil "yapay zeka" yaz. Test `e2e/tests/a11y.spec.js`.
 - **Parça fotoğrafları (`components/garments.tsx`, sahibinin kararı: çizim yok, gerçek kumaş fotoğrafı):**
   - `Garment({type, color, size, tight?})`, `memo`'lu. 160 türün her biri iki katman (`mobile/assets/garments/`, 440 px webp, eşleme `src/lib/garmentPhotos.ts`): `<tür>-cloth` parçanın silueti, uygulamada parçanın rengine boyanır; `<tür>-light` kıvrımlar, parlamalar ve rengi değişmeyen yerler (taban, metal, cam). Boyama cihazda, ücretsiz. Çok koyu renkler biraz açılır (`clothColour`).
   - Boyama `components/Cloth.tsx` (telefonda expo-image `tintColor`) ve `Cloth.web.tsx` (web'de CSS mask).

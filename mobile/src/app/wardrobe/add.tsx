@@ -322,7 +322,7 @@ export default function AddPiece() {
       setCredits(res.credits);
       if (res.credits > 0) {
         setLimitHit(false);
-        setNote(t.productPackAdded.replace('{n}', String(res.added || pack.shots)));
+        setNote(fmt(t.productPackAdded, { n: res.added || pack.shots }));
       } else setNote(t.productPackPending);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';

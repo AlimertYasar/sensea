@@ -365,7 +365,7 @@ export default function Auth() {
       <Button label={cta} onPress={submit} loading={busy === 'email'} disabled={!ready || !!busy} style={{ marginTop: signup ? S.lg : S.xl }} />
 
       {mode === 'login' && canReset && (
-        <Pressable accessibilityRole="button" onPress={() => go('forgot')} style={styles.link} hitSlop={6}>
+        <Pressable accessibilityRole="button" onPress={() => go('forgot')} style={styles.link}>
           <Txt v="smallSemi" color={C.brandSoft}>
             {t.authForgot}
           </Txt>
@@ -378,7 +378,7 @@ export default function Auth() {
             <Txt v="small" color={C.textDim}>
               {t.authHaveAccount}
             </Txt>
-            <Pressable accessibilityRole="button" onPress={() => go('login')} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => go('login')} style={styles.hit}>
               <Txt v="smallSemi" color={C.brandSoft}>
                 {t.authToLogin}
               </Txt>
@@ -390,7 +390,7 @@ export default function Auth() {
             <Txt v="small" color={C.textDim}>
               {t.authNoAccount}
             </Txt>
-            <Pressable accessibilityRole="button" onPress={() => go('signup')} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => go('signup')} style={styles.hit}>
               <Txt v="smallSemi" color={C.brandSoft}>
                 {t.authToSignup}
               </Txt>
@@ -398,7 +398,7 @@ export default function Auth() {
           </>
         )}
         {(mode === 'forgot' || mode === 'reset') && (
-          <Pressable accessibilityRole="button" onPress={() => go('login')} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={() => go('login')} style={styles.hit}>
             <Txt v="smallSemi" color={C.brandSoft}>
               {t.authBackToLogin}
             </Txt>
@@ -417,7 +417,7 @@ export default function Auth() {
         </Pressable>
       )}
 
-      <Modal visible={privacy} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPrivacy(false)}>
+      <Modal visible={privacy} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPrivacy(false)} aria-label={t.privacy}>
         <PrivacyContent onClose={() => setPrivacy(false)} />
       </Modal>
     </Screen>
@@ -468,10 +468,12 @@ const useStyles = makeStyles((C) =>
       fontSize: 16,
       ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
     },
-    showBtn: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
+    showBtn: { position: 'absolute', right: 0, top: 0, bottom: 0, minWidth: 44, paddingHorizontal: 14, justifyContent: 'center' },
     error: { flexDirection: 'row', gap: 8, marginTop: S.md },
-    link: { alignSelf: 'center', marginTop: S.lg },
-    switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: S.lg },
-    legal: { flexDirection: 'row', gap: 8, marginTop: S.xl, marginBottom: S.md },
+    // 44px to touch; the margins give back what the text itself doesn't need
+    link: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: S.lg - 12, marginBottom: -12 },
+    switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: S.lg - 12, marginBottom: -12 },
+    hit: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+    legal: { flexDirection: 'row', gap: 8, minHeight: 44, paddingVertical: 12, marginTop: S.xl - 12, marginBottom: S.md - 12 },
   }),
 );

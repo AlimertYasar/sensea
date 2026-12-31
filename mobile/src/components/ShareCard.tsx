@@ -94,7 +94,7 @@ export function ShareSheet({
     }).catch(() => {});
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} aria-label={t.share}>
       <View style={[styles.backdrop, { backgroundColor: C.scheme === 'light' ? '#F7F3FAF5' : '#000000D9' }]}>
         <View style={{ transform: [{ scale: 0.82 }] }}>
           <Card cardRef={ref} entry={entry} outfit={outfit} photos={photos} cutouts={cutouts} />

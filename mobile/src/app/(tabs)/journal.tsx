@@ -89,9 +89,7 @@ export default function Journal() {
           {monthTitle}
         </Txt>
         <IconButton icon="chevron-left" label={t.prevMonth} onPress={() => goMonth(-1)} />
-        <View style={monthOff >= 0 ? { opacity: 0.35 } : undefined} pointerEvents={monthOff >= 0 ? 'none' : 'auto'}>
-          <IconButton icon="chevron-right" label={t.nextMonth} onPress={() => goMonth(1)} />
-        </View>
+        <IconButton icon="chevron-right" label={t.nextMonth} disabled={monthOff >= 0} onPress={() => goMonth(1)} />
       </View>
       <View style={styles.calRow}>
         {weekdayNames.map((n, i) => (
@@ -112,10 +110,10 @@ export default function Journal() {
                 <Pressable
                   disabled={!c.entries.length}
                   onPress={() => pickDay(c)}
-                  accessibilityRole={c.entries.length ? 'button' : undefined}
+                  accessibilityRole={c.entries.length ? 'button' : 'image'} // a day without one: only its label is read
                   accessibilityState={c.entries.length ? { selected: on } : undefined}
                   accessibilityLabel={
-                    [c.day, c.dominant && t.emotion[c.dominant], c.entries.length && fmt(t.dayEntries, { n: c.entries.length })].filter(Boolean).join(', ')
+                    [c.day, c.today && t.dayToday, c.dominant && t.emotion[c.dominant], c.entries.length ? fmt(t.dayEntries, { n: c.entries.length }) : !c.future && t.dayNone].filter(Boolean).join(', ')
                   }
                   style={[styles.cell, color ? [styles.cellLit, { backgroundColor: color, shadowColor: color }] : c.entries.length ? styles.cellPlain : null]}>
                   <Txt v="title" color={ink} maxFontSizeMultiplier={1.3} style={styles.dayNum}>
@@ -204,6 +202,8 @@ export default function Journal() {
             <Button
               label={fmt(t.deleteSelected, { n: sel.picked.length })}
               icon="trash-2"
+              kind="ghost"
+              danger
               onPress={() => confirmDelete(sel.picked, t, sel.stop)}
               style={{ marginTop: S.lg }}
             />

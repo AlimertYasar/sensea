@@ -268,20 +268,34 @@ export function Sheet({ visible, ...rest }: SheetProps & { visible: boolean }) {
     if (visible) Keyboard.dismiss(); // a field on the page below would keep the keyboard over the sheet
   }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={rest.onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={rest.onClose} aria-label={rest.title}>
       <SheetCard {...rest} />
     </Modal>
   );
 }
 
+/** The dimmed part around a sheet: a tap closes it. Screen readers and the keyboard use the sheet's own close button. */
+export function Backdrop({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      style={StyleSheet.absoluteFill}
+      onPress={onPress}
+      accessible={false}
+      aria-hidden
+      tabIndex={-1}
+      importantForAccessibility="no"
+    />
+  );
+}
+
 /** What a sheet looks like; on its own on a see-through page (app/permission.tsx). */
-export function SheetCard({ onClose, title, children }: SheetProps) {
+export function SheetCard({ onClose, title, children, page }: SheetProps & { page?: boolean }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   return (
-    <View style={[styles.sheetBack, { backgroundColor: C.scrim }]}>
-      <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={t.close} onPress={onClose} />
+    <View style={[styles.sheetBack, { backgroundColor: C.scrim }]} {...(page && { role: 'dialog' as const, 'aria-modal': true, 'aria-label': title })}>
+      <Backdrop onPress={onClose} />
       <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal>
         <View style={styles.sheetGrip} />
         <View style={styles.sheetHead}>
@@ -420,11 +434,13 @@ export function IconButton({
   onPress,
   label,
   color,
+  disabled,
 }: {
   icon: keyof typeof Feather.glyphMap;
   onPress: () => void;
   label: string;
   color?: string;
+  disabled?: boolean;
 }) {
   const C = useColors();
   const styles = useStyles();
@@ -432,12 +448,14 @@ export function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={disabled ? { disabled } : undefined}
+      disabled={disabled}
       hitSlop={8}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }]}>
+      style={({ pressed }) => [styles.iconBtn, disabled && { opacity: 0.35 }, pressed && { opacity: 0.7 }]}>
       <Feather name={icon} size={22} color={color ?? C.text} />
     </Pressable>
   );

@@ -101,7 +101,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     photo: { marginHorizontal: -S.gutter, backgroundColor: C.board, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     back: { position: 'absolute', left: S.md, borderRadius: R.pill, backgroundColor: C.paper },
-    delete: { minHeight: 44, justifyContent: 'center' },
+    delete: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
     links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: S.sm, minHeight: 44 },
     rows: { marginTop: S.lg, borderTopWidth: 1, borderTopColor: C.rule },
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.rule },

@@ -47,7 +47,7 @@ export default function Permission() {
   };
 
   return (
-    <SheetCard title={t.aiTitle} onClose={() => goBack()}>
+    <SheetCard page title={t.aiTitle} onClose={() => goBack()}>
       <ScrollView style={{ flexShrink: 1, flexGrow: 0 }} showsVerticalScrollIndicator={false}>
         {!!reason && (
           <Txt v="bodySemi" style={{ marginBottom: S.md }}>

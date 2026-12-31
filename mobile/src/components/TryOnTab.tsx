@@ -286,7 +286,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railIn} accessibilityRole="tablist">
         {layers.map((l) => {
           const inSlot = worn.filter((p) => slotOf(p) === l); // a T-shirt and the shirt over it, or one piece
           const chosen = inSlot.at(-1);

@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { Garment } from '@/components/garments';
 import { Txt } from '@/components/ui';
@@ -52,6 +53,7 @@ export function LookGallery({
   const [page, setPage] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   const scroller = useRef<any>(null);
+  const still = useReducedMotion();
 
   const pages: Page[] = [{ key: 'model', uri: model, kind: 'model' }];
   outfit.items.forEach((it, i) => {
@@ -61,7 +63,7 @@ export function LookGallery({
 
   const go = (to: number) => {
     const n = Math.max(0, Math.min(pages.length - 1, to));
-    scroller.current?.scrollTo({ x: n * w, animated: true });
+    scroller.current?.scrollTo({ x: n * w, animated: !still });
     setPage(n);
   };
 
@@ -126,22 +128,27 @@ export function LookGallery({
               </Txt>
             </View>
             {page > 0 && (
-              <Pressable accessibilityRole="button" accessibilityLabel="‹" onPress={() => go(page - 1)} style={[styles.arrow, { left: S.sm }]} hitSlop={8}>
-                <Feather name="chevron-left" size={20} color="#141414" />
+              <Pressable accessibilityRole="button" accessibilityLabel={t.galleryPrev} onPress={() => go(page - 1)} style={[styles.arrow, { left: 4 }]}>
+                <View style={styles.arrowCap}>
+                  <Feather name="chevron-left" size={20} color="#141414" />
+                </View>
               </Pressable>
             )}
             {page < pages.length - 1 && (
-              <Pressable accessibilityRole="button" accessibilityLabel="›" onPress={() => go(page + 1)} style={[styles.arrow, { right: S.sm }]} hitSlop={8}>
-                <Feather name="chevron-right" size={20} color="#141414" />
+              <Pressable accessibilityRole="button" accessibilityLabel={t.galleryNext} onPress={() => go(page + 1)} style={[styles.arrow, { right: 4 }]}>
+                <View style={styles.arrowCap}>
+                  <Feather name="chevron-right" size={20} color="#141414" />
+                </View>
               </Pressable>
             )}
           </>
         )}
       </View>
       {pages.length > 1 && (
-        <View style={styles.dots}>
+        // a screen reader has the arrows and the counter; the dots would only repeat them
+        <View style={styles.dots} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {pages.map((p, i) => (
-            <Pressable key={p.key} onPress={() => go(i)} hitSlop={6}>
+            <Pressable key={p.key} onPress={() => go(i)} hitSlop={6} tabIndex={-1}>
               <View style={[styles.dot, i === page && { backgroundColor: C.text, width: 16 }]} />
             </Pressable>
           ))}
@@ -168,7 +175,13 @@ const useStyles = makeStyles((C) =>
     arrow: {
       position: 'absolute',
       top: '50%',
-      marginTop: -18,
+      marginTop: -22,
+      width: 44,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    arrowCap: {
       width: 36,
       height: 36,
       borderRadius: 18,

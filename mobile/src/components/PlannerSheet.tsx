@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 
-import { Button, Chip, IconButton, Txt } from '@/components/ui';
+import { Backdrop, Button, Chip, IconButton, Txt } from '@/components/ui';
 import { EMOTIONS } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { ACTIVITIES, NOTE_MAX, makePlan, planFor, plannableDates, type Activity } from '@/lib/planner';
@@ -15,9 +15,9 @@ export function PlannerSheet({ visible, onClose }: { visible: boolean; onClose: 
   const t = useT();
   const styles = useStyles();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} aria-label={t.planWhat}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
-        <Pressable accessibilityLabel={t.close} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Backdrop onPress={onClose} />
         {visible && <PlannerForm onClose={onClose} />}
       </KeyboardAvoidingView>
     </Modal>

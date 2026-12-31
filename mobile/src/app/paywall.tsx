@@ -259,12 +259,12 @@ export default function Paywall() {
         <Button label={t.trialOfferAll} kind="ghost" onPress={() => setAll(true)} style={{ marginTop: S.lg }} />
         <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.sm }} />
         <View style={styles.links}>
-          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
+          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)} style={styles.linkHit}>
             <Txt v="tiny" color={C.textDim} style={styles.link}>
               {t.terms}
             </Txt>
           </Pressable>
-          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/privacy`)}>
+          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/privacy`)} style={styles.linkHit}>
             <Txt v="tiny" color={C.textDim} style={styles.link}>
               {t.privacy}
             </Txt>
@@ -335,12 +335,12 @@ export default function Paywall() {
         {t.legal}
       </Txt>
       <View style={styles.links}>
-        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)}>
+        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)} style={styles.linkHit}>
           <Txt v="tiny" color={C.textDim} style={styles.link}>
             {t.terms}
           </Txt>
         </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/privacy`)}>
+        <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/privacy`)} style={styles.linkHit}>
           <Txt v="tiny" color={C.textDim} style={styles.link}>
             {t.privacy}
           </Txt>
@@ -357,6 +357,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: R.chip, backgroundColor: C.surfaceHigh },
   feature: { flexDirection: 'row', gap: 10 },
-  links: { flexDirection: 'row', gap: S.xl, marginTop: S.md, marginBottom: S.lg },
+  links: { flexDirection: 'row', gap: S.xl, marginTop: S.md - 14, marginBottom: S.lg - 14 },
+  linkHit: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
   link: { textDecorationLine: 'underline' },
 }));

@@ -2,8 +2,9 @@ import Feather from '@expo/vector-icons/Feather';
 import { Redirect, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 
 import { HeartButton } from '@/components/HeartButton';
 import { hasPieces, LookGallery } from '@/components/LookGallery';
@@ -288,6 +289,9 @@ export default function Result() {
       {/* the night: today's feelings as light, the feeling's name under it */}
       <View style={styles.hero} onLayout={(e) => setHeroH(Math.round(e.nativeEvent.layout.height))}>
         <MoodLight moods={moodsHere} seed={seedOf(entry.id)} horizon={0.3} height={heroH} fadeTo={C.paper} solid={1 - HERO_FADE / heroH} style={StyleSheet.absoluteFill} />
+        {/* the light is dimmed right behind the icons only, so a bright ribbon can't hide them */}
+        <Halo width={76} style={{ left: -14, top: insets.top - 6 }} />
+        <Halo width={132} style={{ right: -4, top: insets.top - 6 }} />
         <TopBar
           tint={C.nightInk}
           style={{ marginTop: insets.top }}
@@ -696,6 +700,26 @@ function RunOnce({ run }: { run: () => void }) {
     first.current();
   }, []);
   return null;
+}
+
+/** A soft patch of night behind an icon that lies over the light. */
+function Halo({ width, style }: { width: number; style: ViewStyle }) {
+  const C = useColors();
+  const id = `halo${width}`;
+  return (
+    <View pointerEvents="none" aria-hidden style={[{ position: 'absolute' }, style]}>
+      <Svg width={width} height={76}>
+        <Defs>
+          <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor={C.nightTop} stopOpacity={0.72} />
+            <Stop offset="0.55" stopColor={C.nightTop} stopOpacity={0.6} />
+            <Stop offset="1" stopColor={C.nightTop} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx={width / 2} cy={38} rx={width / 2} ry={38} fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
 }
 
 const useStyles = makeStyles((C) =>

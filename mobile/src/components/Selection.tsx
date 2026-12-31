@@ -54,7 +54,7 @@ export function confirmDelete(ids: string[], t: ReturnType<typeof useT>, done: (
 export function SelectToggle({ on, onPress }: { on: boolean; onPress: () => void }) {
   const t = useT();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={{ paddingHorizontal: 4, paddingVertical: 8 }}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ minWidth: 44, minHeight: 44, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' }}>
       <Txt v="smallSemi" style={{ textDecorationLine: 'underline' }}>
         {on ? t.done : t.select}
       </Txt>
@@ -72,7 +72,7 @@ export function SelectBar({ count, total, onAll }: { count: number; total: numbe
       <Txt v="small" color={C.textDim} style={{ flex: 1 }}>
         {count ? fmt(t.selectedCount, { n: count }) : t.selectHint}
       </Txt>
-      <Pressable accessibilityRole="button" onPress={() => onAll(count !== total)} hitSlop={8}>
+      <Pressable accessibilityRole="button" onPress={() => onAll(count !== total)} style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', marginVertical: -12 }}>
         <Txt v="smallSemi">{count === total ? t.selectNone : t.selectAll}</Txt>
       </Pressable>
     </View>

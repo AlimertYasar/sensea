@@ -494,12 +494,13 @@ export function LanguageSwitch({ night }: { night?: boolean }) {
             accessibilityState={{ selected: on }}
             aria-selected={on}
             accessibilityLabel={l === 'tr' ? 'Türkçe' : 'English'}
-            hitSlop={8}
             onPress={() => setProfile({ locale: l })}
-            style={[styles.langItem, on && (night ? styles.langOnNight : styles.langOn)]}>
-            <Txt v="smallSemi" color={night ? (on ? C.nightInk : C.nightMuted) : on ? C.text : C.textFaint}>
-              {l.toUpperCase()}
-            </Txt>
+            style={[styles.langHit, l === 'tr' ? { marginLeft: -8, paddingLeft: 8 } : { marginRight: -8, paddingRight: 8 }]}>
+            <View style={[styles.langItem, on && (night ? styles.langOnNight : styles.langOn)]}>
+              <Txt v="smallSemi" color={night ? (on ? C.nightInk : C.nightMuted) : on ? C.text : C.textFaint}>
+                {l.toUpperCase()}
+              </Txt>
+            </View>
           </Pressable>
         );
       })}
@@ -846,6 +847,8 @@ const useLangStyles = makeStyles((C) =>
   StyleSheet.create({
     lang: { flexDirection: 'row', backgroundColor: C.surface, borderRadius: R.chip, padding: 3 },
     langNight: { backgroundColor: C.nightTop, borderWidth: 1, borderColor: C.nightMuted },
+    // 44px to touch around the small pill, which keeps its size
+    langHit: { minHeight: 44, marginVertical: -10, justifyContent: 'center' },
     langItem: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.chip },
     langOn: { backgroundColor: C.surfaceHigh },
     langOnNight: { backgroundColor: withAlpha(C.nightInk, 0.18) },
