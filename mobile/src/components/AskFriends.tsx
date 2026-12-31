@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type React from 'react';
 import { Animated, Easing, Platform, Share, StyleSheet, View } from 'react-native';
 
-import { Button, Txt } from '@/components/ui';
+import { Button, Txt, useLargeText } from '@/components/ui';
 import { API_URL, ApiError, createShare, shareVotes } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { resizeToBase64 } from '@/lib/media';
@@ -41,6 +41,7 @@ export function AskFriends({
   const [votes, setVotes] = useState<{ up: number; down: number } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [refused, setRefused] = useState(false); // the page can't show this name
+  const large = useLargeText();
 
   useEffect(() => {
     let live = true;
@@ -113,9 +114,9 @@ export function AskFriends({
   const total = votes ? votes.up + votes.down : 0;
   return (
     <View style={styles.wrap}>
-      <View style={styles.row}>
-        {lead ? <View style={{ flex: 1 }}>{lead}</View> : null}
-        <View style={{ flex: 1 }}>
+      <View style={[styles.row, large && { flexDirection: 'column' }]}>
+        {lead ? <View style={!large && { flex: 1 }}>{lead}</View> : null}
+        <View style={!large && { flex: 1 }}>
           <Button kind="ghost" label={sid ? t.askFriendsAgain : t.askFriends} onPress={() => void ask()} loading={busy} style={{ paddingHorizontal: 12 }} />
         </View>
       </View>

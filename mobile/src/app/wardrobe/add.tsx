@@ -10,7 +10,7 @@ import { Garment } from '@/components/garments';
 import { PaletteIcon } from '@/components/PaletteIcon';
 import { PieceCut } from '@/components/PieceCut';
 import { TypeSheet } from '@/components/TypeSheet';
-import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt } from '@/components/ui';
+import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt, TILE_SCALE, useLargeText } from '@/components/ui';
 import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
 import { aiNow, needAi, openPermission, useAi } from '@/lib/askAi';
 import { BATCH_MAX } from '@/lib/batch';
@@ -37,6 +37,7 @@ export default function AddPiece() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const locale = useLocale();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = useStore((s) => s.wardrobe.find((w) => w.id === id));
@@ -553,8 +554,8 @@ export default function AddPiece() {
       )}
 
       {unread && ready && (
-        <View style={styles.cutRow}>
-          <Txt v="small" color={C.text} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+        <View style={[styles.cutRow, large && styles.stacked]}>
+          <Txt v="small" color={C.text} style={!large && { flex: 1 }} accessibilityLiveRegion="polite">
             {[error, t.tagRetryHint].filter(Boolean).join(' ')}
           </Txt>
           <Button small kind="ghost" icon="refresh-cw" label={t.productRetry} onPress={() => photo && void identify(photo)} testID="tag-retry" />
@@ -562,8 +563,8 @@ export default function AddPiece() {
       )}
 
       {offerProduct && (
-        <View style={styles.cutRow}>
-          <View style={{ flex: 1, gap: 2 }}>
+        <View style={[styles.cutRow, large && styles.stacked]}>
+          <View style={[!large && { flex: 1 }, { gap: 2 }]}>
             <Txt v="small" color={C.text}>
               {t.productMakeHint}
             </Txt>
@@ -616,8 +617,8 @@ export default function AddPiece() {
       )}
 
       {offerCut && (
-        <View style={styles.cutRow}>
-          <Txt v="small" color={C.muted} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+        <View style={[styles.cutRow, large && styles.stacked]}>
+          <Txt v="small" color={C.muted} style={!large && { flex: 1 }} accessibilityLiveRegion="polite">
             {photo ? t.cutoutFailed : t.cutoutMissing}
           </Txt>
           <Button
@@ -683,7 +684,7 @@ export default function AddPiece() {
                 onPress={() => pickType(g)}
                 style={[styles.typeChip, g === type && styles.typeOn]}>
                 <Garment type={g} color={color.hex} size={40} />
-                <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={3} style={styles.typeName}>
+                <Txt v="tiny" color={g === type ? C.text : C.textDim} numberOfLines={3} maxFontSizeMultiplier={1.1} style={styles.typeName}>
                   {t.garment[g]}
                 </Txt>
               </Pressable>
@@ -740,7 +741,7 @@ export default function AddPiece() {
                     onPress={() => setColor({ hex: hx, name: t.shadeNames[k] })}
                     style={styles.shade}>
                     <View style={[styles.colorDot, { backgroundColor: hx }, rimOf(C, hx), on && styles.colorOn]} />
-                    <Txt v="tiny" color={on ? C.text : C.textDim} numberOfLines={2} style={styles.typeName}>
+                    <Txt v="tiny" color={on ? C.text : C.textDim} numberOfLines={2} maxFontSizeMultiplier={TILE_SCALE} style={styles.typeName}>
                       {t.shadeNames[k]}
                     </Txt>
                   </Pressable>
@@ -829,6 +830,7 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   fetching: { marginTop: S.xl * 2, alignItems: 'center', gap: S.md, paddingHorizontal: S.lg },
   notice: { marginTop: S.md, flexDirection: 'row', alignItems: 'flex-start', gap: S.md },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
   toOriginal: { alignSelf: 'flex-start', minHeight: 44, marginTop: S.md },
   anchorBox: { marginTop: S.md, gap: 6 },
   label: { marginTop: S.xl, marginBottom: S.sm },

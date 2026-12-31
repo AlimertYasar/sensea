@@ -4,7 +4,7 @@ import { ActivityIndicator, Platform, Share, StyleSheet, View } from 'react-nati
 import { CodeCard } from '@/components/CodeCard';
 import { DeviceNote } from '@/components/DeviceNote';
 import { InviteCode } from '@/components/InviteCode';
-import { Button, Screen, TopBar, Txt } from '@/components/ui';
+import { Button, Screen, TopBar, Txt, useLargeText } from '@/components/ui';
 import { refreshAccount } from '@/lib/account';
 import { addInvite, ApiError, getInvite, type InvitedFriend, type InviteInfo } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
@@ -18,6 +18,7 @@ export default function Invite() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [sent, setSent] = useState(false);
@@ -78,7 +79,7 @@ export default function Invite() {
             {howText(t, info)}
           </Txt>
           <CodeCard label={t.inviteCode} code={info.code}>
-            <Button label={sent ? t.copied : t.inviteShare} icon={sent ? 'check' : 'share'} onPress={share} style={{ flex: 1 }} />
+            <Button label={sent ? t.copied : t.inviteShare} icon={sent ? 'check' : 'share'} onPress={share} style={!large && { flex: 1 }} />
           </CodeCard>
 
           <Progress info={info} />

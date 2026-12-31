@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Garment } from '@/components/garments';
-import { Screen, tap, TopBar, Txt } from '@/components/ui';
+import { Screen, tap, TopBar, Txt, TILE_SCALE, useLargeText } from '@/components/ui';
 import { BASIC_SLOTS } from '@/lib/catalog';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
@@ -19,6 +19,7 @@ export default function AvoidSettings() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const { width } = useWindowDimensions();
   const profile = useStore((s) => s.profile);
   const setProfile = useStore((s) => s.setProfile);
@@ -83,7 +84,7 @@ export default function AvoidSettings() {
                 <View style={[styles.swatch, { backgroundColor: FAMILY_SWATCH[f] }, rimOf(C, FAMILY_SWATCH[f]), on && styles.swatchOn]}>
                   {on && <Feather name="slash" size={20} color={readableOn(FAMILY_SWATCH[f])} />}
                 </View>
-                <Txt v="tiny" color={on ? C.text : C.textDim} style={on ? styles.strike : undefined} numberOfLines={1}>
+                <Txt v="tiny" color={on ? C.text : C.textDim} style={on ? styles.strike : undefined} numberOfLines={1} maxFontSizeMultiplier={TILE_SCALE}>
                   {t.colorNames[f]}
                 </Txt>
               </Pressable>
@@ -114,7 +115,7 @@ export default function AvoidSettings() {
                       <View style={{ opacity: on ? 0.3 : 1 }}>
                         <Garment type={g} color={C.scheme === 'light' ? '#CDBFA8' : '#8E8A83'} size={44} />
                       </View>
-                      <Txt v="tiny" numberOfLines={1} color={on ? C.textDim : C.text} style={on ? styles.strike : undefined}>
+                      <Txt v="tiny" numberOfLines={large ? 2 : 1} maxFontSizeMultiplier={1.1} color={on ? C.textDim : C.text} style={on ? styles.strike : undefined}>
                         {t.garment[g]}
                       </Txt>
                       {on && (

@@ -8,7 +8,7 @@ import { useStore } from '@/lib/store';
 import { makeStyles, R, useColors } from '@/lib/theme';
 import type { Style } from '@/lib/types';
 import { StyleLook } from './Look';
-import { tap, Txt } from './ui';
+import { tap, Txt, TILE_SCALE } from './ui';
 
 export const MAX_STYLES = 3;
 const COLUMNS = 3;
@@ -55,7 +55,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
                 {order === 0 ? <Feather name="star" size={12} color={C.onBrand} /> : <Feather name="check" size={13} color={C.onBrand} />}
               </View>
             )}
-            <Txt v="smallSemi" style={styles.name}>
+            <Txt v="smallSemi" maxFontSizeMultiplier={TILE_SCALE} style={styles.name}>
               {t.style[s]}
             </Txt>
           </Pressable>

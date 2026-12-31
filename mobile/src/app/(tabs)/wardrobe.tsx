@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
 import { TryOnTab } from '@/components/TryOnTab';
-import { Button, Screen, Segmented, Txt } from '@/components/ui';
+import { Button, Screen, Segmented, Txt, useLargeText } from '@/components/ui';
 import { useClearCuts } from '@/lib/clearCuts';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
@@ -108,6 +108,7 @@ export default function Wardrobe() {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const tier = useStore((s) => s.tier);
   const items = useStore((s) => s.wardrobe);
   const entries = useStore((s) => s.entries);
@@ -222,7 +223,7 @@ export default function Wardrobe() {
                   onPress={() => buildWith(it.id)}
                   style={({ pressed }) => [styles.mini, pressed && { opacity: 0.85 }]}>
                   <Image source={{ uri: it.cutoutUri ?? it.photoUri }} style={styles.miniPhoto} contentFit={it.cutoutUri ? 'contain' : 'cover'} />
-                  <Txt v="tiny" numberOfLines={1}>
+                  <Txt v="tiny" numberOfLines={large ? 2 : 1}>
                     {it.name}
                   </Txt>
                   <Txt v="tiny" color={C.textFaint}>
@@ -255,11 +256,11 @@ export default function Wardrobe() {
                 />
                 <View style={styles.tileFoot}>
                   <View style={[styles.dot, { backgroundColor: it.color_hex }, rimOf(C, it.color_hex)]} />
-                  <Txt v="tiny" numberOfLines={1} style={{ flex: 1 }}>
+                  <Txt v="tiny" numberOfLines={large ? 2 : 1} style={{ flex: 1 }}>
                     {it.name}
                   </Txt>
                 </View>
-                <Txt v="tiny" color={C.textFaint} style={styles.wear} numberOfLines={1}>
+                <Txt v="tiny" color={C.textFaint} style={styles.wear} numberOfLines={large ? 2 : 1}>
                   {stats[it.id]?.count ? fmt(t.wornTimes, { n: stats[it.id].count }) : t.neverWorn}
                 </Txt>
               </Pressable>
