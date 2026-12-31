@@ -47,6 +47,7 @@ from .catalog import family
 from .garment_color import black_or_white, colour_name, oklch
 from .garment_looks import look, sleeves
 from .patterns import described
+from .retint import retint
 from .schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
 log = logging.getLogger("sensea.tryon")
@@ -480,7 +481,7 @@ async def outfit_photo(items, photos: list[str], fit: str, locale: str, describe
         at = [int(p.id) for p in ordered]
         return [said[n] for n in at], [fronts[n] for n in at]
 
-    seen = arms_seen(items)
+    seen, spots = arms_seen(items), {}
 
     async def compare(uris, image, ordered, lang):
         async def right(ask, *what) -> bool:
@@ -501,10 +502,17 @@ async def outfit_photo(items, photos: list[str], fit: str, locale: str, describe
             row = report["pieces"][[p.id for p in ordered].index(at)]
             if not fine and row["broken"] not in SERIOUS:
                 row.update(verdict="wrong", broken=broken, problem=problem)
+        spots[image] = {int(p.id): row.get("points") for p, row in zip(ordered, report["pieces"])}
         return report
 
     image, _, drawn = await try_on(pieces, fit, locale, details, compare if check else None,
                                    person=f"{images.PERSON.get(fit, images.PERSON['unisex'])}, a professional fashion model,", models=LOOK_MODELS)
     if image is None:
         raise RuntimeError("every drawing had a broken body")
+    if image in spots:
+        try:  # the shade is settled by code: asking for it in words left light jeans mid blue
+            image = await images.off_loop(retint, image, [("" if i.pattern else i.slot, i.color_hex, photos[n], spots[image].get(n))
+                                                          for n, i in enumerate(items)])
+        except Exception as exc:
+            log.warning("shade not settled: %s", type(exc).__name__)
     return image, drawn

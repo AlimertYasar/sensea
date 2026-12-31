@@ -1431,5 +1431,6 @@ async def _compare_tryon(photos: list[str], image: str, pieces, locale: str, shi
                 note = f"{shade}. {told}" if told else shade
             verdict = "minor" if verdict == "ok" else verdict
         out.append({"type": piece.type.replace("_", " "), "verdict": verdict, "broken": broken,
-                    "problem": _clean(problem, 160), "note": "" if verdict == "ok" else _short(_clean(note, 200), 90)})
+                    "problem": _clean(problem, 160), "note": "" if verdict == "ok" else _short(_clean(note, 200), 90),
+                    "points": p.get("drawn_points")})
     return {"pieces": out, "body": _clean(r.get("body"), 160)}
