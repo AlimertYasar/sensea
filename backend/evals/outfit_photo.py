@@ -53,7 +53,7 @@ async def main() -> None:
 
         t = time.monotonic()
         image, drawn = await tryon.outfit_photo(items, photos, look["fit"], "tr", llm.describe_tryon, check, llm.check_sleeves,
-                                                llm.check_worn)
+                                                llm.check_worn, llm.check_build)
         (out / f"{args.name}-{run}.jpg").write_bytes(base64.b64decode(image.split(",", 1)[1]))
         row = {"run": run, "models": tryon.LOOK_MODELS, "seconds": round(time.monotonic() - t, 1), "drawings": drawn, "checks": reports}
         (out / f"{args.name}-{run}.json").write_text(json.dumps(row, ensure_ascii=False, indent=1), encoding="utf-8")

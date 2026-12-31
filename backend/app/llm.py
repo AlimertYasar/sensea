@@ -849,6 +849,45 @@ async def check_worn(image_uri: str, accessory: str, where: str) -> bool:
     return r.get("loose_object") is not True and r.get("place") != "apart"
 
 
+COLLARS = {"none": "no collar", "stand": "a stand-up collar", "shirt": "a turned-down shirt collar", "lapels": "lapels", "hood": "a hood",
+           "roll": "a roll neck"}
+HEMS = {"band": "a gathered or ribbed band at the hem", "straight": "a plain straight hem without a band"}
+FASTENINGS = {"zip": "a zip", "buttons": "buttons", "none": "no zip or buttons"}
+LENGTHS = {"waist": "a hem at the waist", "hip": "a hem at the hips", "thigh": "a hem at mid-thigh", "knee": "a hem at the knee or lower"}
+BUILD = {"collar": COLLARS, "hem": HEMS, "fastening": FASTENINGS, "length": LENGTHS}
+_SAME_COLLAR = [{"stand", "shirt"}, {"none", "roll"}]  # open or folded, one is easily read as the other
+
+
+def _build_tool() -> dict:
+    fields = {f"{part}_{where}": {"type": "string", "enum": [*kinds, "unclear"]} for where in ("photo", "drawn") for part, kinds in BUILD.items()}
+    return {"name": "read_build", "description": "Say how one garment is made in its product photo and, on its own, on the person.",
+            "input_schema": {"type": "object", "properties": fields, "required": list(fields)}}
+
+
+BUILD_TOOL = _build_tool()
+
+
+async def check_build(photo: str, image_uri: str, garment: str) -> str:
+    """What the drawn garment must have to be the same model as in its photo, or "" when it is. Claude reads both, the code decides:
+    the long comparison lets a jacket of the same colour but another make through. One doubtful difference is no fault."""
+    r, _ = await call_tool(
+        model=VISION_MODEL, system=None, tool=BUILD_TOOL, max_tokens=250,
+        content=[_image_block(photo), _image_block(image_uri), {"type": "text", "text": (
+            f"Image 1 is a photo of a {garment}. In image 2 a person wears a {garment}, perhaps open. Read each image on its own and don't "
+            f"assume that they match. Look only at the {garment} itself, not at what is worn under it. unclear = cut off, hidden or in doubt.")}],
+    )
+    off = []
+    for part, kinds in BUILD.items():
+        a, b = r.get(f"{part}_photo"), r.get(f"{part}_drawn")
+        if a not in kinds or b not in kinds or a == b:
+            continue
+        if part == "length" and abs(list(kinds).index(a) - list(kinds).index(b)) < 2:
+            continue  # flat on a page and on a body, neighbours look alike
+        off.append((part, a, b))
+    sure = any(part == "length" or (part == "collar" and {a, b} not in _SAME_COLLAR) for part, a, b in off)
+    return ", ".join(BUILD[part][a] for part, a, _ in off) if sure or len(off) > 1 else ""
+
+
 SHARE_RULES = ["not_dressed", "sexual", "minor_unsafe", "deformed_body", "text_in_image", "real_snapshot", "person_in_piece",
                "bad_words", "personal_details", "small_flaw", "none"]
 SHARE_FORGIVEN = {"small_flaw", "none"}

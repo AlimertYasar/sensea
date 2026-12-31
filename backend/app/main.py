@@ -31,7 +31,7 @@ from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
 from .fabric_photos import fabric_photo
 from .fallback import swap_fallback
-from .llm import check_product, check_sleeves, check_tryon, check_worn, describe_tryon, swap_with_llm
+from .llm import check_build, check_product, check_sleeves, check_tryon, check_worn, describe_tryon, swap_with_llm
 from .catalog import GARMENTS, photo_level
 from .color_validation.harmony import delta_e
 from .postprocess import shown, split_leak, swap_candidates, validate_swap
@@ -655,7 +655,8 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
     ai = llm_enabled()
     try:
         image, provider, drawn = await images.render(req.outfit, req.fit, req.dominant, req.locale, shots, describe_tryon if ai else None,
-                                                     check_tryon if ai else None, check_sleeves if ai else None, check_worn if ai else None)
+                                                     check_tryon if ai else None, check_sleeves if ai else None, check_worn if ai else None,
+                                                     check_build if ai else None)
     except Exception as exc:
         await give_back()  # nobody got a picture: neither the person nor the free budget pays for it
         log.warning("render failed: %s", type(exc).__name__)
