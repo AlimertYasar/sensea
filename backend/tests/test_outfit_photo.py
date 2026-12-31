@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import images, main, tryon
+from app import images, llm, main, tryon
 from app.catalog import GARMENTS
 from app.fabric_photos import LAYERS, fabric_photo
 from app.schemas import OutfitItem
@@ -150,3 +150,40 @@ def test_the_model_is_drawn_from_what_the_app_shows(monkeypatch):
                     "refs": [{"wardrobe_id": "w1", "image_b64": base64.b64encode(png.getvalue()).decode()}]}).json()
     assert r["pieces"][0] is None and all(r["pieces"][1:]) and got["shots"][1:] == r["pieces"][1:]
     assert opened(got["shots"][0]).getpixel((9, 9)) == (255, 255, 255)  # the see-through part is white, not black
+
+
+# ---------------------------------------------------------------- Alimert's trial, 31 Dec 2026: a giant watch on the floor, a reddish jacket
+def test_the_watch_goes_on_the_wrist_and_never_shares_with_the_shoes(fal):
+    asyncio.run(tryon.outfit_photo(LOOK, PHOTOS, "menswear", "tr"))
+    prompt = fal[0][1]
+    assert "strapped around one wrist at its real, natural size" in prompt
+    assert "Image 4: the khaki sneakers" in prompt and "Right half of image 3: the stone grey steel watch" in prompt
+    assert "the olive brown jacket, main colour #5C4A28, a yellowish olive-toned brown, not reddish and not chocolate" in prompt
+    assert "dark brown" not in prompt
+
+
+@pytest.mark.parametrize("answer,drawings", [(False, 2), (True, 1)])
+def test_a_watch_lying_on_the_floor_is_drawn_once_more(fal, answer, drawings):
+    async def check(photos, image, pieces, locale):
+        return report(pieces)
+
+    async def worn(image, accessory, where):
+        assert (accessory, where) == ("steel watch", "strapped around one wrist")
+        return answer or image.endswith(",2")
+    image, drawn = asyncio.run(tryon.outfit_photo(LOOK, PHOTOS, "menswear", "tr", None, check, None, worn))
+    assert drawn == drawings and image.endswith(f",{drawings}")
+    if drawn == 2:
+        assert "not placed on the floor" in fal[1][1]
+
+
+@pytest.mark.parametrize("said,fine", [({"loose_object": True, "place": "on_person"}, False), ({"loose_object": False, "place": "apart"}, False),
+                                       ({"loose_object": False, "place": "not_visible"}, True), ({"loose_object": False, "place": "on_person"}, True)])
+def test_where_the_accessory_is(monkeypatch, said, fine):
+    async def call(**_):
+        return said, {}
+    monkeypatch.setattr(llm, "call_tool", call)
+    assert asyncio.run(llm.check_worn("data:image/jpeg;base64,AA", "steel watch", "strapped around one wrist")) is fine
+
+
+def test_every_accessory_has_its_place():
+    assert not [t for t, slot in GARMENTS.items() if slot == "accessory" and tryon.worn_at(t) == "on the body"]

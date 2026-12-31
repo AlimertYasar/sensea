@@ -148,14 +148,15 @@ def demo_piece(name: str, color_hex: str) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-async def render(outfit: Outfit, fit: str, dominant: str, locale: str, pictures_: list[str], describe=None, check=None, sleeves_ok=None) -> tuple[str, str, int]:
+async def render(outfit: Outfit, fit: str, dominant: str, locale: str, pictures_: list[str], describe=None, check=None, sleeves_ok=None,
+                 worn_ok=None) -> tuple[str, str, int]:
     """The outfit on a model, drawn from the same picture of every piece that the pieces view shows (`pictures_`, in the outfit's
     order): (data URI, provider, drawings made). Raises when nothing usable came out."""
     if not FAL_KEY:
         return demo_image(outfit, dominant), "demo", 0
     from . import tryon  # it imports this module
 
-    image, drawn = await tryon.outfit_photo(outfit.items, pictures_, fit, locale, describe, check, sleeves_ok)
+    image, drawn = await tryon.outfit_photo(outfit.items, pictures_, fit, locale, describe, check, sleeves_ok, worn_ok)
     return image, "fal", drawn
 
 

@@ -820,6 +820,35 @@ async def check_sleeves(image_uri: str, garment: str, want: str) -> bool:
     return str(r.get("sleeves", "unclear")) not in SLEEVES_OFF.get(want, set())
 
 
+WORN_TOOL = {
+    "name": "find_accessory",
+    "description": "Say where one accessory is in a fashion photo.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "loose_object": {"type": "boolean", "description": "true when one is lying, standing or floating in the picture apart from the "
+                                                                "person: on the floor, beside the feet, in the background"},
+            "place": {"type": "string", "enum": ["on_person", "apart", "not_visible"],
+                      "description": "on_person: worn or carried at a natural size; apart: only as a separate object; not_visible: nowhere, "
+                                     "or hidden by clothes, hair or the pose"},
+        },
+        "required": ["loose_object", "place"],
+    },
+}
+
+
+async def check_worn(image_uri: str, accessory: str, where: str) -> bool:
+    """Claude says where the accessory is, the code decides: a watch lay giant on the floor and the comparison called it right
+    (Dec 31 2026). One that can't be seen is no fault here: a sleeve covers a wrist."""
+    r, _ = await call_tool(
+        model=VISION_MODEL, system=None, tool=WORN_TOOL, max_tokens=80,
+        content=[_image_block(image_uri), {"type": "text", "text": (
+            f"The person should wear one {accessory} {where}. Look at the whole picture, also the floor, the area around the feet and "
+            f"the corners. Is there a {accessory} lying or standing there as a separate object, and where is the {accessory}?")}],
+    )
+    return r.get("loose_object") is not True and r.get("place") != "apart"
+
+
 SHARE_RULES = ["not_dressed", "sexual", "minor_unsafe", "deformed_body", "text_in_image", "real_snapshot", "person_in_piece",
                "bad_words", "personal_details", "small_flaw", "none"]
 SHARE_FORGIVEN = {"small_flaw", "none"}
