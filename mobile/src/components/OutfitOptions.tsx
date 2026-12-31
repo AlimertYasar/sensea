@@ -10,7 +10,7 @@ import { useStore } from '@/lib/store';
 import { makeStyles, R, S, useColors } from '@/lib/theme';
 import type { Occasion, OutfitMode, Season, Style } from '@/lib/types';
 import { StyleLook } from './Look';
-import { SegmentItem, tap, Txt } from './ui';
+import { SegmentItem, tap, Txt, SEG_SCALE, TILE_SCALE, useLargeText } from './ui';
 
 export const OCCASION_ICON: Record<Occasion, keyof typeof Feather.glyphMap> = {
   everyday: 'coffee',
@@ -39,6 +39,7 @@ export function ModePicker({
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   return (
     <View>
       <Txt v="label" color={C.muted} accessibilityRole="header" style={{ marginBottom: S.sm }}>
@@ -56,8 +57,8 @@ export function ModePicker({
               label={t.modeShort[m]}
               accessibilityLabel={`${t.mode[m]}${locks[m] ? `, ${locks[m]}` : ''}`}
               onPress={() => onPick(m)}
-              style={styles.segItem}>
-              <Txt v="smallSemi" color={fg} numberOfLines={1}>
+              style={[styles.segItem, large && styles.segTight]}>
+              <Txt v="smallSemi" color={fg} numberOfLines={1} maxFontSizeMultiplier={TILE_SCALE}>
                 {t.modeShort[m]}
               </Txt>
               {locks[m] && !on ? <Feather name={m === 'real' ? 'gift' : 'lock'} size={11} color={C.muted} /> : null}
@@ -131,6 +132,7 @@ export function OccasionPicker({ value, onPick }: { value: Occasion; onPick: (o:
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   return (
     <View style={styles.grid} accessibilityRole="radiogroup">
       {OCCASIONS.map((o) => {
@@ -147,7 +149,7 @@ export function OccasionPicker({ value, onPick }: { value: Occasion; onPick: (o:
             }}
             style={({ pressed }) => [styles.tile, on && styles.tileOn, pressed && !on && { opacity: 0.7 }]}>
             <Feather name={OCCASION_ICON[o]} size={20} color={on ? C.accent : C.ink} />
-            <Txt v="smallSemi" numberOfLines={1}>
+            <Txt v="smallSemi" numberOfLines={large ? 2 : 1} maxFontSizeMultiplier={SEG_SCALE} style={large && { textAlign: 'center' }}>
               {t.occasion[o]}
             </Txt>
           </Pressable>
@@ -286,7 +288,7 @@ export function TodayStylePicker({
               { width: size + 2 * BORDER },
               <>
                 <StyleLook value={s} fit={fit} size={size} />
-                <Txt v="smallSemi" style={styles.styleName}>
+                <Txt v="smallSemi" maxFontSizeMultiplier={TILE_SCALE} style={styles.styleName}>
                   {t.style[s]}
                 </Txt>
               </>,
@@ -302,6 +304,7 @@ const useStyles = makeStyles((C) =>
   StyleSheet.create({
     seg: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: R.pill, borderWidth: 1, borderColor: C.rule },
     segItem: { flexDirection: 'row', gap: 6, paddingHorizontal: 6 },
+    segTight: { gap: 3, paddingHorizontal: 2 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',

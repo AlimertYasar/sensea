@@ -86,7 +86,7 @@ function TypeList({ types, value, color, onPick }: { types: string[]; value: str
                   style={({ pressed }) => [styles.tile, { width: `${100 / cols}%` }, pressed && { opacity: 0.7 }]}>
                   <View style={[styles.tileIn, g === value && styles.on]}>
                     <Garment type={g} color={color} size={48} />
-                    <Txt v="tiny" color={g === value ? C.text : C.textDim} numberOfLines={3} style={styles.name}>
+                    <Txt v="tiny" color={g === value ? C.text : C.textDim} numberOfLines={3} maxFontSizeMultiplier={1.1} style={styles.name}>
                       {t.garment[g]}
                     </Txt>
                   </View>

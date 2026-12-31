@@ -6,7 +6,7 @@ import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet,
 
 import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
-import { Button, Screen, SegmentItem, Txt, useTextScale } from '@/components/ui';
+import { Button, Screen, SegmentItem, Txt, useTextScale, useLargeText, SEG_SCALE } from '@/components/ui';
 import { getMe, tryonModelUrl } from '@/lib/api';
 import { needAi } from '@/lib/askAi';
 import { fmt, useLocale, useT } from '@/lib/i18n';
@@ -38,6 +38,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   const installId = useStore((s) => s.installId);
   const { look, past, made, target, left, error, tucks, savedId } = useTryon();
   const textScale = useTextScale();
+  const large = useLargeText();
   const saved = useStore((s) => !!savedId && s.entries.some((e) => e.id === savedId));
   const items = useMemo(() => wardrobe.filter(tryonPhoto), [wardrobe]);
   const layers = SLOTS.filter((l) => items.some((w) => slotOf(w) === l));
@@ -298,7 +299,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
               aria-selected={isOpen}
               accessibilityLabel={chosen ? `${t.tryonLayer[l]}: ${inSlot.map((p) => p.name).join(', ')}` : t.tryonLayer[l]}
               onPress={() => setOpen(l)}
-              style={({ pressed }) => [styles.slot, pressed && { opacity: 0.8 }]}>
+              style={({ pressed }) => [styles.slot, large && styles.slotWide, pressed && { opacity: 0.8 }]}>
               {chosen ? (
                 <View>
                   <PiecePic item={chosen} style={{ ...styles.slotPic, borderColor: isOpen ? C.accent : C.rule }} />
@@ -309,7 +310,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
                   <Feather name="plus" size={20} color={isOpen ? C.accent : C.muted} />
                 </View>
               )}
-              <Txt v="tiny" color={isOpen ? C.ink : C.muted} numberOfLines={1} style={{ marginTop: 4, textAlign: 'center' }}>
+              <Txt v="tiny" color={isOpen ? C.ink : C.muted} numberOfLines={1} maxFontSizeMultiplier={SEG_SCALE} style={{ marginTop: 4, textAlign: 'center' }}>
                 {t.tryonLayer[l]}
               </Txt>
             </Pressable>
@@ -341,7 +342,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
                   <Txt v="tiny">{t.tryonOver}</Txt>
                 </View>
               )}
-              <Txt v="tiny" numberOfLines={1} style={{ marginTop: 6 }}>
+              <Txt v="tiny" numberOfLines={large ? 2 : 1} style={{ marginTop: 6 }}>
                 {w.name}
               </Txt>
             </Pressable>
@@ -436,6 +437,7 @@ const useStyles = makeStyles((C) =>
     busyPiece: { width: 36, height: 42, borderRadius: 10 },
     bar: { height: 2, backgroundColor: C.rule },
     slot: { width: 62 },
+    slotWide: { width: 84, alignItems: 'center' }, // the longest name ("Aksesuar", "Accessory") at SEG_SCALE
     slotPic: { width: 62, height: 62, borderWidth: 1.5 },
     slotEmpty: { borderRadius: 16, borderColor: C.rule, backgroundColor: C.paper2, alignItems: 'center', justifyContent: 'center' },
     slotUnder: { position: 'absolute', left: -2, bottom: -2, width: 28, height: 28, borderWidth: 1.5, borderRadius: 10 },

@@ -13,7 +13,7 @@ import { HangerIcon } from './HangerIcon';
 import { Check } from './Selection';
 import { Tray } from './Tray';
 import { TraySeats } from './TraySeats';
-import { Txt } from './ui';
+import { Txt, useLargeText } from './ui';
 
 /** The outfit's pieces laid out small on the tray: up to four, two by two, the top row a little taller. */
 export const MiniBoard = memo(function MiniBoard({ outfit, size, height }: { outfit: Outfit; size: number; height: number }) {
@@ -63,6 +63,7 @@ export function OutfitCard({
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const locale = useLocale();
   const pager = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
@@ -131,10 +132,10 @@ export function OutfitCard({
         )}
       </Tray>
       <View style={[styles.meta, tall && styles.metaTall]}>
-        <Txt v="title" numberOfLines={1}>
+        <Txt v="title" numberOfLines={large ? 2 : 1}>
           {o.title}
         </Txt>
-        <View style={styles.sub}>
+        <View style={[styles.sub, large && { flexWrap: 'wrap' }]}>
           <Txt v="tiny" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
             {feeling}
           </Txt>

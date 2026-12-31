@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { Button, Screen, TopBar, Txt } from '@/components/ui';
+import { Button, Screen, TopBar, Txt, useLargeText } from '@/components/ui';
 import { capsulePlan, type Look } from '@/lib/capsule';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
@@ -88,6 +88,7 @@ function LookCard({ look, n }: { look: Look; n: number }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
+  const large = useLargeText();
   const parts = [look.outer, look.top, look.bottom, look.shoes].filter(Boolean) as WardrobeItem[];
   return (
     <View style={styles.look}>
@@ -100,7 +101,7 @@ function LookCard({ look, n }: { look: Look; n: number }) {
         ))}
       </View>
       {parts.map((p) => (
-        <Txt key={p.id} v="tiny" numberOfLines={1}>
+        <Txt key={p.id} v="tiny" numberOfLines={large ? 2 : 1}>
           {p.name}
         </Txt>
       ))}
