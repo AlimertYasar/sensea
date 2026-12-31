@@ -193,3 +193,50 @@ def test_a_jacket_may_hang_open_though_its_photo_is_zipped():
     zipped = {"front_photo": "closed", "front_drawn": "full_opening"}
     assert not llm._opened(zipped, "outer") and llm._opened(zipped, "mid")
     assert llm._opened({**zipped, "front_photo": "half_zip"}, "outer")
+
+
+# ---------------------------------------------------------------- "sadece renk benzemiş, model aynı değil" (Alimert, 31 Dec 2026)
+SAME = {"collar": "shirt", "hem": "band", "fastening": "zip", "length": "hip"}
+
+
+@pytest.mark.parametrize("drawn,must_have", [
+    ({}, ""),
+    ({"collar": "unclear", "hem": "unclear"}, ""),
+    ({"collar": "stand"}, ""),  # a folded collar is easily read as a standing one
+    ({"length": "waist"}, ""),
+    ({"hem": "straight"}, ""),  # one small doubt doesn't pay for a second drawing
+    ({"collar": "hood"}, "a turned-down shirt collar"),
+    ({"length": "knee"}, "a hem at the hips"),
+    ({"hem": "straight", "fastening": "buttons"}, "a gathered or ribbed band at the hem, a zip"),
+])
+def test_what_makes_it_another_model(monkeypatch, drawn, must_have):
+    async def call(**_):
+        return {f"{k}_photo": v for k, v in SAME.items()} | {f"{k}_drawn": v for k, v in {**SAME, **drawn}.items()}, {}
+    monkeypatch.setattr(llm, "call_tool", call)
+    assert asyncio.run(llm.check_build(PHOTOS[0], PHOTOS[0], "jacket")) == must_have
+
+
+@pytest.mark.parametrize("answer,drawings", [("a turned-down shirt collar", 2), ("", 1), (None, 1)])
+def test_a_jacket_of_another_make_is_drawn_once_more(fal, answer, drawings):
+    async def check(photos, image, pieces, locale):
+        return report(pieces)
+
+    async def build(photo, image, garment):
+        assert (photo, garment) == (PHOTOS[0], "jacket")  # its own picture, and only what is worn on top
+        if answer is None:
+            raise RuntimeError("busy")
+        return "" if image.endswith(",2") else answer
+    image, drawn = asyncio.run(tryon.outfit_photo(LOOK, PHOTOS, "menswear", "tr", None, check, None, None, build))
+    assert drawn == drawings and image.endswith(f",{drawings}")
+    if drawn == 2:
+        assert "as in its photo it must have a turned-down shirt collar" in fal[1][1]
+
+
+@pytest.mark.parametrize("broken,verdict,drawings", [("cut", "wrong", 2), ("detail", "wrong", 2), ("cut", "minor", 1)])
+def test_a_cut_that_makes_it_another_garment_counts(fal, broken, verdict, drawings):
+    async def check(photos, image, pieces, locale):
+        r = report(pieces)
+        if image.endswith(",1"):
+            r["pieces"][0].update(verdict=verdict, broken=broken, problem="much shorter")
+        return r
+    assert asyncio.run(tryon.outfit_photo(LOOK, PHOTOS, "menswear", "tr", None, check))[1] == drawings

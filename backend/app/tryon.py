@@ -47,6 +47,7 @@ from .catalog import family
 from .garment_color import black_or_white, colour_name, oklch
 from .garment_looks import look, sleeves
 from .patterns import described
+from .retint import retint
 from .schemas import SHIRTS, UNDER_SHIRT, TryOnPiece, TryOnRequest, TryOnVerdict, tryon_layer
 
 log = logging.getLogger("sensea.tryon")
@@ -58,7 +59,7 @@ LOOK_MODELS = [m.strip() for m in os.getenv("SENSEA_LOOK_MODELS", "fal-ai/flux-2
                if m.strip()]
 MAX_TRIES = 2  # the first drawing and one more after a serious fault
 PHOTOS = 3  # reference photos for the pieces; the fourth is the model
-SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves", "unworn"}
+SERIOUS = {"missing", "other_garment", "colour", "wrong_logo", "closure", "sleeves", "unworn", "shape"}
 HIDEABLE = family({"tshirt", "longsleeve", "tank"})  # no collar: a closed top leaves only the neckline to see
 CLOSED = family({"knit", "hoodie"}) - {"half_zip", "zip_hoodie"}  # pulled over the head
 UPPER = ["base", "shirt", "one_piece", "mid", "outer"]  # inner to outer
@@ -320,7 +321,8 @@ def build_prompt(pieces: list[TryOnPiece], groups: list[list[int]], details: lis
         "tag, logo or lettering that its photo does not show: a plain hem, pocket or chest stays plain. Do not add any "
         "zip, lining, belt, garment or accessory that is not listed. Take only the garments "
         f"from the {'' if person else 'other '}images; ignore the beds, blankets, hangers, hands and people in them. The garments are clean, ironed and worn naturally. "
-        + ("" if person else "The whole body stays in frame, head to toe. ") + "Photorealistic fabric and skin. No watermark."
+        + ("Each garment is the very item in its image, not a similar one of the same colour: same collar, shoulders, fastening, pockets, "
+           "cuffs, hem and length. " if person else "The whole body stays in frame, head to toe. ") + "Photorealistic fabric and skin. No watermark."
         + (f" An earlier attempt was rejected: {fix.rstrip('.')}. Avoid exactly this." if fix else "")
     )
     for p in pieces if person else []:  # "dark brown" in words won over the hex code
@@ -416,7 +418,7 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                                            for n, r in enumerate(report["pieces"])]}
             faults = _faults(report)
             score = len(faults) + (10 if report["body"] else 0) + 5 * any(p["broken"] == "sleeves" for p in report["pieces"])
-            score += 3 * sum(p["broken"] in ("missing", "other_garment", "unworn") for p in report["pieces"])  # worse than a wrong shade
+            score += 3 * sum(p["broken"] in ("missing", "other_garment", "unworn", "shape") for p in report["pieces"])  # worse than a wrong shade
             score += 2 * any(p["broken"] == "closure" for p in report["pieces"])  # open or buttoned is the user's own choice
             score += 2 * bool(report.get("tuck"))  # so is inside or outside; wrong both times, the first drawing stays
             if attempt and report.get("tuck"):
@@ -457,12 +459,13 @@ def arms_seen(items) -> tuple[int, str] | None:
 
 
 async def outfit_photo(items, photos: list[str], fit: str, locale: str, describe=None, check=None, sleeves_ok=None,
-                       worn_ok=None) -> tuple[str, int]:
+                       worn_ok=None, build_off=None) -> tuple[str, int]:
     """(JPEG data URI, drawings made): the outfit on a model, drawn from `photos`, the picture of each piece in the pieces view.
     Compared with them like a try-on, and drawn once more after a serious fault. `describe` is only asked about the user's own
     pieces: what the app's own photos show is known (garment_looks). `sleeves_ok(image, garment, "long")` reads the sleeves of a
     suggested piece on their own, because the comparison let a cardigan with short sleeves through (Dec 2026); `worn_ok(image, accessory, where)` does the same for
-    each accessory, because it called a watch lying on the floor right."""
+    each accessory, because it called a watch lying on the floor right. `build_off(photo, image, garment)` says what makes the
+    outermost garment another model than the one in its photo (collar, hem, fastening, length), or ""."""
     pieces = [TryOnPiece(id=str(n), slot=i.slot, type=i.type, color_hex=i.color_hex, image_b64=p, cut=i.cut)
               for n, (i, p) in enumerate(zip(items, photos))]
     mine = [n for n, i in enumerate(items) if i.wardrobe_id]
@@ -480,7 +483,17 @@ async def outfit_photo(items, photos: list[str], fit: str, locale: str, describe
         at = [int(p.id) for p in ordered]
         return [said[n] for n in at], [fronts[n] for n in at]
 
-    seen = arms_seen(items)
+    seen, spots = arms_seen(items), {}
+    outside = next((n for slot in ("outer", "one_piece", "top") for n, i in enumerate(items) if i.slot == slot), None)
+
+    async def other_model(image) -> str:
+        if outside is None or not build_off:
+            return ""
+        try:
+            return await build_off(photos[outside], image, images._garment(items[outside].type))
+        except Exception as exc:
+            log.warning("build check failed: %s", type(exc).__name__)
+            return ""
 
     async def compare(uris, image, ordered, lang):
         async def right(ask, *what) -> bool:
@@ -496,15 +509,29 @@ async def outfit_photo(items, photos: list[str], fit: str, locale: str, describe
             if p.slot == "accessory":
                 asked.append((p.id, "unworn", f"it must be worn {worn_at(p.type)} at its natural size, not placed on the floor or beside the person",
                               right(worn_ok, images._garment(p.type), worn_at(p.type))))
-        report, *answers = await asyncio.gather(check(uris, image, ordered, lang), *(a[3] for a in asked))
+        report, must_have, *answers = await asyncio.gather(check(uris, image, ordered, lang), other_model(image), *(a[3] for a in asked))
+        for p, row in zip(ordered, report["pieces"]):
+            # a "wrong" cut or detail means that a person wouldn't call it the same garment
+            if row["verdict"] == "wrong" and row["broken"] in ("cut", "detail"):
+                row["broken"] = "shape"
+            if must_have and p.id == str(outside) and row["broken"] not in SERIOUS - {"colour", "shape"}:
+                row.update(verdict="wrong", broken="shape",
+                           problem=f"it was drawn as another model; exactly as in its photo it must have {must_have}")
         for (at, broken, problem, _), fine in zip(asked, answers):
             row = report["pieces"][[p.id for p in ordered].index(at)]
             if not fine and row["broken"] not in SERIOUS:
                 row.update(verdict="wrong", broken=broken, problem=problem)
+        spots[image] = {int(p.id): row.get("points") for p, row in zip(ordered, report["pieces"])}
         return report
 
     image, _, drawn = await try_on(pieces, fit, locale, details, compare if check else None,
                                    person=f"{images.PERSON.get(fit, images.PERSON['unisex'])}, a professional fashion model,", models=LOOK_MODELS)
     if image is None:
         raise RuntimeError("every drawing had a broken body")
+    if image in spots:
+        try:  # the shade is settled by code: asking for it in words left light jeans mid blue
+            image = await images.off_loop(retint, image, [("" if i.pattern else i.slot, i.color_hex, photos[n], spots[image].get(n))
+                                                          for n, i in enumerate(items)])
+        except Exception as exc:
+            log.warning("shade not settled: %s", type(exc).__name__)
     return image, drawn
