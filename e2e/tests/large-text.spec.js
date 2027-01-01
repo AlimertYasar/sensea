@@ -35,7 +35,7 @@ test('büyük yazıda düğmeler, sekmeler ve açıklamalar kesilmez', async ({ 
   const closet = [piece({ id: 'w1' }), piece({ id: 'w2', slot: 'bottom', type: 'jeans', name: 'Mavi kot' }), piece({ id: 'w3', slot: 'outer', type: 'coat', name: 'Siyah kaban' }), piece({ id: 'w4', slot: 'shoes', type: 'sneakers', name: 'Spor ayakkabı' })];
   await seed(page, { user, entries: [entry], wardrobe: closet, profile: { fit: 'womenswear' } });
 
-  for (const path of ['/', '/journal', '/wardrobe', '/wardrobe?tab=try', '/settings/invite', '/settings/avoid', '/settings/style', `/result/${entry.id}`]) {
+  for (const path of ['/', '/journal', '/wardrobe', '/wardrobe?tab=try', '/settings/invite', '/settings/avoid', '/settings/style', '/settings/account', '/profile', `/result/${entry.id}`]) {
     await open(page, path);
     await page.waitForTimeout(300);
     expect(await cutTexts(page), path).toEqual([]);

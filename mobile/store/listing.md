@@ -159,10 +159,10 @@ Sensea is here! In this version:
 ```
 Two accounts are ready. Passwords are in the fields above / below.
 1) review@example.com: Premium Plus is on. Use it for the wardrobe, photos on a model and Discover.
-2) review-free@example.com: free plan. Use it to see and buy the subscriptions (Profile > plan row).
+2) review-free@example.com: free plan. Use it to see and buy the subscriptions (Profile > "See the plans").
 
 Where things are
-- Subscriptions: Profile > plan row, or any locked feature. "Restore purchases", Terms of Use and Privacy are on the same screen.
+- Subscriptions: "See the plans" (free plan) or "Manage" in Profile, or any locked feature. "Restore purchases", Terms of Use and Privacy are on the same screen.
 - Extra photo packs (consumables): only for Premium Plus members, on Wardrobe > add a piece, once the 60 photos of the month are used up.
 - Discover (public outfits): compass icon at the top left. Every picture is checked before it is published. In the three-dot menu of an outfit: Report, and Block (also for people who share anonymously). Three reports hide an outfit; we look at reports within 24 hours. There are no comments or messages.
 - Account deletion: Profile > Account > Delete account. For accounts made with Sign in with Apple the link to Apple is ended as well.
@@ -173,7 +173,7 @@ Invites: friends who join with an invite and really use the app earn both sides 
 Location (approximate) is optional and only used for the weather, from Apple Weather. Sensea is a style app and gives no medical advice.
 ```
 
-Türkçesi (bilgi için): iki hesap hazır (Plus ve ücretsiz); abonelikler Profil'deki plan satırında, ek paketler aylık 60 fotoğraf bitince gardırobun parça ekleme ekranında; Keşfet'te bildirme ve engelleme (anonim paylaşan dahil) üç nokta menüsünde; hesap silme Profil > Hesap'ta; hesapsız bir kombin yapılabilir, sonrası cihazlar arasında saklandığı için hesap ister; yapay zekaya izinsiz hiçbir şey gitmez; davet kodu satılmaz, tek başına bir şey açmaz; konum yalnızca hava durumu içindir.
+Türkçesi (bilgi için): iki hesap hazır (Plus ve ücretsiz); abonelikler Profil'deki "Planları gör" / "Yönet" düğmesinde, ek paketler aylık 60 fotoğraf bitince gardırobun parça ekleme ekranında; Keşfet'te bildirme ve engelleme (anonim paylaşan dahil) üç nokta menüsünde; hesap silme Profil > Hesap'ta; hesapsız bir kombin yapılabilir, sonrası cihazlar arasında saklandığı için hesap ister; yapay zekaya izinsiz hiçbir şey gitmez; davet kodu satılmaz, tek başına bir şey açmaz; konum yalnızca hava durumu içindir.
 
 ## App Store "App Privacy" formu
 

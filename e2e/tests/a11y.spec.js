@@ -103,6 +103,22 @@ test('seçim, kart noktaları ve ödeme bağlantılarına 44 piksellik yerden do
   await small(page.getByRole('link', { name: /Koşulları|Gizlilik/ }));
 });
 
+test('Profil: anahtar, duygular ve "Yönet" 44 pikselden küçük değil; anahtar durumunu söyler', async ({ page }) => {
+  const user = await register({ tier: 'plus' });
+  await seed(page, { user, entries: [await entryFor(user, { at: noon() })] });
+  await open(page, '/profile');
+  const weather = page.getByRole('switch', { name: 'Hava durumuna göre' });
+  await expect(weather).toHaveAttribute('aria-checked', 'false');
+  for (const el of [weather, page.getByTestId(/^felt-/).first(), btn(page, 'Yönet'), btn(page, /^Dil/), page.getByRole('tab', { name: 'Koyu' })]) {
+    const box = await el.boundingBox();
+    expect(Math.min(box.width, box.height), await el.textContent()).toBeGreaterThanOrEqual(36);
+  }
+  expect((await weather.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await weather.press('Space');
+  await expect(weather).toHaveAttribute('aria-checked', 'false'); // no location here: it says why and stays off
+  await expect(page.getByText(/Konum izni verilmedi/)).toBeVisible();
+});
+
 test('oylama ve hukuki sayfalar: başlık, ana bölüm, klavyeyle kayan parça şeridi', async ({ page }) => {
   const user = await register();
   const o = (await outfitFor(user)).outfits[0];

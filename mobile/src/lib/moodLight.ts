@@ -22,7 +22,12 @@ export type Ribbon = {
   alpha: number;
   /** secondary sine amplitude (defaults to 0.012) */
   wobble?: number;
+  /** the feeling it stands for, so one can be picked out of the light (`pick` in <MoodLight>) */
+  group?: string;
 };
+
+/** What is left of the ribbons that weren't picked. */
+export const DIMMED = 0.1;
 
 /** Frames per second the light is drawn at, at most (battery). */
 export const MAX_FPS = 30;

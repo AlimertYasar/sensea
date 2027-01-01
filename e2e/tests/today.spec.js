@@ -382,7 +382,12 @@ test.describe('the light', () => {
     await expect.poll(drawn).toBeGreaterThan(0);
     await tab(page, 'journal').click(); // has a light of its own
     await expect.poll(drawn).toBeGreaterThan(0);
-    await tab(page, 'profile').click();
+    await tab(page, 'profile').click(); // so has this one: one thread of 4 strokes, 30 times a second, and nothing from the others
+    await expect.poll(drawn).toBeGreaterThan(0);
+    expect(await drawn()).toBeLessThanOrEqual(4 * 33);
+    await page.getByText(/^Sensea \d/).scrollIntoViewIfNeeded(); // out of sight
+    await expect.poll(drawn).toBe(0);
+    await tab(page, 'saved').click();
     await expect.poll(drawn).toBe(0);
     await tab(page, 'index').click();
     await expect.poll(drawn).toBeGreaterThan(0);

@@ -504,6 +504,13 @@ class MeResponse(BaseModel):
     products_left: int = 0
     product_credits: int = 0
     tryons_left: int = 0
+    # for the panel in Profile; earlier app versions don't know these
+    daily_limit: Optional[int] = None
+    renders_limit: Optional[int] = None  # of the plan itself: `renders_left` can be higher
+    products_limit: Optional[int] = None
+    renews_at: Optional[int] = None  # when the plan renews or ends (seconds); neither when the date isn't certain
+    ends_at: Optional[int] = None
+    invite_offer: Optional[bool] = None  # an invite sent now brings both sides images
 
 
 # ---- swap a single piece ------------------------------------------------------------

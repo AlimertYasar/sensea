@@ -22,12 +22,14 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { useT } from '@/lib/i18n';
 import { goBack } from '@/lib/openTab';
 import { useKeyboardReveal } from '@/lib/useKeyboardReveal';
-import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, rimOf, useColors, type Palette } from '@/lib/theme';
+import { BUTTON_H, MAX_SCALE, R, S, T, lit, makeStyles, rimOf, useColors, withAlpha, type Palette } from '@/lib/theme';
 
 export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
@@ -507,45 +509,57 @@ export function TopBar({
   );
 }
 
-/** On/off switch that looks the same on iOS, Android and the web. */
+/**
+ * On/off switch that looks the same on iOS, Android and the web. On: filled, with a tick; off: an empty outline with a
+ * small knob, so the two differ by shape too and no word is needed beside it.
+ */
 export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   const C = useColors();
+  const reduced = useReducedMotion();
+  const on = useSharedValue(value ? 1 : 0);
+  useEffect(() => {
+    const to = value ? 1 : 0;
+    on.set(reduced ? to : withTiming(to, { duration: 180 }));
+  }, [value, reduced, on]);
+  const track = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(on.value, [0, 1], [withAlpha(C.accent, 0), C.accent]),
+    borderColor: interpolateColor(on.value, [0, 1], [C.muted, C.accent]),
+  }));
+  const knob = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(on.value, [0, 1], [C.muted, C.accentInk]),
+    transform: [{ translateX: on.value * 20 }, { scale: 0.62 + on.value * 0.38 }],
+  }));
+  const tick = useAnimatedStyle(() => ({ opacity: on.value }));
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       aria-checked={value}
       accessibilityLabel={label}
-      hitSlop={10}
+      hitSlop={{ left: 8, right: 8 }}
       onPress={() => {
         tap();
         onChange(!value);
       }}
-      style={{
-        width: 52,
-        height: 32,
-        borderRadius: 16,
-        padding: 3,
-        backgroundColor: value ? C.brand : C.scheme === 'light' ? '#8C857A' : '#6B7480',
-        justifyContent: 'center',
-      }}>
-      <View
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: 13,
-          backgroundColor: value ? C.onBrand : '#FFFFFF',
-          transform: [{ translateX: value ? 20 : 0 }],
-          shadowColor: '#000',
-          shadowOpacity: 0.2,
-          shadowRadius: 2,
-          shadowOffset: { width: 0, height: 1 },
-          elevation: 2,
-        }}
-      />
+      style={toggle.touch}>
+      <Animated.View style={[toggle.track, track]}>
+        <Animated.View style={[toggle.knob, knob]}>
+          <Animated.View style={tick}>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+              <Path d="M20 6L9 17l-5-5" stroke={C.accent} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Animated.View>
+        </Animated.View>
+      </Animated.View>
     </Pressable>
   );
 }
+
+const toggle = StyleSheet.create({
+  touch: { width: 52, height: 44, marginVertical: -6, justifyContent: 'center' }, // 44px to the finger, 32px in the row
+  track: { width: 52, height: 32, borderRadius: 16, borderWidth: 2 },
+  knob: { position: 'absolute', top: 1, left: 1, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+});
 
 const useStyles = makeStyles((C) => StyleSheet.create({
   footer: {

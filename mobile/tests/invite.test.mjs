@@ -6,7 +6,7 @@ import { cleanCode, codeFrom, friendText, howText, plain, rewardText, wholeCode 
 
 // i18n.ts needs the app around it, so the invite texts are read out of the file
 const src = fs.readFileSync(new URL('../src/lib/i18n.ts', import.meta.url), 'utf8');
-const [tr, en] = [...src.matchAll(/^ {2}inviteRow: [\s\S]*?(?=^ {2}inviteField)/gm)].map((m) => new Function(`return {${m[0]}}`)());
+const [tr, en] = [...src.matchAll(/^ {2}inviteTitle: [\s\S]*?(?=^ {2}inviteField)/gm)].map((m) => new Function(`return {${m[0]}}`)());
 const info = { images: 2, image_invites: 10, offer: true, goals: [{ need: 3, tier: 'premium', days: 30 }, { need: 10, tier: 'plus', days: 14 }] };
 
 test('a pasted code, link or whole message gives the code', () => {

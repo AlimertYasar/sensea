@@ -113,6 +113,7 @@ class StorePlan(NamedTuple):
     known: bool = False  # the store really answered (not "no key" or "unreachable")
     sub: str | None = None  # whose the monthly counters are: a hash of the store's transaction, the same on every account
     late: bool = False  # the renewal isn't paid yet and the store keeps the plan open while it tries again
+    stops: bool = False  # cancelled, or given without a payment: it ends at `until` instead of renewing
 
 
 class Cycle(NamedTuple):
@@ -120,6 +121,8 @@ class Cycle(NamedTuple):
     key: str | None = None
     trial: bool = False
     owner: str | None = None  # monthly counters under this name instead of the account's: one payment, one month of rights
+    renews: int | None = None  # when the plan renews, or when it ends. Only dates we are sure of: both can be None
+    ends: int | None = None
 
 
 # Set for every request once its plan is known, and read by Usage.period. With calendar months, someone who subscribed on
@@ -139,6 +142,16 @@ def store_cycle(plan: StorePlan) -> Cycle:
     if age > timedelta(days=32) and not plan.late:  # longer than a monthly period: count on in steps
         start += timedelta(days=CYCLE_DAYS) * (age // timedelta(days=CYCLE_DAYS))
     return Cycle(_cycle_key(start), plan.trial, plan.sub)
+
+
+def store_dates(plan: StorePlan) -> tuple[int | None, int | None]:
+    """(renews, ends) of a store subscription. Nothing when the store hasn't confirmed it (it may have been cancelled since),
+    while a payment is late, and for test purchases, which renew every few minutes."""
+    now = datetime.now(timezone.utc)
+    if not plan.known or plan.late or plan.since is None or plan.until is None or plan.until <= now:
+        return None, None
+    at = int(plan.until.timestamp())
+    return (None, at) if plan.stops else (at, None)
 
 
 def granted_cycle(until: int | None) -> Cycle:
@@ -213,7 +226,8 @@ def _read_plan(sub: dict) -> StorePlan:
         return StorePlan(tier,
                          _date(start) if start and not test else None,  # test purchases renew every few minutes: calendar months
                          bought.get("period_type") == "trial", _date(until) if until else None, counts, True,
-                         "s:" + hashlib.sha256(f"{_SALT}:{bought.get('store')} {payment}".encode()).hexdigest()[:32] if counts else None, late)
+                         "s:" + hashlib.sha256(f"{_SALT}:{bought.get('store')} {payment}".encode()).hexdigest()[:32] if counts else None, late,
+                         bool(bought.get("unsubscribe_detected_at")) or bought.get("store") == "promotional")
     return StorePlan(known=True)
 
 

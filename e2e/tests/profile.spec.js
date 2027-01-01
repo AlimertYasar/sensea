@@ -1,6 +1,6 @@
 // Profile, settings, plans, the account itself and sharing.
 import { API } from '../lib/env.mjs';
-import { PASSWORD, api, btn, entryFor, expect, grant, open, ready, register, saved, seed, sql, tab, test, text } from '../lib/fixtures.mjs';
+import { DAY, PASSWORD, api, btn, entryFor, expect, grant, open, ready, register, saved, seed, sql, tab, test, text, used } from '../lib/fixtures.mjs';
 
 test('stil, kesim ve önerilmeyecekler kombine yansır', async ({ page }) => {
   const u = await register();
@@ -26,8 +26,7 @@ test('dil ve tema değişir, yenileyince kalır', async ({ page }) => {
   const u = await register();
   await seed(page, { user: u });
   await open(page, '/profile');
-  await btn(page, /^Görünüm/).click();
-  await page.getByRole('button', { name: 'Koyu' }).or(page.getByRole('radio', { name: 'Koyu' })).or(page.getByRole('tab', { name: 'Koyu' })).click();
+  await page.getByRole('tab', { name: 'Koyu' }).click();
   await expect.poll(async () => (await saved(page)).profile.appearance).toBe('dark');
   await btn(page, /^Dil/).click();
   await page.getByRole('button', { name: 'English' }).or(page.getByRole('radio', { name: 'English' })).or(page.getByRole('tab', { name: 'English' })).click();
@@ -224,4 +223,150 @@ test('iki cihaz: birinde yapılan diğerinde görünür', async ({ page, browser
   await open(page, '/saved');
   await expect(text(page, /Henüz kombinin yok/), 'deleted on the other phone').toBeVisible({ timeout: 15_000 });
   await phone2.context().close();
+});
+
+/** What /v1/me answers, on top of a Plus account's plain values. */
+const mockMe = (page, over = {}) =>
+  page.route(/\/v1\/me$/, (r) => r.fulfill({ json: {
+    tier: 'plus', daily_left: null, renders_left: 42, tags_left: 400, products_left: 51, product_credits: 0, tryons_left: 42,
+    renders_limit: 60, products_limit: 60, renews_at: new Date(new Date().getFullYear() + 1, 0, 12, 12) / 1000, ends_at: null, invite_offer: true, ...over,
+  } }));
+const left = (page, kind) => page.getByTestId(`left-${kind}`);
+
+test('profil: bir duyguya dokununca cümle değişir, ışık söner ve aynı yerden geri gelir', async ({ page }) => {
+  const u = await register();
+  const e = await entryFor(u);
+  const felt = ['calm', 'happy', 'calm', 'happy', 'calm', 'angry'];
+  const entries = felt.map((dominant, i) => ({ ...e, id: `f${i}`, createdAt: Date.now() - i * DAY, rec: { ...e.rec, dominant } }));
+  await seed(page, { user: u, entries });
+  await open(page, '/profile');
+  await expect(text(page, 'Son 30 günde en çok sakindin')).toBeVisible();
+  const light = () => page.locator('canvas').filter({ visible: true }).first().evaluate((c) => c.toDataURL());
+  const whole = await light();
+  const happy = btn(page, 'Mutlu', { exact: true });
+  await happy.click();
+  await expect(happy).toHaveAttribute('aria-pressed', 'true');
+  await expect(text(page, 'Son 30 günde 2 kez mutluydun')).toHaveAttribute('aria-live', 'polite');
+  expect(await light()).not.toBe(whole);
+  await btn(page, 'Sinirli', { exact: true }).click();
+  await expect(happy).toHaveAttribute('aria-pressed', 'false');
+  await expect(text(page, 'Son 30 günde 1 kez sinirliydin')).toBeVisible();
+  await btn(page, 'Sinirli', { exact: true }).click();
+  await expect(text(page, 'Son 30 günde en çok sakindin')).toBeVisible();
+  await expect.poll(light, { message: 'the light was only dimmed, not drawn anew' }).toBe(whole);
+});
+
+test('profil: hiç kaydı olmayan ilk ışığını Bugün’de yakar, eski kaydı olan yenisini', async ({ page, browser }) => {
+  const u = await register();
+  await seed(page, { user: u });
+  await open(page, '/profile');
+  await expect(text(page, 'Her duygu kaydın buraya bir ışık ekler')).toBeVisible();
+  await btn(page, 'İlk ışığını yak').click();
+  await expect(page.getByLabel('Bugün nasıl hissediyorsun?').filter({ visible: true })).toBeFocused();
+
+  const p = await (await browser.newContext()).newPage();
+  const old = await register();
+  await seed(p, { user: old, entries: [await entryFor(old, { daysAgo: 40 })] });
+  await open(p, '/profile');
+  await expect(text(p, 'Son 30 günde duygu kaydın yok')).toBeVisible();
+  await expect(btn(p, 'Yeni bir ışık yak')).toBeVisible();
+  await p.context().close();
+});
+
+test('profil: ücretsiz planda bugünkü kombin ve haftalık görsel, sunucudan', async ({ page }) => {
+  const u = await register();
+  used(u, 'recommend_day', 1);
+  await seed(page, { user: u });
+  await open(page, '/profile');
+  await expect(text(page, 'Ücretsiz plan')).toBeVisible();
+  await expect(left(page, 'outfitsToday')).toContainText('2kombin, bugün');
+  await expect(page.getByRole('progressbar', { name: 'kombin, bugün' })).toHaveAttribute('aria-valuemax', '3');
+  await expect(left(page, 'imagesWeek')).toContainText('görsel, bu hafta');
+  await expect(text(page, /yenilenir|bitiyor/)).toHaveCount(0);
+  await expect(btn(page, /Arkadaşını davet et.*İkiniz de ek görsel kazanın/)).toBeVisible();
+  await btn(page, 'Planları gör').click();
+  await page.waitForURL('**/paywall');
+});
+
+test('profil: Plus panelinde iki hak ve tarih; süresiz hediyede tarih yok', async ({ page, browser }) => {
+  const u = await register({ tier: 'plus' });
+  await mockMe(page, { renders_left: 64 });
+  await seed(page, { user: u });
+  await open(page, '/profile');
+  await expect(text(page, '12 Ocak’ta yenilenir')).toBeVisible();
+  await expect(left(page, 'images')).toContainText('64görsel hakkın kaldı');
+  await expect(page.getByRole('progressbar', { name: 'görsel hakkın kaldı' }), 'extras never pass the end').toHaveAttribute('aria-valuenow', '60');
+  await expect(left(page, 'products')).toContainText('51ürün fotoğrafı kaldı');
+  await btn(page, 'Yönet').click();
+  await page.waitForURL('**/paywall');
+
+  const p = await (await browser.newContext()).newPage(); // the real answer
+  await seed(p, { user: u });
+  await open(p, '/profile');
+  await expect(left(p, 'images')).toContainText('60');
+  await expect(text(p, /yenilenir|bitiyor/)).toHaveCount(0);
+  await p.context().close();
+});
+
+test('profil: davet ödülü yoksa söz verilmez', async ({ page }) => {
+  await mockMe(page, { invite_offer: false });
+  await seed(page, { user: await register({ tier: 'plus' }) });
+  await open(page, '/profile');
+  await expect(left(page, 'images')).toContainText('42');
+  await expect(btn(page, 'Arkadaşını davet et', { exact: true })).toBeVisible();
+  await expect(text(page, 'İkiniz de ek görsel kazanın')).toHaveCount(0);
+});
+
+test('profil: haklar okunamazsa plan ve düğme kalır, rakam uydurulmaz; sekmeye dönünce her seferinde sorulmaz', async ({ page }) => {
+  let asked = 0;
+  await page.route(/\/v1\/me$/, (r) => {
+    asked++;
+    return r.fulfill({ status: 500, json: { detail: 'x' } });
+  });
+  await seed(page, { user: await register({ tier: 'plus' }) });
+  await open(page, '/profile');
+  await expect(page.getByTestId('rights')).toHaveText('Premium PlusYönet');
+  await expect(text(page, 'İkiniz de ek görsel kazanın')).toHaveCount(0);
+  const before = asked;
+  await tab(page, 'journal').click();
+  await tab(page, 'profile').click();
+  await expect(btn(page, 'Yönet')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked).toBe(before);
+});
+
+test('profil: stil testi açılır, vazgeçince Profil’e döner', async ({ page }) => {
+  await seed(page, { user: await register(), profile: { fit: 'menswear' } });
+  await open(page, '/profile');
+  await btn(page, /Stilini bul/).click();
+  await expect(text(page, 'Kombinlerini hangi bölümden kuralım?')).toBeVisible();
+  await btn(page, 'Devam').click();
+  for (let i = 0; i < 16; i++) {
+    const was = await page.getByRole('img', { name: /./ }).first().getAttribute('aria-label').catch(() => null);
+    await page.getByRole('button', { name: 'Giyerim' }).click();
+    if (i < 15) await expect.poll(() => page.getByRole('img', { name: /./ }).first().getAttribute('aria-label')).not.toBe(was);
+  }
+  await expect(text(page, 'Senin stilin')).toBeVisible();
+  await btn(page, 'Kaydet').click();
+  await expect(tab(page, 'profile')).toHaveCount(1); // not a second menu over the first
+  await expect(tab(page, 'profile')).toBeVisible();
+  await expect(btn(page, /Stilini bul/)).toHaveCount(0);
+  await expect.poll(async () => (await saved(page)).profile.styles.length).toBe(3);
+  await page.getByTestId(/^style-/).first().click();
+  await page.waitForURL('**/settings/style');
+});
+
+test('geçmiş Hesap ekranından, onayla temizlenir', async ({ page }) => {
+  const u = await register();
+  await seed(page, { user: u, entries: [await entryFor(u)] });
+  await open(page, '/profile');
+  await expect(btn(page, /Geçmişi temizle/)).toHaveCount(0);
+  await btn(page, 'Hesap', { exact: true }).click();
+  page.once('dialog', (d) => d.dismiss());
+  await btn(page, 'Geçmişi temizle').click();
+  expect((await saved(page)).entries).toHaveLength(1);
+  page.once('dialog', (d) => d.accept());
+  await btn(page, 'Geçmişi temizle').click();
+  await expect.poll(async () => (await saved(page)).entries.length).toBe(0);
+  await expect(btn(page, 'Geçmişi temizle')).toBeDisabled();
 });

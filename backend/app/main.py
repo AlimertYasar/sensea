@@ -26,7 +26,7 @@ from . import admin, admin_auth, billing, entitlements, guard, invites, maintena
 from .accounts import APPLE_WEB_SERVICE_ID, Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
 from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, StorePlan, Usage, cycle, granted_cycle, rc_pack_purchases,
-                           render_limit, resolve_plan, saved_plan, sign_in_key, started_cycle, store_cycle)
+                           render_limit, resolve_plan, saved_plan, sign_in_key, started_cycle, store_cycle, store_dates)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
 from .fabric_photos import fabric_photo
@@ -325,35 +325,41 @@ def _guest_ai(request: Request) -> None:
 WARDROBE_BATCH_PATHS = {"/v1/wardrobe/tag", "/v1/wardrobe/product", "/v1/wardrobe/cutout"}
 
 
-def cycle_of(store: StorePlan, given: ServerPlan) -> Cycle:
-    """The period this person's monthly rights count in, from the plan that applies."""
+def cycle_of(store: StorePlan, given: ServerPlan, web: bool = False) -> Cycle:
+    """The period this person's monthly rights count in, from the plan that applies, and when that plan renews or ends.
+    `web`: the plan is paid on the website, where nothing here says whether it will renew."""
     if best_tier(store.tier, given.tier) != given.tier or (given.since and given.tier == store.tier):
-        return store_cycle(store)  # what they pay for comes before an earned month
-    return started_cycle(given.since) if given.since else granted_cycle(given.until)
+        renews, ends = store_dates(store)
+        return store_cycle(store)._replace(renews=renews, ends=ends)  # what they pay for comes before an earned month
+    own = started_cycle(given.since) if given.since else granted_cycle(given.until)
+    # the same plan is also paid in the store: it doesn't end with the gift
+    return own._replace(ends=None if web or store.tier == given.tier else given.until)
 
 
 async def _context(request: Request, x_sensea_key: str | None, x_install_id: str | None, x_dev_tier: str | None,
-                   optional: bool = False):
+                   optional: bool = False, background: bool = False):
     """Who is calling and on which tier. Signed-in users are keyed by account (quotas and subscriptions follow
-    the account across devices); the RevenueCat app user id is the account id."""
+    the account across devices); the RevenueCat app user id is the account id. `background`: see _signed_in."""
     _check_key(x_sensea_key)
     ip = client_ip(request)
-    if ip:
-        _burst(f"ip:{ip}", IP_BURST_LIMIT)
     token = _bearer(request)
+    if ip and not (background and token):
+        _burst(f"ip:{ip}", IP_BURST_LIMIT)
     acct = await accounts().session_user(token) if token else None
     if acct:
         blocks.asks(request, acct["id"])
         consent.allow(bool(consent.ai_state(acct)), acct["id"])
         user = f"u:{acct['id']}"
         batch = request.url.path in WARDROBE_BATCH_PATHS
-        if not batch:
+        if background:
+            _burst(f"s:{acct['id']}", SYNC_BURST_LIMIT)
+        elif not batch:
             _burst(user)
         store = await _store_plan(acct, x_dev_tier)
         given = Accounts.server_plan(await _start_month(acct, store))
         tier = best_tier(store.tier, given.tier)
         await _note(acct, store, tier)
-        cycle.set(cycle_of(store, given))
+        cycle.set(cycle_of(store, given, web=given.tier is not None and given.tier == acct.get("stripe_tier")))
         if batch:
             _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
         return user, tier, ip
@@ -407,16 +413,21 @@ async def weather_here(body: weather.PlaceIn, request: Request, x_sensea_key: st
 @app.get("/v1/me", response_model=MeResponse)
 async def me(request: Request, x_sensea_key: str | None = Header(default=None),
              x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
-    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
+    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier, background=True)  # Profile asks by itself
     lim = LIMITS[tier]
     u = usage()
-    daily, renders, tags, products, credits, tryons, extra = await asyncio.gather(  # asked together: one database request
+    daily, renders, tags, products, credits, tryons, extra, offer = await asyncio.gather(  # asked together: one database request
         u.left(user, "recommend_day", lim["recommend_day"]),
         u.left(user, "render_week", lim["render_week"]) if tier == "free" else u.left(user, "render_month", render_limit(tier)),
         u.left(user, "tag_month", lim["tag_month"]), _month_left(user, tier),
-        u.credits(user), _tryons_left(user, tier), _extra(user))
+        u.credits(user), _tryons_left(user, tier), _extra(user),
+        invites.offer(accounts().q, user[2:]) if user.startswith("u:") else _none())
+    plan = cycle.get()
     return MeResponse(tier=tier, daily_left=daily if tier == "free" else None, renders_left=renders + extra, extra_images=extra, tags_left=tags,
-                      products_left=products, product_credits=credits, tryons_left=tryons)
+                      products_left=products, product_credits=credits, tryons_left=tryons,
+                      daily_limit=lim["recommend_day"] if tier == "free" else None,
+                      renders_limit=lim["render_week"] if tier == "free" else render_limit(tier),
+                      products_limit=lim.get("product_month"), renews_at=plan.renews, ends_at=plan.ends, invite_offer=offer)
 
 
 @app.post("/v1/recommend", response_model=Recommendation)

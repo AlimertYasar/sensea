@@ -40,8 +40,8 @@ export const undoTo = (fit: Fit, answers: Answered[]) => useQuiz.setState((s) =>
 /** The welcome step that offers the quiz; the quiz goes on to the step after it. */
 export const QUIZ_STEP = '/welcome/style';
 
-/** Takes the quiz. From the settings the clothing section is asked first and it comes back there; in the welcome steps it was just chosen. */
-export function openQuiz(from: typeof QUIZ_STEP | '/settings/style') {
+/** Takes the quiz. From the settings and Profile the clothing section is asked first and it comes back there; in the welcome steps it was just chosen. */
+export function openQuiz(from: typeof QUIZ_STEP | '/settings/style' | '/profile') {
   resetQuiz();
   router.push({ pathname: from === QUIZ_STEP ? '/welcome/quiz' : '/welcome', params: { from } });
 }

@@ -1,10 +1,10 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 
-import { buildIntroRibbons, buildRibbons, frameDue, ribbonY, type Ribbon } from '@/lib/moodLight';
+import { DIMMED, frameDue, ribbonY, type Ribbon } from '@/lib/moodLight';
 import { useColors } from '@/lib/theme';
-import { moodColors, type MoodLightProps } from './MoodLight.shared';
+import { useRibbons, type MoodLightProps } from './MoodLight.shared';
 
 export type { MoodLightProps };
 
@@ -33,6 +33,14 @@ function grain() {
 // The glow is soft, so it is drawn at a quarter of the size and stretched: 1/64 of the pixels on a sharp screen.
 const SOFT = 0.25;
 
+/** Moves each group's brightness toward what `pick` asks for; `part` = how much of the way (1 = all of it). */
+function ease(dims: Map<string, number>, ribbons: Ribbon[], pick: string | null, part: number) {
+  for (const group of new Set(ribbons.map((r) => r.group ?? ''))) {
+    const now = dims.get(group) ?? 1;
+    dims.set(group, now + ((pick === null || pick === group ? 1 : DIMMED) - now) * part);
+  }
+}
+
 function trace(ctx: CanvasRenderingContext2D, r: Ribbon, w: number, h: number, t: number) {
   ctx.beginPath();
   for (let x = -20; x <= w + 20; x += 8) {
@@ -42,24 +50,25 @@ function trace(ctx: CanvasRenderingContext2D, r: Ribbon, w: number, h: number, t
   }
 }
 
-function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: number, t: number, fourLayer: boolean) {
+function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, ribbons: Ribbon[], w: number, h: number, t: number, fourLayer: boolean, dims: Map<string, number>) {
   ctx.clearRect(0, 0, w, h);
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
   if (fourLayer) {
     for (const r of ribbons) {
+      const alpha = r.alpha * (dims.get(r.group ?? '') ?? 1);
       trace(ctx, r, w, h, t);
       ctx.strokeStyle = r.color;
-      ctx.globalAlpha = 0.05 * r.alpha;
+      ctx.globalAlpha = 0.05 * alpha;
       ctx.lineWidth = r.haze;
       ctx.stroke();
-      ctx.globalAlpha = 0.07 * r.alpha;
+      ctx.globalAlpha = 0.07 * alpha;
       ctx.lineWidth = r.haze * 0.4;
       ctx.stroke();
-      ctx.globalAlpha = 0.18 * r.alpha;
+      ctx.globalAlpha = 0.18 * alpha;
       ctx.lineWidth = r.width * 3.2;
       ctx.stroke();
-      ctx.globalAlpha = r.alpha;
+      ctx.globalAlpha = alpha;
       ctx.lineWidth = r.width;
       ctx.stroke();
     }
@@ -103,22 +112,8 @@ function draw(ctx: CanvasRenderingContext2D, soft: CanvasRenderingContext2D, rib
  * The feeling drawn as light: a night-blue sky with each feeling's ribbons moving very slowly over it.
  * Capped at 30 fps, stopped off screen, under another tab or page and in a background tab, one still frame under "reduce motion".
  */
-export function MoodLight({
-  moods,
-  colors,
-  fourLayer = false,
-  transparent = false,
-  noGrain = false,
-  seed,
-  horizon = 0.62,
-  height,
-  fadeTo,
-  solid,
-  animate = true,
-  paused = false,
-  radius = 0,
-  style,
-}: MoodLightProps) {
+export function MoodLight(props: MoodLightProps) {
+  const { pick = null, fourLayer = false, transparent = false, noGrain = false, height, fadeTo, solid, animate = true, paused = false, radius = 0, style } = props;
   const C = useColors();
   const canvas = useRef<HTMLCanvasElement | null>(null);
   // tabs and pages under the open one stay mounted, and the browser still counts them as on screen
@@ -130,10 +125,16 @@ export function MoodLight({
     hold.current = rest;
     if (!rest) wake.current();
   }, [rest]);
-  const ribbons = useMemo(() => {
-    const palette = colors ?? moodColors(moods);
-    return fourLayer ? buildIntroRibbons(palette, seed, horizon) : buildRibbons(palette, seed, horizon);
-  }, [colors, moods, fourLayer, seed, horizon]);
+  const ribbons = useRibbons(props);
+  // kept outside the drawing, so neither a pick nor a new size makes the light jump
+  const clock = useRef(0);
+  const dims = useRef(new Map<string, number>());
+  const picked = useRef(pick);
+  const settle = useRef<() => void>(() => {});
+  useEffect(() => {
+    picked.current = pick;
+    settle.current();
+  }, [pick]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -141,12 +142,12 @@ export function MoodLight({
     const soft = document.createElement('canvas').getContext('2d');
     if (!cv || !ctx || !soft) return;
     const still = !animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shades = dims.current;
     let w = 0;
     let h = 0;
     let raf = 0;
     let seen = true;
     let last = -1000;
-    let t = 0;
     const size = () => {
       const r = cv.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -158,15 +159,16 @@ export function MoodLight({
       soft.canvas.width = Math.max(1, Math.round(w * SOFT));
       soft.canvas.height = Math.max(1, Math.round(h * SOFT));
       soft.setTransform(SOFT, 0, 0, SOFT, 0, 0);
-      draw(ctx, soft, ribbons, w, h, t, fourLayer);
+      draw(ctx, soft, ribbons, w, h, clock.current, fourLayer, shades);
     };
     const loop = (now: number) => {
       raf = 0;
       if (!seen || document.hidden || hold.current) return;
       if (frameDue(last, now)) {
-        t += now - last > 200 ? 1000 / 30 : now - last;
+        clock.current += now - last > 200 ? 1000 / 30 : now - last;
         last = now;
-        draw(ctx, soft, ribbons, w, h, t, fourLayer);
+        ease(shades, ribbons, picked.current, 0.25);
+        draw(ctx, soft, ribbons, w, h, clock.current, fourLayer, shades);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -183,9 +185,16 @@ export function MoodLight({
     io.observe(cv);
     document.addEventListener('visibilitychange', start);
     wake.current = start;
+    // a still light has no next frame to fade in
+    settle.current = () => {
+      if (!still) return;
+      ease(shades, ribbons, picked.current, 1);
+      draw(ctx, soft, ribbons, w, h, clock.current, fourLayer, shades);
+    };
     start();
     return () => {
       wake.current = () => {};
+      settle.current = () => {};
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
