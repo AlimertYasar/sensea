@@ -5,8 +5,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, PanResponder, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { WardrobeFull } from '@/components/WardrobeFull';
 import { PieceCut } from '@/components/PieceCut';
 import { Button, IconButton, Panel, Screen, Txt } from '@/components/ui';
+import { useCleansPhotos } from '@/lib/access';
 import { cutoutGarment, productGarment, tagGarment } from '@/lib/api';
 import { BATCH_MAX, canRetry, dueRows, isWorking, newRow, processRow, type BatchDeps, type BatchLimits, type BatchRow } from '@/lib/batch';
 import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
@@ -23,12 +25,13 @@ type Exit = 'add' | 'skip';
  * Several picked photos, one card at a time with the same before/after panel as a single photo.
  * Choosing a picture adds the piece and brings the next one; swiping right skips it.
  */
-export function BatchAdd({ uris }: { uris: string[] }) {
+export function BatchAdd({ uris, room }: { uris: string[]; /** how many more pieces the plan holds; null = not known */ room: number | null }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   const locale = useLocale();
   const installId = useStore((s) => s.installId);
+  const wardrobeSize = useStore((s) => s.wardrobe.length);
   const addItem = useStore((s) => s.addWardrobeItem);
   const [rows, setRows] = useState<BatchRow[]>(() => uris.slice(0, BATCH_MAX).map((uri, i) => newRow(`p${i}`, uri)));
   const [index, setIndex] = useState(0);
@@ -38,7 +41,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
   const [today, setToday] = useState<number | null>(null); // tries left today
   const [exit, setExit] = useState<Exit | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [limits] = useState<BatchLimits>(() => ({ product: null }));
+  const cleans = useCleansPhotos();
+  const [limits] = useState<BatchLimits>(() => ({ product: cleans ? null : 'plan' }));
   const jobs = useRef(new Map<string, AbortController>());
 
   const start = (row: BatchRow) => {
@@ -83,7 +87,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     start(fresh);
   };
 
-  const row = rows[index] as BatchRow | undefined;
+  const full = room !== null && added >= room && index < rows.length; // no room for the rest
+  const row = full ? undefined : (rows[index] as BatchRow | undefined);
 
   usePreventRemove(!leaving && !!row, ({ repeat }) => {
     const go = () => {
@@ -147,7 +152,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
     row?.stage !== 'error' ? null
       : row.error === 'not_garment' ? t.batchNotGarment
         : row.error === 'network' ? t.batchNetwork
-          : row.error === 'quota' ? t.batchTagLimit : t.batchFailed;
+          : row.error === 'quota' ? t.batchTagLimit
+            : row.error === 'full' ? t.wardrobeFull : t.batchFailed;
   const note = !row || busy ? null
     : row.note === 'day' ? (row.madeKind === 'bg' ? t.batchDay : t.productDailyPlain)
       : row.note === 'month' ? (row.madeKind === 'bg' ? t.batchMonth : t.productLimitPlain)
@@ -189,12 +195,13 @@ export function BatchAdd({ uris }: { uris: string[] }) {
       {!row ? (
         <View style={{ marginTop: S.xl, gap: S.md }} testID="batch-finished">
           <Txt v="h1">{added ? fmt(t.batchFinished, { n: added }) : t.batchFinishedNone}</Txt>
-          {added > 0 && (
+          {full && <WardrobeFull limit={wardrobeSize} />}
+          {added > 0 && !full && (
             <Txt v="body" color={C.textDim}>
               {t.batchFinishedHint}
             </Txt>
           )}
-          <Button label={t.batchBack} onPress={() => goBack('/wardrobe')} style={{ marginTop: S.md }} testID="batch-back" />
+          <Button label={t.batchBack} kind={full ? 'ghost' : 'primary'} onPress={() => goBack('/wardrobe')} style={{ marginTop: full ? 0 : S.md }} testID="batch-back" />
           {undoRow}
         </View>
       ) : (
@@ -275,8 +282,8 @@ export function BatchAdd({ uris }: { uris: string[] }) {
               {row.made && !busy && retryFirst && useMade}
               {row.tag && row.photo && !error && (
                 <Button
-                  label={t.productOriginal}
-                  icon="image"
+                  label={row.note === 'plan' ? t.saveToWardrobe : t.productOriginal}
+                  icon={row.note === 'plan' ? 'plus' : 'image'}
                   kind={row.made || busy || retryFirst ? 'ghost' : 'primary'}
                   onPress={() => addPiece(null)}
                   testID="product-original"

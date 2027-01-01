@@ -18,6 +18,16 @@ export interface Me {
   renews_at?: number | null;
   ends_at?: number | null;
   invite_offer?: boolean | null;
+  /** points and the new plans are on */
+  points_on?: boolean;
+  points?: number;
+  studio_left?: number;
+  /** outfits this month; null = the plan has no such limit */
+  outfits_left?: number | null;
+  outfits_limit?: number | null;
+  /** wardrobe pieces; null = no limit */
+  pieces?: number | null;
+  pieces_limit?: number | null;
 }
 
 /** Profile asks by itself, but never more often than this. */
@@ -30,7 +40,7 @@ export function askIn(askedAt: number, now: number, stale: boolean): number | nu
   return stale ? left : null;
 }
 
-export type MeterKind = 'outfitsToday' | 'imagesWeek' | 'images' | 'products';
+export type MeterKind = 'outfitsToday' | 'imagesWeek' | 'images' | 'products' | 'outfitsMonth';
 export type Meter = {
   kind: MeterKind;
   /** null = still loading */
@@ -46,34 +56,41 @@ export type RightsPanel = {
   meters: Meter[];
   date: { kind: 'renews' | 'ends'; at: number } | null;
   loading: boolean;
+  /** the balance, a row that opens the Points page; null = no such row */
+  points: number | null;
 };
 
 const KINDS: Record<Tier, MeterKind[]> = { free: ['outfitsToday', 'imagesWeek'], premium: ['images'], plus: ['images', 'products'] };
+const NEW_KINDS: Record<Tier, MeterKind[]> = { free: ['outfitsMonth'], premium: ['images', 'products'], plus: ['images', 'products'] };
 const RANK: Record<Tier, number> = { free: 0, premium: 1, plus: 2 };
 
 const meter = (kind: MeterKind, me: Me): Meter | null => {
   const [left, limit] =
     kind === 'outfitsToday'
       ? [me.daily_left, me.daily_limit]
-      : kind === 'products'
-        ? [me.products_left === undefined ? null : me.products_left + (me.product_credits ?? 0), me.products_limit]
+      : kind === 'outfitsMonth'
+        ? [me.outfits_left, me.outfits_limit]
+        : kind === 'products'
+          ? [me.products_left === undefined ? null : me.products_left + (me.product_credits ?? 0), me.products_limit]
         : [me.renders_left, me.renders_limit];
   if (left === null || left === undefined) return null; // never a made-up 0
   return { kind, left, limit: limit || null, part: limit ? Math.max(0, Math.min(1, left / limit)) : 0 };
 };
 
 /** `tier`: the plan this app knows of (the store tells it first); `waiting`: an answer is on its way. */
-export function rightsPanel(tier: Tier, me: Me | null, waiting: boolean, now: number): RightsPanel {
+export function rightsPanel(tier: Tier, me: Me | null, waiting: boolean, now: number, pointsOn = false): RightsPanel {
   const plan = me && RANK[me.tier] > RANK[tier] ? me.tier : tier;
   // numbers of another plan (just bought, just ended) would be wrong under this one's name
   if (!me || me.tier !== plan) {
-    return { plan, date: null, loading: waiting, meters: waiting ? KINDS[plan].map((kind) => ({ kind, left: null, limit: null, part: 0 })) : [] };
+    return { plan, date: null, loading: waiting, points: null, meters: waiting ? (pointsOn ? NEW_KINDS : KINDS)[plan].map((kind) => ({ kind, left: null, limit: null, part: 0 })) : [] };
   }
   const at = me.renews_at ?? me.ends_at;
   return {
     plan,
     loading: false,
-    meters: KINDS[plan].map((kind) => meter(kind, me)).filter((m) => m !== null),
+    meters: (me.points_on ? NEW_KINDS : KINDS)[plan].map((kind) => meter(kind, me)).filter((m) => m !== null),
+    // with points off, what somebody still holds can be spent: the row stays for them
+    points: me.points !== undefined && (me.points_on || me.points > 0) ? me.points : null,
     date: plan !== 'free' && at && at * 1000 > now ? { kind: me.renews_at ? 'renews' : 'ends', at: at * 1000 } : null,
   };
 }

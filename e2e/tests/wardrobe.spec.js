@@ -190,7 +190,7 @@ test('fotoğraf servisi çalışmasa da parça elle eklenir', async ({ page }) =
   await start(page);
   await open(page, '/wardrobe/add');
   await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));
-  await expect(page.getByTestId('product-note')).toHaveText(/Ürün fotoğrafı hazırlanamadı/, { timeout: 20_000 });
+  await expect(page.getByTestId('product-note')).toHaveText(/Stüdyo fotoğrafı hazırlanamadı/, { timeout: 20_000 });
   await page.getByRole('radio', { name: 'Gömlek', exact: true }).click();
   await page.getByLabel('Ad', { exact: true }).fill('İş gömleği');
   await btn(page, 'Gardıroba ekle').click();
@@ -263,13 +263,13 @@ test('parça tanınamazsa tişört denmez, tekrar denenir', async ({ page }) => 
   await expect(page.getByLabel('Ad', { exact: true })).toHaveValue('Mavi gömlek');
 });
 
-test('kıyafet olmayan fotoğraf ve biten hak açıklanır; ek paketler önerilir', async ({ page }) => {
+test('kıyafet olmayan fotoğraf ve biten hak açıklanır; paket satılmaz', async ({ page }) => {
   await start(page, { wardrobe: closet() });
   await photoService(page, { product: () => ({ status: 429, detail: 'PRODUCT_LIMIT' }) });
   await open(page, '/wardrobe/add?id=w-top');
   await page.getByTestId('product-btn').click();
-  await expect(page.getByTestId('pack-30')).toBeVisible();
-  await expect(page.getByTestId('pack-100')).toBeVisible();
+  await expect(page.getByTestId('product-note')).toBeVisible();
+  await expect(page.getByTestId(/^pack-/)).toHaveCount(0); // points took their place
   await page.route('**/v1/wardrobe/tag', (r) => r.fulfill({ status: 422, json: { detail: 'NOT_A_GARMENT' } }));
   await open(page, '/wardrobe/add');
   await choose(page, btn(page, /Galeriden seç/), toFile(await photo(page)));

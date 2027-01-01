@@ -2,8 +2,9 @@
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
-import { API_URL, setDiscoverClosedListener, setTroubleListener } from './api';
-import { afterCheck, discoverOpen, nextCheckIn, START, type Answer, type Watch } from './service';
+import { API_URL, KNOWS_POINTS, setDiscoverClosedListener, setTroubleListener } from './api';
+import { afterCheck, discoverOpen, nextCheckIn, pointsOn, START, type Answer, type Watch } from './service';
+import { useStore } from './store';
 import { syncNow } from './sync';
 
 const CHECK_TIMEOUT_MS = 30_000;
@@ -17,11 +18,11 @@ export const useDiscoverOpen = () => useService((s) => s.discover);
 /** "Open the app anyway" while the server is out of reach: what is saved on the phone still works. */
 export const openAnyway = () => useService.setState({ dismissed: true });
 
-async function get(url: string, ms: number): Promise<Response> {
+async function get(url: string, ms: number, headers?: Record<string, string>): Promise<Response> {
   const c = new AbortController();
   const timer = setTimeout(() => c.abort(), ms);
   try {
-    return await fetch(url, { signal: c.signal, cache: 'no-store' });
+    return await fetch(url, { signal: c.signal, cache: 'no-store', headers });
   } finally {
     clearTimeout(timer);
   }
@@ -29,7 +30,7 @@ async function get(url: string, ms: number): Promise<Response> {
 
 async function ask(): Promise<Answer> {
   try {
-    const res = await get(`${API_URL}/v1/status`, CHECK_TIMEOUT_MS);
+    const res = await get(`${API_URL}/v1/status`, CHECK_TIMEOUT_MS, KNOWS_POINTS);
     if (res.ok) return (await res.json()) as Answer;
     if (res.status < 500) return { maintenance: false, message: { tr: '', en: '' } }; // it answers: an API older than this check
   } catch {}
@@ -60,6 +61,8 @@ async function check() {
   const before = useService.getState();
   const next = afterCheck(before, answer, online, startedAt, Date.now());
   useService.setState({ ...next, dismissed: next.service.kind === 'down' && before.dismissed, discover: discoverOpen(before.discover, answer) });
+  const was = useStore.getState().pointsOn;
+  if (pointsOn(was, answer) !== was) useStore.setState({ pointsOn: !was });
   checking = false;
   const wait = nextCheckIn(next);
   if (wait !== null) timer = setTimeout(check, wait);

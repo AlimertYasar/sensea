@@ -8,7 +8,7 @@ import { updateAccount } from '@/lib/session';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 
 /** Confirms the account's address with a code sent to it. Opening it sends one. */
-export function VerifyEmail({ onClose }: { onClose: () => void }) {
+export function VerifyEmail({ title, onClose }: { title?: string; onClose: () => void }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
@@ -50,7 +50,7 @@ export function VerifyEmail({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet visible title={t.verifyRow} onClose={onClose}>
+    <Sheet visible title={title ?? t.verifyRow} onClose={onClose}>
       <View style={{ gap: S.md, paddingBottom: S.md }}>
         {note && (
           <Txt v="body" color={note.ok ? C.textDim : C.danger} accessibilityLiveRegion="polite">

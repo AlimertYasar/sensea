@@ -18,17 +18,18 @@ const H = 76;
 /** Narrower than this, the lights would be a knot: they stay away. */
 const MIN_W = 80;
 
-/** Opens the invites. `offer`: an invite sent now really brings both sides images. */
-export function InviteBand({ offer }: { offer: boolean }) {
+/** Opens the invites. `offer`: an invite sent now really brings both sides something (`points`: a point instead of images). */
+export function InviteBand({ offer, points }: { offer: boolean; points: boolean }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
   const [room, setRoom] = useState(0);
+  const gift = points ? t.inviteBandPoint : t.inviteBandGift;
   const w = Math.min(room, W);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={offer ? `${t.inviteBand}. ${t.inviteBandGift}` : t.inviteBand}
+      accessibilityLabel={offer ? `${t.inviteBand}. ${gift}` : t.inviteBand}
       onPress={() => {
         tap();
         router.push('/settings/invite');
@@ -40,7 +41,7 @@ export function InviteBand({ offer }: { offer: boolean }) {
         </Txt>
         {offer && (
           <Txt v="small" color={C.nightMuted}>
-            {t.inviteBandGift}
+            {gift}
           </Txt>
         )}
       </View>

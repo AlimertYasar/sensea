@@ -6,7 +6,7 @@
 import { isMade, isSaved } from './journal.ts';
 import { addDays, dateKey, weekStart } from './planner.ts';
 import { FAMILIES, familyOf, type Family } from './prefs.ts';
-import type { Entry, Tier, WardrobeItem } from './types';
+import type { Entry, WardrobeItem } from './types';
 
 export type ChallengeKey =
   | 'days2' | 'worn2' | 'feedback3'
@@ -59,7 +59,7 @@ export interface World {
   entries: Entry[];
   wardrobe: Pick<WardrobeItem, 'id'>[];
   plans: unknown[];
-  tier: Tier;
+  wardrobeOpen: boolean;
   eveningOn: boolean;
   avoidColors: string[];
   tryonsLeft: number | null; // null: not known
@@ -199,7 +199,7 @@ export function freshBadges(list: WeekList, done: Challenge[], badges: string[])
 // ---------------------------------------------------------------- choosing
 /** Can it still be done this week, by this person? */
 function possible(key: ChallengeKey, w: World): boolean {
-  if (PLUS_ONLY.includes(key) && w.tier !== 'plus') return false;
+  if (PLUS_ONLY.includes(key) && !w.wardrobeOpen) return false;
   const own = w.entries.filter(isMade);
   const daysLeft = 7 - ((w.now.getDay() + 6) % 7); // today included
   const today = dateKey(w.now);

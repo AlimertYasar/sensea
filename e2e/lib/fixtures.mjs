@@ -43,7 +43,7 @@ export function sql(query, ...args) {
 export const newEmail = () => `e2e-${randomUUID().slice(0, 12)}@example.com`;
 
 /** Same values as the app's consent.ts. */
-export const TEXTS = '2027-01-05';
+export const TEXTS = '2027-01-06';
 export const AI = '2026-12-30';
 /** What the sign-up form sends; `ai: false` is an account that didn't allow AI (and was not asked yet). */
 export const boxes = (ai = true) => ({ terms: true, notice: true, version: TEXTS, ...(ai ? { ai: true, ai_version: AI } : {}) });
@@ -259,3 +259,21 @@ export async function enterPanel(page) {
   await page.getByRole('button', { name: 'Aç' }).click();
   await expect(page.getByRole('tab', { name: 'Kuyruk' })).toBeVisible();
 }
+
+/** Visible elements that reach past the side of the screen without being inside something that scrolls sideways. */
+export const sticksOut = (page) =>
+  page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    const out = [];
+    if (document.documentElement.scrollWidth > w + 1) out.push(`page is ${document.documentElement.scrollWidth}px wide`);
+    for (const el of document.querySelectorAll('body *')) {
+      if (!(el.innerText || '').trim() || el.children.length) continue;
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || (r.left >= -1 && r.right <= w + 1)) continue;
+      let p = el.parentElement;
+      while (p && !/auto|scroll/.test(getComputedStyle(p).overflowX)) p = p.parentElement;
+      if (!p) out.push(`"${el.innerText.slice(0, 40)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
+    }
+    return out;
+  });

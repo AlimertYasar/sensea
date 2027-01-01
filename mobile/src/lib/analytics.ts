@@ -13,6 +13,7 @@ export type EventName =
   | 'ai_allowed' | 'ai_refused' | 'ai_withdrawn' | 'data_export'
   | 'discover_view' | 'discover_filter' | 'share_open' // the other Discover counters are kept by the server
   | 'ask_friends'
+  | 'points_view' | 'points_ask' | 'points_pack'
   | 'challenge_done' | 'capsule_view' | 'report_view'
   | 'tryon_view' | 'tryon_saved' | 'tryon_tuck_change'
   | 'trial_view' | 'trial_outfit' | 'trial_signup' | 'trial_skip'

@@ -23,9 +23,9 @@ export default defineConfig({
     actionTimeout: 10_000,
   },
   projects: [
-    { name: 'app', testIgnore: /service\.spec/ },
-    // maintenance mode closes the API for everybody, so these run alone, after the rest
-    { name: 'service', testMatch: /service\.spec/, dependencies: ['app'], workers: 1, fullyParallel: false },
+    { name: 'app', testIgnore: /(service|points)\.spec/ },
+    // maintenance mode and the points switch change the API for everybody, so these run alone, after the rest
+    { name: 'service', testMatch: /(service|points)\.spec/, dependencies: ['app'], workers: 1, fullyParallel: false },
   ],
   webServer: [
     { command: 'node lib/start-api.mjs', url: `${API}/health`, reuseExistingServer: false, timeout: 60_000 },

@@ -157,7 +157,8 @@ def test_legal_pages_show_updated_date_and_subscription_terms_match():
     tr_terms, en_terms = client.get("/terms").text.split("<hr>")
     tr_sec3 = tr_terms.split("<h2>3.")[1].split("<h2>4.")[0]
     en_sec3 = en_terms.split("<h2>3.")[1].split("<h2>4.")[0]
-    assert tr_sec3.count("<li>") == en_sec3.count("<li>") == 8
+    assert tr_sec3.count("<li>") == en_sec3.count("<li>") == 9
     assert "Ücretsiz deneme" in tr_sec3 and "free trial" in en_sec3.lower()
+    assert "yıllık abonelik her yıl" in tr_sec3 and "a yearly one every year" in en_sec3
     assert "Fiyat değişiklikleri" in tr_sec3 and "Price changes" in en_sec3
 

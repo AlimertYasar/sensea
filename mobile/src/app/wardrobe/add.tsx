@@ -11,7 +11,9 @@ import { PaletteIcon } from '@/components/PaletteIcon';
 import { PieceCut } from '@/components/PieceCut';
 import { TypeSheet } from '@/components/TypeSheet';
 import { Button, Chip, IconButton, Panel, Screen, Segmented, Txt, TILE_SCALE, useLargeText } from '@/components/ui';
-import { ApiError, cutoutGarment, getMe, productGarment, syncProductCredits, tagGarment } from '@/lib/api';
+import { WardrobeFull } from '@/components/WardrobeFull';
+import { useCleansPhotos } from '@/lib/access';
+import { ApiError, cutoutGarment, getMe, productGarment, tagGarment, wardrobeRoom } from '@/lib/api';
 import { aiNow, needAi, openPermission, useAi } from '@/lib/askAi';
 import { BATCH_MAX } from '@/lib/batch';
 import { CUT_TYPES, GARMENT_SLOTS } from '@/lib/catalog';
@@ -19,8 +21,9 @@ import { fmt, useLocale, useT } from '@/lib/i18n';
 import { deleteLocal, saveJpeg, savePng, wardrobePhoto } from '@/lib/media';
 import { track } from '@/lib/monitoring';
 import { goBack } from '@/lib/openTab';
-import { buyPack, getPacks, type Pack } from '@/lib/purchases';
+import { usePoints } from '@/lib/pointsStore';
 import { isShade, nearShades } from '@/lib/shades';
+import { withPoint } from '@/lib/spend';
 import { newId, useStore } from '@/lib/store';
 import { wardrobeTypes } from '@/lib/styleQuiz';
 import { F, R, S, makeStyles, rimOf, useColors } from '@/lib/theme';
@@ -45,6 +48,11 @@ export default function AddPiece() {
   const add = useStore((s) => s.addWardrobeItem);
   const update = useStore((s) => s.updateWardrobeItem);
   const remove = useStore((s) => s.removeWardrobeItem);
+
+  const pointsOn = useStore((s) => s.pointsOn);
+  const cleans = useCleansPhotos(); // else the piece keeps its own photo unless a studio photo is asked for
+  const have = useStore((s) => s.wardrobe.length);
+  const [limit, setLimit] = useState<number | null>(null); // pieces the plan holds; null = not known, the server still decides
 
   const leave = () => goBack('/wardrobe');
   const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null);
@@ -97,24 +105,25 @@ export default function AddPiece() {
   const [limitHit, setLimitHit] = useState(false);
   const [dailyHit, setDailyHit] = useState(false);
   const [productsLeft, setProductsLeft] = useState<number | null>(null);
-  // bought pack shots (used after the monthly ones), the store's packs, and the pack being bought
-  const [credits, setCredits] = useState(0);
+  const [studio, setStudio] = useState(0); // brought by a point or a gift, used after the monthly ones
   const [today, setToday] = useState<number | null>(null); // tries left today
-  const [packs, setPacks] = useState<Pack[]>([]);
-  const [buying, setBuying] = useState<string | null>(null);
   const job = useRef<AbortController | null>(null);
+  // none left that came with the plan, a gift or an earlier point: the next one takes a point, and the button says so
+  const costsPoint = pointsOn && productsLeft === 0 && !studio;
+  const perPoint = usePoints((s) => s.view?.studio_per_point ?? 3);
+  const [batchRoom, setBatchRoom] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
     getMe(installId)
       .then((me) => {
-        if (!live || me.tier !== 'plus') return;
+        if (!live) return;
         setProductsLeft(me.products_left ?? null);
-        setCredits(me.product_credits ?? 0);
-        // a pack bought earlier but not credited yet (app closed right after paying) is picked up here
-        syncProductCredits(installId).then((r) => live && setCredits(r.credits)).catch(() => {});
-        getPacks().then((p) => live && setPacks(p)).catch(() => {});
+        setStudio(me.studio_left ?? 0);
       })
+      .catch(() => {});
+    wardrobeRoom()
+      .then((room) => live && setLimit(room.limit))
       .catch(() => {});
     return () => {
       live = false;
@@ -145,7 +154,10 @@ export default function AddPiece() {
     if (!res) return setError(t.photosNotFetched);
     if (res.canceled || !res.assets?.length) return;
     // several at once are read by AI one after another; without it they are added one by one
-    if (res.assets.length > 1 && (await allowed())) setBatch(res.assets.map((a) => a.uri));
+    if (res.assets.length > 1 && (await allowed())) {
+      setBatchRoom(limit === null ? null : Math.max(0, limit - have));
+      setBatch(res.assets.map((a) => a.uri));
+    }
     else await addOne(res.assets[0].uri);
   };
 
@@ -199,12 +211,16 @@ export default function AddPiece() {
       tagged = { b64: small.base64, type: tag.type, hex: tag.color_hex, name: tag.color_name, details: tag.details ?? null };
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'server';
-      setError(code === 'not_garment' ? t.errNotGarment : code === 'network' ? t.errNetwork : code === 'quota' ? t.batchTagLimit : code === 'rate' ? t.errRate : t.tagFailed);
-      setUnread(code !== 'not_garment' && code !== 'quota');
+      setError(code === 'not_garment' ? t.errNotGarment : code === 'network' ? t.errNetwork : code === 'quota' ? t.batchTagLimit : code === 'full' ? t.wardrobeFull : code === 'rate' ? t.errRate : t.tagFailed);
+      setUnread(code !== 'not_garment' && code !== 'quota' && code !== 'full');
+      if (code === 'full') {
+        setPhoto(null); // the panel takes the form's place
+        setLimit(0);
+      }
     } finally {
       setBusy(false);
     }
-    if (tagged) void makeProduct(tagged);
+    if (tagged && cleans) void makeProduct(tagged);
   };
 
   // A new cleaned picture for a saved piece, under a new file name so cached images of the old one aren't shown.
@@ -244,6 +260,7 @@ export default function AddPiece() {
   };
 
   // Wardrobe photo -> product shot on white. A new photo falls back to background removal when it fails.
+  // `src`: by itself, right after reading a new photo, so never with a point; a tap may spend one, with the person's yes.
   const makeProduct = async (src?: { b64: string; type: string; hex: string; name: string; details: string | null }, again = false) => {
     if (!src && !photo && !existing) return;
     if (!(await needAi('piece'))) return;
@@ -260,26 +277,24 @@ export default function AddPiece() {
     let limit: 'month' | 'day' | null = null;
     try {
       const b64 = src?.b64 ?? photo?.base64 ?? (await wardrobePhoto(existing!.photoUri)).base64;
-      const res = await productGarment(
-        { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details, again, colour_chosen: !src && isShade(color.hex) },
-        installId,
-        ctrl.signal,
-      );
+      const input = { image_b64: b64, type: src?.type ?? type, color_hex: src?.hex ?? color.hex, color_name: src?.name ?? color.name, details: src ? src.details : details, again, colour_chosen: !src && isShade(color.hex) };
+      const send = (points: boolean) => productGarment(points ? { ...input, points } : input, installId, ctrl.signal);
+      const res = src ? await send(false) : await withPoint('studio', send, costsPoint);
       if (job.current !== ctrl) return;
       setProductsLeft(res.remaining);
       setToday(res.today ?? null);
-      if (res.credits !== undefined) setCredits(res.credits);
+      setStudio(res.studio_left ?? 0);
+      setLimitHit(false);
       if (res.product_image) setCandidate(res.product_image);
       else fallback = true;
     } catch (e) {
       if (job.current !== ctrl) return;
       const code = e instanceof ApiError ? e.code : 'server';
       if (code === 'cancelled') return;
-      if (code === 'quota') {
+      if (code === 'quota' || code === 'points_needed' || code === 'no_points') {
         limit = 'month';
         fallback = true;
         setProductsLeft(0);
-        setCredits(0);
         setLimitHit(true);
       } else if (code === 'product_daily') {
         limit = 'day';
@@ -299,37 +314,13 @@ export default function AddPiece() {
     if (limit === 'day') setDailyHit(true);
     if (previous) return setNote(limit === 'day' ? t.productDailyPlain : limit ? t.productLimitPlain : t.productFailedPlain);
     // a new photo, or an older piece that still has its background: clean the background instead
-    const plain = isNew ? !!src || (!cutout && !kept) : !existing?.cutoutUri && !existing?.cleanUri;
+    const plain = !cleans ? false : isNew ? !!src || (!cutout && !kept) : !existing?.cutoutUri && !existing?.cleanUri;
     const cleaned = plain ? await removeBackground(src?.b64) : false;
     setNote(
       limit === 'day'
         ? cleaned ? t.productDaily : t.productDailyPlain
         : limit ? (cleaned ? t.productLimit : t.productLimitPlain) : cleaned ? t.productFailed : t.productFailedPlain,
     );
-  };
-
-  // Extra product shots: buy a pack in the store, then the server credits it from RevenueCat.
-  const purchase = async (pack: Pack) => {
-    setError(null);
-    setBuying(pack.id);
-    try {
-      if ((await buyPack(pack)) !== 'done') return;
-      let res = await syncProductCredits(installId);
-      if (!res.added) {
-        await new Promise((ok) => setTimeout(ok, 2500)); // the store can take a moment to reach RevenueCat
-        res = await syncProductCredits(installId);
-      }
-      setCredits(res.credits);
-      if (res.credits > 0) {
-        setLimitHit(false);
-        setNote(fmt(t.productPackAdded, { n: res.added || pack.shots }));
-      } else setNote(t.productPackPending);
-    } catch (e) {
-      const code = e instanceof ApiError ? e.code : 'server';
-      setError(code === 'network' ? t.errNetwork : t.productPackFailed);
-    } finally {
-      setBuying(null);
-    }
   };
 
   const cancelProduct = () => {
@@ -423,7 +414,8 @@ export default function AddPiece() {
     }
   };
 
-  if (batch) return <BatchAdd uris={batch} />;
+  const room = limit === null ? null : Math.max(0, limit - have);
+  if (batch) return <BatchAdd uris={batch} room={batchRoom} />;
 
   const original = photo?.uri ?? existing?.photoUri;
   const shownPhoto = cutout ?? photo?.uri ?? existing?.cutoutUri ?? existing?.photoUri;
@@ -432,20 +424,18 @@ export default function AddPiece() {
   const badge = photo ? (cutKind === 'product' ? t.productBadge : cutKind === 'bg' ? t.cutoutReady : null) : null;
   // offer a product shot: an older piece, or a new photo that didn't end with one (cancelled, failed, original kept)
   const byHand = !!photo && !busy && !read && !unread && ai !== 'on';
-  const offerProduct = ready && !byHand && !making && !candidate && !cutting && !limitHit && cutKind !== 'product' && !unread && (!!photo || !!existing);
+  const offerProduct = ready && !byHand && !making && !candidate && !cutting && (!limitHit || pointsOn) && cutKind !== 'product' && !unread && !dailyHit && (!!photo || !!existing);
   // product shots used up and the background still there: background removal stays available
-  const offerCut = ready && !byHand && limitHit && !cutting && (photo ? !cutout && !kept && cutFailed : !!existing && !existing.cutoutUri && !existing.cleanUri);
+  const offerCut = cleans && ready && !byHand && limitHit && !cutting && (photo ? !cutout && !kept && cutFailed : !!existing && !existing.cutoutUri && !existing.cleanUri);
   const left =
     productsLeft !== null
-      ? [t.productLeft.replace('{n}', String(productsLeft)), today !== null && today <= 10 ? fmt(t.productToday, { n: today }) : null, credits > 0 ? t.productCredits.replace('{n}', String(credits)) : null]
+      ? [cleans && (productsLeft > 0 || !studio) ? fmt(t.productLeft, { n: productsLeft }) : null, today !== null && today <= 10 ? fmt(t.productToday, { n: today }) : null, studio > 0 ? fmt(t.studioLeft, { n: studio }) : null]
           .filter(Boolean)
-          .join(' · ')
+          .join(' · ') || null
       : null;
   // one tap between the original and the cleaned picture, both stay on the device
   const settled = ready && !making && !candidate && !cutting;
   const hasClean = photo ? !!kept : !!existing?.cleanUri;
-  // monthly shots and credits used up (not today's attempt cap): offer the store's extra packs
-  const offerPacks = ready && limitHit && !dailyHit && !making && packs.length > 0;
 
   return (
     <Screen edges={['top', 'bottom']} sheet>
@@ -456,7 +446,11 @@ export default function AddPiece() {
         <IconButton icon="x" label={t.close} onPress={leave} />
       </View>
 
-      {!shownPhoto && (fetching || busy) ? (
+      {!shownPhoto && !existing && room === 0 ? (
+        <View style={{ marginTop: S.xl }}>
+          <WardrobeFull limit={have} />
+        </View>
+      ) : !shownPhoto && (fetching || busy) ? (
         <View style={styles.fetching} accessibilityLiveRegion="polite" testID="photos-fetching">
           <ActivityIndicator color={C.text} />
           <Txt v="h3" style={{ textAlign: 'center' }}>
@@ -497,7 +491,7 @@ export default function AddPiece() {
             </Txt>
           )}
           <Button label={t.productUse} icon="check" onPress={chooseCandidate} testID="product-use" />
-          {!limitHit && <Button label={t.productRetry} icon="refresh-cw" kind="ghost" onPress={() => makeProduct(undefined, true)} testID="product-retry" />}
+          {!dailyHit && (pointsOn || !limitHit) && <Button label={costsPoint ? `${t.productRetry} · ${t.renderPoint}` : t.productRetry} icon="refresh-cw" kind="ghost" onPress={() => makeProduct(undefined, true)} testID="product-retry" />}
           <Button label={t.productOriginal} icon="image" kind="ghost" onPress={chooseOriginal} testID="product-original" />
         </Panel>
       ) : (
@@ -566,7 +560,7 @@ export default function AddPiece() {
         <View style={[styles.cutRow, large && styles.stacked]}>
           <View style={[!large && { flex: 1 }, { gap: 2 }]}>
             <Txt v="small" color={C.text}>
-              {t.productMakeHint}
+              {pointsOn ? t.studioOffer : t.productMakeHint}
             </Txt>
             {left && (
               <Txt v="tiny" color={C.muted}>
@@ -577,8 +571,8 @@ export default function AddPiece() {
           <Button
             small
             kind="ghost"
-            icon={photo || note ? 'refresh-cw' : 'star'}
-            label={photo || note ? t.productRetry : t.productMake}
+            icon={costsPoint ? undefined : (cleans && photo) || note ? 'refresh-cw' : 'star'}
+            label={costsPoint ? fmt(t.studioCta, { m: perPoint }) : (cleans && photo) || note ? t.productRetry : t.productMake}
             onPress={() => makeProduct()}
             testID="product-btn"
           />
@@ -590,30 +584,6 @@ export default function AddPiece() {
       )}
       {settled && !isCut && hasClean && (
         <Button small kind="ghost" icon="corner-up-left" label={t.productBack} onPress={chooseClean} style={styles.toOriginal} testID="use-clean" />
-      )}
-
-      {offerPacks && (
-        <Panel style={{ marginTop: S.md, gap: S.sm }}>
-          <Txt v="h3">{t.productPackTitle}</Txt>
-          <Txt v="small" color={C.muted}>
-            {t.productPackHint}
-          </Txt>
-          {packs.map((p) => (
-            <View key={p.id} style={styles.packRow}>
-              <Txt v="body" style={{ flex: 1 }}>
-                {t.productPackShots.replace('{n}', String(p.shots))}
-              </Txt>
-              <Button
-                small
-                label={p.price}
-                onPress={() => void purchase(p)}
-                loading={buying === p.id}
-                disabled={!!buying}
-                testID={`pack-${p.shots}`}
-              />
-            </View>
-          ))}
-        </Panel>
       )}
 
       {offerCut && (
@@ -826,7 +796,6 @@ const useStyles = makeStyles((C) => StyleSheet.create({
   compare: { flexDirection: 'row', gap: S.md },
   compareTile: { aspectRatio: 0.8, borderRadius: R.board - 6, overflow: 'hidden', backgroundColor: C.board },
   compareAfter: { backgroundColor: '#FFFFFF' },
-  packRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
   fetching: { marginTop: S.xl * 2, alignItems: 'center', gap: S.md, paddingHorizontal: S.lg },
   notice: { marginTop: S.md, flexDirection: 'row', alignItems: 'flex-start', gap: S.md },
   cutRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.md },

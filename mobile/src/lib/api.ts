@@ -24,6 +24,7 @@ import type {
 import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
 import { TYPES_VERSION } from './garmentTypes';
 import { keepAsking } from './keepAsking';
+import type { PointsView } from './points';
 import type { Me } from './rights';
 import type { Agreed } from './consent';
 import { deviceId } from './deviceId';
@@ -42,6 +43,7 @@ export const DEV_TIER = (process.env.EXPO_PUBLIC_DEV_TIER || '') as Tier | '';
 
 export type ApiErrorCode =
   | 'network' | 'rate' | 'daily' | 'quota' | 'premium' | 'plus' | 'invalid' | 'not_garment' | 'server' | 'auth' | 'paused'
+  | 'points_needed' | 'no_points' | 'no_redraw' | 'month' | 'full' // points and the new plans
   | 'closet' | 'no_own' | 'trial_used' | 'cancelled' | 'product_daily' | 'tryon_daily' | 'render_daily'
   // sign-in errors (from the server's detail codes)
   | 'LOGIN_FAILED' | 'PROVE_FIRST' | 'EMAIL_TAKEN' | 'EMAIL_INVALID' | 'PASSWORD_SHORT' | 'PASSWORD_LONG' | 'CODE_INVALID'
@@ -94,6 +96,9 @@ export const setDiscoverClosedListener = (cb: () => void) => {
   onDiscoverClosed = cb;
 };
 
+/** Tells the server that this version knows points: without it an app gets "update the app" instead (main._knows_points). */
+export const KNOWS_POINTS = { 'X-Points': '1' };
+
 async function call<T>(path: string, installId: string, body?: unknown, timeoutMs = 45000, signal?: AbortSignal, key?: string, extra?: Record<string, string>): Promise<T> {
   const token = getToken();
   const controller = new AbortController();
@@ -110,6 +115,7 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
       headers: {
         'Content-Type': 'application/json',
         'X-Install-Id': installId,
+        ...KNOWS_POINTS,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(APP_KEY ? { 'X-Sensea-Key': APP_KEY } : {}),
         ...(DEV_TIER ? { 'X-Dev-Tier': DEV_TIER } : {}),
@@ -153,6 +159,11 @@ async function call<T>(path: string, installId: string, body?: unknown, timeoutM
     aiRefused(); // taken back on another device: this one asks again before the next try
     throw new ApiError(detail);
   }
+  if (detail === 'POINTS_NEEDED') throw new ApiError('points_needed');
+  if (detail === 'NO_POINTS') throw new ApiError('no_points');
+  if (detail === 'NO_REDRAW') throw new ApiError('no_redraw');
+  if (detail === 'WARDROBE_FULL') throw new ApiError('full');
+  if (detail === 'MONTHLY_LIMIT') throw new ApiError('month');
   if (res.status === 429 && detail === 'TRIAL_USED') throw new ApiError('trial_used');
   if (res.status === 503 && detail === 'TRIALS_PAUSED') throw new ApiError('paused');
   if (res.status === 429 && detail === 'PRODUCT_DAILY_LIMIT') throw new ApiError('product_daily');
@@ -260,10 +271,14 @@ export interface RenderInput {
   pieces?: boolean;
   /** only these pieces (the app keeps its earlier shots of the others) */
   piece_indexes?: number[];
+  /** the person agreed to spend a point */
+  points?: boolean;
+  /** the reported image this one replaces for free */
+  redraw?: string;
 }
 
 export const renderOutfit = (input: RenderInput, installId: string) =>
-  callKept<{ image: string; provider: string; remaining: number; extra?: number; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
+  callKept<{ image: string; provider: string; remaining: number; extra?: number; points_left?: number | null; image_id?: string | null; pieces: (string | null)[] }>('/v1/render', installId, input, 150000);
 
 export interface TagResult {
   slot: Slot;
@@ -293,6 +308,7 @@ export interface ProductInput {
   details?: string | null;
   again?: boolean; // the user didn't like the last shot: start with the stronger model
   colour_chosen?: boolean; // picked by hand: the server doesn't read it from the photo again
+  points?: boolean; // the person agreed to spend a point
 }
 
 export interface ProductResult {
@@ -301,9 +317,11 @@ export interface ProductResult {
   remaining: number;
   credits?: number;
   today?: number | null; // tries left today
+  studio_left?: number | null; // brought by a point, or a gift
+  points_left?: number | null;
 }
 
-/** Wardrobe photo -> white-background shop product shot (Plus, own monthly limit; a failed shot isn't counted). */
+/** Wardrobe photo -> white-background shop product shot (own monthly limit, then points; a failed shot isn't counted). */
 export const productGarment = (input: ProductInput, installId: string, signal?: AbortSignal) =>
   callKept<ProductResult>('/v1/wardrobe/product', installId, input, 180000, signal);
 
@@ -312,6 +330,8 @@ export interface TryonInput {
   fit: Fit;
   locale: Locale;
   tuck?: Tuck; // the top seen at the waist, inside or outside the trousers
+  points?: boolean; // the person agreed to spend a point
+  redraw?: string; // the reported image this one replaces for free
 }
 
 export interface TryonResult {
@@ -319,6 +339,8 @@ export interface TryonResult {
   provider: string;
   pieces: TryonVerdict[];
   remaining: number;
+  points_left?: number | null;
+  image_id?: string | null;
   /** a fault was found: this image is being corrected, `tryOnFixed` waits for the better one */
   fixing?: string | null;
 }
@@ -326,7 +348,7 @@ export interface TryonResult {
 /** The model nothing is worn on yet. No clothing section chosen: the man, as on the server. */
 export const tryonModelUrl = (fit: Fit) => `${API_URL}/v1/tryon/model/${fit === 'womenswear' ? fit : 'menswear'}`;
 
-/** The model wearing the user's wardrobe pieces, drawn from their own photos (Plus). */
+/** The model wearing the user's wardrobe pieces, drawn from their own photos. */
 export const tryOnPieces = (input: TryonInput, installId: string, signal?: AbortSignal) =>
   callKept<TryonResult>('/v1/wardrobe/tryon', installId, { ...input, early: true }, 240000, signal);
 
@@ -334,15 +356,14 @@ export const tryOnPieces = (input: TryonInput, installId: string, signal?: Abort
 export const tryOnFixed = (fixing: string, installId: string, signal?: AbortSignal) =>
   callKept<TryonResult>('/v1/wardrobe/tryon/fixed', installId, { fixing }, 180000, signal);
 
-export interface CreditsResult {
-  added: number;
-  credits: number;
-  remaining: number;
-}
-
-/** Credits the product shot packs bought in the store (the server checks RevenueCat; each purchase counts once). */
-export const syncProductCredits = (installId: string) =>
-  call<CreditsResult>('/v1/wardrobe/credits', installId, {}, 20000).finally(() => onSpent());
+/** What the person has, what they can earn and buy. */
+export const getPoints = () => call<PointsView>('/v1/points', '', undefined, 20000);
+/** Points bought in the store: the server asks RevenueCat and adds each purchase once. */
+export const loadPoints = () => call<{ added: number; total: number }>('/v1/points/load', '', {}, 20000).finally(() => onSpent());
+/** Three days a week instead of five, from next week on. */
+export const calmPoints = (calm: boolean) => call<{ calm: boolean }>('/v1/points/calm', '', { calm });
+/** How many more pieces fit in the wardrobe of this plan; null = no limit. */
+export const wardrobeRoom = () => call<{ pieces: number; limit: number | null; left: number | null }>('/v1/wardrobe/room', '', undefined, 15000);
 
 export interface CutoutResult {
   cutout: string | null;
@@ -351,7 +372,7 @@ export interface CutoutResult {
   remaining: number;
 }
 
-/** Background removal alone (retry or an older piece); Plus, own monthly limit, tagging quota untouched. */
+/** Background removal alone (retry or an older piece); own monthly limit, tagging quota untouched. */
 export const cutoutGarment = (image_b64: string, installId: string, signal?: AbortSignal) =>
   call<CutoutResult>('/v1/wardrobe/cutout', installId, { image_b64 }, 90000, signal);
 
@@ -487,8 +508,10 @@ export interface InviteInfo {
   next: { tier: 'premium' | 'plus'; need: number } | null;
   /** new rewards are paused; invites still count */
   paused: boolean;
-  /** images may be promised for the next friend */
+  /** something may be promised for the next friend */
   offer: boolean;
+  /** points instead of images, for each side; 0 = still images */
+  points?: number;
   extra: number;
   /** earned months that start when the plan of today ends */
   waiting: { tier: 'premium' | 'plus'; for: 'subscription' | 'plan' }[];
@@ -503,6 +526,7 @@ export interface InvitedFriend {
   counted: boolean;
   why: 'none' | 'one' | 'email' | 'network' | 'no' | null;
   images: number;
+  points?: number;
 }
 /** `screen`: the invite screen itself, the only place here that sends the phone's code (one's own phone never counts as a friend's). */
 export const getInvite = async (screen = false) =>
@@ -512,6 +536,7 @@ export interface CodeAnswer {
   valid: boolean;
   images: number;
   invites: number;
+  points?: number;
 }
 export const checkInvite = (code: string) => call<CodeAnswer>('/v1/invite/check', '', { code });
 /** A code forgotten at sign-up. */
@@ -559,8 +584,11 @@ export interface ReportPayload {
   items: string[];
   text: string;
   locale: Locale;
+  /** the reported image, as the server named it */
+  image_id?: string;
 }
-export const reportContent = (p: ReportPayload) => call<{ id: string }>('/v1/report', '', p);
+/** `redraw`: this image may be made once more for free */
+export const reportContent = (p: ReportPayload) => call<{ id: string; redraw?: boolean }>('/v1/report', '', p);
 export const shareVotes = (id: string) => call<{ up: number; down: number }>(`/v1/share/${encodeURIComponent(id)}`, '');
 
 // ---------------------------------------------------------------- Discover

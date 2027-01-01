@@ -12,6 +12,8 @@ import { Platform } from 'react-native';
 import { track } from './analytics';
 import { DEV_TIER } from './api';
 import { useSession } from './session';
+import { goesUp, readProduct, type Period } from './plans';
+import type { PackInfo } from './points';
 import { useStore } from './store';
 import { findTrialOffer, type PackageLike, type TrialOffer, trialTransition } from './trialOffer';
 import type { Tier } from './types';
@@ -28,7 +30,7 @@ export const purchasesAvailable =
 type RC = typeof import('react-native-purchases').default;
 let rc: RC | null = null;
 
-type Info = { entitlements: { active: Record<string, { periodType?: string } | undefined> } };
+type Info = { entitlements: { active: Record<string, { periodType?: string; productIdentifier?: string; store?: string } | undefined> } };
 
 function tierFrom(info: Info): Tier {
   if (info.entitlements.active.plus) return 'plus';
@@ -75,8 +77,23 @@ export interface Plan {
   id: string;
   tier: Exclude<Tier, 'free'>;
   price: string;
-  period: 'month' | 'year';
+  amount: number;
+  period: Period;
   pkg: unknown;
+}
+
+/** The subscription running in this phone's store; null when there is none (a gift, or one bought in the other store). */
+export interface Running {
+  id: string;
+  tier: Exclude<Tier, 'free'>;
+  period: Period;
+}
+export async function getRunning(): Promise<Running | null> {
+  if (!rc) return null;
+  const { active } = ((await rc.getCustomerInfo()) as Info).entitlements;
+  const one = active.plus ?? active.premium;
+  if (!one?.productIdentifier || one.store !== (Platform.OS === 'ios' ? 'APP_STORE' : 'PLAY_STORE')) return null;
+  return { id: one.productIdentifier, ...readProduct(one.productIdentifier) };
 }
 
 export async function getPlans(): Promise<Plan[]> {
@@ -87,7 +104,8 @@ export async function getPlans(): Promise<Plan[]> {
     id: p.identifier,
     tier: p.product.identifier.includes('plus') ? 'plus' : 'premium',
     price: p.product.priceString,
-    period: p.packageType === 'ANNUAL' ? 'year' : 'month',
+    amount: p.product.price,
+    period: p.packageType === 'ANNUAL' || p.product.subscriptionPeriod === 'P1Y' ? 'year' : 'month',
     pkg: p,
   }));
 }
@@ -97,7 +115,13 @@ export async function buy(plan: Plan): Promise<boolean> {
   if (!rc) return false;
   try {
     await asAccount();
-    const { customerInfo } = await rc.purchasePackage(plan.pkg as any);
+    // The App Store changes the plan by itself (one subscription group). Google Play has to be told which one is replaced, or
+    // both would run. Up: the full price shown on the button is charged now and the days left are added to the new plan.
+    const old = Platform.OS === 'android' ? await getRunning() : null;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { STORE_REPLACEMENT_MODE: Mode } = require('react-native-purchases') as typeof import('react-native-purchases');
+    const change = old && { oldProductIdentifier: old.id, replacementMode: goesUp(old, plan) ? Mode.CHARGE_FULL_PRICE : Mode.DEFERRED };
+    const { customerInfo } = await rc.purchasePackage(plan.pkg as any, null, change);
     applyInfo(customerInfo);
     return true;
   } catch (e: any) {
@@ -158,38 +182,32 @@ export const manageUrl = Platform.select({
   default: 'https://play.google.com/store/account/subscriptions',
 });
 
-// Extra product shot packs (consumables, Plus only, bought once the month's shots are used up). The server credits
-// them from RevenueCat (POST /v1/wardrobe/credits); the ids must match SENSEA_PRODUCT_PACKS on the API.
-export const PRODUCT_PACKS = [
-  { id: 'sensea_products_30', shots: 30 },
-  { id: 'sensea_products_100', shots: 100 },
-] as const;
-
-export interface Pack {
-  id: string;
-  shots: number;
-  price: string;
+/** A pack of points as the store sells it here. Which packs there are, and how many points each holds, the server says. */
+export interface Pack extends PackInfo {
+  /** the store's own text, e.g. "79,99 TL" */
+  priceString: string;
+  price: number;
   product: unknown;
 }
 
-/** Packs the store really sells here, with its local price; [] on the web or before the store is set up. */
-export async function getPacks(): Promise<Pack[]> {
-  if (!rc) return [];
+/** The packs the store really sells, with its local prices; [] on the web or before the store is set up. */
+export async function getPacks(open: PackInfo[]): Promise<Pack[]> {
+  if (!rc || !open.length) return [];
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { PRODUCT_CATEGORY } = require('react-native-purchases') as typeof import('react-native-purchases');
-    const products = await rc.getProducts(PRODUCT_PACKS.map((p) => p.id), PRODUCT_CATEGORY.NON_SUBSCRIPTION);
-    return PRODUCT_PACKS.flatMap((p) => {
+    const products = await rc.getProducts(open.map((p) => p.id), PRODUCT_CATEGORY.NON_SUBSCRIPTION);
+    return open.flatMap((p) => {
       const sp = products.find((x) => x.identifier === p.id);
-      return sp ? [{ id: p.id, shots: p.shots, price: sp.priceString, product: sp }] : [];
+      return sp ? [{ ...p, priceString: sp.priceString, price: sp.price, product: sp }] : [];
     });
   } catch (e) {
-    console.warn('product packs unavailable', e);
+    console.warn('point packs unavailable', e);
     return [];
   }
 }
 
-/** Buys a pack. 'done' | 'cancel'; throws on store errors. The caller then asks the server to credit it. */
+/** Buys a pack. 'done' | 'cancel'; throws on store errors. The caller then asks the server to add the points. */
 export async function buyPack(pack: Pack): Promise<'done' | 'cancel'> {
   if (!rc) return 'cancel';
   try {

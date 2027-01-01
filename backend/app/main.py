@@ -412,11 +412,12 @@ def _ask_to_update(request: Request) -> HTTPException:
 
 @app.get("/v1/status")
 async def service_status(request: Request):
-    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.) Is Discover open?"""
-    m, open_ = await asyncio.gather(maintenance.read(accounts().q), maintenance.discover.on(accounts().q))
+    """Is the app under maintenance, and what should it say? (Empty text = the app's own words.) Is Discover open? Are points on?"""
+    m, open_, conf = await asyncio.gather(maintenance.read(accounts().q), maintenance.discover.on(accounts().q), points.config(accounts().q))
+    more = {"discover": open_, "points": conf.on}
     if not m["on"] and not _knows_points(request) and _old_apps.get(client_ip(request) or "anon", 0) > time.monotonic():
-        return {"maintenance": True, "message": UPDATE_TEXT, "discover": open_}
-    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}, "discover": open_}
+        return {"maintenance": True, "message": UPDATE_TEXT, **more}
+    return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}, **more}
 
 
 @app.post("/v1/weather")
@@ -1200,6 +1201,8 @@ EVENTS = {
     "trial_purchase_fail", "trial_converted", "trial_expired",
     # Discover: the rest (share_done, like, save_from_discover, will_wear, ...) is counted by the server itself
     "discover_view", "discover_filter", "share_open",
+    # points: the page, the sheet shown when an image needs a point, a pack bought
+    "points_view", "points_ask", "points_pack",
 }
 ADMIN_KEY = os.getenv("SENSEA_ADMIN_KEY", "")
 

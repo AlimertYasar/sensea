@@ -17,6 +17,7 @@ import { ModePicker, OccasionPicker, OptionRow, SeasonPicker, styleName, TodaySt
 import { OutfitCard } from '@/components/OutfitCard';
 import { Button, Chip, Panel, Screen, Sheet, Toggle, Txt, useLargeText } from '@/components/ui';
 import { WeatherCredit } from '@/components/WeatherCredit';
+import { usePaysByPoint, useWardrobeOpen } from '@/lib/access';
 import { mayMake } from '@/lib/askAi';
 import { EMOTION_COLOR, EMOTIONS } from '@/lib/catalog';
 import { fmt, useLocale, useT } from '@/lib/i18n';
@@ -70,8 +71,9 @@ export default function Home() {
   const tier = useStore((s) => s.tier);
   const wardrobe = useStore((s) => s.wardrobe);
   const setProfile = useStore((s) => s.setProfile);
-  // Premium Plus builds from the wardrobe right away; missing kinds are filled with suggestions
-  const canUseWardrobe = tier === 'plus';
+  // the wardrobe builds an outfit right away; missing kinds are filled with suggestions
+  const canUseWardrobe = useWardrobeOpen();
+  const byPoint = usePaysByPoint();
   // what this account may pick; a saved choice it can no longer use falls back to drawings
   const modeOk = (m: OutfitMode) => m === 'drawing' || m === 'real' || (m === 'wardrobe' && canUseWardrobe);
   const mode: OutfitMode = modeOk(savedMode) ? savedMode : 'drawing';
@@ -118,7 +120,7 @@ export default function Home() {
   const setWorn = useStore((s) => s.setWorn);
   const markAsked = useStore((s) => s.markAsked);
   const [thanks, setThanks] = useState(false);
-  const anchorItem = tier === 'plus' ? wardrobe.find((w) => w.id === anchor) : undefined;
+  const anchorItem = canUseWardrobe ? wardrobe.find((w) => w.id === anchor) : undefined;
   const clearAnchor = () => router.setParams({ anchor: undefined });
 
   useEffect(() => {
@@ -371,7 +373,7 @@ export default function Home() {
       <Panel style={styles.settings}>
         <ModePicker
           value={mode}
-          locks={{ real: tier === 'free' ? t.freeWeekly : undefined, wardrobe: tier !== 'plus' ? t.modeLockedPlus : undefined }}
+          locks={{ real: byPoint ? t.renderPoint : tier === 'free' ? t.freeWeekly : undefined, wardrobe: canUseWardrobe ? undefined : t.modeLockedPlus }}
           onPick={pickMode}
           below={
             mode === 'wardrobe' ? (
@@ -470,7 +472,7 @@ export default function Home() {
           </Txt>
         </View>
       )}
-      {errorCode === 'daily' && (
+      {(errorCode === 'daily' || errorCode === 'month') && tier !== 'plus' && (
         <Button label={t.upgrade} kind="ghost" onPress={() => router.push('/paywall')} style={styles.upgrade} />
       )}
 

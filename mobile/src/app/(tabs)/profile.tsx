@@ -49,6 +49,7 @@ export default function Profile() {
   const account = useSession((s) => s.account);
   const discoverOpen = useDiscoverOpen();
   const { panel, inviteOffer } = useRights();
+  const pointsOn = useStore((s) => s.pointsOn);
   const now = useNow();
   const light = useMemo(() => feltLately(entries, now), [entries, now]);
   const [verifying, setVerifying] = useState(false);
@@ -76,7 +77,7 @@ export default function Profile() {
   return (
     <ProfileScreen name={name} light={light}>
       <RightsPanel panel={panel} />
-      <InviteBand offer={inviteOffer} />
+      <InviteBand offer={inviteOffer} points={pointsOn} />
 
       <Txt v="h2" accessibilityRole="header" style={styles.look}>
         {t.secLook}

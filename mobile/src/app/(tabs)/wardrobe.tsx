@@ -8,6 +8,7 @@ import { BrandBar } from '@/components/BrandBar';
 import { Garment } from '@/components/garments';
 import { TryOnTab } from '@/components/TryOnTab';
 import { Button, Screen, Segmented, Txt, useLargeText } from '@/components/ui';
+import { useWardrobeOpen } from '@/lib/access';
 import { useClearCuts } from '@/lib/clearCuts';
 import { fmt, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
@@ -109,7 +110,7 @@ export default function Wardrobe() {
   const styles = useStyles();
   const t = useT();
   const large = useLargeText();
-  const tier = useStore((s) => s.tier);
+  const open = useWardrobeOpen();
   const items = useStore((s) => s.wardrobe);
   const entries = useStore((s) => s.entries);
   const stats = useMemo(() => wearStats(entries), [entries]);
@@ -129,7 +130,7 @@ export default function Wardrobe() {
     if (asked === 'try' || asked === 'pieces') setTab(asked);
   }
 
-  if (tier !== 'plus') return <Locked />;
+  if (!open) return <Locked />;
 
   const tabs = (
     <View style={{ marginTop: S.xs }}>

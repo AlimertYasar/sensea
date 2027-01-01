@@ -20,8 +20,8 @@ export type BatchTag = {
 };
 export type BatchPhoto = { uri: string; base64: string };
 export type BatchStage = 'wait' | 'tag' | 'product' | 'bg' | 'done' | 'error';
-/** Why there is no product shot: it failed (can be retried), or today's / this month's shots are used up. */
-export type BatchNote = 'failed' | 'day' | 'month' | null;
+/** Why there is no product shot: it failed (can be retried), today's / this month's shots are used up, or the plan doesn't clean photos. */
+export type BatchNote = 'failed' | 'day' | 'month' | 'plan' | null;
 
 export type BatchRow = {
   key: string;
@@ -43,7 +43,7 @@ export type BatchDeps = {
   cutout: (b64: string, signal: AbortSignal) => Promise<string | null>;
 };
 /** Shared by the whole batch: once the server says the shots are used up, the other photos don't ask again. */
-export type BatchLimits = { product: 'day' | 'month' | null };
+export type BatchLimits = { product: 'day' | 'month' | 'plan' | null };
 
 export const newRow = (key: string, source: string): BatchRow => ({
   key, source, stage: 'wait', error: null, photo: null, tag: null, made: null, madeKind: null, note: null,
@@ -81,6 +81,7 @@ export async function processRow(
   }
   if (signal.aborted) return;
 
+  if (limits.product === 'plan') return set({ stage: 'done', note: 'plan' }); // the piece keeps its own photo
   let note: BatchNote = limits.product;
   if (!limits.product) {
     set({ stage: 'product', error: null, note: null });
@@ -91,7 +92,7 @@ export async function processRow(
     } catch (e) {
       const code = codeOf(e);
       if (code === 'product_daily') note = limits.product = 'day';
-      else if (code === 'quota') note = limits.product = 'month';
+      else if (code === 'quota' || code === 'points_needed' || code === 'no_points') note = limits.product = 'month';
       else note = 'failed';
     }
   }
@@ -114,4 +115,4 @@ export const dueRows = (rows: BatchRow[], index: number, started: ReadonlySet<st
 
 /** What can be done with a card: retry only when another try can help. */
 export const canRetry = (r: BatchRow) =>
-  r.stage === 'error' ? r.error !== 'not_garment' && r.error !== 'quota' : r.stage === 'done' && r.note !== 'day' && r.note !== 'month';
+  r.stage === 'error' ? !['not_garment', 'quota', 'full'].includes(r.error ?? '') : r.stage === 'done' && !['day', 'month', 'plan'].includes(r.note ?? '');

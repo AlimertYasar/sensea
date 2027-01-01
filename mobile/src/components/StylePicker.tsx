@@ -27,7 +27,7 @@ export function StylePicker({ value, onChange }: { value: Style[]; onChange: (s:
   const toggle = (s: Style) => {
     tap();
     if (value.includes(s)) {
-      if (value.length > 1) onChange(value.filter((x) => x !== s));
+      onChange(value.length > 1 ? value.filter((x) => x !== s) : value); // the only one stays, and counts as chosen
     } else if (value.length < MAX_STYLES) {
       onChange([...value, s]);
     } else {

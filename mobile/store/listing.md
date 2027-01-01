@@ -48,11 +48,11 @@ Neler var:
 • Arkadaşlarına sor: kombinini paylaş, giriş yapmadan oy versinler
 • Keşfet: senin gibi hissedenler ne giymiş gör, beğen, kaydet; kombinini istersen anonim paylaş
 
-Sensea Premium (aylık):
+Sensea Premium (aylık ya da yıllık):
 • Günde 60 kombin önerisi
 • Kombinlerinin gerçekçi yapay zeka fotoğrafları (ayda 30)
 
-Sensea Premium Plus (aylık):
+Sensea Premium Plus (aylık ya da yıllık):
 • Premium'daki her şey
 • Dijital gardırop: kıyafetlerini fotoğrafla, Sensea türünü ve rengini tanısın
 • Gardırop fotoğrafların beyaz fonda, mağaza tarzı ürün fotoğrafına dönüşsün (ayda 60, istersen ek paket)
@@ -60,7 +60,7 @@ Sensea Premium Plus (aylık):
 • Kendi parçalarınla yapay zeka fotoğrafları (ayda 60)
 • Model üzerinde dene: mankeni kendi kıyafetlerinle giydir (60 fotoğrafın içinden)
 
-Abonelikler aylık otomatik yenilenir; istediğin zaman mağaza hesabının abonelikler bölümünden iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 1 gerçekçi görsel hakkın var.
+Aylık abonelik her ay, yıllık abonelik her yıl otomatik yenilenir; yıllık abonelikte de haklar her ay yenilenir; istediğin zaman mağaza hesabının abonelikler bölümünden iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 1 gerçekçi görsel hakkın var.
 
 Günlüğün ve gardırobun hesabında saklanır, tüm cihazlarında görünür. Hesabını ve verilerini uygulamadan tek adımda silebilirsin.
 
@@ -111,11 +111,11 @@ What's inside:
 • Ask friends: share an outfit and let them vote without signing in
 • Discover: see what people who feel like you wore, like and save it, and share yours, anonymously if you want
 
-Sensea Premium (monthly):
+Sensea Premium (monthly or yearly):
 • Up to 60 outfit suggestions a day
 • Realistic AI photos of your outfits (30 a month)
 
-Sensea Premium Plus (monthly):
+Sensea Premium Plus (monthly or yearly):
 • Everything in Premium
 • Digital wardrobe: photograph your clothes and Sensea recognizes type and color
 • Wardrobe photos turned into shop-style product shots on white (60 a month, extra packs available)
@@ -123,7 +123,7 @@ Sensea Premium Plus (monthly):
 • AI photos with your own pieces (60 a month)
 • Try on a model: dress a model in your own clothes (part of the 60 photos)
 
-Subscriptions renew monthly; cancel any time in the subscriptions section of your store account. The free plan includes 3 outfits a day and 1 realistic photo a week.
+Monthly subscriptions renew every month and yearly ones every year; with a yearly one your limits still start anew each month. Cancel any time in the subscriptions section of your store account. The free plan includes 3 outfits a day and 1 realistic photo a week.
 
 Your journal and wardrobe are kept with your account and appear on all your devices. You can delete your account and data from the app in one step.
 
@@ -148,8 +148,9 @@ Sensea is here! In this version:
 
 ## App Store Connect: abonelikler ve paketler
 
-- Premium ve Premium Plus **aynı abonelik grubunda**, Plus üstte (seviye 1), Premium altta (seviye 2). Yoksa bir kişi ikisini birden alabilir.
-- Her ürün (iki abonelik, iki ek paket) bir "Review Screenshot" ister ve ilk sürümle **birlikte** incelemeye gönderilir. Aboneliklerde ödeme ekranı, paketlerde gardırop ekranındaki paket kutusu.
+- Premium ve Premium Plus **aynı abonelik grubunda**, sırayla: Plus yıllık (seviye 1), Plus aylık (2), Premium yıllık (3), Premium aylık (4). Yoksa bir kişi ikisini birden alabilir; yıllık, aylıkla aynı seviyede olursa yıllığa geçiş hemen değil dönem sonunda başlar.
+- Abonelikler: `sensea_premium_monthly`, `sensea_premium_yearly`, `sensea_plus_monthly`, `sensea_plus_yearly`. 3 günlük deneme yalnızca `sensea_premium_monthly`'de.
+- Her ürün (dört abonelik, ek paketler) bir "Review Screenshot" ister ve ilk sürümle **birlikte** incelemeye gönderilir. Aboneliklerde ödeme ekranı, paketlerde gardırop ekranındaki paket kutusu.
 - Mağaza metinleri iki mağazada da aynıdır ve başka mağazanın adını anmaz; değiştirirken de yazma.
 
 ## App Store inceleme notu

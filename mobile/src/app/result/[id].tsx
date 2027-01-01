@@ -16,6 +16,7 @@ import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { ShareSheet } from '@/components/ShareCard';
 import { MoodLight } from '@/components/MoodLight';
 import { Button, IconButton, Panel, Screen, Segmented, tap, TopBar, Txt, useTextScale } from '@/components/ui';
+import { usePaysByPoint, useWardrobeOpen } from '@/lib/access';
 import { ApiError, swapPiece } from '@/lib/api';
 import { EMOTION_COLOR } from '@/lib/catalog';
 import { canShare } from '@/lib/discover';
@@ -73,6 +74,8 @@ export default function Result() {
   const { generate, loading, error, warning, setWarning } = useGenerate();
   const discoverOpen = useDiscoverOpen();
   const tier = useStore((s) => s.tier);
+  const wardrobeIsOpen = useWardrobeOpen();
+  const byPoint = usePaysByPoint(); // no images in the plan: the button says what one costs
   const fit = useStore((s) => s.profile.fit);
   const installId = useStore((s) => s.installId);
   const wardrobe = useStore((s) => s.wardrobe);
@@ -123,8 +126,8 @@ export default function Result() {
   const palette = idx === 1 && rec.lift_palette?.length ? rec.lift_palette : rec.palette;
   // a wardrobe outfit labels each piece "from your wardrobe" / "suggestion" and points out missing kinds
   const wardrobeLook = entry.mode === 'wardrobe' || !!rec.uses_wardrobe || outfit.items.some((i) => i.source === 'wardrobe');
-  const gap = wardrobeLook && !rec.own_only && tier === 'plus' ? wardrobeGap(outfit.items, wardrobe) : null;
-  const notes = tier !== 'plus' ? [] : gap ? [gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })] : closetGaps(rec, outfit.items, wardrobe).map((g) => t.closetGap[g.slot][g.why]);
+  const gap = wardrobeLook && !rec.own_only && wardrobeIsOpen ? wardrobeGap(outfit.items, wardrobe) : null;
+  const notes = !wardrobeIsOpen ? [] : gap ? [gap === 'empty' ? t.gapEmpty : fmt(t.gapSlot, { what: t.gapWhat[gap] })] : closetGaps(rec, outfit.items, wardrobe).map((g) => t.closetGap[g.slot][g.why]);
   const removeThis = () => {
     const go = () => {
       useStore.getState().removeEntries([entry.id]);
@@ -141,9 +144,11 @@ export default function Result() {
     ]);
   };
   const renderUri = entry.renders?.[idx];
-  const renderMsg = !renderNote ? null : 'left' in renderNote ? (!renderNote.left && renderNote.extra ? plain(t.renderExtra, { n: renderNote.extra }) : fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: renderNote.left }))
+  const renderMsg = !renderNote ? null
+    : 'left' in renderNote && renderNote.points !== null && !renderNote.left && !renderNote.extra ? fmt(t.pointsLeft, { n: renderNote.points })
+    : 'left' in renderNote ? (!renderNote.left && renderNote.extra ? plain(t.renderExtra, { n: renderNote.extra }) : fmt(tier === 'free' ? t.renderLeftWeek : t.renderLeft, { n: renderNote.left }))
     : 'changed' in renderNote ? t.renderChanged
-    : { paused: t.errFreePaused, quota: t.errQuota, render_daily: t.errRenderDaily, network: t.errNetwork, rate: t.errRate, premium: null }[renderNote.error as string] ?? t.errRender;
+    : { paused: t.errFreePaused, quota: t.errQuota, render_daily: t.errRenderDaily, network: t.errNetwork, rate: t.errRate, premium: null, no_redraw: t.redrawGone }[renderNote.error as string] ?? t.errRender;
   const text = splitLeak(outfit.why ?? '', outfit.tip);
   const parts =
     outfit.why_colors && outfit.why_pieces
@@ -179,11 +184,11 @@ export default function Result() {
     }
   };
 
-  const doRender = async () => {
+  const doRender = async (redraw?: string) => {
     setShowDraw(false);
     if (auto) router.setParams({ auto: undefined }); // made once: not again when the page is reloaded
     if (!(await needAi('render'))) return;
-    const code = await renderLook(entry.id, idx, locale);
+    const code = await renderLook(entry.id, idx, locale, redraw);
     if (!navigation.isFocused()) return; // they have gone on: no paywall over another screen
     if (code === 'premium') router.push('/paywall');
     else if (code === 'quota' && tier === 'free') {
@@ -198,13 +203,13 @@ export default function Result() {
 
   const swap = async (itemIndex: number) => {
     tap();
-    if (rec.own_only && tier !== 'plus') return router.push('/paywall'); // without the plan only suggestions could come
+    if (rec.own_only && !wardrobeIsOpen) return router.push('/paywall'); // without the plan only suggestions could come
     if (!(await mayMake(felt))) return;
     setSwapping(itemIndex);
     setSwapMsg(null);
     try {
       const { profile, entries, wardrobe: w } = useStore.getState();
-      const useMine = tier === 'plus' && (entry.mode === 'wardrobe' || rec.uses_wardrobe || profile.useWardrobe) && w.length > 0;
+      const useMine = wardrobeIsOpen && (entry.mode === 'wardrobe' || rec.uses_wardrobe || profile.useWardrobe) && w.length > 0;
       const r = await swapPiece(
         {
           outfit,
@@ -240,8 +245,8 @@ export default function Result() {
 
   const again = async (own: { only?: boolean; anyway?: boolean } = { only: rec.own_only, anyway: entry.anyway }) => {
     // the same request: that day's style, the piece it was built around and the way it is shown
-    const mode = entry.mode === 'wardrobe' && tier !== 'plus' ? 'drawing' : entry.mode;
-    if (tier !== 'plus' && !felt) return router.push('/paywall');
+    const mode = entry.mode === 'wardrobe' && !wardrobeIsOpen ? 'drawing' : entry.mode;
+    if (!wardrobeIsOpen && !felt) return router.push('/paywall');
     if (!(await mayMake(felt))) return;
     const newId = await generate(entry.text, entry.occasion, entry.todayStyle, entry.anchors, mode, entry.season, !!entry.seasonPicked, own);
     if (newId) router.replace({ pathname: '/result/[id]', params: { id: newId } });
@@ -271,9 +276,9 @@ export default function Result() {
     )}
     <View style={styles.photoLinks}>
       {!hasPieces(entry.pieces?.[idx]) ? (
-        <Pressable accessibilityRole="button" onPress={doRender} style={styles.linkHit}>
+        <Pressable accessibilityRole="button" onPress={() => void doRender()} style={styles.linkHit}>
           <Txt v="smallSemi" style={styles.link}>
-            {t.renderAgain}
+            {byPoint ? `${t.renderAgain} · ${t.renderPoint}` : t.renderAgain}
           </Txt>
         </Pressable>
       ) : (
@@ -407,7 +412,7 @@ export default function Result() {
         </View>
 
         {/* "Realistic" / "from my wardrobe": make the photo right away for the first outfit (nobody who said no to AI is asked again for it) */}
-        {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={() => void (aiNow() === 'on' && doRender())} />}
+        {auto === '1' && entry.mode && entry.mode !== 'drawing' && !entry.renders?.[0] && <RunOnce run={() => void (aiNow() === 'on' && !byPoint && doRender())} />}
         <View style={styles.plateWrap}>
           {plate === 'photo' ? (
             <LookGallery model={renderUri!} outfit={outfit} pieces={entry.pieces?.[idx]} own={{ ...photos, ...cutouts }} tags={wardrobeLook} />
@@ -438,7 +443,7 @@ export default function Result() {
         {/* outside the plate, which clips the button's shadow */}
         {plate === 'offer' && (
           <View style={styles.offer}>
-            <Button label={t.renderCta} icon="aperture" kind="ghost" disabled={rendering || swapping !== null} onPress={doRender} />
+            <Button label={byPoint ? `${t.renderCta} · ${t.renderPoint}` : t.renderCta} icon="aperture" kind="ghost" disabled={rendering || swapping !== null} onPress={() => void doRender()} />
             {renderMsg && (
               <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>
                 {renderMsg}
@@ -618,12 +623,12 @@ export default function Result() {
           <Pressable
             accessibilityRole="button"
             disabled={rendering || swapping !== null}
-            onPress={doRender}
+            onPress={() => void doRender()}
             style={({ pressed }) => [styles.renderCta, pressed && { opacity: 0.8 }]}>
             {rendering ? <ActivityIndicator color={C.ink} /> : <Feather name="aperture" size={20} color={C.ink} />}
             <View style={{ flex: 1 }}>
               <Txt v="title">{rendering ? t.rendering : t.renderCta}</Txt>
-              {tier === 'plus' && outfit.items.some((i) => i.wardrobe_id) && !rendering && (
+              {wardrobeIsOpen && outfit.items.some((i) => i.wardrobe_id) && !rendering && (
                 <Txt v="small" color={C.muted}>
                   {t.renderWithMine}
                 </Txt>
@@ -631,7 +636,7 @@ export default function Result() {
             </View>
             {tier === 'free' ? (
               <View style={styles.badge}>
-                <Txt v="tiny">{t.freeWeekly}</Txt>
+                <Txt v="tiny">{byPoint ? t.renderPoint : t.freeWeekly}</Txt>
               </View>
             ) : (
               <Feather name="chevron-right" size={22} color={C.muted} />
@@ -665,7 +670,7 @@ export default function Result() {
         onAnyway={() => void again({ only: true, anyway: true })}
         onChange={(pick) => openTab(`/?pick=${pick}`)}
       />
-      <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} />
+      <ReportSheet target={reporting} onClose={() => setReporting(null)} entry={entry} outfit={outfit} index={idx} onRedraw={(imageId) => void doRender(imageId)} />
       {sharable && <PublishSheet entry={entry} index={idx} open={publishing} onClose={() => setPublishing(false)} />}
       <ShareSheet visible={sharing} onClose={() => setSharing(false)} entry={entry} outfit={outfit} photos={photos} cutouts={cutouts} />
     </Screen>

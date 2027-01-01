@@ -2,9 +2,11 @@
 // drawing in progress goes on), and is gone when the app closes. What the user saves goes to "My outfits".
 import { create } from 'zustand';
 
+import { paysByPoint } from './access';
 import { ApiError, tryOnFixed, tryOnPieces, type ApiErrorCode } from './api';
 import { wardrobePhoto } from './media';
 import { reportError } from './monitoring';
+import { withPoint } from './spend';
 import { useStore } from './store';
 import { canOpen, followLook, layerOf, lookKey, tryonPhoto, type Tucks, waistTop } from './tryon';
 import type { Fit, Locale, TryonVerdict, Tuck, WardrobeItem } from './types';
@@ -16,6 +18,7 @@ export interface Look {
   open?: boolean; // the shirt over a T-shirt hangs open; undefined where that can't be chosen (`canOpen`)
   tuck?: Tuck; // the top inside or outside the trousers; undefined where that can't be chosen, or isn't known (saved earlier)
   fixing?: boolean; // a fault was found: a corrected drawing is on its way and takes this one's place
+  imageId?: string | null; // the server's name for the image: a report can bring a free redo
   fit?: Fit; // whose model it is drawn on; unknown for a look opened from "My outfits"
 }
 
@@ -27,12 +30,13 @@ interface TryonState {
   made: Record<string, Look>; // by `madeKey`: every look drawn so far, so going back to one is free and instant
   target: WardrobeItem[] | null; // being drawn now
   left: number | null;
+  points: number | null; // held, as the server last said
   error: ApiErrorCode | null;
   tucks: Tucks; // inside or outside, as chosen for each top
   savedId: string | null; // the journal entry of the look on screen
 }
 
-const START: TryonState = { look: BARE, past: [], made: {}, target: null, left: null, error: null, tucks: {}, savedId: null };
+const START: TryonState = { look: BARE, past: [], made: {}, target: null, left: null, points: null, error: null, tucks: {}, savedId: null };
 export const useTryon = create<TryonState>()(() => START);
 
 const madeKey = (pieces: WardrobeItem[], fit?: Fit, open?: boolean, tuck?: Tuck) => `${fit}:${lookKey(pieces, open, tuck)}`;
@@ -71,8 +75,8 @@ async function awaitFix(first: Look, key: string, installId: string) {
   let next: Look = { ...first, fixing: undefined };
   try {
     const r = await tryOnFixed(key, installId, signal);
-    next = { ...next, image: r.image, verdicts: r.pieces };
-    if (!signal.aborted) useTryon.setState({ left: r.remaining });
+    next = { ...next, image: r.image, verdicts: r.pieces, imageId: r.image_id ?? first.imageId };
+    if (!signal.aborted) useTryon.setState({ left: r.remaining, ...(r.points_left == null ? {} : { points: r.points_left }) });
   } catch (e) {
     if (!(e instanceof ApiError)) reportError(e); // the first drawing stays, with its notes
   }
@@ -114,27 +118,27 @@ export function cancelDress() {
 /**
  * Shows the model in exactly `to` (`open`: with the shirt hanging open over the T-shirt, where it can; `tuck`: the top inside or
  * outside the trousers). Every look is drawn from the pieces' own photos, never over the last drawing: that spoiled what was
- * already on. One drawn before comes back at once.
+ * already on. One drawn before comes back at once. `redraw`: the reported image of this same look, drawn again for free.
  */
-export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?: boolean, tuck?: Tuck) {
+export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?: boolean, tuck?: Tuck, redraw?: string) {
   const { look, made, target } = useTryon.getState();
   if (target) return;
-  if (isDrawn(to, fit, { look, made }, open, tuck)) {
+  if (!redraw && isDrawn(to, fit, { look, made }, open, tuck)) {
     const known = to.length ? made[madeKey(to, fit, open, tuck)] : BARE;
     if (known && known !== look) show(known);
     return;
   }
 
   const isOpen = canOpen(to) ? !!open : undefined;
-  const { installId } = useStore.getState();
+  const state = useStore.getState();
+  const { installId } = state;
   const mine = new AbortController();
   run = mine;
   useTryon.setState({ target: to, error: null });
   try {
     const photos = await Promise.all(to.map((w) => wardrobePhoto(tryonPhoto(w))));
     if (mine.signal.aborted) return;
-    const r = await tryOnPieces(
-      {
+    const input = {
         pieces: to.map((w, i) => ({
           id: w.id,
           slot: w.slot,
@@ -147,19 +151,19 @@ export async function dress(to: WardrobeItem[], fit: Fit, locale: Locale, open?:
         fit,
         locale,
         ...(tuck ? { tuck } : {}),
-      },
-      installId,
-      mine.signal,
-    );
+    };
+    const send = (more: { points?: boolean; redraw?: string }) => tryOnPieces({ ...input, ...more }, installId, mine.signal);
+    const r = redraw ? await send({ redraw }) : await withPoint('image', (points) => send(points ? { points } : {}), paysByPoint(state));
     if (run !== mine) return; // cancelled, or signed out
-    useTryon.setState({ target: null, left: r.remaining });
-    const drawn: Look = { pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen, tuck, ...(r.fixing ? { fixing: true } : {}) };
+    useTryon.setState({ target: null, left: r.remaining, points: r.points_left ?? null });
+    const drawn: Look = { pieces: to, image: r.image, verdicts: r.pieces, fit, open: isOpen, tuck, imageId: r.image_id, ...(r.fixing ? { fixing: true } : {}) };
     show(drawn);
     useStore.getState().markDid('tryon');
     if (r.fixing) void awaitFix(drawn, r.fixing, installId);
   } catch (e) {
     if (run !== mine) return;
     const code = e instanceof ApiError ? e.code : 'server';
+    if (code === 'cancelled') return useTryon.setState({ target: null }); // no point was to be spent
     useTryon.setState({ target: null, error: code, ...(code === 'quota' ? { left: 0 } : {}) });
     if (!(e instanceof ApiError)) reportError(e);
   }

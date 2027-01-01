@@ -19,6 +19,7 @@ import os
 import sqlite3
 import threading
 import time
+from calendar import monthrange
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
@@ -158,24 +159,77 @@ def _cycle_key(start: datetime) -> str:
     return start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
 
 
+def _months_on(start: datetime, n: int) -> datetime:
+    """The same day `n` calendar months later, or that month's last day."""
+    month = start.month - 1 + n
+    year, month = start.year + month // 12, month % 12 + 1
+    return start.replace(year=year, month=month, day=min(start.day, monthrange(year, month)[1]))
+
+
+def _months_between(start: datetime, end: datetime) -> int:
+    n = (end.year - start.year) * 12 + end.month - start.month
+    return n - 1 if _months_on(start, n) > end else n
+
+
+def store_period(plan: StorePlan, at: datetime) -> tuple[datetime, datetime, bool]:
+    """(start, end, whether another one follows in what is already paid) of the month of rights running at `at`. A yearly plan
+    gets its rights month by month, exactly twelve times: the days a store adds at the end don't start another month."""
+    since = plan.since
+    if plan.until is None:
+        step = timedelta(days=CYCLE_DAYS)
+        start = since + step * ((at - since) // step) if at - since > timedelta(days=32) and not plan.late else since
+        return start, start + step, True
+    paid = max(1, _months_between(since, plan.until + timedelta(days=3)))  # a store may end a year some hours early
+    if plan.late:  # the end is the store's extra time: what was paid is a month or a year
+        paid = 12 if paid >= 12 else 1
+    n = min(max(0, _months_between(since, at)), paid - 1)
+    return _months_on(since, n), _months_on(since, n + 1), n < paid - 1
+
+
 def store_cycle(plan: StorePlan) -> Cycle:
-    """A store subscription: from one renewal to the next."""
+    """A store subscription: from one renewal to the next, a yearly one month by month."""
     if plan.since is None:
         return Cycle(None, plan.trial, plan.sub)
-    start, age = plan.since, datetime.now(timezone.utc) - plan.since
-    if age > timedelta(days=32) and not plan.late:  # longer than a monthly period: count on in steps
-        start += timedelta(days=CYCLE_DAYS) * (age // timedelta(days=CYCLE_DAYS))
-    return Cycle(_cycle_key(start), plan.trial, plan.sub)
+    return Cycle(_cycle_key(store_period(plan, datetime.now(timezone.utc))[0]), plan.trial, plan.sub)
+
+
+def carried(old: StorePlan, new: StorePlan) -> str | None:
+    """Changing the plan (monthly to yearly, Premium to Plus) starts a new period in the middle of the running one, and the store
+    takes the unused days of the old one off. What was used of the rights of those days counts in the new plan's first month,
+    or the same right would be given twice. One statement (params: new owner, new period, old owner, old period, new owner,
+    new period), and it works once however often it is sent. None: the old period had simply ended."""
+    if not (old.sub and new.sub and old.since and new.since) or old.sub == new.sub:
+        return None
+    start, end, _ = store_period(old, new.since)
+    end = min(end, old.until) if old.until else end  # a trial is over before its month is
+    if not start <= new.since < end - timedelta(days=1 if old.trial else 2):
+        return None
+    part = 0 if old.trial else (new.since - start) / (end - start)  # nothing was paid for a trial
+    lim = limits(old.tier)
+    kept = " ".join(f"WHEN '{kind}' THEN {round(n * part)}" for kind, n in lim.items() if kind.endswith("_month"))
+    return ("INSERT INTO usage (user, kind, period, n) SELECT ?, kind, ?, over FROM ("
+            f"SELECT kind, n - CASE kind {kept} ELSE n END AS over FROM usage WHERE user=? AND period=? "
+            "UNION ALL SELECT 'carried', 1) WHERE over > 0 "
+            "AND NOT EXISTS (SELECT 1 FROM usage WHERE user=? AND kind='carried' AND period=?) "
+            "ON CONFLICT (user, kind, period) DO UPDATE SET n = n + excluded.n")
+
+
+def carry_params(old: StorePlan, new: StorePlan) -> tuple[str, ...]:
+    to = (new.sub, _cycle_key(new.since))
+    return (*to, old.sub, _cycle_key(store_period(old, new.since)[0]), *to)
 
 
 def store_dates(plan: StorePlan) -> tuple[int | None, int | None]:
-    """(renews, ends) of a store subscription. Nothing when the store hasn't confirmed it (it may have been cancelled since),
+    """(renews, ends) of a store subscription: the day its rights start anew, which for a yearly one is every month, or the day a
+    cancelled one is over. Nothing when the store hasn't confirmed it (it may have been cancelled since),
     while a payment is late, and for test purchases, which renew every few minutes."""
     now = datetime.now(timezone.utc)
     if not plan.known or plan.late or plan.since is None or plan.until is None or plan.until <= now:
         return None, None
-    at = int(plan.until.timestamp())
-    return (None, at) if plan.stops else (at, None)
+    if plan.stops:
+        return None, int(plan.until.timestamp())
+    _, end, more = store_period(plan, now)
+    return int((end if more else plan.until).timestamp()), None
 
 
 def granted_cycle(until: int | None) -> Cycle:

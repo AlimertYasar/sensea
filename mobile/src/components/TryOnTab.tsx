@@ -7,6 +7,7 @@ import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet,
 import { PiecePic } from '@/components/PiecePic';
 import { Check } from '@/components/Selection';
 import { Button, Screen, SegmentItem, Txt, useTextScale, useLargeText, SEG_SCALE } from '@/components/ui';
+import { usePaysByPoint } from '@/lib/access';
 import { getMe, tryonModelUrl } from '@/lib/api';
 import { needAi } from '@/lib/askAi';
 import { fmt, useLocale, useT } from '@/lib/i18n';
@@ -36,7 +37,9 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   const wardrobe = useStore((s) => s.wardrobe);
   const fit = useStore((s) => s.profile.fit);
   const installId = useStore((s) => s.installId);
-  const { look, past, made, target, left, error, tucks, savedId } = useTryon();
+  const pointsOn = useStore((s) => s.pointsOn);
+  const byPoint = usePaysByPoint();
+  const { look, past, made, target, left, points, error, tucks, savedId } = useTryon();
   const textScale = useTextScale();
   const large = useLargeText();
   const saved = useStore((s) => !!savedId && s.entries.some((e) => e.id === savedId));
@@ -52,7 +55,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
   useEffect(() => {
     track('tryon_view');
     getMe(installId)
-      .then((me) => useTryon.setState({ left: me.tryons_left ?? null }))
+      .then((me) => useTryon.setState({ left: me.tryons_left ?? null, points: me.points ?? null }))
       .catch(() => {});
   }, [installId]);
 
@@ -67,8 +70,10 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
     const isOpen = openFor(to, chosen);
     const tuck = tuckFor(to, isOpen, tucked, look);
     const free = drawnBefore(to, isOpen, tuck);
-    setOut(left === 0 && !free);
-    if (left === 0 && !free) return;
+    // none left and no point to ask about
+    const none = left === 0 && !free && !pointsOn && !points;
+    setOut(none);
+    if (none) return;
     if (free) void dress(to, fit, locale, isOpen, tuck);
     else
       void needAi('tryon').then((ok) => {
@@ -125,7 +130,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
     if (!look.image || saved || look.fixing) return;
     const id = newId();
     const entry = tryonEntry(id, Date.now(), look.pieces, look.verdicts, saveJpeg('renders', `${id}-0`, look.image), look.open, look.tuck);
-    useStore.getState().addEntry(entry);
+    useStore.getState().addEntry(look.imageId ? { ...entry, imageIds: { 0: look.imageId } } : entry);
     useTryon.setState({ savedId: id });
     track('tryon_saved');
   };
@@ -152,10 +157,19 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
             ? t.errNetwork
             : error === 'rate'
               ? t.errRate
+            : error === 'no_redraw'
+              ? t.redrawGone
               : error
                 ? t.tryonFailed
                 : null;
-  const hint = left === 0 ? t.tryonNone : left !== null ? fmt(t.tryonLeft, { n: left }) : null;
+  const hint =
+    left === 0 && (pointsOn || points)
+      ? [t.tryonPoint, points ? fmt(t.pointsHave, { n: points }) + '.' : null].filter(Boolean).join(' ')
+      : left === 0
+        ? t.tryonNone
+        : left !== null
+          ? fmt(t.tryonLeft, { n: left })
+          : null;
 
   if (!items.length)
     return (
@@ -246,7 +260,7 @@ export function TryOnTab({ header }: { header: React.ReactNode }) {
       {ready ? (
         <Button label={saved ? t.tryonSaved : t.tryonSave} icon={saved ? 'check' : undefined} onPress={save} disabled={saved || look.fixing} />
       ) : (
-        <Button label={busy ? t.tryonBusy : again ? t.tryonAgain : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
+        <Button label={busy ? t.tryonBusy : again ? (byPoint ? t.tryonAgainPoint : t.tryonAgain) : byPoint && !drawnBefore(wanted, shirtOpen, tuck) ? t.tryonDressPoint : t.tryonDress} onPress={() => go(wanted)} disabled={busy || !changed} />
       )}
     </View>
   );

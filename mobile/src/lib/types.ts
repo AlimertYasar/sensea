@@ -122,6 +122,7 @@ export interface Entry {
   favorite: number | null; // index of favourited outfit
   renders?: Record<number, string>; // outfit index -> local image uri (Premium)
   pieces?: Record<number, (string | null)[]>; // outfit index -> product shot uri per item (null = own wardrobe photo)
+  imageIds?: Record<number, string>; // outfit index -> the server's name for that photo, for a report and the free redo it brings
   feedback?: Record<number, 'like' | 'dislike'>;
   worn?: number | null; // index of the outfit the user actually wore
   wornAt?: number; // when that was marked; missing on older entries, like the two below

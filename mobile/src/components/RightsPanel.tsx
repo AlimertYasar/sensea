@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
@@ -18,7 +19,7 @@ export function RightsPanel({ panel }: { panel: Panel }) {
   const large = useLargeText();
   const tier = useStore((s) => s.tier);
   const webBilling = useSession((s) => s.account?.web_billing);
-  const { plan, meters, date, loading } = panel;
+  const { plan, meters, date, loading, points } = panel;
   const paid = plan !== 'free';
 
   const manage = () => {
@@ -78,6 +79,21 @@ export function RightsPanel({ panel }: { panel: Panel }) {
           })}
         </View>
       )}
+      {points !== null && (
+        <Pressable
+          accessibilityRole="button"
+          testID="rights-points"
+          onPress={() => {
+            tap();
+            router.push('/settings/points');
+          }}
+          style={({ pressed }) => [styles.points, meters.length > 0 && styles.line, pressed && { opacity: 0.6 }]}>
+          <Txt v="body" style={{ flex: 1 }}>
+            {points > 0 ? fmt(t.pointsHave, { n: points }) : t.pointsNone}
+          </Txt>
+          <Feather name="chevron-right" size={18} color={C.textFaint} />
+        </Pressable>
+      )}
       {!paid && <Button label={t.plansSee} onPress={() => router.push('/paywall')} style={{ marginTop: S.xs }} />}
     </View>
   );
@@ -101,6 +117,8 @@ const useStyles = makeStyles((C) =>
     stacked: { flexDirection: 'column', gap: S.lg },
     meter: { flex: 1, minWidth: 0 },
     number: { fontVariant: ['tabular-nums'] },
+    points: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48 },
+    line: { borderTopWidth: 1, borderTopColor: mix(C.rule, C.outline, 0.4), marginTop: 4 },
     track: { height: 4, borderRadius: 2, marginTop: 8, overflow: 'hidden', backgroundColor: mix(C.rule, C.outline, 0.4) },
     fill: { height: 4, borderRadius: 2, backgroundColor: C.accent },
   }),

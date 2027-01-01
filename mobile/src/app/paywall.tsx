@@ -6,14 +6,16 @@ import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 
 
 import { AiNeeded } from '@/components/AiNeeded';
 import { InviteOffer } from '@/components/InviteOffer';
+import { PeriodPicker } from '@/components/PeriodPicker';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
 import { API_URL, ApiError, authConfig, billingCheckout, billingPortal } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { reportError, track } from '@/lib/monitoring';
 import { fmt, useT } from '@/lib/i18n';
-import { buy, buyTrial, getPlans, getTrialOffer, type Plan, purchasesAvailable, restore } from '@/lib/purchases';
+import { buy, buyTrial, getPlans, getRunning, getTrialOffer, type Plan, purchasesAvailable, restore, type Running } from '@/lib/purchases';
 import { goBack } from '@/lib/openTab';
-import { priceOf, storeDown } from '@/lib/plans';
+import { moneyLike } from '@/lib/money';
+import { goesUp, type Period, sellsYearly, shownPlan, storeDown, yearly } from '@/lib/plans';
 import { useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
 import { type TrialOffer, TRIAL_DAYS, weekKey } from '@/lib/trialOffer';
@@ -21,7 +23,7 @@ import { type TrialOffer, TRIAL_DAYS, weekKey } from '@/lib/trialOffer';
 // Local UI checks only: the web build has no store, so EXPO_PUBLIC_FAKE_TRIAL=1 shows a sample offer there.
 const FAKE_TRIAL: TrialOffer | null =
   Platform.OS === 'web' && process.env.EXPO_PUBLIC_FAKE_TRIAL === '1'
-    ? { packageId: '$rc_monthly', productId: 'sensea_premium_monthly', optionId: null, price: '149,99 TL', days: TRIAL_DAYS }
+    ? { packageId: '$rc_monthly', productId: 'sensea_premium_monthly', optionId: null, price: '199,00 TL', days: TRIAL_DAYS }
     : null;
 
 export default function Paywall() {
@@ -31,6 +33,10 @@ export default function Paywall() {
   const { focus, offer, images } = useLocalSearchParams<{ focus?: 'premium' | 'plus'; offer?: 'trial'; images?: 'out' }>();
   const tier = useStore((s) => s.tier);
   const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [running, setRunning] = useState<Running | null>(null);
+  // somebody who comes from the trial offer sees the plan that has it: only the monthly Premium does
+  const [picked, setPeriod] = useState<Period>(offer === 'trial' ? 'month' : 'year');
+  const period: Period = sellsYearly(plans) ? picked : 'month';
   const [busy, setBusy] = useState<string | null>(null);
   const [selected, setSelected] = useState<'premium' | 'plus'>(focus === 'plus' ? 'plus' : 'premium');
 
@@ -48,10 +54,11 @@ export default function Paywall() {
     let live = true;
     const wait = FAKE_TRIAL ? Promise.resolve(FAKE_TRIAL) : purchasesAvailable ? getTrialOffer() : Promise.resolve(null);
     // together: a price must not change to "free for 3 days" under the finger
-    void Promise.all([getPlans().catch(() => []), tier === 'free' ? wait.catch(() => null) : null]).then(([p, o]) => {
+    void Promise.all([getPlans().catch(() => []), tier === 'free' ? wait.catch(() => null) : null, getRunning().catch(() => null)]).then(([p, o, r]) => {
       if (!live) return;
       setPlans(p);
       setTrial(o);
+      setRunning(r);
     });
     return () => {
       live = false;
@@ -139,13 +146,23 @@ export default function Paywall() {
     }
   };
 
+  const trialOf = (key: 'premium' | 'plus') => (key === 'premium' && tier === 'free' && shownPlan(plans, key, period)?.period !== 'year' ? trial : null);
+  /** The plan they have isn't sold again, but its other period is; without a running subscription (a gift) nothing is. */
+  const soldPlan = (key: 'premium' | 'plus') => {
+    const plan = shownPlan(plans, key, period);
+    return plan && (tier !== key || (running?.tier === key && running.period !== plan.period)) ? plan : null;
+  };
+
   const card = (key: 'premium' | 'plus') => {
     const on = selected === key;
-    const free = key === 'premium' && tier === 'free' ? trial : null;
+    const plan = shownPlan(plans, key, period);
+    const long = plan?.period === 'year';
+    const free = trialOf(key);
     const features = key === 'plus' ? t.plusFeatures : free ? t.trialFeatures : t.premiumFeatures;
-    const price = priceOf(plans, key, Platform.OS !== 'web', key === 'plus' ? t.plusPrice : t.premiumPrice);
-    const own = plans?.filter((p) => p.tier === key) ?? [];
+    const price = plan && (moneyLike(plan.price, plan.amount, true) ?? plan.price);
+    const year = long ? yearly(plans, key) : null;
     const current = tier === key;
+    const sold = soldPlan(key);
     return (
       <Pressable
         key={key}
@@ -158,9 +175,23 @@ export default function Paywall() {
           <View style={{ flex: 1 }}>
             <Txt v="h2">{key === 'plus' ? t.plus : t.premium}</Txt>
             {!!price && (
-              <Txt v="bodySemi" style={{ marginTop: 2 }}>
-                {price + t.perMonth}
+              <Txt v={on ? 'h1' : 'bodySemi'} style={{ marginTop: 2 }} testID={`price-${key}`}>
+                {price + (long ? t.perYear : t.perMonth)}
               </Txt>
+            )}
+            {on && !!year && (
+              <View style={{ marginTop: 4, gap: 2 }}>
+                {!!year.monthly && (
+                  <Txt v="small" color={C.textDim}>
+                    {fmt(t.yearMonthly, { price: year.monthly })}
+                  </Txt>
+                )}
+                {!!year.saving && (
+                  <Txt v="smallSemi" color={C.accent}>
+                    {fmt(t.yearSaved, { price: year.saving.saved })}
+                  </Txt>
+                )}
+              </View>
             )}
             {!!free && (
               <Txt v="small" color={C.textDim} style={{ marginTop: 2 }}>
@@ -184,7 +215,7 @@ export default function Paywall() {
             </View>
           ))}
         </View>
-        {on && !current && (own.length > 0 || !!free) && (
+        {on && (sold || !!free) && (
           <View style={{ gap: 8, marginTop: S.lg }}>
             {!!free && (
               <>
@@ -194,15 +225,14 @@ export default function Paywall() {
                 </Txt>
               </>
             )}
-            {own.filter((p) => !free || p.period === 'year').map((p) => (
-              <Button
-                key={p.id}
-                label={`${t.subscribe}: ${p.price}${p.period === 'year' ? t.perYear : t.perMonth}`}
-                onPress={() => purchase(p)}
-                loading={busy === p.id}
-                kind={p.period === 'year' ? 'ghost' : 'primary'}
-              />
-            ))}
+            {sold && !free && (
+              <>
+                <Button label={fmt(long ? t.buyYear : t.buyMonth, { price: price! })} onPress={() => purchase(sold)} loading={busy === sold.id} testID="buy-plan" />
+                <Txt v="tiny" color={C.textDim}>
+                  {[running ? (goesUp(running, sold) ? t.changeNow : t.changeLater) : null, long ? t.renewYear : t.renewNote].filter(Boolean).join(' ')}
+                </Txt>
+              </>
+            )}
           </View>
         )}
       </Pressable>
@@ -288,7 +318,8 @@ export default function Paywall() {
 
       <AiNeeded />
       {images === 'out' && <InviteOffer />}
-      <View style={{ gap: S.md, marginTop: S.xl }}>{(['premium', 'plus'] as const).map(card)}</View>
+      {sellsYearly(plans) && <PeriodPicker value={period} onChange={setPeriod} percent={yearly(plans, selected)?.saving?.percent ?? null} />}
+      <View style={{ gap: S.md, marginTop: sellsYearly(plans) ? S.md : S.xl }}>{(['premium', 'plus'] as const).map(card)}</View>
 
       {plans === null && purchasesAvailable && <ActivityIndicator color={C.text} style={{ marginTop: S.xl }} />}
       {storeDown(plans, purchasesAvailable) && (
@@ -327,9 +358,12 @@ export default function Paywall() {
         )
       )}
 
-      <Txt v="small" color={C.textDim} style={{ marginTop: S.xl }}>
-        {t.renewNote}
-      </Txt>
+      {/* said under the buy button already when there is one */}
+      {!(soldPlan(selected) && !trialOf(selected)) && (
+        <Txt v="small" color={C.textDim} style={{ marginTop: S.xl }}>
+          {shownPlan(plans, selected, period)?.period === 'year' ? t.renewYear : t.renewNote}
+        </Txt>
+      )}
       <Button label={t.restore} kind="ghost" onPress={doRestore} loading={busy === 'restore'} style={{ marginTop: S.lg }} />
       <Txt v="tiny" color={C.textFaint} style={{ marginTop: S.lg }}>
         {t.legal}
