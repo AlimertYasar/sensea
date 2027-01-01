@@ -17,6 +17,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -27,8 +28,11 @@ from typing import Any, NamedTuple
 import httpx
 import jwt
 
-from . import blocks, consent, invites, names
+from . import blocks, consent, invites, names, wardrobe_photos
 from .entitlements import StorePlan, Usage, sign_in_key
+from .storage import StorageError
+
+log = logging.getLogger("sensea")
 
 SESSION_DAYS = int(os.getenv("SENSEA_SESSION_DAYS", "120"))
 RESET_MINUTES = 30
@@ -113,6 +117,7 @@ LATER_SCHEMA = [
     "CREATE INDEX IF NOT EXISTS admin_audit_ts ON admin_audit (ts)",
     *blocks.SCHEMA,
     *invites.SCHEMA,
+    *wardrobe_photos.SCHEMA,
 ]
 SHARE_DAYS = 30
 REVIEW_KEY = "review:"  # settings key + account id: made for store reviewers, left out of the statistics
@@ -135,6 +140,7 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I
 
 MAX_VALUE = 400_000  # bytes per synced item (a wardrobe photo thumbnail is ~50–150 KB)
 MAX_ITEMS_PER_USER = 10_000  # deletions are not counted
+MAX_CHARS_PER_USER = 50_000_000  # all of an account's data in the database; photos have a limit of their own (wardrobe_photos.py)
 PAGE_ITEMS = 300
 PAGE_CHARS = 3_000_000  # a page of changes must reach a phone on a slow connection
 
@@ -257,8 +263,10 @@ USER = f"SELECT u.*, {invites.MONTHS} FROM users u"
 
 
 class Accounts:
-    def __init__(self, db: Usage):
+    def __init__(self, db: Usage, storage=lambda: None):
+        """`storage`: where wardrobe photos go (wardrobe_photos.py); without one they stay in the database."""
         self.db = db
+        self.photos = wardrobe_photos.WardrobePhotos(self, storage)
         self._ready = False
         self._setting_up = asyncio.Lock()
 
@@ -604,7 +612,13 @@ class Accounts:
         await self.q("DELETE FROM users WHERE id=?", (user_id,))  # last: a failure above can be tried again
 
     async def sweep_user(self, user_id: str, email: str = "") -> None:
-        """Every row that belongs to the account, except the account itself."""
+        """Every row that belongs to the account, except the account itself, and its wardrobe photos."""
+        async with self.photos.locks[user_id]:  # not in the middle of a photo on its way in
+            await self.photos.let_go(user_id)
+            await self._sweep_rows(user_id, email)
+            await self.photos.purge(user_id)
+
+    async def _sweep_rows(self, user_id: str, email: str) -> None:
         key = f"u:{user_id}"
         tries = [sign_in_key(kind, who) for kind in ("login", "reset") for who in (email.lower(), user_id.lower()) if who]
         await asyncio.gather(*(self.q(sql, params) for sql, params in (
@@ -733,7 +747,7 @@ class Accounts:
     async def pull(self, user_id: str, since: int) -> tuple[list[dict], int, bool]:
         """The next page of changes: (items, revision reached, more to come). Wardrobe photos make items very uneven,
         so a page ends at a size as well as at a count; one page always moves on by at least one item."""
-        rows = await self.q(f"SELECT rev, LENGTH(v) AS size FROM user_data WHERE user_id=? AND rev>? ORDER BY rev LIMIT {PAGE_ITEMS}",
+        rows = await self.q(f"SELECT rev, {wardrobe_photos.SIZE} AS size FROM user_data WHERE user_id=? AND rev>? ORDER BY rev LIMIT {PAGE_ITEMS}",
                             (user_id, since))
         if not rows:
             return [], since, False
@@ -747,45 +761,97 @@ class Accounts:
         page = await self.q("SELECT k, v, mtime FROM user_data WHERE user_id=? AND rev>? AND rev<=? ORDER BY rev",
                             (user_id, since, upto), alone=True)
         items = [{"k": r["k"], "v": json.loads(r["v"]) if r["v"] is not None else None, "mtime": int(r["mtime"])}
-                 for r in page]
+                 for r in await self._with_photos(page)]
         return items, upto, n < len(rows) or len(rows) >= PAGE_ITEMS
 
-    async def _room(self, user_id: str, items: list[dict]) -> set[str]:
+    async def _with_photos(self, rows: list[dict]) -> list[dict]:
+        try:
+            return await self.photos.resolve(rows)
+        except StorageError as e:  # the device asks again later; leaving the photo out would make it skip it for good
+            log.error("wardrobe photos not read: %s", e)
+            raise AuthError("SERVER_BUSY", 503) from e
+
+    async def _room(self, user_id: str, items: dict[str, str | None]) -> set[str]:
         """Keys that no longer fit. A full account still takes changes and deletions of what it already has."""
-        fresh = [it["k"] for it in items if it.get("v") is not None]
+        fresh = [k for k, v in items.items() if v is not None]
         if not fresh:
             return set()
-        count = await self.q("SELECT COUNT(*) AS n FROM user_data WHERE user_id=? AND v IS NOT NULL", (user_id,))
-        free = MAX_ITEMS_PER_USER - int(count[0]["n"])
-        if len(fresh) <= free:
+        photo, size = wardrobe_photos.PHOTO, wardrobe_photos.SIZE
+        used = (await self.q(
+            f"SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN {photo} THEN 0 ELSE LENGTH(v) END), 0) AS chars, "
+            f"COALESCE(SUM({photo}), 0) AS photos, COALESCE(SUM(CASE WHEN {photo} THEN {size} ELSE 0 END), 0) AS photo_chars "
+            "FROM user_data WHERE user_id=? AND v IS NOT NULL", (user_id,)))[0]
+        n, chars, photos, photo_chars = (int(used[x]) for x in ("n", "chars", "photos", "photo_chars"))
+
+        def over() -> bool:
+            return (n > MAX_ITEMS_PER_USER or chars > MAX_CHARS_PER_USER
+                    or photos > wardrobe_photos.MAX_PHOTOS or photo_chars > wardrobe_photos.MAX_PHOTO_CHARS)
+
+        def add(k: str, sign: int = 1) -> None:
+            nonlocal n, chars, photos, photo_chars
+            n += sign
+            if k.startswith("p:"):
+                photos, photo_chars = photos + sign, photo_chars + sign * len(items[k])
+            else:
+                chars += sign * len(items[k])
+
+        for k in fresh:
+            add(k)
+        if not over():
             return set()
+        for k in fresh:
+            add(k, -1)
         marks = ",".join("?" * len(fresh))
         have = {r["k"] for r in await self.q(
             f"SELECT k FROM user_data WHERE user_id=? AND v IS NOT NULL AND k IN ({marks})", (user_id, *fresh))}
-        new = [k for k in fresh if k not in have]
-        return set(new[max(0, free):])
+        refused = set()
+        for k in (k for k in fresh if k not in have):
+            add(k)
+            if over():
+                add(k, -1)
+                refused.add(k)
+        if chars > 2 * MAX_CHARS_PER_USER:  # many small items that were made big afterwards: no way around the limit
+            refused |= {k for k in fresh if not k.startswith("p:")}
+        return refused
 
     async def push(self, user_id: str, items: list[dict]) -> int:
         """Store items whose mtime is newer than what we have. Returns how many were stored."""
-        refused = await self._room(user_id, items)
-        now = time.time_ns() // 1000  # microseconds: revisions are unique and increasing on one server
+        sent = [(it["k"], None if it.get("v") is None else json.dumps(it["v"], ensure_ascii=False, separators=(",", ":")), int(it["mtime"]))
+                for it in items]
+        sent = [(k, v, mtime) for k, v, mtime in sent if v is None or len(v.encode()) <= MAX_VALUE]
+        refused = await self._room(user_id, {k: v for k, v, _ in sent})
+        sent = [x for x in sent if x[0] not in refused]
 
-        async def one(n: int, it: dict) -> bool:
-            v = None if it.get("v") is None else json.dumps(it["v"], ensure_ascii=False, separators=(",", ":"))
-            if it["k"] in refused or (v is not None and len(v.encode()) > MAX_VALUE):
-                return False
-            value = "NULL" if v is None else "?"  # D1 takes every parameter as text: a deletion is written out
-            rows = await self.q(
-                f"INSERT INTO user_data (user_id, k, v, mtime, rev) SELECT ?, ?, {value}, ?, ? "
-                "WHERE EXISTS (SELECT 1 FROM users WHERE id=?) "  # the account may have been deleted a moment ago
-                "ON CONFLICT(user_id, k) DO UPDATE SET v=excluded.v, mtime=excluded.mtime, rev=excluded.rev "
-                "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
-                (user_id, it["k"], *([] if v is None else [v]), int(it["mtime"]), now + n, user_id),
-            )
-            return bool(rows)
+        async def write(batch: list[tuple[str, str | None, int]]) -> int:
+            now = time.time_ns() // 1000  # microseconds: revisions are unique and increasing on one server
 
-        # sent together: one round trip to the database instead of one per item
-        stored = sum(await asyncio.gather(*(one(n, it) for n, it in enumerate(items))))
+            async def one(n: int, k: str, v: str | None, mtime: int) -> bool:
+                value = "NULL" if v is None else "?"  # D1 takes every parameter as text: a deletion is written out
+                return bool(await self.q(
+                    f"INSERT INTO user_data (user_id, k, v, mtime, rev) SELECT ?, ?, {value}, ?, ? "
+                    "WHERE EXISTS (SELECT 1 FROM users WHERE id=?) "  # the account may have been deleted a moment ago
+                    "ON CONFLICT(user_id, k) DO UPDATE SET v=excluded.v, mtime=excluded.mtime, rev=excluded.rev "
+                    "WHERE excluded.mtime >= user_data.mtime RETURNING rev",
+                    (user_id, k, *([] if v is None else [v]), mtime, now + n, user_id),
+                ))
+            # sent together: one round trip to the database instead of one per item
+            return sum(await asyncio.gather(*(one(n, *x) for n, x in enumerate(batch))))
+
+        # what was written and felt is stored first: it must not wait for the picture storage
+        stored = await write([x for x in sent if not x[0].startswith("p:")])
+        photos = {k: (v, mtime) for k, v, mtime in sorted(sent, key=lambda x: x[2]) if k.startswith("p:")}
+        if photos:
+            async with self.photos.locks[user_id]:
+                try:
+                    rows, files = await self.photos.put_away(user_id, photos)
+                except StorageError as e:  # the photo is still on the device, which sends it again
+                    log.error("wardrobe photo not stored: %s", e)
+                    raise AuthError("SERVER_BUSY", 503) from e
+                stored += await write([(k, v, photos[k][1]) for k, v in rows.items()])
+                try:
+                    await self.photos.settle(files)
+                except Exception as e:  # the photo is safe; `sweep` tidies up later
+                    log.warning("wardrobe photos not tidied: %s", type(e).__name__)
         if refused:
             raise AuthError("SYNC_FULL", 413)
         return stored

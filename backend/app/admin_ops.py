@@ -5,11 +5,12 @@ record of what the admin did. `q` is the database (accounts().q).
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import d1, invites
+from . import d1, invites, storage
 from .accounts import REVIEW_EMAIL, REVIEW_KEY, TIER_RANK
 
 AUDIT_S = 365 * 86400
@@ -232,6 +233,37 @@ async def limits(usage, free_budget: int, trial_budget: int) -> list[dict]:
                 used = max(used, limit)
         out.append({"key": key, "label": label, "used": used, "limit": limit, "pct": round(100 * used / limit, 1) if limit else 0,
                     "d1": key.startswith("d1_"), "level": "full" if limit and used >= limit else "warn" if limit and used >= 0.8 * limit else "ok"})
+    return out
+
+
+STORE_WARN = 70  # percent: early, because making room takes longer than waiting for midnight
+_stored: dict = {}  # {"bytes", "at"}: how full the picture storage was when last asked
+
+
+async def measure_storage(q, store, every_s: int) -> None:
+    """Listing the whole bucket takes a request for every 1,000 pictures, so it is done a few times a day and remembered."""
+    if store is None:
+        return
+    if not _stored:
+        rows = await q("SELECT value FROM settings WHERE key='storage_used'")
+        _stored.update(json.loads(rows[0]["value"]) if rows else {})
+    now = int(time.time())
+    if now - _stored.get("at", 0) < every_s:
+        return
+    _stored.update(bytes=await store.used(), at=now)
+    await q("INSERT INTO settings (key, value) VALUES ('storage_used', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps(_stored),))
+
+
+def storage_limits(usage) -> list[dict]:
+    """How full the database and the picture storage are, in MB. `used` is None while it isn't known. Needs no query."""
+    size = usage._d1.size if usage.d1 else os.path.getsize(usage.path)
+    out = []
+    for key, label, used, limit in (("d1_size", "Veritabanı (D1) doluluğu", size, d1.SIZE_LIMIT),
+                                    ("r2_size", "Görsel deposu (R2) doluluğu", _stored.get("bytes"), storage.FREE_BYTES)):
+        pct = round(100 * (used or 0) / limit, 1)
+        out.append({"key": key, "label": label, "used": None if used is None else round(used / 1e6, 1), "limit": limit // 1_000_000, "pct": pct,
+                    "level": "full" if pct >= 100 else "warn" if pct >= STORE_WARN else "ok"})
     return out
 
 

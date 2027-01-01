@@ -50,7 +50,8 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `tryon.py` | Kombinin gerçekçi görseli (`outfit_photo`) ve "Model üzerinde dene": mankeni gardırop parçalarıyla adım adım giydirme (katmanlar), Claude karşılaştırması, tek yeniden çizim |
 | `discover_api.py`, `discover.py`, `discover_feed.py` | Keşfet: uç noktalar; paylaşılan alanlar, görsel hazırlama ve veritabanı; filtre ve sıralama (saf fonksiyonlar) |
 | `look_photos.py` | Kombinlerin gerçekçi görselleri hesapta: yükleme, sadece sahibine okuma, bir hafta kuralı |
-| `storage.py` | Paylaşılan görsellerin deposu: gizli Cloudflare R2 (S3 imzası burada, SDK yok); yerelde `<db>.media` klasörü |
+| `wardrobe_photos.py` | Gardırop fotoğrafları (`p:`) D1 yerine gizli R2'de: yazma, doğrulama, okuma, silme, eskileri taşıma, hesap başına sınır |
+| `storage.py` | Görsellerin deposu: gizli Cloudflare R2 (S3 imzası burada, SDK yok); yerelde `<db>.media` klasörü |
 | `names.py` | Başkalarına görünen adlar: küfür, bağlantı, telefon ve resmî görünen ad denetimi |
 | `blocks.py` | Engellenen hesap: engel izi (anahtarlı özetler), cihaz kimliğinin özeti, süren istekleri durdurma |
 | `invites.py` | Davetler: davetin ne zaman sayıldığı, ek görseller, bekleyen Premium/Plus ayları, davet izleri |
@@ -76,7 +77,14 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - Birbirine bağlı olmayan sorguları döngüde tek tek bekleme, `asyncio.gather` ile birlikte sor: kendiliğinden tek istek olurlar. Cevabı büyük olabilecek sorguya `alone=True` ver (D1 cevabı en çok 50 MB, sunucunun belleği 512 MB).
   - Yazma sorgusu, ulaşıp ulaşmadığı belli değilse tekrarlanmaz (hak iki kez düşmesin). Veritabanı cevap vermiyorsa istek 503 `SERVER_BUSY` alır.
   - Sınır ve sayaçlar (`_burst`, `KeepResults`) bellekte durur: sunucu **tek kopya** çalışmalı. İkinci kopyadan önce bunlar ortak bir yere taşınmalı ve D1'e istekler bir Worker üzerinden gitmeli.
-  - Ücretsiz Cloudflare planında günde 100.000 satır yazma, 5 milyon satır okuma, veritabanı başına 500 MB; aşılınca sorgular hata verir. Gardırop fotoğrafları (`p:`) D1'de durur, parça başına ~0,2 MB.
+  - Ücretsiz Cloudflare planında günde 100.000 satır yazma, 5 milyon satır okuma, veritabanı başına 500 MB; aşılınca sorgular hata verir. Ölçülen kullanım (Ocak 2027): aktif kişi başına günde ~90 satır yazma, yani ~1.100 aktif kişide dolar.
+- **Gardırop fotoğrafları R2'de (`wardrobe_photos.py`, sahibinin isteği, 1 Ocak 2027: ücretli Cloudflare planına geçmeden):**
+  - Senkron biçimi aynıdır: cihaz `p:` kaydını bugünkü gibi gönderir ve alır. D1'de yalnızca işaret durur (`@<dosya>:<sha256>:<uzunluk>`); geçerli JSON değildir, cihaz böyle bir değer gönderemez. `user_data.v`'yi okuyan yeni kod `p:` kayıtları için `photos.resolve` kullanmalı, boyut için `wardrobe_photos.SIZE`.
+  - Dosya yazılır, geri okunup karşılaştırılır, satır ancak sonra değişir. R2'ye ulaşılamazsa istek 503 `SERVER_BUSY` alır, fotoğraf cihazda "gönderilecek" kalır; aynı istekteki kombin ve duygu kayıtları yine yazılır. Okumada fotoğrafı atlayıp sayfayı verme: cihaz onu bir daha istemez.
+  - Her dosya yazılmadan ve bırakılmadan önce `wardrobe_trash`'e not edilir; `settle` yalnızca hiçbir satırın göstermediği dosyayı siler, yarıda kalanları saatte bir `sweep` toplar. Dosyayı doğrudan silme.
+  - Eski fotoğraflar panelde Ayarlar > "Fotoğrafları taşı" ile dakikada en çok 10 taşınır (`settings` `move_photos`, kapalı başlar, bitince kendisi kapanır). Yarıda kalırsa sürer, sürüm numarası değişmez (cihazlar yeniden indirmez).
+  - Hesap başına kesin sınır, senkron yolunda: 1.000 fotoğraf ve 300 MB (Plus 400 parça); D1'deki diğer kayıtlar 50 MB. Aşan yeni kayıt 413 `SYNC_FULL` alır, var olanın değişmesi ve silinmesi sürer.
+  - R2 ayarlı değilse fotoğraf eskisi gibi veritabanında kalır. Testler `backend/tests/test_wardrobe_photos.py`.
 - **Kaybolmayan sonuç (`guard.KeepResults`, `mobile/src/lib/keepAsking.ts`):** Kombin, görsel, giydirme, ürün fotoğrafı ve etiketleme istekleri `X-Request-Key` taşır. Telefon kilitlenip bağlantı kopsa da sunucu işi bitirir, cevabı 10 dakika bellekte tutar (toplam 40 MB); uygulama aynı anahtarla en çok iki kez yeniden sorar ve aynı sonucu alır, ikinci hak düşmez. 5xx cevaplar saklanmaz. Uzun süren ve hak düşen yeni bir istek eklersen `callKept` kullan.
 - **İstek boyutu:** 16 MB'tan büyük gövde 413 `TOO_LARGE` alır (`SENSEA_MAX_BODY_MB`).
   - Gövdeyi uygulamadan önce `guard.BodyLimit` okur. Hesabı olmayanın isteği en çok 64 KB'tır; büyüğü için geçerli oturum aranır (oturumsuz 413, bitmiş oturum 401 `AUTH_REQUIRED`). Aynı anda bellekte duranlar da sayılır: hesap başına 40 MB, toplam 96 MB; dolunca 503 `SERVER_BUSY`. 30 saniye veri gelmezse ya da yükleme 3 dakikayı geçerse 408. Hesapsız çalışan ve büyük gövde alan yeni bir uç nokta ekleme.
@@ -272,6 +280,7 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
   - İstatistikler `events` (günlük sayaç) ve `users`'tan okunur, `usage` ve `activity`'den değil. Para harcayan işler sunucuda sayılır (`srv_recommend`, `srv_trial`, `srv_swap`, `srv_render_full`, `srv_render_part`, `srv_render_redraw`, `srv_tag`, `srv_cutout`); yeni ücretli çağrı eklersen `_count` ile say ve `admin_ops.COST`'a TL fiyatını yaz (aşağıdaki maliyet tablosuyla aynı kalmalı). Harcama tahmindir, panelde "tahmini" yazar.
   - `users.store_tier`, `store_until`, `store_trial`, `store_since`, `store_sub` değer değişince yazılır; istatistik için ve mağazaya sorulamadığında kullanılır (`saved_plan`). `seen_day` sadece istatistiktir. Yetki kararı her zaman `best_tier`'dan gelir. Test satın alması ve inceleme hesabı ücretli sayılmaz, hediye ve deneme ayrı gösterilir.
   - D1'in günlük satır kullanımı Cloudflare'in her cevaptaki `meta` değerinden toplanır (`d1.rows`), 10 dakikada bir `events`'e yazılır (`d1_read`, `d1_write`).
+  - Maliyet sekmesinde "Doluluk": D1 (500 MB, her cevaptaki `size_after`) ve R2 (ücretsiz 10 GB, 6 saatte bir bucket listelenir, `storage_used`). %70'te panelde ve haftada bir e-postayla uyarır (`admin_ops.storage_limits`).
   - Testler `backend/tests/test_admin.py`, `e2e/tests/admin.spec.js`.
 - **Mağaza inceleme hesabı:** Admin panelindeki "Mağaza inceleme hesabı" kartı (`POST /admin/api/review-account`) varsayılan `review@example.com` hesabını kurar ya da sıfırlar: yeni rastgele şifre (sadece o ekranda bir kez görünür), süresiz Plus ya da ücretsiz plan (kartta seçilir; ücretsiz hesap `review-free@example.com`, incelemeyi yapan abonelikleri orada görür), 6 örnek günlük girişi (yerel motorla, maliyetsiz). Her basış şifreyi yeniler ve oturumları kapatır. Şifre sohbete, koda ya da git'e girmez.
 - **Oylama sayfası (`/s/<id>`, `admin.share_page`) ve "Arkadaşlarına sor":**

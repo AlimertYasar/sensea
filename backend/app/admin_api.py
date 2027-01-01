@@ -25,6 +25,7 @@ _alerts: Alerts | None = None
 _telling: set[asyncio.Task] = set()
 TICK_S = 60
 ROWS_EVERY = 10  # ticks between two writes of the database's own row counts
+MEASURE_S = 6 * 3600  # between two looks at how full the picture storage is
 EXPIRE_EVERY = 60  # ticks between two deletions of what has run out (retention.py)
 
 
@@ -39,7 +40,7 @@ async def _limits() -> list[dict]:
 def alerts() -> Alerts:
     global _alerts
     if _alerts is None:
-        _alerts = Alerts(q, _limits, f"{main.PUBLIC_API_URL}/admin")
+        _alerts = Alerts(q, _limits, f"{main.PUBLIC_API_URL}/admin", lambda: admin_ops.storage_limits(main.usage()))
     return _alerts
 
 
@@ -77,7 +78,28 @@ async def clock() -> None:
                 await invites.tick(q)
             except Exception as e:
                 log.warning("nothing expired: %s", type(e).__name__)
+            for job in (main.accounts().photos.sweep(), admin_ops.measure_storage(q, discover_api.store().store, MEASURE_S)):
+                try:
+                    await job
+                except Exception as e:
+                    log.warning("storage not looked after: %s", type(e).__name__)
+        await move_photos()
         await alerts().tick()
+
+
+async def move_photos() -> int:
+    """A few wardrobe photos from the database to the picture storage, once the owner started it in the panel."""
+    try:
+        if not await maintenance.move_photos.on(q):
+            return 0
+        photos = main.accounts().photos
+        moved = await photos.move_some()
+        if not moved and not await photos.waiting():
+            await maintenance.move_photos.set(q, False)  # done
+        return moved
+    except Exception as e:  # what wasn't moved is still in the database: tried again in a minute
+        log.warning("wardrobe photos not moved: %s", type(e).__name__)
+        return 0
 
 
 # ---------------------------------------------------------------- the door
@@ -116,7 +138,7 @@ async def logout(request: Request, response: Response):
 async def stats():
     await main.usage()._ensure()
     numbers, limits = await asyncio.gather(admin.stats(q), _limits())
-    return {**numbers, "limits": limits}
+    return {**numbers, "limits": limits, "storage": admin_ops.storage_limits(main.usage())}
 
 
 @router.get("/admin/api/activity")
@@ -406,6 +428,22 @@ async def set_invite_rewards(body: DiscoverSwitchIn):
         await invites.give(q)
         await invites.give_months(q)
     return {"on": body.on}
+
+
+@router.get("/admin/api/photos/move")
+async def moving_photos():
+    """How many wardrobe photos are still in the database, and whether they are on their way to the picture storage."""
+    on, waiting = await asyncio.gather(maintenance.move_photos.on(q, fresh=True), main.accounts().photos.waiting())
+    return {"on": on, "waiting": waiting, "storage": discover_api.store().store is not None}
+
+
+@router.post("/admin/api/photos/move")
+async def set_moving_photos(body: DiscoverSwitchIn):
+    if body.on and discover_api.store().store is None:
+        raise HTTPException(status_code=409, detail="NO_STORAGE")
+    await maintenance.move_photos.set(q, body.on)
+    await admin_ops.audit(q, "photos_move" if body.on else "photos_stop")
+    return await moving_photos()
 
 
 class MaintenanceIn(BaseModel):

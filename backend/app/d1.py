@@ -29,6 +29,7 @@ MAX_CHARS = 1_000_000    # in one request (a wardrobe photo alone can be 400,000
 MAX_WAIT_S = 20          # a query that couldn't be sent for this long is given up
 DAY_LIMIT = {"read": 5_000_000, "write": 100_000}  # rows a day on the free plan; past it every query fails until midnight UTC
 _USED_UP = re.compile(r"daily row (read|write) limit", re.IGNORECASE)
+SIZE_LIMIT = 500_000_000  # bytes one database may hold on the free plan; past it nothing can be added
 BLOCKED_S = 10           # after a 429: how long until the next try
 
 
@@ -75,6 +76,7 @@ class D1:
         self._tokens, self._filled_at = float(BURST), time.monotonic()
         self._blocked_until = 0.0
         self.rows: dict[tuple[str, str], int] = defaultdict(int)  # (day, read/write) -> rows, not yet written to `events`
+        self.size: int | None = None  # bytes in the database, as Cloudflare says with every answer
         self.used_up: dict[str, str] = {}  # read/write -> the day Cloudflare said its limit is reached
 
     async def query(self, sql: str, params: list[str], alone: bool = False) -> list[dict]:
@@ -154,6 +156,7 @@ class D1:
                 raise DatabaseError("D1 answered a different number of queries")
             for res in data["result"]:  # what Cloudflare itself counted for each statement
                 meta = res.get("meta") or {}
+                self.size = int(meta.get("size_after") or 0) or self.size
                 for what, key in (("read", "rows_read"), ("write", "rows_written")):
                     if meta.get(key):
                         self.rows[_today(), what] += int(meta[key])
