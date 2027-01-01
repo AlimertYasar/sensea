@@ -55,6 +55,9 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 | `names.py` | Başkalarına görünen adlar: küfür, bağlantı, telefon ve resmî görünen ad denetimi |
 | `blocks.py` | Engellenen hesap: engel izi (anahtarlı özetler), cihaz kimliğinin özeti, süren istekleri durdurma |
 | `invites.py` | Davetler: davetin ne zaman sayıldığı, ek görseller, bekleyen Premium/Plus ayları, davet izleri |
+| `points_rules.py` | Puanın kuralları, saf fonksiyonlar: harcama sırası, haftalık görev ve tempo, bütçe freni, paketler |
+| `points.py` | Puan kayıtları (ledger): harcama, iade, satın alma, hediye, haftalık görev, ücretsiz yeniden çizim |
+| `points_api.py` | Puan uç noktaları ve RevenueCat bildirimi (`POST /v1/store/webhook`) |
 | `retention.py` | Kötüye kullanıma karşı tutulan kayıtların süreleri, tek yerde (kod ve hukuki metinler buradan okur) |
 | `consent.py` | Metin sürümleri ve yapay zeka kapısı: izin yoksa Anthropic'e ve fal.ai'ye hiçbir şey gitmez |
 | `legal.py` | Herkese açık hukuki sayfalar (TR/EN); metinlerin ortak cümleleri tek yerde (`SAID`) |
@@ -92,6 +95,19 @@ Duyguya göre kombin öneren uygulama. Kullanıcı nasıl hissettiğini yazar; C
 - **Bağımlılıklar:** `requirements.txt` tam sürümlerle sabittir; yükseltirken testleri çalıştır.
 - **Şema:** Yeni sütunlar `accounts.ADDED_COLUMNS` ile çalışma anında eklenir (sadece eksik olanlar). Kurulum komutları `Usage.setup` ile tek istekte gider: ücretsiz sunucu her uyandığında tekrar çalışır ve her D1 isteği bekletir, tek tek `_q` ile çalıştırma. Yeni tablolar `LATER_SCHEMA` ya da `Usage._ensure` içinde. Canlı D1'i yine de **merge'den önce** elle (D1 MCP aracıyla) migrate et.
 - **Planlar:** `best_tier` = RevenueCat planı ile `Accounts.server_tier` (admin `granted_tier`/`granted_until`) arasından en yüksek olanı. Sıralama: `TIER_RANK` free 0, premium 1, plus 2.
+- **Puan sistemi ve yeni planlar (`points_rules.py`, `points.py`, `points_api.py`; sahibinin isteği, 1 Ocak 2027; PR 1 sunucu, PR 2 uygulama, PR 3 panel ve metinler):**
+  - Tek anahtarın arkasında, kapalı başlar: `settings` tablosunda `points` (`points.Config`: `on`, `sell`, `earn`, `budget`, `cost`, `open`), `GET/POST /admin/api/points`. Kapalıyken bu dosyadaki eski planlar ve limitler geçerlidir. Anahtarı açmadan önce yeni uygulama testçilere ulaşmış ve hukuki metinler (PR 3) yayında olmalı.
+  - Anahtar açıkken limitler `entitlements.NEW_LIMITS`'tedir, ortam değişkeniyle değişmez; `limits(tier)` ile oku, `LIMITS`'e doğrudan bakma (`new_plans`, istek başına `_context` ayarlar). Ücretsiz: günde 10, ayda 100 kombin, 15 parça, ayda 30 etiketleme, görsel puanla. Premium: 30 görsel, 50 parça, 10 stüdyo fotoğrafı, 100 etiketleme. Plus: 50 görsel (model üzerinde deneme dahil), 400 parça, 60 stüdyo fotoğrafı. Gardırop, gardıroptan kombin ve deneme herkese açıktır; otomatik arka plan silme Premium ve Plus'ta.
+  - Parça sınırını etiketleme uygular (403 `WARDROBE_FULL`), uygulama önce `GET /v1/wardrobe/room` sorar. Senkron hiçbir parçayı bu yüzden reddetmez; plan düşünce var olanlar kalır ve kullanılır.
+  - 1 puan = 1 görsel ya da 3 stüdyo fotoğrafı. Sıra: aylık hak, eski ek görsel, hediye puan, satın alınan puan (`main._pay_image`, `_take_product`). Puan yalnızca istekte `points: true` varsa harcanır, yoksa 402 `POINTS_NEEDED` (puan yoksa `NO_POINTS`). Günlük deneme sınırları puanla da geçerlidir. Günlük ücretsiz görsel bütçesi hediye puana uygulanır, satın alınana asla.
+  - Bakiye saklanmaz, `points` satırlarından hesaplanır; her satırın kimliği bir kez yazılabilir. Kontrol ve yazma tek SQL cümlesindedir: ayrı oku-yaz yapma. `given` boşsa ödül bekliyor (10 hediye puan dolu ya da kişi doğrulanmamış). Başarısız üretimde `give_back` aynı türe geri verir.
+  - Satın alma RevenueCat'ten okunur (`POST /v1/points/load`), mağaza işlemi başına bir kez. İade yalnızca bildirimle gelir: imza `REVENUECAT_WEBHOOK_SECRET` ile doğrulanır, anahtar yoksa bildirim reddedilir. İkisi anahtar kapalıyken de çalışır. Harcanmamış kadarı geri alınır, bakiye eksiye düşmez.
+  - Eski haklar `move_old` ile taşınır (ek görsel 1'e 1, stüdyo hakkı 3'e 1 yukarı), yalnızca puanı bilen uygulama (`x-points` başlığı) sorunca; eski uygulama haklarını görmeye devam eder. Puanı bilmeyen uygulama puan gerektiren bir şey isteyince "uygulamayı güncelle" yazısı bakım ekranında kısa süre görünür (`main._ask_to_update`).
+  - Hediyeler: ilk 7 günün üç adımı, davet (iki tarafa 1 puan, 10 davette 1 ay Premium), haftalık görev (yalnızca ayrı günler: 1, 3 ya da 5). Duygu asla görev olmaz. Gün ve hafta Türkiye saatiyle sunucuda hesaplanır. Haftanın görevi `points_weeks`'e yazılır ve pazartesiye kadar değişmez. Bu görev `challenges.ts`'teki üç haftalık görevden ayrıdır.
+  - Fren: ayın hediyeleri bütçenin %70'ini geçince haftalık ödül yarıya iner, %90'da rozet kalır, yeni kişiye toplam 1 puan, davet ödülü durur. Gösterilmiş ödül geri alınmaz.
+  - Hediye yalnızca doğrulanmış kişiye (`invites.PROVEN`) verilir; ilk hediyeler kişiye bir kez (`gift_traces`, HMAC, hesap silinince 90 gün). Bu iz yeni hesap açmayı engellemez. `SENSEA_TRACE_KEY` yoksa iz tutulmaz.
+  - "Bozuk çıktı" bildirimi (`/v1/report` `image_id`) aynı görünümün bir kez ücretsiz çizilmesini açar (`redraw`), ayda en çok 3.
+  - Testler `backend/tests/test_points_rules.py`, `test_points.py`.
 - **Planlar ve fiyatlar (aylık, mağaza üzerinden):** Premium 149 TL, Premium Plus 299 TL. RevenueCat ürünleri `sensea_premium_monthly` ve `sensea_plus_monthly`; entitlement'lar `premium` ve `plus` (`mobile/src/lib/purchases.ts` ürün kimliğinde `plus` geçiyorsa Plus sayar).
 - **Limitler (`entitlements.LIMITS`):**
   - Ücretsiz: günde 3 kombin, haftada 1 gerçekçi görsel (`render_week`, `SENSEA_FREE_RENDERS_WEEK`, sadece giriş yapmış hesaplar).
@@ -599,7 +615,7 @@ Yerel web derlemesi bir SPA sunucusuyla (bilinmeyen yollar `index.html`'e düşm
   - Limitler: `SENSEA_FREE_RENDERS_DAILY_BUDGET`, `SENSEA_SIGNUPS_PER_IP`, `SENSEA_FREE_RENDERS_WEEK` (varsayılan 1), `SENSEA_TRIAL_RENDERS` (10), `SENSEA_RENDER_ATTEMPTS_PER_DAY` (40), `SENSEA_PRODUCT_PHOTOS_PER_MONTH` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_DAY` (varsayılan 60), `SENSEA_PRODUCT_ATTEMPTS_PER_MONTH` (varsayılan: aylık hakkın 2 katı), `SENSEA_PRODUCT_PACKS`, `SENSEA_WARDROBE_RATE_LIMIT` (isteğe bağlı, varsayılan 100), `SENSEA_SYNC_RATE_LIMIT` (isteğe bağlı, varsayılan 300), `SENSEA_PLUS_TRYONS` (60), `SENSEA_TRYON_ATTEMPTS_PER_DAY` (30), `SENSEA_EXPORTS_PER_DAY` (3), `SENSEA_SHARES_PER_DAY` (10), `SENSEA_SHARE_TRIES_PER_DAY` (30), `SENSEA_DISCOVER_RATE_LIMIT` (300), `SENSEA_D1_BURST` (300), `SENSEA_D1_RATE` (2,8), `SENSEA_MAX_BODY_MB` (16); modeller `SENSEA_TRYON_MODELS`, `SENSEA_LOOK_MODELS` (isteğe bağlı)
   - Davetler (hepsi isteğe bağlı): `SENSEA_INVITE_IMAGES` (2), `SENSEA_INVITE_IMAGE_LIMIT` (10), `SENSEA_INVITE_DAYS` (30), `SENSEA_INVITE_PREMIUM_AT` (3), `SENSEA_INVITE_PLUS_AT` (10)
   - Engelleme: `SENSEA_TRACE_KEY` (gizli, bir kez üretilir, değiştirilmez), `SENSEA_DEVICE_TRACE` (`1` = cihaz izi açık; varsayılan kapalı)
-  - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular)
+  - Abonelik: `REVENUECAT_SECRET_KEY` (RevenueCat V1 gizli anahtarı; planı sunucuda doğrular), `REVENUECAT_WEBHOOK_SECRET` (RevenueCat bildirimlerinin imza anahtarı; iadeler için)
   - Uygulama anahtarı: `SENSEA_APP_KEY` (doluysa web ve mobil derlemeler aynı değeri `EXPO_PUBLIC_APP_KEY` olarak göndermeli)
   - Stripe: `STRIPE_*` (boş, kapalı)
 - **sensea-web:** `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, mağaza bağlantıları `EXPO_PUBLIC_APP_STORE_URL` ve `EXPO_PUBLIC_PLAY_STORE_URL` (uygulama mağazaya çıkınca) (derleme sırasında okunur; değişince yeniden deploy gerekir)

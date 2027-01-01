@@ -22,10 +22,10 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from . import apple, blocks, closet, consent, images, legal, outfit_text, pictures, tryon
-from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names, weather
+from . import admin, admin_auth, billing, entitlements, guard, invites, maintenance, names, points, points_rules, weather
 from .accounts import APPLE_WEB_SERVICE_ID, Accounts, AuthError, Blocked, ServerPlan, check_password, in_hashing, public_config, verify_apple, verify_google
 from .d1 import DatabaseBusy, DatabaseError
-from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, StorePlan, Usage, cycle, granted_cycle, rc_pack_purchases,
+from .entitlements import (LIMITS, PRODUCT_PACKS, RENDER_ATTEMPTS_DAY, Cycle, StorePlan, Usage, cycle, granted_cycle, limits, new_plans, rc_pack_purchases,
                            render_limit, resolve_plan, saved_plan, sign_in_key, started_cycle, store_cycle, store_dates)
 from .fallback import CRISIS, recommend_fallback, tr_lower
 from .llm import MODEL, llm_enabled, read_old_lines, recommend_with_llm, tag_with_llm
@@ -76,8 +76,8 @@ async def _lifespan(_: FastAPI):
 app = FastAPI(title="Sensea API", version="2.1.0", lifespan=_lifespan)
 
 # During maintenance the app's API answers 503 MAINTENANCE. Still open: the status itself, the admin panel (to end it),
-# the public pages, and Stripe's webhook (a payment must never be missed).
-MAINTENANCE_OPEN = {"/v1/status", "/v1/billing/webhook"}
+# the public pages, and the webhooks of Stripe and RevenueCat (a payment or a refund must never be missed).
+MAINTENANCE_OPEN = {"/v1/status", "/v1/billing/webhook", "/v1/store/webhook"}
 
 
 # Declared before CORS, so CORS wraps it and the website can read the 503.
@@ -219,7 +219,7 @@ def _ip_capped(ip: str | None, tier: str, kind: str) -> bool:
 
 async def _take_daily(user: str, ip: str | None, tier: str, kind: str) -> bool:
     """Consume one unit of a daily quota: per install, plus a per-IP ceiling on the free tier."""
-    if not await usage().take(user, kind, LIMITS[tier][kind]):
+    if not await usage().take(user, kind, limits(tier)[kind]):
         return False
     if _ip_capped(ip, tier, kind) and not await usage().take(f"ip:{ip}", kind, IP_FREE_DAILY[kind]):
         await usage().give_back(user, kind)
@@ -345,7 +345,8 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
     token = _bearer(request)
     if ip and not (background and token):
         _burst(f"ip:{ip}", IP_BURST_LIMIT)
-    acct = await accounts().session_user(token) if token else None
+    acct, rules = await asyncio.gather(accounts().session_user(token) if token else _none(), points.config(accounts().q))
+    new_plans.set(rules.on)
     if acct:
         blocks.asks(request, acct["id"])
         consent.allow(bool(consent.ai_state(acct)), acct["id"])
@@ -361,7 +362,7 @@ async def _context(request: Request, x_sensea_key: str | None, x_install_id: str
         await _note(acct, store, tier)
         cycle.set(cycle_of(store, given, web=given.tier is not None and given.tier == acct.get("stripe_tier")))
         if batch:
-            _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" else _burst(user)
+            _burst(f"w:{user}", WARDROBE_BURST_LIMIT) if tier == "plus" or rules.on else _burst(user)
         return user, tier, ip
     if token:  # a token that no longer works: expired, signed out, or the account was blocked
         raise HTTPException(status_code=401, detail="AUTH_REQUIRED")
@@ -389,10 +390,32 @@ def health():
     }
 
 
+# An app from before points can show one text of ours: that of its maintenance screen. When it asks for something only the new
+# app can do, it is told so there for a moment, and then goes on working. {network: until}; in memory, one server only.
+UPDATE_TEXT = {"tr": "Görseller artık puanla oluşturuluyor. Devam etmek için uygulamayı güncelle.",
+               "en": "Images are now made with points. Update the app to go on."}
+UPDATE_S = 25
+_old_apps: dict[str, float] = {}
+
+
+def _knows_points(request: Request) -> bool:
+    return request.headers.get(points.HEADER, "") != ""
+
+
+def _ask_to_update(request: Request) -> HTTPException:
+    now = time.monotonic()
+    for k in [k for k, until in _old_apps.items() if until < now]:
+        del _old_apps[k]
+    _old_apps[client_ip(request) or "anon"] = now + UPDATE_S
+    return HTTPException(status_code=503, detail="MAINTENANCE")
+
+
 @app.get("/v1/status")
-async def service_status():
+async def service_status(request: Request):
     """Is the app under maintenance, and what should it say? (Empty text = the app's own words.) Is Discover open?"""
     m, open_ = await asyncio.gather(maintenance.read(accounts().q), maintenance.discover.on(accounts().q))
+    if not m["on"] and not _knows_points(request) and _old_apps.get(client_ip(request) or "anon", 0) > time.monotonic():
+        return {"maintenance": True, "message": UPDATE_TEXT, "discover": open_}
     return {"maintenance": m["on"], "message": {"tr": m["tr"], "en": m["en"]}, "discover": open_}
 
 
@@ -414,27 +437,49 @@ async def weather_here(body: weather.PlaceIn, request: Request, x_sensea_key: st
 async def me(request: Request, x_sensea_key: str | None = Header(default=None),
              x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier, background=True)  # Profile asks by itself
-    lim = LIMITS[tier]
-    u = usage()
-    daily, renders, tags, products, credits, tryons, extra, offer = await asyncio.gather(  # asked together: one database request
+    lim, free, new, uid = limits(tier), tier == "free", new_plans.get(), user[2:] if user.startswith("u:") else None
+    weekly = free and not new
+    u, q = usage(), accounts().q
+    if new and uid and _knows_points(request):
+        await asyncio.gather(points.move_old(q, uid), points.admit(q, await accounts().user(uid) or {"id": uid}, await points.config(q)))
+        await points.release(q, uid)
+    daily, renders, tags, products, credits, tryons, extra, offer, has, month, pieces = await asyncio.gather(  # asked together: one database request
         u.left(user, "recommend_day", lim["recommend_day"]),
-        u.left(user, "render_week", lim["render_week"]) if tier == "free" else u.left(user, "render_month", render_limit(tier)),
+        u.left(user, "render_week", lim["render_week"]) if weekly else u.left(user, "render_month", render_limit(tier)),
         u.left(user, "tag_month", lim["tag_month"]), _month_left(user, tier),
         u.credits(user), _tryons_left(user, tier), _extra(user),
-        invites.offer(accounts().q, user[2:]) if user.startswith("u:") else _none())
+        invites.offer(q, uid) if uid else _none(), points.balance(q, uid) if uid else _none(),
+        u.left(user, "recommend_month", lim["recommend_month"]) if "recommend_month" in lim else _none(), _pieces(uid) if uid and new else _none())
+    has = has or points.Balance()
     plan = cycle.get()
     return MeResponse(tier=tier, daily_left=daily if tier == "free" else None, renders_left=renders + extra, extra_images=extra, tags_left=tags,
                       products_left=products, product_credits=credits, tryons_left=tryons,
                       daily_limit=lim["recommend_day"] if tier == "free" else None,
-                      renders_limit=lim["render_week"] if tier == "free" else render_limit(tier),
-                      products_limit=lim.get("product_month"), renews_at=plan.renews, ends_at=plan.ends, invite_offer=offer)
+                      renders_limit=lim["render_week"] if weekly else render_limit(tier),
+                      products_limit=lim.get("product_month"), renews_at=plan.renews, ends_at=plan.ends, invite_offer=offer,
+                      points_on=new, points=has.total, studio_left=has.studio, outfits_left=month, outfits_limit=lim.get("recommend_month"),
+                      pieces=pieces, pieces_limit=lim.get("pieces"))
+
+
+async def _pieces(uid: str) -> int:
+    rows = await accounts().q("SELECT COUNT(*) AS n FROM user_data WHERE user_id=? AND k>='w:' AND k<'w;' AND v IS NOT NULL", (uid,))
+    return int(rows[0]["n"])
+
+
+@app.get("/v1/wardrobe/room")
+async def wardrobe_room(request: Request, x_sensea_key: str | None = Header(default=None),
+                        x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
+    """May another piece be added? Asked before one is; syncing never refuses a piece, and those above the limit stay usable."""
+    user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier, background=True)
+    have, limit = await _pieces(user[2:]) if user.startswith("u:") else 0, limits(tier).get("pieces")
+    return {"pieces": have, "limit": limit, "left": None if limit is None else max(0, limit - have)}
 
 
 @app.post("/v1/recommend", response_model=Recommendation)
 async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                     x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if tier != "plus":  # wardrobe outfits are a Premium Plus feature
+    if tier != "plus" and not new_plans.get():  # wardrobe outfits are a Premium Plus feature
         if req.plain:
             raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
         req.wardrobe, req.anchor_ids, req.own_only = None, None, False
@@ -442,7 +487,12 @@ async def recommend(req: RecommendRequest, request: Request, x_sensea_key: str |
         _need_ai()
     if req.own_only and (why := closet.warning(req)):  # said before anything is taken
         raise HTTPException(status_code=409, detail=why)
+    month = limits(tier).get("recommend_month")
+    if month and not await usage().take(user, "recommend_month", month):
+        raise HTTPException(status_code=429, detail="MONTHLY_LIMIT" if _knows_points(request) else "DAILY_LIMIT")
     if not await _take_daily(user, ip, tier, "recommend_day"):
+        if month:
+            await usage().give_back(user, "recommend_month")
         raise HTTPException(status_code=429, detail="DAILY_LIMIT")
     await asyncio.gather(usage().log(user, "recommend", ip), _count("srv_recommend", tier),
                          _count("srv_recommend_wardrobe", tier) if req.wardrobe else _none(),
@@ -562,7 +612,7 @@ async def swap(req: SwapRequest, request: Request, x_sensea_key: str | None = He
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     if req.index >= len(req.outfit.items):
         raise HTTPException(status_code=422, detail="BAD_INDEX")
-    if tier != "plus":
+    if tier != "plus" and not new_plans.get():
         req.wardrobe, req.own_only = None, False
     if not req.plain:
         _need_ai()
@@ -614,41 +664,13 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
     _need_ai()
-    kind = "render_week" if tier == "free" else "render_month"
-    limit = LIMITS[tier][kind] if tier == "free" else render_limit(tier)
-    taken: list[tuple[str, str]] = []
-
-    async def give_back() -> None:
-        for who, what in taken:
-            await (invites.refund_image(accounts().q, who[2:]) if what == EXTRA else usage().give_back(who, what))
-
-    # An image earned with an invite is used once the plan's own are gone: the network's and the day's free limits are not for it
-    extra = user.startswith("u:") and await usage().left(user, kind, limit) <= 0 and await _extra(user) > 0
-    if extra:
-        if not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
-            raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
-    elif tier == "free":
-        if not user.startswith("u:"):  # free photos only for signed-in accounts
-            raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
-        if await usage().left(user, kind, limit) <= 0:
-            raise HTTPException(status_code=429, detail="RENDER_LIMIT")
-        if ip and not await usage().take(f"ip:{ip}", "free_render_week", FREE_RENDERS_PER_IP_WEEK):
-            raise HTTPException(status_code=429, detail="RENDER_LIMIT")
-        if ip:
-            taken.append((f"ip:{ip}", "free_render_week"))
-        if not await usage().take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET):
-            await give_back()
-            raise HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
-        taken.append(("all", "free_render_day"))
-    elif await usage().left(user, kind, limit) > 0 and not await usage().take(user, "render_day", RENDER_ATTEMPTS_DAY):
-        raise HTTPException(status_code=429, detail="RENDER_DAILY_LIMIT")
-    if not (await invites.spend_image(accounts().q, user[2:]) if extra else await usage().take(user, kind, limit)):
-        await give_back()
-        raise HTTPException(status_code=429, detail="RENDER_LIMIT")
-    taken.append((user, EXTRA if extra else kind))
+    weekly = tier == "free" and not new_plans.get()
+    kind, limit = ("render_week", limits(tier)["render_week"]) if weekly else ("render_month", render_limit(tier))
+    paid = await _pay_image(request, user, tier, ip, [(kind, limit, "RENDER_LIMIT")], ("render_day", RENDER_ATTEMPTS_DAY, "RENDER_DAILY_LIMIT"),
+                            req.points, req.redraw, _look(f"{i.slot} {i.type} {i.color_hex} {i.wardrobe_id}" for i in req.outfit.items))
     whole = req.piece_indexes is None
     await asyncio.gather(usage().log(user, "render", ip), _count("srv_render_full" if whole else "srv_render_part", tier))
-    refs = req.refs if tier == "plus" else None
+    refs = req.refs if tier == "plus" or new_plans.get() else None
     # The model is drawn from the pictures the pieces view shows: the user's own, and the app's fabric photo of a suggested piece.
     # Those fabric photos are also the answer's `pieces`, so both views show the same garment.
     own = {r.wardrobe_id: r.image_b64 for r in refs or []}
@@ -669,21 +691,146 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
                                                      check_tryon if ai else None, check_sleeves if ai else None, check_worn if ai else None,
                                                      check_build if ai else None)
     except Exception as exc:
-        await give_back()  # nobody got a picture: neither the person nor the free budget pays for it
+        await paid.back()  # nobody got a picture: neither the person nor the free budget pays for it
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
     if drawn > 1:
         await _count("srv_render_redraw", tier)
+    await paid.delivered()
     pieces = fabrics if req.pieces else []
-    return RenderResponse(image=image, provider=provider, pieces=pieces,
-                          remaining=await usage().left(user, kind, limit), extra=await _extra(user))
+    return RenderResponse(image=image, provider=provider, pieces=pieces, remaining=await usage().left(user, kind, limit),
+                          extra=await _extra(user), points_left=await _points_left(user), image_id=paid.image_id)
+
+
+class Paid:
+    """What a request took for its image, and how all of it goes back when nothing came out."""
+
+    def __init__(self, user: str):
+        self.user = user
+        self.counters: list[tuple[str, str]] = []  # never the day's attempts: those stay counted
+        self.extra = False
+        self.point: points.Spent | None = None
+        self.redraw: str | None = None
+        self.image_id: str | None = None
+
+    async def back(self) -> None:
+        q, uid = accounts().q, self.user[2:]
+        for who, kind in self.counters:
+            await usage().give_back(who, kind)
+        if self.extra:
+            await invites.refund_image(q, uid)
+        if self.point:
+            await points.give_back(q, self.point)
+        if self.redraw:
+            await points.undo_redraw(q, self.redraw)
+        self.counters, self.extra, self.point, self.redraw = [], False, None, None
+
+    async def delivered(self) -> None:
+        if self.point:
+            await points.delivered(accounts().q, self.point)
+
+
+def _look(parts) -> str:
+    return hashlib.sha256("\n".join(sorted(parts)).encode()).hexdigest()[:24]
+
+
+def _out_of_images(request: Request, tier: str, code: str, has_points: bool) -> HTTPException:
+    """The plan's own images are gone. Nothing was taken: the app asks the person whether a point may be spent."""
+    if _knows_points(request) and (new_plans.get() or has_points):
+        return HTTPException(status_code=402, detail="POINTS_NEEDED")
+    if new_plans.get() and tier == "free":
+        return _ask_to_update(request)
+    return HTTPException(status_code=429, detail=code)
+
+
+async def _pay_image(request: Request, user: str, tier: str, ip: str | None, months: list[tuple[str, int, str]], attempt: tuple[str, int, str],
+                     agreed: bool, redraw: str | None, look: str) -> Paid:
+    """Takes one image: from the plan's own rights (`months`, all of them), then one earned with an invite, then a point if the
+    person `agreed` to it. Raises when there is none. `attempt` is the day's limit, for failed images too."""
+    u, q, signed, paid, new = usage(), accounts().q, user.startswith("u:"), Paid(user), new_plans.get()
+    if tier == "free" and not signed:  # free photos only for signed-in accounts
+        raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
+    uid, (day, a_day, day_code) = user[2:], attempt
+
+    async def try_today() -> None:
+        if not await u.take(user, day, a_day):
+            raise HTTPException(status_code=429, detail=day_code)
+
+    async def refuse(status: int, code: str):
+        await paid.back()
+        raise HTTPException(status_code=status, detail=code)
+
+    if redraw:  # never falls through to a right that costs something
+        if not (new and signed):
+            await refuse(409, "NO_REDRAW")
+        await try_today()
+        if not await u.take(user, "redraw_month", points.REDRAWS_MONTH):
+            await refuse(409, "NO_REDRAW")
+        paid.counters.append((user, "redraw_month"))
+        if not await points.take_redraw(q, uid, redraw, look):
+            await refuse(409, "NO_REDRAW")
+        paid.redraw = redraw
+        return paid  # a redrawn image can't be redrawn for free again
+
+    left = await asyncio.gather(*(u.left(user, kind, limit) for kind, limit, _ in months))
+    extra = await _extra(user) if min(left) <= 0 else 0
+    source = points_rules.source(min(left), extra, agreed and signed)
+    empty = next((code for n, (*_, code) in zip(left, months) if n <= 0), "RENDER_LIMIT")
+    if source is None:
+        raise _out_of_images(request, tier, empty, signed and (await points.balance(q, uid)).total > 0)
+    weekly = tier == "free" and source == "month"  # the free image a week, from before points
+    if not weekly:
+        await try_today()
+    elif ip:
+        if not await u.take(f"ip:{ip}", "free_render_week", FREE_RENDERS_PER_IP_WEEK):
+            raise HTTPException(status_code=429, detail="RENDER_LIMIT")
+        paid.counters.append((f"ip:{ip}", "free_render_week"))
+    if source == "points":
+        await _pay_point(request, paid, tier)
+    elif source == "extra":
+        if not await invites.spend_image(q, uid):
+            await refuse(429, "RENDER_LIMIT")
+        paid.extra = True
+    else:
+        if weekly:
+            if not await u.take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET):
+                await refuse(503, "FREE_RENDERS_PAUSED")
+            paid.counters.append(("all", "free_render_day"))
+        for kind, limit, code in months:
+            if not await u.take(user, kind, limit):
+                await refuse(429, code)
+            paid.counters.append((user, kind))
+    if new and signed:
+        paid.image_id = await points.note_image(q, uid, look)
+    return paid
+
+
+async def _pay_point(request: Request, paid: Paid, tier: str) -> None:
+    """A gift point first, then a bought one. The day's budget for free images is the last guard for gifts only."""
+    u, q, uid = usage(), accounts().q, paid.user[2:]
+    if new_plans.get():
+        await points.move_old(q, uid)
+    guarded = tier == "free" and (await points.balance(q, uid)).gift > 0
+    room = not guarded or await u.take("all", "free_render_day", FREE_RENDERS_DAILY_BUDGET)
+    paid.point = await points.spend(q, uid, "image", request.headers.get("x-request-key"), gifts=room)
+    if guarded and room:
+        if paid.point and paid.point.kind == "gift":
+            paid.counters.append(("all", "free_render_day"))
+        else:
+            await u.give_back("all", "free_render_day")
+    if not paid.point:
+        raise HTTPException(status_code=402, detail="NO_POINTS") if room else HTTPException(status_code=503, detail="FREE_RENDERS_PAUSED")
+
+
+async def _points_left(user: str) -> int | None:
+    if not user.startswith("u:"):
+        return None
+    n = (await points.balance(accounts().q, user[2:])).total
+    return n if n or new_plans.get() else None
 
 
 async def _none() -> None:
     return None
-
-
-EXTRA = "extra"  # in a list of what a request took: an image earned with an invite (invites.py)
 
 
 async def _extra(user: str) -> int:
@@ -695,6 +842,10 @@ async def _outfit_made(user_id: str) -> None:
         await invites.outfit_made(accounts().q, user_id)
     except Exception as exc:  # never fail an outfit because of invite bookkeeping
         log.warning("invite not counted: %s", type(exc).__name__)
+    try:
+        await points.outfit_made(accounts().q, user_id)
+    except Exception as exc:
+        log.warning("points task not counted: %s", type(exc).__name__)
 
 
 def _product_on() -> bool:
@@ -705,12 +856,13 @@ def _product_on() -> bool:
 PRODUCT_OUTCOMES = ("product_cheap", "product_fallback")
 
 
-async def _take_product(user: str, tier: str) -> str:
-    """Reserve one product shot: 'month' (this month's Plus shots), 'credit' (a bought pack), or why not:
+async def _take_product(user: str, tier: str, agreed: bool = False, key: str | None = None) -> str | points.Spent:
+    """Reserve one product shot: 'month' (this month's shots), 'credit' (a bought pack), one that came with points (and, when
+    the person `agreed`, a point for three more), or why not:
     'daily' (today's attempts are used up) / 'limit' (no monthly shots and no credits left). Every attempt counts
     toward the daily cap, and that is never given back, so retrying a photo that keeps failing has a ceiling. The
     month's attempts are capped too; a bought pack still works after that."""
-    lim = LIMITS[tier]
+    lim = limits(tier)
     if not await usage().take(user, "product_day", lim.get("product_day", 0)):
         await _count("product_capped", tier)
         return "daily"
@@ -720,12 +872,14 @@ async def _take_product(user: str, tier: str) -> str:
         await usage().give_back(user, "product_try_month")
     if await usage().spend_credit(user):
         return "credit"
+    if user.startswith("u:") and (one := await points.take_studio(accounts().q, user[2:], agreed, key)):
+        return one
     await usage().give_back(user, "product_day")  # nothing was tried
     return "limit"
 
 
 async def _month_left(user: str, tier: str) -> int:
-    lim = LIMITS[tier]
+    lim = limits(tier)
     if not lim.get("product_month"):
         return 0
     return min(await asyncio.gather(usage().left(user, "product_month", lim["product_month"]),
@@ -744,7 +898,7 @@ async def _count(name: str, tier: str, n: int = 1) -> None:
         pass
 
 
-async def _make_product(user: str, tier: str, source: str, image_b64: str, type_: str, color_hex: str,
+async def _make_product(user: str, tier: str, source: str | points.Spent, image_b64: str, type_: str, color_hex: str,
                         color_name: str, details: str | None, slot: str,
                         again: bool = False) -> str | None:
     """One product shot, already reserved by _take_product. A failed shot is given back (to the month or the pack it
@@ -754,7 +908,9 @@ async def _make_product(user: str, tier: str, source: str, image_b64: str, type_
                                            again)
     await _count(PRODUCT_OUTCOMES[min(idx, 1)] if shot is not None else "product_failed", tier)
     if shot is None:
-        if source == "credit":
+        if isinstance(source, points.Spent):
+            await points.give_back(accounts().q, source)
+        elif source == "credit":
             await usage().refund_credit(user)
         else:
             await usage().give_back(user, "product_month")
@@ -764,16 +920,24 @@ async def _make_product(user: str, tier: str, source: str, image_b64: str, type_
     return await images.product_cutout(shot, images.is_light(color_hex) and slot != "accessory")
 
 
+def _wardrobe(tier: str) -> dict[str, int]:
+    """The plan's limits, for those who may use the wardrobe: everybody since points came, Plus before."""
+    if tier != "plus" and not new_plans.get():
+        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    return limits(tier)
+
+
 @app.post("/v1/wardrobe/tag", response_model=TagResponse)
 async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Header(default=None),
               x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     """Tag the piece first (the product shot prompt needs the tag), then make the product shot; if that is off,
     used up or fails, remove the background instead."""
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if tier != "plus":
-        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    lim = _wardrobe(tier)
     _need_ai()
-    if not await usage().take(user, "tag_month", LIMITS[tier]["tag_month"]):
+    if "pieces" in lim and user.startswith("u:") and await _pieces(user[2:]) >= lim["pieces"]:
+        raise HTTPException(status_code=403, detail="WARDROBE_FULL")
+    if not await usage().take(user, "tag_month", lim["tag_month"]):
         raise HTTPException(status_code=429, detail="TAG_LIMIT")
     await asyncio.gather(usage().log(user, "tag", client_ip(request)), _count("srv_tag", tier))
     res: TagResponse | None = None
@@ -800,7 +964,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
             raise HTTPException(status_code=422, detail="BAD_IMAGE") from exc
     if req.product and _product_on():
         source = await _take_product(user, tier)
-        if source in ("month", "credit"):
+        if source not in ("limit", "daily"):
             await usage().log(user, "product", client_ip(request))
             res.product_image = await _make_product(user, tier, source, req.image_b64, res.type, res.color_hex,
                                                     res.color_name, res.details, res.slot)
@@ -811,7 +975,7 @@ async def tag(req: TagRequest, request: Request, x_sensea_key: str | None = Head
         res.product_remaining, res.product_credits = await _product_left(user, tier)
     if res.product_image:
         res.cutout = res.product_image  # older app versions show `cutout`
-    elif req.remove_bg:
+    elif req.remove_bg and lim["cutout_month"]:  # a free piece keeps its own photo
         res.cutout = await images.remove_background(req.image_b64)
         await _count("srv_cutout", tier)
         res.cutout_failed = bool(images.cutout_enabled() and not res.cutout)
@@ -823,16 +987,21 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
                   x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     """Product shot alone: "try again" after a shot, or an older wardrobe piece. Same monthly limit as in tagging."""
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if tier != "plus":
-        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    lim = _wardrobe(tier)
     _need_ai()
     if not _product_on():
         left, credits = await _product_left(user, tier)
         return ProductResponse(product_failed=True, remaining=left, credits=credits)
-    source = await _take_product(user, tier)
+    knows = _knows_points(request)
+    if knows and new_plans.get() and user.startswith("u:"):
+        await points.move_old(accounts().q, user[2:])
+        await points.release(accounts().q, user[2:])
+    source = await _take_product(user, tier, req.points and knows, request.headers.get("x-request-key"))
     if source == "daily":
         raise HTTPException(status_code=429, detail="PRODUCT_DAILY_LIMIT")
     if source == "limit":
+        if knows and (new_plans.get() or await _points_left(user)):
+            raise HTTPException(status_code=402, detail="NO_POINTS" if req.points else "POINTS_NEEDED")
         raise HTTPException(status_code=429, detail="PRODUCT_LIMIT")
     await usage().log(user, "product", client_ip(request))
     gtype = req.type if req.type in GARMENTS else "tshirt"
@@ -853,8 +1022,10 @@ async def product(req: ProductRequest, request: Request, x_sensea_key: str | Non
     shot = await _make_product(user, tier, source, req.image_b64, gtype, colour, req.color_name, details,
                                GARMENTS[gtype], req.again)
     left, credits = await _product_left(user, tier)
+    has = await points.balance(accounts().q, user[2:]) if user.startswith("u:") else points.Balance()
     return ProductResponse(product_image=shot, product_failed=shot is None, remaining=left, credits=credits,
-                           today=await usage().left(user, "product_day", LIMITS[tier]["product_day"]))
+                           today=await usage().left(user, "product_day", lim["product_day"]), studio_left=has.studio,
+                           points_left=has.total if has.total or new_plans.get() else None)
 
 
 @app.post("/v1/wardrobe/credits", response_model=CreditsResponse)
@@ -884,10 +1055,10 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
                  x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
     """Background removal alone: a retry after a failed cutout, or an older wardrobe piece. Own monthly limit."""
     user, tier, _ = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if tier != "plus":
-        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    limit = _wardrobe(tier)["cutout_month"]
+    if not limit:
+        raise HTTPException(status_code=402, detail="PREMIUM_REQUIRED")
     _need_ai()
-    limit = LIMITS[tier]["cutout_month"]
     if req.shot:  # a saved product shot: most are transparent already, and asking costs nothing
         try:
             clear = await images.off_loop(images.see_through, images._split_uri(req.image_b64)[1])
@@ -906,7 +1077,9 @@ async def cutout(req: CutoutRequest, request: Request, x_sensea_key: str | None 
 
 
 async def _tryons_left(user: str, tier: str) -> int:
-    lim = LIMITS[tier]
+    lim = limits(tier)
+    if new_plans.get():  # the same right as a realistic image
+        return sum(await asyncio.gather(usage().left(user, "render_month", render_limit(tier)), _extra(user)))
     if not lim.get("tryon_month"):
         return 0
     month, images_, extra = await asyncio.gather(usage().left(user, "tryon_month", lim["tryon_month"]),
@@ -926,28 +1099,15 @@ def tryon_model(fit: Fit):
 @app.post("/v1/wardrobe/tryon", response_model=TryOnResponse)
 async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | None = Header(default=None),
                        x_install_id: str | None = Header(default=None), x_dev_tier: str | None = Header(default=None)):
-    """The model wearing 1-6 wardrobe pieces, drawn anew from their photos. Uses one of the month's try-ons and one of its
-    images; both are given back when nothing usable comes out (the daily attempt stays counted)."""
+    """The model wearing 1-6 wardrobe pieces, drawn anew from their photos. Uses one image right, as a realistic
+    photo does; it is given back when nothing usable comes out (the daily attempt stays counted)."""
     user, tier, ip = await _context(request, x_sensea_key, x_install_id, x_dev_tier)
-    if tier != "plus":
-        raise HTTPException(status_code=402, detail="PLUS_REQUIRED")
+    lim, u = _wardrobe(tier), usage()
     _need_ai()
-    lim, u = LIMITS[tier], usage()
-    taken: list[str] = []
-
-    async def back(kinds):
-        for k in kinds:
-            await (invites.refund_image(accounts().q, user[2:]) if k == EXTRA else u.give_back(user, k))
-
-    for kind, code in (("tryon_day", "TRYON_DAILY_LIMIT"), ("tryon_month", "TRYON_LIMIT"), ("render_month", "RENDER_LIMIT")):
-        if not await u.take(user, kind, render_limit(tier) if kind == "render_month" else lim[kind]):
-            if kind != "tryon_day" and user.startswith("u:") and await invites.spend_image(accounts().q, user[2:]):
-                await back(k for k in taken if k != "tryon_day")  # an earned image stands in for both of the month's
-                taken = ["tryon_day", EXTRA]
-                break
-            await back(taken)  # nothing was tried
-            raise HTTPException(status_code=429, detail=code)
-        taken.append(kind)
+    months = [("tryon_month", lim["tryon_month"], "TRYON_LIMIT")] if "tryon_month" in lim else []
+    paid = await _pay_image(request, user, tier, ip, [*months, ("render_month", render_limit(tier), "RENDER_LIMIT")],
+                            ("tryon_day", lim["tryon_day"], "TRYON_DAILY_LIMIT"), req.points, req.redraw,
+                            _look(f"{p.id} {p.type} {p.worn_open} {p.tuck}" for p in req.pieces))
     await u.log(user, "render", ip)
     first: asyncio.Future = asyncio.get_running_loop().create_future()
 
@@ -973,12 +1133,15 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
         except Exception:
             pass
         if image is None and not first.done():  # a drawing the user already has is never given back
-            await back(k for k in taken if k != "tryon_day")
+            await paid.back()
+        elif image is not None:
+            await paid.delivered()
         return image and await answer(image, verdicts)
 
     async def answer(image, verdicts, fixing=None) -> TryOnResponse:
         return TryOnResponse(image=image, provider="fal" if images.FAL_KEY else images.provider(), pieces=verdicts,
-                             remaining=await _tryons_left(user, tier), fixing=fixing)
+                             remaining=await _tryons_left(user, tier), fixing=fixing,
+                             points_left=await _points_left(user), image_id=paid.image_id)
 
     job = asyncio.create_task(draw())
     _drawing.add(job)  # asyncio itself keeps only a weak reference
@@ -1102,6 +1265,7 @@ class ReportIn(BaseModel):
     emotion: str = Field(default="", max_length=30)
     items: list[str] = Field(default_factory=list, max_length=8)
     text: str = Field(default="", max_length=1200)  # the outfit's "why" / tip as shown
+    image_id: str | None = Field(default=None, max_length=40)  # of the reported image: a broken one is drawn again for free
     locale: str = Field(default="tr", pattern="^(tr|en)$")
 
 
@@ -1115,7 +1279,10 @@ async def report_content(body: ReportIn, request: Request, x_sensea_key: str | N
     rid = await accounts().add_report(u["id"], body.target, body.reason, body.note.strip(), summary)
     await usage().log(f"u:{u['id']}", "report", client_ip(request))
     admin_api.alerts().dirty = True
-    return {"id": rid}
+    redraw = False
+    if body.image_id and body.target == "image" and body.reason == "broken" and (await points.config(accounts().q)).on:
+        redraw = await points.report_image(accounts().q, u["id"], body.image_id)
+    return {"id": rid, "redraw": redraw}
 
 
 @app.get("/v1/stats")
@@ -1403,6 +1570,7 @@ async def account_email(body: VerifyIn, request: Request, x_sensea_key: str | No
         await accounts().start_verify(u, body.locale)
     else:
         await accounts().finish_verify(u, body.code)
+        await points.release(accounts().q, u["id"])  # first gifts wait for a confirmed person
         await _seen(u["id"], request)
     return {"account": await _public(await accounts().user(u["id"]) or u)}
 
@@ -1543,6 +1711,12 @@ async def sync_push(body: SyncIn, request: Request, x_sensea_key: str | None = H
     stored = await accounts().push(u["id"], [i.model_dump() for i in body.items])
     if any(i.k == "profile" and i.v for i in body.items):  # the name typed in the settings arrives with the profile
         await _rename(u, await accounts().profile_name(u["id"]))
+    if any(i.v is not None and (i.k == "profile" or i.k.startswith("w:")) for i in body.items):
+        try:  # one of the first steps may be done now
+            if await points.steps(accounts().q, u, await points.config(accounts().q)):
+                await points.release(accounts().q, u["id"])
+        except Exception as e:
+            log.warning("first steps not looked at: %s", type(e).__name__)
     deleted = [i.k[2:] for i in body.items if i.k.startswith("e:") and i.v is None]
     if deleted:
         try:
@@ -1797,12 +1971,13 @@ def terms():
 
 
 # ================================================================ Discover (its own module; it uses the helpers above)
-from . import admin_api, discover_api, export, look_photos  # noqa: E402
+from . import admin_api, discover_api, export, look_photos, points_api  # noqa: E402
 from .discover import DiscoverError  # noqa: E402
 
 app.include_router(admin_api.router)
 app.include_router(discover_api.router)
 app.include_router(look_photos.router)
+app.include_router(points_api.router)
 
 
 @app.exception_handler(DiscoverError)

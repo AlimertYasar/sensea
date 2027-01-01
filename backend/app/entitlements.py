@@ -26,7 +26,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import blocks, retention
+from . import blocks, points, retention
 from .d1 import D1
 
 log = logging.getLogger("sensea")
@@ -68,6 +68,28 @@ TRIAL_RENDERS = int(os.getenv("SENSEA_TRIAL_RENDERS", "10"))
 # image are still billed, so without this a photo that keeps failing has no ceiling.
 RENDER_ATTEMPTS_DAY = int(os.getenv("SENSEA_RENDER_ATTEMPTS_PER_DAY", "40"))
 
+# The plans that come with points (points.Config.on). Written here only: a limit set on the server for the plans above must not
+# change them. Free images come from points, so a free plan has none of its own.
+NEW_LIMITS = {
+    "free": {"recommend_day": 10, "recommend_month": 100, "render_month": 0, "swap_day": 15, "tag_month": 30, "tryon_day": 30,
+             "product_month": 0, "product_day": 10, "product_try_month": 0, "cutout_month": 0, "pieces": 15},
+    "premium": {"recommend_day": 60, "render_month": 30, "swap_day": 300, "tag_month": 100, "tryon_day": 30,
+                "product_month": 10, "product_day": 30, "product_try_month": 20, "cutout_month": 100, "pieces": 50},
+    "plus": {"recommend_day": 100, "render_month": 50, "swap_day": 300, "tag_month": 400, "tryon_day": 30,
+             "product_month": 60, "product_day": 60, "product_try_month": 120, "cutout_month": 200, "pieces": 400},
+}
+# Which of the two goes for this request; set where its account is read (main._context).
+new_plans: ContextVar[bool] = ContextVar("new_plans", default=False)
+
+
+def limits(tier: str) -> dict[str, int]:
+    if not new_plans.get():
+        return LIMITS[tier]
+    if cycle.get().trial:  # nothing is paid yet: no studio photos of its own, and fewer images (render_limit)
+        return {**NEW_LIMITS[tier], "product_month": 0, "product_try_month": 0}
+    return NEW_LIMITS[tier]
+
+
 # Extra product shot packs (store consumables, bought on Plus once the month's shots are used up): product id -> shots.
 # Credits never expire; they are used after the monthly shots, and the daily attempt cap applies to them too.
 PRODUCT_PACKS = {pid.strip(): int(n) for pid, _, n in
@@ -76,9 +98,10 @@ PRODUCT_PACKS = {pid.strip(): int(n) for pid, _, n in
                  if pid.strip() and n.strip().isdigit()}
 
 
-async def rc_pack_purchases(user_id: str) -> list[tuple[str, str]]:
+async def rc_pack_purchases(user_id: str, packs: dict[str, int] | None = None) -> list[tuple[str, str]]:
     """(transaction id, product id) of every product pack this RevenueCat user bought (consumables are listed under
-    non_subscriptions). Empty without a RevenueCat key or when it is unreachable (the app tries again later)."""
+    non_subscriptions). Empty without a RevenueCat key or when it is unreachable (the app tries again later).
+    With `packs` (points) the id is the store's own, because that is the one a refund names."""
     if not user_id or not RC_SECRET:
         return []
     try:
@@ -91,10 +114,11 @@ async def rc_pack_purchases(user_id: str) -> list[tuple[str, str]]:
         return []
     out = []
     for pid, txs in (r.json().get("subscriber", {}).get("non_subscriptions") or {}).items():
-        if pid not in PRODUCT_PACKS:
+        if pid not in (PRODUCT_PACKS if packs is None else packs):
             continue
         txs = [t for t in txs or [] if t.get("id") or t.get("store_transaction_id")]
-        out += [(str(t.get("id") or t.get("store_transaction_id")), pid) for t in txs if not t.get("is_sandbox")]
+        first, other = ("id", "store_transaction_id") if packs is None else ("store_transaction_id", "id")
+        out += [(str(t.get(first) or t.get(other)), pid) for t in txs if not t.get("is_sandbox")]
         if any(t.get("is_sandbox") for t in txs):  # nobody paid: one pack is enough for testers and store reviewers to see it work
             out.append((f"test:{user_id}:{pid}", pid))
     return out
@@ -170,7 +194,7 @@ def started_cycle(since: int) -> Cycle:
 
 def render_limit(tier: str) -> int:
     """Realistic images in the running period."""
-    limit = LIMITS[tier]["render_month"]
+    limit = limits(tier)["render_month"]
     return min(limit, TRIAL_RENDERS) if cycle.get().trial else limit
 
 
@@ -294,14 +318,18 @@ class Usage:
         # bought product shot credits (never expire) and the store transactions already credited (no double credit)
         "CREATE TABLE IF NOT EXISTS product_credits (user TEXT PRIMARY KEY, n INTEGER, bought INTEGER)",
         "CREATE TABLE IF NOT EXISTS credit_purchases (tx TEXT PRIMARY KEY, user TEXT, product TEXT, n INTEGER, ts INTEGER)",
+        *points.SCHEMA,
     ]
 
     # columns that came after launch: (is it there?, add it). bought = how much of the purchases is in `n` already
     LATER = {"device": ("activity", "TEXT"), "bought": ("product_credits", "INTEGER")}
     THERE = ("SELECT (SELECT COUNT(*) FROM pragma_table_info('activity') WHERE name='device') AS device, "
              "(SELECT COUNT(*) FROM pragma_table_info('product_credits') WHERE name='bought') AS bought")
-    OLD_CREDITS = ("UPDATE product_credits SET bought=(SELECT COALESCE(SUM(p.n), 0) FROM credit_purchases p WHERE p.user=product_credits.user) "
+    OLD_CREDITS = ("UPDATE product_credits SET bought=(SELECT COALESCE(SUM(p.n), 0) FROM credit_purchases p WHERE p.user=product_credits.user "
+                   "AND p.product NOT LIKE 'sensea_points_%') "
                    "WHERE bought IS NULL")
+
+    MOVED = points.MOVED_CREDITS.format(who="substr(product_credits.user, 3)")  # credits that were turned into points
 
     def __init__(self, path: str | None = None):
         self.d1 = None
@@ -413,12 +441,12 @@ class Usage:
                       (self._whose(user, kind), kind, self.period(kind)))
 
     async def left(self, user: str, kind: str, limit: int) -> int:
-        return max(0, limit - await self.used(user, kind))
+        return max(0, limit - await self.used(user, kind)) if limit > 0 else 0
 
     async def credits(self, user: str) -> int:
         await self._ensure()
-        rows = await self._q("SELECT n FROM product_credits WHERE user=?", (user,))
-        return int(rows[0]["n"]) if rows else 0
+        rows = await self._q(f"SELECT n-{self.MOVED} AS n FROM product_credits WHERE user=?", (user,))
+        return max(0, int(rows[0]["n"])) if rows else 0
 
     async def add_credits(self, user: str, tx: str, product: str, n: int) -> bool:
         """Credit one store transaction once; False if it was credited before."""
@@ -439,7 +467,8 @@ class Usage:
         """Adds what was bought and isn't in the balance yet. One statement that can be repeated at any time: when it fails
         right after a purchase was written down, the next one makes up for it."""
         await self._old_balances()
-        await self._q("INSERT INTO product_credits (user, n, bought) SELECT user, SUM(n), SUM(n) FROM credit_purchases WHERE user=? GROUP BY user "
+        await self._q("INSERT INTO product_credits (user, n, bought) SELECT user, SUM(n), SUM(n) FROM credit_purchases WHERE user=? "
+                      "AND product NOT LIKE 'sensea_points_%' GROUP BY user "
                       "ON CONFLICT(user) DO UPDATE SET n = n + excluded.bought - bought, bought = excluded.bought "
                       "WHERE excluded.bought > bought", (user,))
 
@@ -447,7 +476,7 @@ class Usage:
         if blocks.stopped(user):
             return False
         await self._ensure()
-        return bool(await self._q("UPDATE product_credits SET n = n - 1 WHERE user=? AND n > 0 RETURNING n", (user,)))
+        return bool(await self._q("UPDATE product_credits SET n = n - 1 WHERE user=? AND n > " + self.MOVED + " RETURNING n", (user,)))
 
     async def refund_credit(self, user: str) -> None:
         await self._ensure()

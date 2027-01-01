@@ -86,6 +86,9 @@ services:
         sync: false
       - key: REVENUECAT_SECRET_KEY
         sync: false
+      # Signing secret of RevenueCat's webhook (POST /v1/store/webhook). Refunds of points arrive only there; empty = refused.
+      - key: REVENUECAT_WEBHOOK_SECRET
+        sync: false
       # Accounts. Google: the OAuth client IDs (web, iOS, Android), comma-separated.
       - key: GOOGLE_CLIENT_IDS
         sync: false

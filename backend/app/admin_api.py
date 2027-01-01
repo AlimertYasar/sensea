@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import admin, admin_auth, admin_ops, blocks, discover_api, entitlements, invites, main, maintenance
+from . import admin, admin_auth, admin_ops, blocks, discover_api, entitlements, invites, main, maintenance, points, points_api, points_rules
 from .accounts import Accounts
 from .admin_alerts import Alerts
 from .admin_page import PAGE
@@ -76,6 +76,7 @@ async def clock() -> None:
                     cleared = True
                 await asyncio.gather(main.usage().cleanup(), blocks.expire(q), main.accounts().expire())
                 await invites.tick(q)
+                await points.tick(q)
             except Exception as e:
                 log.warning("nothing expired: %s", type(e).__name__)
             for job in (main.accounts().photos.sweep(), admin_ops.measure_storage(q, discover_api.store().store, MEASURE_S)):
@@ -297,7 +298,8 @@ async def user(body: UserIn):
     plan = admin_ops.plan_of(u, store, int(time.time()))
     # the monthly counters run from this person's own renewal day, as in main._context
     entitlements.cycle.set(main.cycle_of(store, Accounts.server_plan(u)))
-    limits = {**main.LIMITS[plan["tier"]], "render_month": entitlements.render_limit(plan["tier"])}
+    entitlements.new_plans.set((await points.config(q)).on)
+    limits = {**entitlements.limits(plan["tier"]), "render_month": entitlements.render_limit(plan["tier"])}
     if plan["tier"] != "free":
         limits["render_day"] = main.RENDER_ATTEMPTS_DAY
     page, links = await asyncio.gather(admin_ops.user_page(q, main.usage(), u["id"], plan, limits), admin_ops.linked(q, u["id"]))
@@ -444,6 +446,38 @@ async def set_moving_photos(body: DiscoverSwitchIn):
     await maintenance.move_photos.set(q, body.on)
     await admin_ops.audit(q, "photos_move" if body.on else "photos_stop")
     return await moving_photos()
+
+
+class PointsIn(BaseModel):
+    """What isn't named stays as it is."""
+    on: bool | None = None
+    sell: bool | None = None
+    earn: bool | None = None
+    budget: float | None = Field(default=None, ge=0, le=1_000_000)
+    cost: float | None = Field(default=None, gt=0, le=1000)
+    open: list[str] | None = Field(default=None, max_length=10)
+
+
+async def _points_state(c: points.Config) -> dict:
+    spent = await points.gifts_cost(q, c)
+    return {**c._asdict(), "packs": points_rules.PACKS, "webhook": bool(points_api.WEBHOOK_SECRET), "trace": bool(blocks.KEY), "spent": round(spent, 2), "brake": points_rules.brake(spent, c.budget)}
+
+
+@router.get("/admin/api/points")
+async def points_state():
+    return await _points_state(await points.config(q, fresh=True))
+
+
+@router.post("/admin/api/points")
+async def set_points(body: PointsIn):
+    """The switch for the new plans and points, and its two halves (selling, earning). Off: the plans from before, while bought
+    points still arrive, refunds are still handled and points people hold can still be spent."""
+    change = body.model_dump(exclude_none=True)
+    if not set(change.get("open", [])) <= set(points_rules.PACKS):
+        raise HTTPException(status_code=422, detail="UNKNOWN_PACK")
+    c = await points.configure(q, **change)
+    await admin_ops.audit(q, "points", detail=", ".join(f"{k}={v}" for k, v in change.items()))
+    return await _points_state(c)
 
 
 class MaintenanceIn(BaseModel):
