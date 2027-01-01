@@ -89,25 +89,25 @@ Sensea mağazada! Bu sürümde:
 
 **App Store subtitle (≤30):** Wear how you feel
 
-**Short description (≤80):** Write how you feel and get colours and an outfit that fit your mood and style.
+**Short description (≤80):** Write how you feel and get colors and an outfit that fit your mood and style.
 
 **Full description:**
 
 Some mornings you don't know what to wear, but you do know how you feel. Sensea brings the two together.
 
-Write a few words about your day: "Slept badly, but excited about tonight's concert." Sensea reads your mix of feelings, turns it into a colour palette and suggests two outfits in your style:
+Write a few words about your day: "Slept badly, but excited about tonight's concert." Sensea reads your mix of feelings, turns it into a color palette and suggests two outfits in your style:
 
 • In tune: a look that matches how you feel
 • Lift: an alternative that adds a little energy to your day
 
 What's inside:
 • AI that understands mixed feelings, in English and Turkish
-• A personal colour palette for every reading
+• A personal color palette for every reading
 • 22 styles, including Casual, Old Money, Classic, Minimal, Streetwear, Sporty, Clean, Vintage and Y2K
-• Suggestions for work, dates, sport, nights out and travel
+• Suggestions for work, dates, workouts, nights out and travel
 • Weather-aware outfits (an outer layer when it's cold)
 • Swap any piece you don't like with one tap
-• Mood journal: see your weeks in colour and read your monthly report
+• Mood journal: see your weeks in color and read your monthly report
 • Ask friends: share an outfit and let them vote without signing in
 • Discover: see what people who feel like you wore, like and save it, and share yours, anonymously if you want
 
@@ -117,7 +117,7 @@ Sensea Premium (monthly):
 
 Sensea Premium Plus (monthly):
 • Everything in Premium
-• Digital wardrobe: photograph your clothes and Sensea recognises type and colour
+• Digital wardrobe: photograph your clothes and Sensea recognizes type and color
 • Wardrobe photos turned into shop-style product shots on white (60 a month, extra packs available)
 • Outfits built from your own closet
 • AI photos with your own pieces (60 a month)
@@ -133,11 +133,11 @@ Website: https://sensea.style
 Terms of Use: https://sensea-api.onrender.com/terms
 Privacy Policy: https://sensea-api.onrender.com/privacy
 
-**App Store keywords (≤100):** outfit,style,fashion,mood,clothes,colour,wardrobe,journal,ootd,palette,what to wear
+**App Store keywords (≤100):** outfit,style,fashion,mood,clothes,color,wardrobe,journal,ootd,palette,what to wear
 
 **What's new:**
 Sensea is here! In this version:
-• Two outfits and a personal colour palette for your mood
+• Two outfits and a personal color palette for your mood
 • Weather-aware outfits
 • Mood journal and monthly report
 • Premium and Premium Plus subscriptions

@@ -93,7 +93,7 @@ test('warnings, in both languages', () => {
   assert.equal(say(TR, unfit('one_piece', 'warm'), { season: 'summer' }), 'Elbiselerin yaz için kalın.');
   assert.equal(say(TR, unfit('bottom', 'occasion'), { season: 'summer' }), 'Alt giyimlerin spor için uygun değil.');
   assert.equal(say(EN, unfit('bottom', 'thin'), { season: 'winter' }), 'Your bottoms are too thin for winter.');
-  assert.equal(say(EN, unfit('bottom', 'occasion')), 'Your bottoms aren’t right for sport.');
+  assert.equal(say(EN, unfit('bottom', 'occasion')), 'Your bottoms aren’t right for a workout.');
   assert.equal(say(EN, missing('top', 'bottom')), 'An outfit needs a top and a bottom, or a dress.');
   assert.equal(closetKind(unfit('top', 'occasion')), 'occasion');
   assert.equal(closetKind(unfit('top', 'warm')), 'weather');

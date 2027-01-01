@@ -253,7 +253,7 @@ const pictured = (p) => ({ ...p, photoUri: `data:image/webp;base64,${readFileSyn
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 const WORDS = {
   tr: { names: ['Gömlek', 'Tişört'], options: ['Önü açık', 'İlikli', 'İçinde', 'Dışında'], slots: ['Üst', 'Alt'], dress: 'Giydir' },
-  en: { names: ['Shirt', 'T-shirt'], options: ['Open', 'Buttoned', 'Tucked in', 'Untucked'], slots: ['Top', 'Bottom'], dress: 'Dress' },
+  en: { names: ['Shirt', 'T-shirt'], options: ['Open', 'Buttoned', 'Tucked in', 'Untucked'], slots: ['Top', 'Bottom'], dress: 'Try it on' },
 };
 for (const [device, viewport] of Object.entries(SIZES))
   for (const colorScheme of ['light', 'dark'])
