@@ -103,15 +103,20 @@ async def _owner(q, code: str | None) -> dict | None:
     return rows[0] if rows else None
 
 
-async def _brings_images(q, inviter: str) -> bool:
-    """May a friend joining now be promised images?"""
+def _on_offer(on: bool, counted: int) -> bool:
+    """Images are still promised: not once the first ten invites have been used, not while rewards are paused."""
+    return on and IMAGES > 0 and counted < IMAGE_INVITES
+
+
+async def offer(q, inviter: str) -> bool:
+    """May this inviter, and a friend joining now, be promised images?"""
     on, rows = await asyncio.gather(rewards.on(q), q("SELECT COUNT(*) AS n FROM referrals WHERE inviter=? AND qualified=1", (inviter,)))
-    return on and IMAGES > 0 and int(rows[0]["n"]) < IMAGE_INVITES
+    return _on_offer(on, int(rows[0]["n"]))
 
 
 async def check(q, code: str) -> dict:
     owner = await _owner(q, code)
-    return {"valid": bool(owner), "images": IMAGES if owner and await _brings_images(q, owner["id"]) else 0, "invites": IMAGE_INVITES}
+    return {"valid": bool(owner), "images": IMAGES if owner and await offer(q, owner["id"]) else 0, "invites": IMAGE_INVITES}
 
 
 async def attach(q, u: dict, code: str | None, ip: str | None, device: str | None, late: bool = False) -> str | None:
@@ -286,7 +291,7 @@ async def needs_email(q, u: dict) -> bool:
         return False
     rows = await q("SELECT r.inviter FROM referrals r JOIN users f ON f.id=r.invitee "
                    f"WHERE r.invitee=? AND r.qualified=0 AND r.refused IS NULL AND r.bonus=1 AND NOT {PROVEN}", (u["id"],))
-    return bool(rows) and await _brings_images(q, rows[0]["inviter"])
+    return bool(rows) and await offer(q, rows[0]["inviter"])
 
 
 async def view(q, u: dict, subscribed: bool) -> dict:
@@ -319,8 +324,7 @@ async def view(q, u: dict, subscribed: bool) -> dict:
         "invited": len(friends), "qualified": counted, "images": IMAGES, "image_invites": IMAGE_INVITES,
         "goals": [{"need": n, "tier": t, "days": MONTH_DAYS} for t, n in GOALS.items()],
         "next": goal and {"tier": goal[0], "need": goal[1]}, "paused": not on, "extra": left,
-        # images still on offer: not once the first ten have been used, not while paused
-        "offer": on and IMAGES > 0 and sum(bool(r["qualified"]) for r in rows) < IMAGE_INVITES,
+        "offer": _on_offer(on, sum(bool(r["qualified"]) for r in rows)),
         "waiting": [{"tier": m.tier, "for": "subscription" if subscribed else "plan"} for m in months(u) if m.started is None],
         "friends": friends[::-1][:100],
         "code_days": 0 if joined or age >= CODE_DAYS * 86400 else -(-(CODE_DAYS * 86400 - age) // 86400),

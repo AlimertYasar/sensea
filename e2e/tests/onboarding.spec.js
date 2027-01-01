@@ -82,7 +82,6 @@ test('güncelleme: telefona uyan eski kurulum koyuya geçer, sonra seçilen "Sis
   await seed(page, { user: u, version: 15, profile: { appearance: 'system' } });
   await open(page, '/profile');
   await expect.poll(() => background(page)).toBe(NIGHT);
-  await btn(page, /^Görünüm/).click();
   await page.getByRole('tab', { name: 'Sistem' }).click();
   await expect.poll(() => background(page)).toBe(DAY);
   await page.reload();

@@ -24,6 +24,7 @@ import type {
 import type { Counts, Drop, feedQuery, Mark, Share, ShareDraft, ShareStatus } from './discover';
 import { TYPES_VERSION } from './garmentTypes';
 import { keepAsking } from './keepAsking';
+import type { Me } from './rights';
 import type { Agreed } from './consent';
 import { deviceId } from './deviceId';
 import { aiRefused, clearSession, getToken, type Account } from './session';
@@ -79,6 +80,12 @@ const SHARE_CODES = new Set([
 let onTrouble: () => void = () => {};
 export const setTroubleListener = (cb: () => void) => {
   onTrouble = cb;
+};
+
+// Something that uses up a right was asked for: what Profile shows is out of date (rightsStore.ts).
+let onSpent: () => void = () => {};
+export const whenSpent = (cb: () => void) => {
+  onSpent = cb;
 };
 
 /** Told when Discover was closed from the admin panel (it opens again when the app next asks for the status). */
@@ -166,7 +173,7 @@ const callKept = <T>(path: string, installId: string, body: unknown, timeoutMs: 
   keepAsking(
     (key) => call<T>(path, installId, body, timeoutMs, signal, key),
     (e) => e instanceof ApiError && e.code === 'network',
-  );
+  ).finally(() => onSpent());
 
 export interface WardrobePayload {
   id: string;
@@ -335,7 +342,7 @@ export interface CreditsResult {
 
 /** Credits the product shot packs bought in the store (the server checks RevenueCat; each purchase counts once). */
 export const syncProductCredits = (installId: string) =>
-  call<CreditsResult>('/v1/wardrobe/credits', installId, {}, 20000);
+  call<CreditsResult>('/v1/wardrobe/credits', installId, {}, 20000).finally(() => onSpent());
 
 export interface CutoutResult {
   cutout: string | null;
@@ -387,7 +394,7 @@ export const swapPiece = (input: SwapInput, installId: string) =>
   call<{ item: OutfitItem; why?: string | null; why_colors?: string | null; why_pieces?: string | null; tip?: string | null }>('/v1/swap', installId, input, 60000);
 
 export const getMe = (installId: string) =>
-  call<{ tier: Tier; daily_left: number | null; renders_left: number; tags_left: number; products_left?: number; product_credits?: number; tryons_left?: number }>('/v1/me', installId);
+  call<Me>('/v1/me', installId);
 
 /** In the body, not the address: addresses end up in logs. */
 export const weatherAt = (lat: number, lon: number, tz: string) =>

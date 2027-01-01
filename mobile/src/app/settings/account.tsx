@@ -37,6 +37,8 @@ export default function AccountSettings() {
   const profileName = useStore((s) => s.profile.name);
   const age = useStore((s) => s.profile.age);
   const setProfile = useStore((s) => s.setProfile);
+  const hasEntries = useStore((s) => s.entries.length > 0);
+  const clearHistory = useStore((s) => s.clearHistory);
   const sync = useSyncExternalStore(useSyncStatus.subscribe, useSyncStatus.get, useSyncStatus.get);
   const [name, setName] = useState(profileName);
   const [ageOpen, setAgeOpen] = useState(false);
@@ -233,6 +235,17 @@ export default function AccountSettings() {
           {msg.text}
         </Txt>
       )}
+
+      <Section>
+        <Row
+          icon="trash-2"
+          label={t.clearHistory}
+          danger
+          chevron={false}
+          disabled={!hasEntries || !!busy}
+          onPress={() => confirm(t.clearHistory, t.clearConfirm, t.delete, t.cancel, clearHistory)}
+        />
+      </Section>
 
       <Section note={t.deleteAccountNote}>
         <Row

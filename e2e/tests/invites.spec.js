@@ -30,7 +30,7 @@ test('davet ekranı: kod kopyalanır, paylaşım yazısında kod ve bağlantı v
   const { code } = await invite(u);
   await seed(page, { user: u });
   await open(page, '/profile');
-  await btn(page, 'Arkadaşlarını davet et').click();
+  await btn(page, /^Arkadaşını davet et/).click();
   await expect(page.getByRole('heading', { name: 'Sen de kazan, arkadaşın da' })).toBeVisible();
   await expect(text(page, `${HOW} ${IMAGES}`)).toBeVisible();
   await expect(text(page, 'Sıradaki ödül: 1 ay Premium')).toBeVisible();
