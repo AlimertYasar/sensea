@@ -47,6 +47,15 @@ def _lift(z: zipfile.ZipFile, value, name: str):
     return value
 
 
+def _wardrobe(k: str, v):
+    """A piece's photos are synced as bare base64: named for what they are, so they become files."""
+    if not k.startswith("p:") or not isinstance(v, dict):
+        return v
+    kinds = {"/9j/": "jpeg", "iVBOR": "png", "UklGR": "webp"}  # how each format begins in base64
+    kind = lambda x: next((t for head, t in kinds.items() if isinstance(x, str) and x.startswith(head)), None)  # noqa: E731
+    return {n: f"data:image/{kind(x)};base64,{x}" if kind(x) else x for n, x in v.items()}
+
+
 def _vote_page(s: dict) -> dict:
     page = json.loads(s["payload"] or "{}")
     if page.get("image"):
@@ -126,10 +135,11 @@ async def build(accounts, usage, d: discover.Discover, photos: look_photos.LookP
                                         (uid, last, PAGE))
                 if not keys:
                     break
-                for r in await accounts.q("SELECT k, v FROM user_data WHERE user_id=? AND k>? AND k<=? AND v IS NOT NULL ORDER BY k",
-                                          (uid, last, keys[-1]["k"]), alone=True):
+                rows = await accounts.q("SELECT k, v FROM user_data WHERE user_id=? AND k>? AND k<=? AND v IS NOT NULL ORDER BY k",
+                                          (uid, last, keys[-1]["k"]), alone=True)
+                for r in await accounts.photos.resolve(rows):  # a photo that can't be read now stops the download: better than a gap
                     name = "".join(c if c.isalnum() or c in "-_" else "-" for c in r["k"])
-                    data[r["k"]] = await asyncio.to_thread(_lift, z, json.loads(r["v"]), name)
+                    data[r["k"]] = await asyncio.to_thread(_lift, z, _wardrobe(r["k"], json.loads(r["v"])), name)
                 last = keys[-1]["k"]
             _json(z, "data.json", data)
             looks = []

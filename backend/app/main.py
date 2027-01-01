@@ -143,7 +143,7 @@ def usage() -> Usage:
 def accounts() -> Accounts:
     global _accounts
     if _accounts is None:
-        _accounts = Accounts(usage())
+        _accounts = Accounts(usage(), lambda: discover_api.store().store)
     return _accounts
 
 

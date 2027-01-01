@@ -73,10 +73,11 @@ async def send(subject: str, lines: list[str], link: str, key: str) -> bool:
 
 
 class Alerts:
-    """`q`: the database. `limits`: async () -> [{key, label, used, limit, pct, d1}]."""
+    """`q`: the database. `limits`: async () -> [{key, label, used, limit, pct, d1}].
+    `storage`: () -> how full the database and the picture storage are (admin_ops.storage_limits)."""
 
-    def __init__(self, q, limits, link: str):
-        self.q, self.limits, self.link = q, limits, link
+    def __init__(self, q, limits, link: str, storage=lambda: []):
+        self.q, self.limits, self.link, self.storage = q, limits, link, storage
         self.dirty = True  # reports may be waiting from before a restart
         self._state: dict | None = None
         self._limits_sent: dict[str, list] = {}  # limit -> [day, level]; also when the database can't be written
@@ -163,7 +164,7 @@ class Alerts:
         still and it is too late to act."""
         if not TO:
             return []
-        rows = await self.limits()
+        rows, stored = await self.limits(), self.storage()
         try:
             state = await self._load()
         except Exception:  # no database to ask: go by memory (Resend's key still stops a repeat after a restart)
@@ -174,20 +175,38 @@ class Alerts:
             level = FULL if r["pct"] >= FULL else WARN if r["d1"] and r["pct"] >= WARN else 0
             if level and sent.get(r["key"], ["", 0]) < [day, level]:
                 due.append((r, level))
+        # storage fills up over weeks, so it is said once a week
+        week, filling = time.strftime("%G-W%V", time.gmtime(now())), []
+        for r in stored:
+            level = {"full": FULL, "warn": WARN}.get(r["level"], 0)
+            if level and sent.get(r["key"], ["", 0]) < [week, level]:
+                filling.append((r, level))
+        if filling and await send("Depolama doldu" if any(level == FULL for _, level in filling) else "Depolama dolmak üzere",
+                                  [f"{r['label']}: %{int(r['pct'])} ({_n(int(r['used']))} / {_n(r['limit'])} MB)." for r, _ in filling]
+                                  + ["Veritabanı dolunca yeni kayıt yazılamaz. Görsel deposu dolunca çalışmaya devam eder, fazlası ücretlidir."],
+                                  self.link, f"storage-{week}-" + "-".join(sorted(f"{r['key']}{level}" for r, level in filling))):
+            for r, level in filling:
+                sent[r["key"]] = [week, level]
+            if state:
+                state["limits"] = sent
+                await self._keep()
+        else:
+            filling = []
+        said = [r["key"] for r, _ in filling]
         if not due:
-            return []
+            return said
         name = "-".join(sorted(f"{r['key']}{level}" for r, level in due))
         full = any(level == FULL for _, level in due)
         if not await send("Günlük sınır doldu" if full else "Günlük sınır dolmak üzere",
                           [f"{r['label']}: %{int(r['pct'])} ({_n(r['used'])} / {_n(r['limit'])})." for r, _ in due]
                           + ["Sayaçlar her gece 00.00 UTC'de (İstanbul saatiyle 03.00) sıfırlanır."], self.link, f"limit-{day}-{name}"):
-            return []
+            return said
         for r, level in due:
             sent[r["key"]] = [day, level]
         if state:
             state["limits"] = sent
             await self._keep()
-        return [r["key"] for r, _ in due]
+        return said + [r["key"] for r, _ in due]
 
     # -- the clock
     async def tick(self) -> None:

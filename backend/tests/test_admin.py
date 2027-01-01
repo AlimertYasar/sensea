@@ -105,13 +105,13 @@ def digest():
 
 
 # ---------------------------------------------------------------- 1. the key
-GETS = ("stats", "activity", "audit", "queue", "reports", "discover", "discover/switch", "invites/switch", "maintenance")
+GETS = ("stats", "activity", "audit", "queue", "reports", "discover", "discover/switch", "invites/switch", "photos/move", "maintenance")
 POSTS = {"queue": {"action": "approve", "items": [{"kind": "report", "id": "x"}]}, "reports/resolve": {"id": "x"},
          "discover/share": {"id": "x", "action": "remove"}, "discover/ban": {"id": "x", "banned": True}, "users/find": {"email": "ali"},
          "users/open": {"id": "x"}, "users/plan": {"id": "x", "tier": "plus"}, "block": {"id": "x", "blocked": True}, "block/many": {"ids": ["x"]},
          "block/device": {"id": "x", "device": "y"}, "users/delete": {"id": "x", "word": "SİL"}, "traces/find": {"email": "ali@example.com"},
          "traces/lift": {"who": "x:1"},
-         "users/name": {"id": "x", "hidden": True}, "discover/switch": {"on": True}, "invites/switch": {"on": True},
+         "users/name": {"id": "x", "hidden": True}, "discover/switch": {"on": True}, "invites/switch": {"on": True}, "photos/move": {"on": True},
          "maintenance": {"on": True}, "review-account": {}, "logout": {}}
 
 

@@ -1,7 +1,7 @@
 // The owner's panel, in the browser.
 import path from 'node:path';
 import { ADMIN_KEY, API } from '../lib/env.mjs';
-import { api, enterPanel as enter, expect, register, sql, test } from '../lib/fixtures.mjs';
+import { api, enterPanel as enter, expect, open, photo, register, saved, seed, sql, test } from '../lib/fixtures.mjs';
 
 /** The activity list shows the busiest accounts; other tests make many, so this one has to stand out. */
 const makeBusy = (u) => sql(`INSERT INTO activity (ts, user, kind, ip) WITH RECURSIVE n(i) AS (SELECT 1 UNION SELECT i + 1 FROM n WHERE i < 300) SELECT unixepoch(), ?, 'recommend', '' FROM n`, `u:${u.id}`);
@@ -169,3 +169,33 @@ for (const [name, width, height] of [['iphone-13', 390, 844], ['iphone-17-pro-ma
     });
   }
 }
+
+test('eski gardırop fotoğrafı panelden gizli depoya taşınır; cihazlar aynı fotoğrafı görmeye devam eder', async ({ page, context }) => {
+  test.setTimeout(150_000); // the server moves photos once a minute
+  const user = await register({ tier: 'plus' });
+  const raw = (await photo(page)).split(',')[1];
+  const value = JSON.stringify({ photo: raw, cutout: null, clean: null });
+  sql("INSERT INTO user_data (user_id, k, v, mtime, rev) VALUES (?, 'p:eski', ?, 1, 2)", user.id, value);
+  await api('/v1/sync', { token: user.token, body: { items: [{ k: 'w:eski', v: { id: 'eski', name: 'Eski kazak', type: 'knit', colorHex: '#2F5D8C', createdAt: 1 }, mtime: 1 }] } });
+  await enter(page);
+  yes(page);
+  await go(page, 'Maliyet');
+  await expect(page.locator('[data-limit=d1_size]')).toContainText('/ 500 MB');
+  await expect(page.locator('[data-limit=r2_size]')).toBeVisible();
+  for (const [width, height] of [[390, 844], [440, 956]]) for (const scheme of ['light', 'dark']) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, `panel-doluluk-${width}-${scheme}.png`), fullPage: true });
+  }
+  await go(page, 'Ayarlar');
+  await expect(page.locator('#mov')).toContainText('veritabanında');
+  if (process.env.E2E_SHOTS) await page.locator('#mov').screenshot({ path: path.join(process.env.E2E_SHOTS, 'panel-tasima.png') });
+  await page.getByRole('button', { name: 'Fotoğrafları taşı' }).click();
+  await expect(page.locator('#mov')).toContainText('taşınıyor');
+  const row = () => sql("SELECT v FROM user_data WHERE user_id=? AND k='p:eski'", user.id)[0].v;
+  await expect.poll(row, { timeout: 90_000, intervals: [2000] }).toMatch(/^@/);
+  const phone = await context.newPage();
+  await seed(phone, { user });
+  await open(phone, '/wardrobe');
+  await expect.poll(async () => (await saved(phone)).wardrobe.find((w) => w.id === 'eski')?.photoUri?.endsWith(raw)).toBe(true);
+});

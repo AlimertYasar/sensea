@@ -1,4 +1,4 @@
-"""Object storage for pictures people share in Discover: a private Cloudflare R2 bucket, or a local folder in development.
+"""Object storage for pictures (Discover, outfits, wardrobe): a private Cloudflare R2 bucket, or a local folder in development.
 
 R2 speaks the S3 API, so requests are signed with AWS Signature V4 here (a few lines, no SDK). The bucket stays private:
 the app gets links signed for a short time. Links are signed at the start of the UTC day, so the same picture keeps the
@@ -13,6 +13,7 @@ import logging
 import os
 import re
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,8 +21,9 @@ import httpx
 
 log = logging.getLogger("sensea")
 
+FREE_BYTES = 10_000_000_000  # R2 keeps this much for free; more isn't refused but billed
 LINK_S = 2 * 86400  # a link signed at midnight still works for someone who keeps the page open past the next one
-KEY_RE = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.webp$")
+KEY_RE = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(webp|json\.gz)$")
 
 
 class StorageError(RuntimeError):
@@ -53,16 +55,16 @@ class R2:
         k = _hmac(_hmac(_hmac(_hmac(f"AWS4{self.secret}".encode(), day), "auto"), "s3"), "aws4_request")
         return scope, hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
 
-    async def _send(self, method: str, key: str, body: bytes = b"") -> httpx.Response:
-        now, path = datetime.now(timezone.utc), self._path(key)
+    async def _send(self, method: str, key: str, body: bytes = b"", query: str = "") -> httpx.Response:
+        now, path = datetime.now(timezone.utc), self._path(key) if key else f"/{self.bucket}"
         digest = hashlib.sha256(body).hexdigest()
         headers = {"host": self.host, "x-amz-content-sha256": digest, "x-amz-date": now.strftime("%Y%m%dT%H%M%SZ")}
         if method == "PUT":
-            headers |= {"content-type": "image/webp", "cache-control": "private, max-age=604800"}
-        scope, sig = self._signature(method, path, "", headers, digest, now)
+            headers |= {"content-type": "image/webp" if key.endswith(".webp") else "application/gzip", "cache-control": "private, max-age=604800"}
+        scope, sig = self._signature(method, path, query, headers, digest, now)
         auth = f"AWS4-HMAC-SHA256 Credential={self.key_id}/{scope}, SignedHeaders={';'.join(sorted(headers))}, Signature={sig}"
         try:
-            return await self.http.request(method, f"https://{self.host}{path}", content=body or None,
+            return await self.http.request(method, f"https://{self.host}{path}{'?' + query if query else ''}", content=body or None,
                                            headers={**headers, "authorization": auth})
         except httpx.HTTPError as e:
             raise StorageError(f"R2 unreachable: {type(e).__name__}") from e
@@ -84,6 +86,20 @@ class R2:
         r = await self._send("DELETE", key)
         if r.status_code not in (200, 204, 404):
             raise StorageError(f"R2 delete {r.status_code}")
+
+    async def used(self) -> int:
+        """Bytes in the whole bucket: every page of its listing added up (1,000 files a request)."""
+        total, token = 0, ""
+        while True:
+            # in the order of the signature: sorted by name
+            r = await self._send("GET", "", query=(f"continuation-token={quote(token, safe='')}&" if token else "") + "list-type=2")
+            if r.status_code != 200:
+                raise StorageError(f"R2 list {r.status_code}")
+            total += sum(map(int, re.findall(r"<Size>(\d+)</Size>", r.text)))
+            more = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>", r.text)
+            if not more:
+                return total
+            token = unescape(more[1])
 
     def url(self, key: str) -> str:
         now = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -124,6 +140,9 @@ class Folder:
             f.parent.rmdir()  # the share's own folder, once it is empty
         except OSError:
             pass
+
+    async def used(self) -> int:
+        return sum(f.stat().st_size for f in self.root.rglob("*") if f.is_file())
 
     def url(self, key: str) -> str:
         return f"{self.public_url}/v1/discover/media/{key}"
