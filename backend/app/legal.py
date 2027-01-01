@@ -100,11 +100,15 @@ SAID = {
 }
 
 
+UPDATED = {"tr": "1 Ocak 2027", "en": "1 January 2027"}
+
+
 def _fill(html: str) -> str:
     """Turkish sentences up to the line between the two languages, English ones after it."""
     parts = html.split("<hr>")
     for n, lang in enumerate(("tr", "en")):
-        parts[n] = parts[n].replace("[[BLOCKED]]", f"[[BLOCKED:{lang}]]").replace("[[LOG]]", LOG[lang])
+        parts[n] = (parts[n].replace("[[BLOCKED]]", f"[[BLOCKED:{lang}]]")
+                    .replace("[[LOG]]", LOG[lang]).replace("[[UPDATED]]", UPDATED[lang]))
         for key, sentence in SAID[lang].items():
             parts[n] = parts[n].replace(f"[[{key}]]", sentence.replace(">", "&gt;"))
     return "<hr>".join(parts)
@@ -129,6 +133,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <title>Sensea KVKK Aydınlatma Metni / Privacy Notice (KVKK)</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#141414;background:#F5F2ED}h1{font-size:28px}h2{font-size:18px;margin-top:28px}li{margin:4px 0}</style></head><body><main>
 <h1>KVKK Aydınlatma Metni</h1>
+<p style="color:#5E5A53;font-size:14px">Son güncelleme: [[UPDATED]]</p>
 <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") madde 10 uyarınca, Sensea uygulamasını kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
 <h2>1. Veri sorumlusu</h2><p>Sensea, Alimert Yaşar tarafından geliştirilen bir uygulamadır. Veri sorumlusu Alimert Yaşar'dır. Kişisel veri başvuruları: DATA_EMAIL. Genel destek: CONTACT_EMAIL.</p>
 <h2>2. İşlenen veriler</h2><ul>
@@ -169,6 +174,7 @@ KVKK = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta
 <p>Başvurularını hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine gönderebilirsin. Başvurun en geç 30 gün içinde ücretsiz olarak sonuçlandırılır. [[EXPORT]] Hesabını uygulamada Profil &gt; Hesap &gt; Hesabı sil ile hemen silebilirsin.</p>
 <p>Ayrıntılar için <a href="/privacy">Gizlilik Politikası</a>.</p>
 <hr><div lang="en"><h1 id="en">Privacy Notice (KVKK)</h1>
+<p style="color:#5E5A53;font-size:14px">Last updated: [[UPDATED]]</p>
 <p>This notice explains, as required by article 10 of the Turkish Personal Data Protection Law no. 6698 (“KVKK”), how your personal data is processed when you use the Sensea app. The Turkish text above is the original.</p>
 <h2>1. Data controller</h2><p>Sensea is an app developed by Alimert Yaşar. The data controller is Alimert Yaşar. Personal data requests: DATA_EMAIL. General support: CONTACT_EMAIL.</p>
 <h2>2. Data we process</h2><ul>
@@ -215,6 +221,7 @@ PRIVACY = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <title>Sensea Gizlilik Politikası / Privacy Policy</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body><main>
 <h1>Sensea Gizlilik Politikası</h1>
+<p style="color:#5E5A53;font-size:14px">Son güncelleme: [[UPDATED]]</p>
 <p>Sensea'yı kullanmak için bir hesap oluşturursun. KVKK kapsamındaki bilgilendirme için <a href="/kvkk">KVKK Aydınlatma Metni</a>'ne bak.</p>
 <h2>Arkadaşına sor</h2><p>[[VOTES]] Oy verenlerden hesap istenmez; aynı kişinin tekrar oy vermesini önlemek için IP adresinin tuzlanmış özeti günlük sayaçla tutulur.</p>
 <h2>Hesap</h2><p>Hesabında e-posta adresin, adın, (e-postayla kaydolduysan) şifrenin scrypt ile üretilmiş özeti ve Google ya da Apple ile girdiysen o hesabın kimlik numarası tutulur. Şifrenin kendisi saklanmaz. Google veya Apple ile girişte bu şirketler bize yalnızca adını ve e-posta adresini iletir. Oturumun, cihazında saklanan rastgele bir anahtarla sürer; sunucuda bu anahtarın yalnızca özeti tutulur. Şifre sıfırlama ve e-posta doğrulama kodları Resend aracılığıyla e-postana gönderilir. [[RECORD]] [[SEEN]]</p>
@@ -241,6 +248,7 @@ PRIVACY = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <h2>Değişiklikler</h2><p>[[CHANGE]]</p>
 <h2>İletişim</h2><p>Kişisel veri başvuruları: DATA_EMAIL<br>Genel destek: CONTACT_EMAIL</p>
 <hr><div lang="en"><h1 id="en">Privacy Policy (English)</h1>
+<p style="color:#5E5A53;font-size:14px">Last updated: [[UPDATED]]</p>
 <p>You create an account to use Sensea. For the information required by Turkish law see the <a href="/kvkk#en">Privacy Notice (KVKK)</a>.</p>
 <h2>Ask a friend</h2><p>[[VOTES]] Voters don't need an account; to stop repeated votes, a salted hash of the IP address is kept with a daily counter.</p>
 <h2>Account</h2><p>Your account holds your email address, your name, (if you signed up with email) a scrypt hash of your password, and, if you signed in with Google or Apple, that account's ID. Your password itself is never stored. With Google or Apple sign-in, those companies share only your name and email address with us. Your session uses a random key stored on your device; the server keeps only a hash of it. Password reset codes are emailed to you through Resend. [[RECORD]] [[SEEN]]</p>
@@ -273,11 +281,13 @@ CONSENT = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><m
 <title>Sensea açık rıza metni / Explicit consent</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#141414;background:#F5F2ED}h1{font-size:28px}li{margin:8px 0}</style></head><body><main>
 <h1>Yapay zeka için açık rıza metni</h1>
+<p style="color:#5E5A53;font-size:14px">Son güncelleme: [[UPDATED]]</p>
 <p>Sensea’nın kombin önerebilmesi ve görsel hazırlayabilmesi için aşağıdaki verilerimin yapay zekayla işlenmesine ve yurt dışındaki bu şirketlere aktarılmasına açık rıza veriyorum:</p><ul>
 <li><b>Anthropic (Claude), ABD:</b> nasıl hissettiğime dair yazdığım metin, stil ve giyim tercihlerim, hava bilgisi, son kombinlerim, gardırobumdaki parçalar ve eklediğim kıyafet fotoğrafları, Keşfet’te paylaşmak istediğim görseller ile kombinin ve parçaların adı; adımla paylaşıyorsam adım.</li>
 <li><b>fal.ai, ABD:</b> görseli hazırlanacak kombinin tarifi ve seçtiğim kıyafet fotoğrafları. Yazdığım his metni fal.ai’ye gönderilmez.</li>
 </ul><p><b>Ne kadar saklanır:</b> [[ANTHROPIC]] [[FAL]]</p><p>Yazdıklarım ruh halime dair bilgi içerebilir. Rıza vermek zorunda değilim: vermezsem hesabımı açabilir, gardırobumu elle ekleyebilir ve yalnızca gardırobumdan, duygu yazmadan kombin oluşturabilirim (Premium Plus). Rızamı Profil &gt; Gizlilik’ten istediğim zaman geri alabilirim. Geri aldığımda yeni veri gönderilmez.</p>
 <hr><div lang="en"><h1 id="en">Explicit consent for AI</h1>
+<p style="color:#5E5A53;font-size:14px">Last updated: [[UPDATED]]</p>
 <p>So that Sensea can suggest outfits and make images, I give my explicit consent to the data below being processed by AI and transferred to these companies abroad:</p><ul>
 <li><b>Anthropic (Claude), USA:</b> the text I write about how I feel, my style and clothing preferences, the weather, my recent outfits, the pieces in my wardrobe and the clothing photos I add, the pictures I want to share in Discover with the names of the outfit and its pieces, and my name if I share with it.</li>
 <li><b>fal.ai, USA:</b> the description of the outfit to be pictured and the clothing photos I choose. The text about how I feel is not sent to fal.ai.</li>
@@ -289,11 +299,13 @@ DELETION = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><
 <title>Sensea hesap silme / Account deletion</title>
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:26px}</style></head><body><main>
 <h1>Sensea hesabını silme</h1>
+<p style="color:#5E5A53;font-size:14px">Son güncelleme: [[UPDATED]]</p>
 <p><b>Uygulamadan:</b> Profil &gt; Hesap &gt; <b>Hesabı sil</b>. Hesabın ve hesabında saklanan her şey (duygu günlüğü, gardırop parçaları ve fotoğrafları, kombin görselleri, Keşfet paylaşımların ve görselleri, tercihler, oturumlar) silinir. [[DELETE]]</p>
 <p><b>Uygulamaya giremiyorsan:</b> hesabına kayıtlı e-posta adresinden DATA_EMAIL adresine “Hesabımı sil” konulu bir e-posta gönder; hesabın 7 gün içinde silinir ve sana bilgi verilir.</p>
 <p>[[LEFT]] [[IP]] [[COUNTERS]] [[BLOCKED]] Aktif bir aboneliğin varsa onu App Store ya da Google Play üzerinden ayrıca iptal etmelisin.</p>
 <p>Apple ile giriş yaptıysan silerken Apple’ın onay penceresi bir kez daha açılır ve Sensea bağlantısı da kaldırılır. Bu yapılamazsa bağlantıyı iPhone’unda Ayarlar &gt; adın &gt; Apple ile Giriş Yap bölümünden Sensea’yı seçip kendin kaldırabilirsin.</p>
 <hr><div lang="en"><h1 id="en">Deleting your Sensea account</h1>
+<p style="color:#5E5A53;font-size:14px">Last updated: [[UPDATED]]</p>
 <p><b>In the app:</b> Profile &gt; Account &gt; <b>Delete account</b>. Your account and everything stored in it (mood journal, wardrobe pieces and photos, outfit images, your Discover shares and their pictures, preferences, sessions) are deleted. [[DELETE]]</p>
 <p><b>If you can't open the app:</b> email DATA_EMAIL from the address on your account with the subject “Delete my account”; it is deleted within 7 days and you are notified.</p>
 <p>[[LEFT]] [[IP]] [[COUNTERS]] [[BLOCKED]] If you have an active subscription, cancel it separately in the App Store or Google Play.</p>
@@ -327,6 +339,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <title>Sensea Kullanım Koşulları / Terms of Use</title>
 <style>body{font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#221a2b}h1{font-size:28px}h2{font-size:18px;margin-top:28px}</style></head><body><main>
 <h1>Sensea Kullanım Koşulları</h1>
+<p style="color:#5E5A53;font-size:14px">Son güncelleme: [[UPDATED]]</p>
 <p>Bu koşullar Sensea mobil uygulamasını ve web sürümünü (“Sensea”, “hizmet”) kullanımını düzenler. Hesap açarken “Kullanım Koşulları’nı kabul ediyorum” kutusunu işaretleyerek bu koşulları kabul edersin.</p>
 <h2>1. Hizmetin tanımı</h2><p>Sensea, nasıl hissettiğini yazdığında bu hisse uygun bir renk paleti ve kombin önerileri sunan bir stil uygulamasıdır. İsteğe bağlı olarak kombinlerin yapay zekayla üretilmiş gerçekçi görsellerini oluşturabilir, bir duygu günlüğü ve dijital gardırop tutabilirsin.</p>
 <p><b>Sensea bir sağlık uygulaması değildir.</b> Tıbbi, psikolojik ya da terapötik destek, teşhis veya tedavi sunmaz ve bunların yerine geçmez. Kendini kötü hissediyorsan ya da desteğe ihtiyacın varsa bir sağlık profesyoneline başvur; acil bir durumda 112'yi ara.</p>
@@ -366,6 +379,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <h2>11. Uygulanacak hukuk</h2><p>Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir.</p>
 <h2>12. İletişim</h2><p>Soruların ve talepler için: CONTACT_EMAIL</p>
 <hr><div lang="en"><h1 id="en">Sensea Terms of Use (English)</h1>
+<p style="color:#5E5A53;font-size:14px">Last updated: [[UPDATED]]</p>
 <p>These terms govern your use of the Sensea app and website. You accept them by ticking “I accept the Terms of Use” when you create an account.</p>
 <h2>1. The service</h2><p>Sensea is a style app: you write how you feel and it suggests a colour palette and outfits that match the mood. You can optionally create AI-generated realistic images of outfits and keep a mood journal and a digital wardrobe.</p>
 <p><b>Sensea is not a health app.</b> It does not provide medical, psychological or therapeutic support, diagnosis or treatment, and it is no substitute for them. If you are struggling, please talk to a health professional; in an emergency call your local emergency number.</p>
@@ -378,6 +392,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <li>You can manage or cancel your subscription at any time <b>in your store account's subscription settings</b>. Cancellation takes effect at the end of the current period; you keep paid features until then.</li>
 <li>Deleting the app or your Sensea account does not cancel the subscription; cancel it in the store as well.</li>
 <li>Refunds are handled by the store (Google Play, Apple) under its own refund rules.</li>
+<li>Price changes are announced in advance under the store's rules.</li>
 </ul>
 <h2>4. Free plan and usage limits</h2><p>The free plan includes a limited number of outfit suggestions per day and realistic images per week. Paid plans also have daily and monthly fair-use limits, shown in the app. To protect the service, sign-up and image limits per network may apply, and free image generation may be paused temporarily under heavy load. [[RULES]]</p>
 <h2>5. AI-generated content</h2><p>Suggestions, descriptions and images are generated automatically by AI (Anthropic Claude and image models). They <b>may be wrong, incomplete or not what you expected</b>. Suggestions are <b>for guidance only</b>; you decide what to wear. If you see inappropriate or broken content, use “Report” on the outfit screen. [[CONSENT]] Other features that need AI, such as realistic images, don't work without it either. You may use and share generated images for personal purposes; the models in them are not real people.</p>
