@@ -36,6 +36,7 @@ import io
 import logging
 import os
 import re
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -350,6 +351,11 @@ async def _draw(client: httpx.AsyncClient, model: str, prompt: str, uris: list[s
     return "data:image/jpeg;base64," + base64.b64encode(img.content).decode()
 
 
+# How each drawing of this request came about, for what an image really costs: "draw" the first, "redraw" after a fault was
+# found in it, "fallback" when the first model gave nothing. A request that wants to know puts a list here.
+made: ContextVar[list[str] | None] = ContextVar("made", default=None)
+
+
 def _faults(report: dict) -> list[str]:
     out = [f"{p['type']}: {p['problem'] or p['broken']}" for p in report["pieces"] if p["broken"] in SERIOUS]
     return out + [x for x in (report.get("tuck"), report["body"]) if x]
@@ -404,6 +410,8 @@ async def try_on(pieces: list[TryOnPiece], fit: str, locale: str, describe=None,
                 error = exc
                 continue
             drawn += 1
+            if (tally := made.get()) is not None:
+                tally.append("draw" if not attempt else "redraw" if drawn > 1 else "fallback")
             if check is None:
                 return shot, unknown, drawn
             try:

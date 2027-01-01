@@ -687,20 +687,30 @@ async def render(req: RenderRequest, request: Request, x_sensea_key: str | None 
         shots.append(mine or fabric)
         fabrics.append(fabric)
     ai = llm_enabled()
+    tryon.made.set(made := [])
     try:
         image, provider, drawn = await images.render(req.outfit, req.fit, req.dominant, req.locale, shots, describe_tryon if ai else None,
                                                      check_tryon if ai else None, check_sleeves if ai else None, check_worn if ai else None,
                                                      check_build if ai else None)
     except Exception as exc:
         await paid.back()  # nobody got a picture: neither the person nor the free budget pays for it
+        await _count_drawings(made, False, tier)
         log.warning("render failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="RENDER_FAILED") from exc
     if drawn > 1:
         await _count("srv_render_redraw", tier)
+    await _count_drawings(made, True, tier)
     await paid.delivered()
     pieces = fabrics if req.pieces else []
     return RenderResponse(image=image, provider=provider, pieces=pieces, remaining=await usage().left(user, kind, limit),
                           extra=await _extra(user), points_left=await _points_left(user), image_id=paid.image_id)
+
+
+async def _count_drawings(made: list[str], done: bool, tier: str) -> None:
+    """Drawings, redraws and those of the second model apart, next to the images that came out: what one really costs."""
+    for name, n in {**{f"img_{k}": made.count(k) for k in ("draw", "redraw", "fallback")}, "img_done" if done else "img_failed": 1}.items():
+        if n and (made or not done):  # without a drawing nothing was paid: the example pictures of a server without keys
+            await _count(name, tier, n)
 
 
 class Paid:
@@ -1119,6 +1129,7 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
     async def draw() -> TryOnResponse | None:
         """The whole job, counting included: it goes on after the first drawing was sent."""
         drawn = 0
+        tryon.made.set(made := [])
         try:
             if images.render_enabled():
                 ai = llm_enabled()
@@ -1133,6 +1144,7 @@ async def tryon_pieces(req: TryOnRequest, request: Request, x_sensea_key: str | 
             await u.count_event("tryon_failed" if image is None else "tryon_redrawn" if drawn > 1 else "tryon_done", tier)
         except Exception:
             pass
+        await _count_drawings(made, image is not None, tier)
         if image is None and not first.done():  # a drawing the user already has is never given back
             await paid.back()
         elif image is not None:
@@ -1403,7 +1415,8 @@ async def _agreed(u: dict, body: Agreed) -> dict:
     """Writes down what a new account agreed to."""
     if not body.texts():
         return u
-    await accounts().accept_texts(u["id"], body.version or "", "signup")
+    on = (await points.config(accounts().q)).on
+    await accounts().accept_texts(u["id"], (body.version or "") + (legal.POINTS_MARK if on else ""), "signup")
     if body.ai:
         await accounts().set_ai(u["id"], True, body.ai_version or "", "guest" if body.ai_at else "signup", body.ai_at)
     elif body.ai_refused:
@@ -1751,9 +1764,14 @@ async def give_consent(request: Request, body: ConsentIn | None = None, x_sensea
     return {"account": await _public(await accounts().user(u["id"]) or u)}
 
 
+async def _legal(html: str) -> str:
+    """With points switched on the pages tell about them (legal.WITH_POINTS)."""
+    return legal.page(html, (await points.config(accounts().q)).on)
+
+
 @app.get("/kvkk", response_class=HTMLResponse)
-def kvkk():
-    return legal.page(legal.KVKK)
+async def kvkk():
+    return await _legal(legal.KVKK)
 
 
 # ================================================================ ask friends (shared outfits)
@@ -1948,18 +1966,18 @@ async def billing_webhook(request: Request):
 
 
 @app.get("/consent", response_class=HTMLResponse)
-def consent_text():
-    return legal.page(legal.CONSENT)
+async def consent_text():
+    return await _legal(legal.CONSENT)
 
 
 @app.get("/account-deletion", response_class=HTMLResponse)
-def account_deletion():
-    return legal.page(legal.DELETION)
+async def account_deletion():
+    return await _legal(legal.DELETION)
 
 
 @app.get("/privacy", response_class=HTMLResponse)
-def privacy():
-    return legal.page(legal.PRIVACY)
+async def privacy():
+    return await _legal(legal.PRIVACY)
 
 
 @app.get("/support", response_class=HTMLResponse)
@@ -1969,8 +1987,8 @@ def support():
 
 
 @app.get("/terms", response_class=HTMLResponse)
-def terms():
-    return legal.page(legal.TERMS)
+async def terms():
+    return await _legal(legal.TERMS)
 
 
 # ================================================================ Discover (its own module; it uses the helpers above)

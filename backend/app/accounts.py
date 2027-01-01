@@ -631,7 +631,7 @@ class Accounts:
             ("DELETE FROM user_data WHERE user_id=?", (user_id,)), ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
             ("DELETE FROM reports WHERE user_id=?", (user_id,)), ("DELETE FROM consents WHERE user_id=?", (user_id,)),
             ("DELETE FROM shares WHERE user_id=?", (user_id,)), ("DELETE FROM identities WHERE user_id=?", (user_id,)),
-            ("UPDATE admin_audit SET target='' WHERE target=?", (user_id,)),
+            ("UPDATE admin_audit SET target='', detail=CASE WHEN action='points_give' THEN '' ELSE detail END WHERE target=?", (user_id,)),
             ("DELETE FROM settings WHERE key=?", (REVIEW_KEY + user_id,)),
             ("DELETE FROM resets WHERE email IN (?, ?)", (email, VERIFY + user_id)),
             ("DELETE FROM activity WHERE user=?", (key,)),

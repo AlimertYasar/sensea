@@ -6,7 +6,8 @@ checks the numbers in them against the code. Changing what a text means also nee
 """
 import os
 
-from . import blocks, invites, retention
+from . import blocks, invites, points, retention
+from . import points_rules as rules
 
 LOG = {lang: retention.said(retention.SECURITY_LOG_DAYS, lang) for lang in ("tr", "en")}
 TRACE = {lang: retention.said(retention.BLOCK_TRACE_DAYS, lang) for lang in ("tr", "en")}
@@ -100,6 +101,77 @@ SAID = {
 }
 
 
+# What changes in the texts while points are switched on (points.Config.on). The sentences take the place of those above;
+# WITH_POINTS are the words of single pages. The app does the same (PrivacyContent.tsx).
+POINTS_MARK = "+puan"  # follows the version an account accepted, when the pages it was shown told about points
+GIFTED = {lang: retention.said(retention.GIFT_TRACE_DAYS, lang) for lang in ("tr", "en")}
+POINTS_SAID = {
+    "tr": {
+        "CONSENT": SAID["tr"]["CONSENT"].replace(" (Premium Plus)", ""),
+        "LEFT": "Kalan puanların, satın aldıkların dahil, hesabınla birlikte silinir ve geri gelmez. Satın alma yaptıysan puan paketlerinin mağaza işlem kaydı ile RevenueCat ve "
+                "mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.",
+        "RULES": f"Davet edilen kişi iki farklı günde kombin oluşturduğunda davet sayılır. İlk {invites.IMAGE_INVITES} geçerli davette iki taraf da {rules.INVITE} puan kazanır; "
+                 f"{invites.NEW_GOALS['premium10'][1]} davette {MONTH['tr']} Premium kazanılır. Aynı cihazdan açılan hesaplar ve karşılıklı davetler sayılmaz; aynı ağdan günde bir davet sayılır. "
+                 "Ödüller paraya çevrilemez, yeni ödüller duraklatılabilir, kazanılmış olanlar korunur.",
+        "POINTS": "Puan kullanıyorsan kazandığın, satın aldığın, harcadığın ve iade edilen puanların tarihi ve nedeni, haftalık görevindeki gün sayısı ve son 30 günde oluşturduğun görsellerin "
+                  "kayıt numarası hesabında tutulur.",
+        "GIFTS": "Hoş geldin ve davet hediyelerinin aynı kişiye bir kez verilmesi için e-posta adresinin ve Google/Apple kimliğinin gizli anahtarla üretilen özetleri hesabın açık olduğu sürece ve "
+                 f"sildikten sonra {GIFTED['tr']} tutulur; yalnızca aynı hediyenin yeniden verilmesini önler, yeni hesap açmanı engellemez.",
+    },
+    "en": {
+        "CONSENT": SAID["en"]["CONSENT"].replace(" (Premium Plus)", ""),
+        "LEFT": "Your remaining points, including those you bought, are deleted with your account and don’t come back. If you made purchases, the store transaction record of point packs and your "
+                "purchase records at RevenueCat and the store remain after you delete your account.",
+        "RULES": f"An invite counts when the invited person makes outfits on two different days. For the first {invites.IMAGE_INVITES} valid invites both sides get {rules.INVITE} point; "
+                 f"{invites.NEW_GOALS['premium10'][1]} invites earn {MONTH['en']} of Premium. Accounts opened on the same device and mutual invites don’t count; one invite a day counts from the "
+                 "same network. Rewards can’t be exchanged for money; new rewards may be paused, and those already earned are kept.",
+        "POINTS": "If you use points, the date and reason of points you earn, buy, spend or have refunded, the number of days in your weekly task, and the record numbers of images you made in the "
+                  "last 30 days are kept with your account.",
+        "GIFTS": "So that welcome and invite gifts are given once per person, hashes of your email address and Google/Apple ID made with a secret key are kept while your account is open and for "
+                 f"{GIFTED['en']} after you delete it; they only prevent the same gift from being given again and never stop you from opening a new account.",
+    },
+}
+_TERMS_POINTS = {
+    "tr": f"""<h3>Puanlar</h3><ul>
+<li>1 puanla 1 gerçekçi görsel ya da {rules.STUDIO} stüdyo fotoğrafı oluşturabilirsin. Puan paraya çevrilemez, başka hesaba aktarılamaz.</li>
+<li>Satın aldığın puanların süresi dolmaz; aboneliğin bitse de hesabında kalır. Puan paketi tek seferlik bir satın almadır, yenilenmez. Fiyatı satın almadan önce uygulamada ve mağaza ekranında gösterilir.</li>
+<li>Görev, davet ve hoş geldin puanları hediyedir ve satın alınanlardan önce harcanır. Aynı anda en fazla {rules.GIFT_CAP} hediye puanın olabilir; fazlası yer açılınca eklenir. Yeni görev ve hediyeler değiştirilebilir ya da durdurulabilir; kazandığın ve o hafta için sana gösterilen ödül korunur.</li>
+<li>Görsel oluşturulamazsa harcanan puan geri verilir. Bozuk çıkan bir görseli “Bildir” ile bildirirsen aynı görsel bir kez ücretsiz yeniden çizilir, ayda en fazla {points.REDRAWS_MONTH} kez.</li>
+<li>Mağaza bir puan paketinin ücretini iade ederse o paketten harcanmamış puanlar geri alınır.</li>
+<li>Hesabını silersen kalan puanların, satın aldıkların dahil, silinir ve geri verilmez.</li>
+</ul>
+""",
+    "en": f"""<h3>Points</h3><ul>
+<li>1 point makes 1 realistic image or {rules.STUDIO} studio photos. Points can't be exchanged for money or moved to another account.</li>
+<li>Points you buy don't expire; they stay in your account even when your subscription ends. A point pack is a one-time purchase and doesn't renew. Its price is shown in the app and on the store sheet before you buy.</li>
+<li>Points from tasks, invites and the welcome are gifts and are used before bought ones. You can hold at most {rules.GIFT_CAP} gift points at once; more are added when there is room. New tasks and gifts may change or be stopped; what you earned, and the reward shown to you for that week, is kept.</li>
+<li>If an image can't be made, the point comes back. If you report a broken image with “Report”, the same image is drawn once more for free, at most {points.REDRAWS_MONTH} times a month.</li>
+<li>If the store refunds a point pack, the points of that pack you haven't used are taken back.</li>
+<li>If you delete your account, your remaining points, including those you bought, are deleted and not returned.</li>
+</ul>
+""",
+}
+WITH_POINTS = [
+    ("<li>Aboneliğini ve davet ödüllerini yönetmek,</li>", "<li>Aboneliğini, puanlarını ve davet ödüllerini yönetmek,</li>"),
+    ("<li>To manage your subscription and invite rewards,</li>", "<li>To manage your subscription, points and invite rewards,</li>"),
+    ("haftada sınırlı sayıda gerçekçi görsel hakkın vardır.", "ayda sınırlı sayıda kombin önerisi hakkın vardır; gerçekçi görseller puanla oluşturulur."),
+    ("outfit suggestions per day and realistic images per week.", "outfit suggestions per day and per month; realistic images are made with points."),
+    ("<h2>5. Yapay zeka içeriği</h2>", _TERMS_POINTS["tr"] + "<h2>5. Yapay zeka içeriği</h2>"),
+    ("<h2>5. AI-generated content</h2>", _TERMS_POINTS["en"] + "<h2>5. AI-generated content</h2>"),
+    ("(ve Premium Plus'ta seçtiğin gardırop fotoğrafları)", "(ve seçtiğin gardırop fotoğrafları)"),
+    ("(and, on Premium Plus, the wardrobe photos you choose)", "(and the wardrobe photos you choose)"),
+    ("Premium Plus'ta fotoğraf, beyaz fonda bir ürün fotoğrafına", "Stüdyo fotoğrafı istersen fotoğraf, beyaz fonda bir ürün fotoğrafına"),
+    ("On Premium Plus the photo is sent to fal.ai to turn it into a product shot", "If you ask for a studio photo, the photo is sent to fal.ai to turn it into a product shot"),
+    ("Abonelikler ve ek paketler</h2>", "Abonelikler ve puan paketleri</h2>"), ("Subscriptions and extra packs</h2>", "Subscriptions and point packs</h2>"),
+    ("(abonelikler ve Premium Plus'taki tek seferlik ek ürün fotoğrafı paketleri)", "(abonelikler ve tek seferlik puan paketleri)"),
+    ("(subscriptions and the one-time extra product photo packs on Premium Plus)", "(subscriptions and one-time point packs)"),
+    ("duygu yazmadan kombin oluşturabilirim (Premium Plus)", "duygu yazmadan kombin oluşturabilirim"),
+    ("without writing how I feel (Premium Plus)", "without writing how I feel"),
+    ("Premium Plus'ta gardırop parçalarının adı, türü ve rengi de gönderilir.", "Gardırobundan kombin istersen parçalarının adı, türü ve rengi de gönderilir."),
+    ("On Premium Plus the names, types and colours of your wardrobe pieces are sent too.", "If you ask for an outfit from your wardrobe, the names, types and colours of its pieces are sent too."),
+]
+
+
 UPDATED = {"tr": "1 Ocak 2027", "en": "1 January 2027"}
 
 
@@ -114,8 +186,15 @@ def _fill(html: str) -> str:
     return "<hr>".join(parts)
 
 
-def page(html: str) -> str:
+def page(html: str, with_points: bool = False) -> str:
     """The page as it is sent, with today's contact addresses, and with what is kept about devices only while it is kept."""
+    if with_points:
+        for lang, said in POINTS_SAID.items():
+            for key in ("CONSENT", "LEFT", "RULES"):
+                html = html.replace(SAID[lang][key].replace(">", "&gt;"), said[key].replace(">", "&gt;"))
+            html = html.replace(SAID[lang]["INVITES"], " ".join((SAID[lang]["INVITES"], said["POINTS"], said["GIFTS"])))
+        for off, on in WITH_POINTS:
+            html = html.replace(off, on)
     for lang, said in SAID.items():
         html = html.replace(f"[[BLOCKED:{lang}]]", " ".join(said[k] for k in (("DEVICE", "TRACE", "INVITE") if blocks.device_on() else ("TRACE_PLAIN", "INVITE_PLAIN"))))
     return html.replace("DATA_EMAIL", DATA_EMAIL).replace("CONTACT_EMAIL", contact())

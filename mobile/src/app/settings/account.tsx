@@ -7,7 +7,8 @@ import { deleteMyAccount, refreshAccount, signOut } from '@/lib/account';
 import { ApiError, authConfig, changePassword } from '@/lib/api';
 import { proveWith, useProveWith } from '@/lib/auth/prove';
 import { signInWithApple, type ProviderResult } from '@/lib/auth/providers';
-import { useLocale, useT } from '@/lib/i18n';
+import { fmt, useLocale, useT } from '@/lib/i18n';
+import { readPoints, usePoints } from '@/lib/pointsStore';
 import { updateAccount, useSession } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { syncNow, useSyncStatus } from '@/lib/sync';
@@ -48,6 +49,10 @@ export default function AccountSettings() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<null | 'pw' | 'apple' | 'google' | 'out' | 'delete'>(null);
   const providers = useProveWith(account);
+  const bought = usePoints((s) => s.view?.bought ?? 0);
+  useEffect(() => {
+    void readPoints(); // bought points go with the account: known before the question is asked
+  }, []);
 
   const [appleEnds, setAppleEnds] = useState(false); // can the server end the link to Apple? Known before the tap (Safari)
 
@@ -256,7 +261,7 @@ export default function AccountSettings() {
           disabled={!!busy}
           right={busy === 'delete' ? <ActivityIndicator size="small" color={C.danger} /> : undefined}
           onPress={() =>
-            confirm(t.deleteAccount, askApple ? `${t.deleteAccountConfirm}\n\n${t.appleAsks}` : t.deleteAccountConfirm, t.delete, t.cancel, () =>
+            confirm(t.deleteAccount, [t.deleteAccountConfirm, bought > 0 && fmt(t.deletePoints, { n: bought }), askApple && t.appleAsks].filter(Boolean).join('\n\n'), t.delete, t.cancel, () =>
               void removeWithApple(),
             )
           }

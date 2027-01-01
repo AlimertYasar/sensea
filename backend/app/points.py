@@ -62,6 +62,13 @@ class Config(NamedTuple):
     budget: float = rules.BUDGET
     cost: float = rules.COST
     open: tuple[str, ...] = rules.OPEN
+    normal: int = rules.Tasks().normal  # the weekly tasks (points_rules.Tasks); a week that was shown stays as it is
+    hard: int = rules.Tasks().hard
+    weeks: int = rules.Tasks().weeks
+
+    @property
+    def tasks(self) -> rules.Tasks:
+        return rules.Tasks(self.normal, self.hard, self.weeks)
 
 
 KEY, CACHE_S = "points", 10
@@ -379,7 +386,7 @@ async def week(q, u: dict, c: Config) -> dict | None:
     here = [d for d in made if d >= monday]
     # the log goes back 30 days: nobody in it has been away for longer than that
     t = rules.task([_week(r) for r in rows], now, max((d for d in made if d < now), default=None), joined, len(here), now in here,
-                   bool(people and people[0]["calm"]), await level(q, c))
+                   bool(people and people[0]["calm"]), await level(q, c), c.tasks)
     if t is None:
         return None
     await q("INSERT INTO points_weeks (user, week, tempo, need, worth, weeks, bonus, days, last_day, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) "
@@ -468,7 +475,7 @@ async def view(q, u: dict) -> dict:
           "AND NOT EXISTS (SELECT 1 FROM points r WHERE r.id=p.id || ':back') ORDER BY given DESC, rowid DESC LIMIT 30", (uid,)))
     return {"on": c.on, "gift": b.gift, "bought": b.bought, "total": b.total, "waiting": b.waiting, "cap": rules.GIFT_CAP, "studio": b.studio,
             "studio_per_point": rules.STUDIO, "proven": sure, "first_steps": first and {"steps": first, "points": int(people[0]["welcome"]), "ends_at": int(u["created"]) + rules.WELCOME_DAYS * 86400},
-            "task": task, "calm": bool(people and people[0]["calm"]), "packs": packs(c),
+            "task": task, "calm": bool(people and people[0]["calm"]), "calm_days": c.normal, "packs": packs(c),
             "history": [{"why": r["why"], "kind": r["kind"], "n": int(r["n"]), "at": int(r["given"])} for r in log_]}
 
 
@@ -478,6 +485,51 @@ async def for_export(q, uid: str) -> dict:
         q("SELECT week, need, days, done FROM points_weeks WHERE user=? ORDER BY week", (uid,)), q("SELECT hash FROM gift_traces WHERE who=?", (uid,)))
     return {"gift": b.gift, "bought": b.bought, "studio_photos": b.studio, "waiting": b.waiting, "movements": rows, "weekly_tasks": weeks,
             "gift_hashes": [t["hash"] for t in traces]}
+
+
+# ---------------------------------------------------------------- for the panel
+async def give(q, uid: str, n: int) -> Balance:
+    """A present by hand, for anybody: what is above ten gift points waits like any other gift."""
+    now = _now()
+    await asyncio.gather(*(q("INSERT INTO points (id, user, kind, n, why, created, given) SELECT ?, ?, 'gift', 1, 'admin', ?, "
+                             f"CASE WHEN {_balance('gift')}<{rules.GIFT_CAP} THEN CAST(? AS INTEGER) END", (f"{uid}:admin:{secrets.token_urlsafe(9)}", uid, now, uid, now))
+                           for _ in range(n)))
+    return await balance(q, uid)
+
+
+MONTHS = 6
+
+
+async def panel(q) -> dict:
+    """By Turkish month: gifts promised, points spent (what came back isn't), sold and refunded; what people still hold; and the
+    weekly tasks. Sales are read from the store's transactions, which outlive an account; the rest goes with it."""
+    global _spent
+    _spent = None  # the brake is shown next to this table: both from the same moment
+    first = today()[:8] + "01"
+    for _ in range(MONTHS - 1):
+        first = rules.shift(first, -1)[:8] + "01"
+    since, month = rules.starts(first), "strftime('%Y-%m', {}+10800, 'unixepoch')"
+    moved, sold, held, weeks = await asyncio.gather(
+        q(f"SELECT {month.format('p.created')} AS month, SUM(CASE WHEN p.n>0 AND p.kind='gift' AND p.why<>'back' AND p.why<>'moved_images' THEN p.n ELSE 0 END) AS gifts, "
+          "SUM(CASE WHEN p.n<0 AND p.why IN ('image', 'studio') THEN -p.n ELSE 0 END) AS spent, "
+          "SUM(CASE WHEN p.n<0 AND p.why IN ('image', 'studio') AND p.kind='gift' THEN -p.n ELSE 0 END) AS spent_gifts, "
+          "SUM(CASE WHEN p.why='refund' THEN -p.n ELSE 0 END) AS refunded FROM points p "
+          "WHERE p.created>=? AND p.kind<>'studio' AND NOT EXISTS (SELECT 1 FROM points r WHERE r.id=p.id || ':back') GROUP BY month", (since,)),
+        q(f"SELECT {month.format('ts')} AS month, SUM(n) AS n FROM credit_purchases WHERE ts>=? AND product LIKE 'sensea_points_%' GROUP BY month", (since,)),
+        q("SELECT COALESCE(SUM(CASE WHEN kind='bought' AND given IS NOT NULL THEN n ELSE 0 END), 0) AS bought, "
+          "COALESCE(SUM(CASE WHEN kind='gift' AND given IS NOT NULL THEN n ELSE 0 END), 0) AS gift, "
+          "COALESCE(SUM(CASE WHEN kind='gift' AND given IS NULL THEN n ELSE 0 END), 0) AS waiting FROM points"),
+        q("SELECT week, COUNT(*) AS n, SUM(done) AS done FROM points_weeks GROUP BY week ORDER BY week DESC LIMIT 6"))
+    table: dict[str, dict] = {}
+    while first <= today():
+        table[first[:7]] = {"month": first[:7], "gifts": 0, "spent": 0, "spent_gifts": 0, "sold": 0, "refunded": 0}
+        first = rules.shift(first, 31)[:8] + "01"
+    for r in moved:
+        table[r["month"]].update({k: int(r[k] or 0) for k in ("gifts", "spent", "spent_gifts", "refunded")})
+    for r in sold:
+        table[r["month"]]["sold"] = int(r["n"] or 0)
+    return {"months": [*table.values()][::-1], "held": {k: max(0, int(v)) for k, v in held[0].items()},
+            "shown": [{"week": r["week"], "n": int(r["n"]), "done": int(r["done"] or 0)} for r in weeks]}
 
 
 # ---------------------------------------------------------------- goodbye, and the server's clock

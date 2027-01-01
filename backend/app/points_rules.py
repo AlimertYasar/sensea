@@ -75,9 +75,23 @@ def welcome(level: int) -> int:
 
 
 # ---------------------------------------------------------------- the weekly task
-NEED = {"return": 1, "normal": 3, "hard": 5}
 WHOLE = 4  # quarters in a point
-WORTH = {"return": 4, "normal": 2, "hard": 4}  # quarters a completed week brings
+
+
+class Tasks(NamedTuple):
+    """What the admin may change: different days a week, and how many completed normal weeks bring a point (1 or 2)."""
+    normal: int = 3
+    hard: int = 5
+    weeks: int = 2
+
+    def need(self, tempo: str) -> int:
+        return {"return": 1, "normal": self.normal, "hard": self.hard}[tempo]
+
+    def worth(self, tempo: str) -> int:
+        """Quarters a completed week brings."""
+        return WHOLE // self.weeks if tempo == "normal" else WHOLE
+
+
 AWAY_DAYS, RETURN_EVERY = 14, 60
 STREAK = 4
 
@@ -121,7 +135,7 @@ def _tempo(past: list[Week], week: str, today: str, last: str, calm: bool) -> st
 
 
 def task(past: list[Week], today: str, last: str | None, joined: str, made: int = 0, today_counted: bool = False,
-         calm: bool = False, level: int = 0) -> Task | None:
+         calm: bool = False, level: int = 0, tasks: Tasks = Tasks()) -> Task | None:
     """This week's task for somebody who sees it first `today`. It is written down then and doesn't change until Monday.
 
     `past`: their earlier weeks. `last`: the last day before today with an outfit. `made`: days with an outfit this week, today
@@ -130,10 +144,10 @@ def task(past: list[Week], today: str, last: str | None, joined: str, made: int 
         return None
     week = monday(today)
     tempo = _tempo(past, week, today, last or joined, calm)
-    need = NEED[tempo]
+    need = tasks.need(tempo)
     if made + 7 - between(week, today) - (1 if today_counted else 0) < need:
         return None
-    worth = 0 if level >= 2 else WORTH[tempo] >> level
+    worth = 0 if level >= 2 else tasks.worth(tempo) >> level
     rest = WHOLE - sum(w.worth for w in past if w.done) % WHOLE
     before = next((w for w in past if w.week == shift(week, -7) and w.done), None)
     if before and before.weeks > 1:  # "this week and the next" was said: the brake can't take that back

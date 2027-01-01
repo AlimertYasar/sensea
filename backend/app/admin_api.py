@@ -258,6 +258,11 @@ class PlanIn(UserIn):
     days: int | None = Field(default=None, ge=1, le=3650)  # None = no end
 
 
+class GivePointsIn(UserIn):
+    n: int = Field(ge=1, le=20)
+    reason: str = Field(min_length=2, max_length=200)
+
+
 class BlockIn(UserIn):
     blocked: bool
     reason: str = Field(default="", max_length=200)
@@ -315,6 +320,16 @@ async def plan(body: PlanIn):
     length = f"{body.days} gün" if body.days else "süresiz"
     await admin_ops.audit(q, "plan_give" if body.tier else "plan_take", "user", body.id, f"{body.tier} · {length}" if body.tier else "")
     return {"ok": True}
+
+
+@router.post("/admin/api/users/points")
+async def give_points(body: GivePointsIn):
+    """A present with its reason in the record of what was done; the reason goes when the account is deleted."""
+    if not await main.accounts().user(body.id):
+        raise HTTPException(status_code=404)
+    held = await points.give(q, body.id, body.n)
+    await admin_ops.audit(q, "points_give", "user", body.id, f"{body.n} puan · {body.reason.strip()}")
+    return held._asdict()
 
 
 async def _block(uid: str, blocked: bool, reason: str = "") -> bool:
@@ -456,11 +471,15 @@ class PointsIn(BaseModel):
     budget: float | None = Field(default=None, ge=0, le=1_000_000)
     cost: float | None = Field(default=None, gt=0, le=1000)
     open: list[str] | None = Field(default=None, max_length=10)
+    normal: int | None = Field(default=None, ge=1, le=7)
+    hard: int | None = Field(default=None, ge=1, le=7)
+    weeks: int | None = Field(default=None, ge=1, le=2)
 
 
 async def _points_state(c: points.Config) -> dict:
+    books, image = await asyncio.gather(points.panel(q), admin_ops.image_cost(q))
     spent = await points.gifts_cost(q, c)
-    return {**c._asdict(), "packs": points_rules.PACKS, "webhook": bool(points_api.WEBHOOK_SECRET), "trace": bool(blocks.KEY), "spent": round(spent, 2), "brake": points_rules.brake(spent, c.budget)}
+    return {**books, "image": image, **c._asdict(), "packs": points_rules.PACKS, "webhook": bool(points_api.WEBHOOK_SECRET), "trace": bool(blocks.KEY), "spent": round(spent, 2), "brake": points_rules.brake(spent, c.budget)}
 
 
 @router.get("/admin/api/points")
@@ -475,6 +494,9 @@ async def set_points(body: PointsIn):
     change = body.model_dump(exclude_none=True)
     if not set(change.get("open", [])) <= set(points_rules.PACKS):
         raise HTTPException(status_code=422, detail="UNKNOWN_PACK")
+    now = await points.config(q, fresh=True)
+    if change.get("normal", now.normal) > change.get("hard", now.hard):  # the easier week can't ask for more
+        raise HTTPException(status_code=422, detail="NORMAL_ABOVE_HARD")
     c = await points.configure(q, **change)
     await admin_ops.audit(q, "points", detail=", ".join(f"{k}={v}" for k, v in change.items()))
     return await _points_state(c)

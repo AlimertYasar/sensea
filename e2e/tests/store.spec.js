@@ -23,7 +23,7 @@ const LIGHT = `background:
 const TEXT = {
   tr: {
     feeling: 'Uykusuz kalktım ama akşamki konser için çok heyecanlıyım',
-    lines: { '1-bugun': ['Nasıl hissettiğini yaz'], '2-kombin': ['Duygunun renginde kombinler'], '3-kesfet': ['Başkalarından ilham al'], '4-gardirop': ['Kendi gardırobunla giyin', 'Premium Plus aboneliğiyle'], '5-gunluk': ['Günlerin renge dönüşsün'], '6-kombinlerim': ['Bütün kombinlerin bir arada'] },
+    lines: { '1-bugun': ['Nasıl hissettiğini yaz'], '2-kombin': ['Duygunun renginde kombinler'], '3-kesfet': ['Başkalarından ilham al'], '4-gardirop': ['Kendi gardırobunla giyin'], '5-gunluk': ['Günlerin renge dönüşsün'], '6-kombinlerim': ['Bütün kombinlerin bir arada'] },
     shares: ['Akşam Işığı', 'Yumuşak Sis', 'Net Çizgi', 'Sakin Pazar', 'Bahar Kahvesi', 'Şehir Turu'],
     pieces: ['Krem triko', 'Mavi gömlek', 'Lacivert blazer', 'Taba trençkot', 'Koyu kot', 'Gri pantolon', 'Kahve loafer', 'Beyaz spor ayakkabı', 'Taba çanta'],
     colours: ['Krem', 'Açık mavi', 'Lacivert', 'Taba', 'Koyu mavi', 'Gri', 'Kahverengi', 'Beyaz', 'Taba'],
@@ -31,7 +31,7 @@ const TEXT = {
   },
   en: {
     feeling: 'Slept badly, but so excited about the concert tonight',
-    lines: { '1-bugun': ['Write how you feel'], '2-kombin': ['Outfits in the colours of your mood'], '3-kesfet': ['Get ideas from others'], '4-gardirop': ['Dress from your own wardrobe', 'With a Premium Plus subscription'], '5-gunluk': ['See your days in colour'], '6-kombinlerim': ['All your outfits in one place'] },
+    lines: { '1-bugun': ['Write how you feel'], '2-kombin': ['Outfits in the colors of your mood'], '3-kesfet': ['Get ideas from others'], '4-gardirop': ['Dress from your own wardrobe'], '5-gunluk': ['See your days in color'], '6-kombinlerim': ['All your outfits in one place'] },
     shares: ['Evening Light', 'Soft Mist', 'Clean Line', 'Quiet Sunday', 'Spring Coffee', 'City Walk'],
     pieces: ['Cream knit', 'Blue shirt', 'Navy blazer', 'Tan trench coat', 'Dark jeans', 'Grey trousers', 'Brown loafers', 'White sneakers', 'Tan bag'],
     colours: ['Cream', 'Light blue', 'Navy', 'Tan', 'Dark blue', 'Grey', 'Brown', 'White', 'Tan'],

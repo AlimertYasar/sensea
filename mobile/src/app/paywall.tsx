@@ -32,6 +32,7 @@ export default function Paywall() {
   const t = useT();
   const { focus, offer, images } = useLocalSearchParams<{ focus?: 'premium' | 'plus'; offer?: 'trial'; images?: 'out' }>();
   const tier = useStore((s) => s.tier);
+  const pointsOn = useStore((s) => s.pointsOn);
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [running, setRunning] = useState<Running | null>(null);
   // somebody who comes from the trial offer sees the plan that has it: only the monthly Premium does
@@ -158,7 +159,7 @@ export default function Paywall() {
     const plan = shownPlan(plans, key, period);
     const long = plan?.period === 'year';
     const free = trialOf(key);
-    const features = key === 'plus' ? t.plusFeatures : free ? t.trialFeatures : t.premiumFeatures;
+    const features = pointsOn ? (key === 'plus' ? t.plusPoints : free ? t.trialPoints : t.premiumPoints) : key === 'plus' ? t.plusFeatures : free ? t.trialFeatures : t.premiumFeatures;
     const price = plan && (moneyLike(plan.price, plan.amount, true) ?? plan.price);
     const year = long ? yearly(plans, key) : null;
     const current = tier === key;
@@ -270,7 +271,7 @@ export default function Paywall() {
             {fmt(t.trialThen, { days: trial.days, price: trial.price })}
           </Txt>
           <View style={{ gap: 8, marginTop: S.md }}>
-            {t.trialFeatures.map((f) => (
+            {(pointsOn ? t.trialPoints : t.trialFeatures).map((f) => (
               <View key={f} style={styles.feature}>
                 <Feather name="check" size={16} color={C.brandSoft} style={{ marginTop: 3 }} />
                 <Txt v="small" style={{ flex: 1 }}>

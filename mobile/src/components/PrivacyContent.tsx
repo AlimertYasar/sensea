@@ -5,6 +5,7 @@ import { IconButton, Screen, Txt } from './ui';
 import { deviceWanted } from '@/lib/api';
 import { CONTACT } from '@/lib/contact';
 import { useLocale } from '@/lib/i18n';
+import { useStore } from '@/lib/store';
 import { S, useColors } from '@/lib/theme';
 
 const DATA_CONTACT = 'kvkk@sensea.style'; // personal data requests; same as DATA_EMAIL in the API's legal.py
@@ -24,6 +25,14 @@ const CONTENT = {
     blocked: [
       'Hesap açarken, giriş yaparken, hesapsız denemede ve davet ekranında uygulama cihazına ait bir kimlik gönderir (iPhone’da rastgele üretilen kimlik, Android’de ANDROID_ID). Kimliğin kendisi saklanmaz; gizli anahtarla üretilen özeti güvenlik kayıtlarında 30 gün tutulur. Yalnızca kötüye kullanımı önlemek için kullanılır, reklam ya da takip için kullanılmaz. Web sitesinde böyle bir kimlik alınmaz. Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin, Google/Apple kimliğinin ve cihaz kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır. Davetle katıldığında, aynı kişinin birden çok kez sayılmasını önlemek için ağının, cihazının, e-posta adresinin ve Google/Apple kimliğinin özetleri 90 gün tutulur; hesabını silsen de bu süre dolana kadar kalır. Silinen hesabın davet kodu, hesap bilgisi olmadan saklanır ve başkasına verilmez.',
       'Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin ve Google/Apple kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır. Davetle katıldığında, aynı kişinin birden çok kez sayılmasını önlemek için ağının, e-posta adresinin ve Google/Apple kimliğinin özetleri 90 gün tutulur; hesabını silsen de bu süre dolana kadar kalır. Silinen hesabın davet kodu, hesap bilgisi olmadan saklanır ve başkasına verilmez.',
+    ],
+    // while points are on: what takes the place of a sentence below (POINTS_SAID and WITH_POINTS in legal.py)
+    points: [
+      ['Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rıza vermezsen yalnızca gardırobundan, duygu yazmadan kombin oluşturabilirsin (Premium Plus). Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.', 'Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rıza vermezsen yalnızca gardırobundan, duygu yazmadan kombin oluşturabilirsin. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.'],
+      ['Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.', 'Kalan puanların, satın aldıkların dahil, hesabınla birlikte silinir ve geri gelmez. Satın alma yaptıysan puan paketlerinin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.'],
+      ['Davet kodun, seni kimin davet ettiği, davetinle katılanların sayısı, bir davetin sayılması için kaç ayrı günde kombin oluşturulduğu ve kazandığın ödüller hesabında tutulur. Seni davet eden kişi adını, e-postanı ya da duygularını görmez; yalnızca davetinin sayılıp sayılmadığını ve neyi beklediğini görür.', 'Davet kodun, seni kimin davet ettiği, davetinle katılanların sayısı, bir davetin sayılması için kaç ayrı günde kombin oluşturulduğu ve kazandığın ödüller hesabında tutulur. Seni davet eden kişi adını, e-postanı ya da duygularını görmez; yalnızca davetinin sayılıp sayılmadığını ve neyi beklediğini görür. Puan kullanıyorsan kazandığın, satın aldığın, harcadığın ve iade edilen puanların tarihi ve nedeni, haftalık görevindeki gün sayısı ve son 30 günde oluşturduğun görsellerin kayıt numarası hesabında tutulur. Hoş geldin ve davet hediyelerinin aynı kişiye bir kez verilmesi için e-posta adresinin ve Google/Apple kimliğinin gizli anahtarla üretilen özetleri hesabın açık olduğu sürece ve sildikten sonra 90 gün tutulur; yalnızca aynı hediyenin yeniden verilmesini önler, yeni hesap açmanı engellemez.'],
+      ['(Premium Plus’ta seçili gardırop fotoğrafları da)', '(seçili gardırop fotoğrafları da)'],
+      ['beyaz fonda ürün fotoğrafına dönüştürmek (ya da arka planını temizlemek) için fal.ai’ye gönderilir', 'arka planını temizlemek ya da stüdyo fotoğrafı istersen beyaz fonda yeniden oluşturmak için fal.ai’ye gönderilir'],
     ],
     close: 'Kapat',
     contact: 'İletişim',
@@ -55,6 +64,14 @@ const CONTENT = {
     blocked: [
       'When you sign up, sign in, try without an account or open the invite screen, the app sends an ID for your device (a random one on iPhone, ANDROID_ID on Android). The ID itself is not stored; a hash made with a secret key is kept in security records for 30 days. It is used only to prevent abuse, never for ads or tracking. The website doesn’t collect such an ID. If your account is blocked, hashes of your email address, Google/Apple ID and device ID are kept for 1 year from the day it was blocked, to prevent a new account from being opened; they remain until then even if your account is deleted. When you join with an invite, hashes of your network, device, email address and Google/Apple ID are kept for 90 days so the same person isn’t counted twice; they remain until then even if you delete your account. The invite code of a deleted account is kept without any account details and is never given to anyone else.',
       'If your account is blocked, hashes of your email address and Google/Apple ID are kept for 1 year from the day it was blocked, to prevent a new account from being opened; they remain until then even if your account is deleted. When you join with an invite, hashes of your network, email address and Google/Apple ID are kept for 90 days so the same person isn’t counted twice; they remain until then even if you delete your account. The invite code of a deleted account is kept without any account details and is never given to anyone else.',
+    ],
+    // while points are on: what takes the place of a sentence below (POINTS_SAID and WITH_POINTS in legal.py)
+    points: [
+      ['You can create an account without giving explicit consent for AI. Without it you can only make outfits from your own wardrobe, without writing how you feel (Premium Plus). You can withdraw your consent in Profile > Privacy, without deleting your account.', 'You can create an account without giving explicit consent for AI. Without it you can only make outfits from your own wardrobe, without writing how you feel. You can withdraw your consent in Profile > Privacy, without deleting your account.'],
+      ['If you made purchases, the store transaction record of extra packs and your purchase records at RevenueCat and the store remain after you delete your account.', 'Your remaining points, including those you bought, are deleted with your account and don’t come back. If you made purchases, the store transaction record of point packs and your purchase records at RevenueCat and the store remain after you delete your account.'],
+      ['Your invite code, who invited you, how many people joined with your invite, on how many days outfits were made for an invite to count, and the rewards you earned are kept with your account. The person who invited you doesn’t see your name, email or feelings, only whether the invite counted and what it is waiting for.', 'Your invite code, who invited you, how many people joined with your invite, on how many days outfits were made for an invite to count, and the rewards you earned are kept with your account. The person who invited you doesn’t see your name, email or feelings, only whether the invite counted and what it is waiting for. If you use points, the date and reason of points you earn, buy, spend or have refunded, the number of days in your weekly task, and the record numbers of images you made in the last 30 days are kept with your account. So that welcome and invite gifts are given once per person, hashes of your email address and Google/Apple ID made with a secret key are kept while your account is open and for 90 days after you delete it; they only prevent the same gift from being given again and never stop you from opening a new account.'],
+      ['(and, on Premium Plus, the selected wardrobe photos)', '(and the selected wardrobe photos)'],
+      ['to turn it into a product shot on a white background (or to remove the background)', 'to remove the background or, if you ask for a studio photo, to remake it on a white background'],
     ],
     close: 'Close',
     contact: 'Contact',
@@ -104,6 +121,8 @@ function MailLine({ label, address }: { label: string; address: string }) {
 export function PrivacyContent({ onClose, children }: { onClose: () => void; children?: React.ReactNode }) {
   const C = useColors();
   const c = CONTENT[useLocale()];
+  const pointsOn = useStore((x) => x.pointsOn);
+  const told = (text: string) => (pointsOn ? c.points.reduce((all, [off, on]) => all.replace(off, on), text) : text);
   const [devices, setDevices] = useState(false);
   useEffect(() => {
     deviceWanted().then(setDevices);
@@ -121,7 +140,7 @@ export function PrivacyContent({ onClose, children }: { onClose: () => void; chi
         <View key={h} style={{ marginTop: S.xl }}>
           <Txt v="h3">{h}</Txt>
           <Txt v="body" color={C.textDim} style={{ marginTop: 6 }}>
-            {more ? `${b} ${c.blocked[devices ? 0 : 1]}` : ownStore(b)}
+            {more ? `${told(b)} ${c.blocked[devices ? 0 : 1]}` : ownStore(told(b))}
           </Txt>
         </View>
       ))}

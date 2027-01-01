@@ -19,7 +19,7 @@ def _mask(email: str | None) -> str:
     return f"{name[:2]}…@{dom}"
 
 
-HIDDEN_EVENTS = ("d1_read", "d1_write", "active_user", "srv_")  # shown elsewhere on the panel, or counted twice
+HIDDEN_EVENTS = ("d1_read", "d1_write", "active_user", "srv_", "img_")  # shown elsewhere on the panel, or counted twice
 
 
 async def stats(q) -> dict:

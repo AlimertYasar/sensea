@@ -54,7 +54,7 @@ export default function Points() {
         </View>
       ) : (
         <>
-          {view.first_steps ? <FirstSteps steps={view.first_steps.steps} points={view.first_steps.points} /> : view.task && <TaskPanel task={view.task} calm={view.calm} />}
+          {view.first_steps ? <FirstSteps steps={view.first_steps.steps} points={view.first_steps.points} /> : view.task && <TaskPanel task={view.task} calm={view.calm} easyDays={view.calm_days} />}
           {waits && (
             <View style={{ marginTop: S.md }}>
               <Txt v="small" color={C.ink2} testID="points-waiting">
@@ -82,7 +82,7 @@ export default function Points() {
   );
 }
 
-function TaskPanel({ task, calm }: { task: Task; calm: boolean }) {
+function TaskPanel({ task, calm, easyDays }: { task: Task; calm: boolean; easyDays: number }) {
   const C = useColors();
   const styles = useStyles();
   const t = useT();
@@ -133,12 +133,12 @@ function TaskPanel({ task, calm }: { task: Task; calm: boolean }) {
       {(task.hard || calm) && (
         <View style={styles.calm}>
           <View style={{ flex: 1 }}>
-            <Txt v="small">{t.taskCalm}</Txt>
+            <Txt v="small">{fmt(t.taskCalm, { n: easyDays })}</Txt>
             <Txt v="tiny" color={C.muted}>
               {t.taskCalmHint}
             </Txt>
           </View>
-          <Toggle value={easy} onChange={change} label={t.taskCalm} />
+          <Toggle value={easy} onChange={change} label={fmt(t.taskCalm, { n: easyDays })} />
         </View>
       )}
     </View>
