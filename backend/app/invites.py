@@ -20,7 +20,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
-from . import blocks, retention
+from . import blocks, points, retention
+from . import points_rules as rules
 from .maintenance import Switch
 
 
@@ -32,6 +33,8 @@ IMAGES = _env("SENSEA_INVITE_IMAGES", 2)          # extra realistic images, for 
 IMAGE_INVITES = _env("SENSEA_INVITE_IMAGE_LIMIT", 10)  # ... for this many of an inviter's invites
 MONTH_DAYS = _env("SENSEA_INVITE_DAYS", 30)
 GOALS = {"premium": _env("SENSEA_INVITE_PREMIUM_AT", 3), "plus": _env("SENSEA_INVITE_PLUS_AT", 10)}
+# With points on: one month for ten invites. Its rewards have an id of their own, so an earlier one stays what it is.
+NEW_GOALS = {"premium10": ("premium", 10)}
 # what `users.ref_rewards` says for those who got the same month under the rules before (3 and 20 invites)
 OLD_MARK = {"premium": "3", "plus": "20"}
 CODE_DAYS = 7  # how long a forgotten code can still be added
@@ -57,7 +60,7 @@ COLUMNS = [
     "days INTEGER",       # different days with an outfit
     "last_day TEXT",
     "net TEXT",           # hash of the network the friend joined from (retention.INVITE_TRACE_DAYS)
-    "bonus INTEGER",      # 1 = joined while rewards were on
+    "bonus INTEGER",      # what was promised when they joined: 1 = images, 2 = a point, 0 = nothing (rewards were paused)
     "refused INTEGER",    # 1 = will never count
     "seq INTEGER",        # the how-manieth counted invite of this inviter
     "counted_at INTEGER",
@@ -104,19 +107,32 @@ async def _owner(q, code: str | None) -> dict | None:
 
 
 def _on_offer(on: bool, counted: int) -> bool:
-    """Images are still promised: not once the first ten invites have been used, not while rewards are paused."""
+    """A gift is still promised: not once the first ten invites have been used, not while rewards are paused."""
     return on and IMAGES > 0 and counted < IMAGE_INVITES
 
 
+async def _giving(q) -> tuple[bool, bool]:
+    """(are rewards promised now, are they points). The month's budget for gifts pauses points, and only them."""
+    on, c = await asyncio.gather(rewards.on(q), points.config(q))
+    return on and (not c.on or await points.level(q, c) < 2), c.on
+
+
+def _each(as_points: bool) -> int:
+    """Images for each side. An app that doesn't know points hears what its point is worth."""
+    return rules.INVITE if as_points else IMAGES
+
+
 async def offer(q, inviter: str) -> bool:
-    """May this inviter, and a friend joining now, be promised images?"""
-    on, rows = await asyncio.gather(rewards.on(q), q("SELECT COUNT(*) AS n FROM referrals WHERE inviter=? AND qualified=1", (inviter,)))
+    """May this inviter, and a friend joining now, be promised a gift?"""
+    (on, _), rows = await asyncio.gather(_giving(q), q("SELECT COUNT(*) AS n FROM referrals WHERE inviter=? AND qualified=1", (inviter,)))
     return _on_offer(on, int(rows[0]["n"]))
 
 
 async def check(q, code: str) -> dict:
-    owner = await _owner(q, code)
-    return {"valid": bool(owner), "images": IMAGES if owner and await offer(q, owner["id"]) else 0, "invites": IMAGE_INVITES}
+    owner, (_, as_points) = await asyncio.gather(_owner(q, code), _giving(q))
+    promised = bool(owner) and await offer(q, owner["id"])
+    return {"valid": bool(owner), "images": _each(as_points) if promised else 0, "invites": IMAGE_INVITES,
+            "points": rules.INVITE if promised and as_points else 0}
 
 
 async def attach(q, u: dict, code: str | None, ip: str | None, device: str | None, late: bool = False) -> str | None:
@@ -132,11 +148,11 @@ async def attach(q, u: dict, code: str | None, ip: str | None, device: str | Non
     # a code added later: the outfits already made count, so the inviter isn't told there are none
     made = await q("SELECT date(ts + 10800, 'unixepoch') AS d FROM activity WHERE user=? AND kind='recommend' GROUP BY d ORDER BY d",
                    (f"u:{uid}",)) if late else []
-    ids, on = await asyncio.gather(q("SELECT provider, subject FROM identities WHERE user_id=?", (uid,)), rewards.on(q))
+    ids, (on, as_points) = await asyncio.gather(q("SELECT provider, subject FROM identities WHERE user_id=?", (uid,)), _giving(q))
     now = _now()
     rows = await q("INSERT INTO referrals (invitee, inviter, created, qualified, days, last_day, net, bonus) VALUES (?, ?, ?, 0, ?, ?, ?, ?) "
                    "ON CONFLICT(invitee) DO NOTHING RETURNING invitee",
-                   (uid, inviter, now, len(made), made[-1]["d"] if made else None, net_hash(ip), 1 if on else 0))
+                   (uid, inviter, now, len(made), made[-1]["d"] if made else None, net_hash(ip), (2 if as_points else 1) if on else 0))
     if not rows:
         return "used"
     found = blocks.marks(email=u.get("email"), device=device)
@@ -219,6 +235,7 @@ async def give(q, invitee: str | None = None) -> None:
                     f"WHERE r.qualified=1 AND r.bonus=1 AND r.seq<=? AND r.{side} NOT LIKE 'gone:%'{one} ON CONFLICT(id) DO NOTHING",
                     (IMAGES, _now(), IMAGE_INVITES, *who))
     await release(q)
+    await points.invite_points(q, invitee, IMAGE_INVITES)
 
 
 async def release(q) -> None:
@@ -236,13 +253,19 @@ COUNTED = ("(SELECT COUNT(*) FROM referrals r LEFT JOIN users b ON b.id=r.invite
 
 
 async def give_months(q, inviter: str | None = None) -> None:
-    """The month for 3 and for 10 invites, once each. Everybody who is owed one when `inviter` is None."""
+    """The month for 3 and for 10 invites (with points on: for 10 only), once each. Everybody who is owed one when `inviter` is None."""
     if not await rewards.on(q):
         return
-    for tier, need in GOALS.items():
+    if (await points.config(q)).on:
+        goals = [(name, tier, need, "") for name, (tier, need) in NEW_GOALS.items()]
+    else:
+        goals = [(tier, tier, need, OLD_MARK[tier]) for tier, need in GOALS.items()]
+    ten = {"premium10": "plus", "plus": "premium10"}  # ten invites bring one month, whichever it was called when they were reached
+    for name, tier, need, mark in goals:
         who = "u.id=?" if inviter else "u.id IN (SELECT inviter FROM referrals WHERE qualified=1 GROUP BY inviter HAVING COUNT(*)>=CAST(? AS INTEGER))"
-        await q(f"INSERT INTO invite_rewards (id, user, kind, n, created, given) SELECT u.id || ':{tier}', u.id, '{tier}', ?, ?, ? FROM users u "
-                f"WHERE {who} AND COALESCE(u.blocked, 0)=0 AND instr(',' || COALESCE(u.ref_rewards, '') || ',', ',{OLD_MARK[tier]},')=0 "
+        await q(f"INSERT INTO invite_rewards (id, user, kind, n, created, given) SELECT u.id || ':{name}', u.id, '{tier}', ?, ?, ? FROM users u "
+                f"WHERE {who} AND COALESCE(u.blocked, 0)=0 AND instr(',' || COALESCE(u.ref_rewards, '') || ',', ',{mark or OLD_MARK['plus']},')=0 "
+                f"AND NOT EXISTS (SELECT 1 FROM invite_rewards o WHERE o.id=u.id || ':{ten.get(name, name)}') "
                 f"AND {COUNTED}>=CAST(? AS INTEGER) ON CONFLICT(id) DO NOTHING",
                 (MONTH_DAYS, _now(), _now(), inviter or need, need))
 
@@ -260,7 +283,8 @@ async def start_month(q, uid: str, waiting: list[Month], rank: int) -> bool:
                             "RETURNING id", (now, now, MONTH_DAYS, uid, now, uid)))
     if "premium" in kinds and rank < RANK["premium"]:
         return bool(await q("UPDATE invite_rewards SET started=?, until=CAST(? AS INTEGER) + n * 86400 "
-                            "WHERE user=? AND kind='premium' AND given IS NOT NULL AND started IS NULL RETURNING id", (now, now, uid)))
+                            "WHERE id=(SELECT id FROM invite_rewards WHERE user=? AND kind='premium' AND given IS NOT NULL AND started IS NULL "
+                            "ORDER BY created, id LIMIT 1) AND started IS NULL RETURNING id", (now, now, uid)))
     return False
 
 
@@ -268,16 +292,20 @@ async def start_month(q, uid: str, waiting: list[Month], rank: int) -> bool:
 GIVEN = "(SELECT COALESCE(SUM(n), 0) FROM invite_rewards WHERE user=? AND kind='images' AND given IS NOT NULL)"
 
 
+LEFT = f"({GIVEN} - COALESCE((SELECT spent FROM extra_images WHERE user=?), 0) - {points.MOVED_IMAGES.format(who='?')})"
+
+
 async def images_left(q, uid: str) -> int:
-    rows = await q(f"SELECT {GIVEN} - COALESCE((SELECT spent FROM extra_images WHERE user=?), 0) AS n", (uid, uid))
+    rows = await q(f"SELECT {LEFT} AS n", (uid, uid, uid))
     return max(0, int(rows[0]["n"]))
 
 
 async def spend_image(q, uid: str) -> bool:
     if blocks.stopped(f"u:{uid}"):
         return False
-    return bool(await q(f"INSERT INTO extra_images (user, spent) SELECT ?, 1 WHERE {GIVEN}>0 "
-                        f"ON CONFLICT(user) DO UPDATE SET spent=spent+1 WHERE spent<{GIVEN} RETURNING spent", (uid, uid, uid)))
+    moved = points.MOVED_IMAGES.format(who="?")
+    return bool(await q(f"INSERT INTO extra_images (user, spent) SELECT ?, 1 WHERE {GIVEN}>{moved} "
+                        f"ON CONFLICT(user) DO UPDATE SET spent=spent+1 WHERE spent<{GIVEN}-{moved} RETURNING spent", (uid, uid, uid, uid, uid)))
 
 
 async def refund_image(q, uid: str) -> None:
@@ -290,18 +318,19 @@ async def needs_email(q, u: dict) -> bool:
     if u.get("email_verified") or not u.get("email"):
         return False
     rows = await q("SELECT r.inviter FROM referrals r JOIN users f ON f.id=r.invitee "
-                   f"WHERE r.invitee=? AND r.qualified=0 AND r.refused IS NULL AND r.bonus=1 AND NOT {PROVEN}", (u["id"],))
+                   f"WHERE r.invitee=? AND r.qualified=0 AND r.refused IS NULL AND r.bonus>0 AND NOT {PROVEN}", (u["id"],))
     return bool(rows) and await offer(q, rows[0]["inviter"])
 
 
 async def view(q, u: dict, subscribed: bool) -> dict:
     """The invite screen. Nothing in it tells who a friend is, or why someone else was not counted."""
     uid = u["id"]
-    rows, on, left, had = await asyncio.gather(
+    rows, (on, as_points), left, had = await asyncio.gather(
         q(f"SELECT r.created, r.qualified, r.refused, r.days, r.seq, f.blocked, {PROVEN} AS proven, "
-          "(SELECT w.n FROM invite_rewards w WHERE w.user=r.inviter AND w.kind='images' AND w.seq=r.seq AND w.given IS NOT NULL) AS images "
+          "(SELECT w.n FROM invite_rewards w WHERE w.user=r.inviter AND w.kind='images' AND w.seq=r.seq AND w.given IS NOT NULL) AS images, "
+          "(SELECT p.n FROM points p WHERE p.id=r.inviter || ':invite:' || r.seq) AS points "
           "FROM referrals r LEFT JOIN users f ON f.id=r.invitee WHERE r.inviter=? ORDER BY r.rowid", (uid,)),
-        rewards.on(q), images_left(q, uid), q("SELECT kind FROM invite_rewards WHERE user=? AND kind<>'images'", (uid,)))
+        _giving(q), images_left(q, uid), q("SELECT id, kind FROM invite_rewards WHERE user=? AND kind<>'images'", (uid,)))
 
     def line(n: int, r: dict) -> dict:
         counted = bool(r["qualified"]) and not r["blocked"]
@@ -311,18 +340,23 @@ async def view(q, u: dict, subscribed: bool) -> dict:
         elif not counted:
             days = int(r["days"] or 0)
             why = "none" if not days else "one" if days < OUTFIT_DAYS else "email" if not r["proven"] else "network"
-        return {"n": n, "at": int(r["created"] or 0) or None, "counted": counted, "why": why, "images": int(r["images"] or 0)}
+        return {"n": n, "at": int(r["created"] or 0) or None, "counted": counted, "why": why, "images": int(r["images"] or 0), "points": int(r["points"] or 0)}
 
     friends = [line(n, r) for n, r in enumerate(rows, 1)]
     counted = sum(f["counted"] for f in friends)
     marks = (u.get("ref_rewards") or "").split(",")
-    got = {r["kind"] for r in had} | {t for t, m in OLD_MARK.items() if m in marks}
-    goal = next(((t, n) for t, n in sorted(GOALS.items(), key=lambda g: g[1]) if t not in got), None)
+    got = {r["id"].rsplit(":", 1)[1] for r in had} | {t for t, m in OLD_MARK.items() if m in marks}
+    if as_points:
+        goals = [(tier, need) for tier, need in NEW_GOALS.values()]
+        goal = None if got & {"premium10", "plus"} else goals[0]
+    else:
+        goals = list(GOALS.items())
+        goal = next(((t, n) for t, n in sorted(goals, key=lambda g: g[1]) if t not in got and not (t == "plus" and "premium10" in got)), None)
     age = _now() - int(u.get("created") or 0)
     joined = bool(u.get("invited_by")) or bool(await q("SELECT 1 AS n FROM referrals WHERE invitee=?", (uid,)))
     return {
-        "invited": len(friends), "qualified": counted, "images": IMAGES, "image_invites": IMAGE_INVITES,
-        "goals": [{"need": n, "tier": t, "days": MONTH_DAYS} for t, n in GOALS.items()],
+        "invited": len(friends), "qualified": counted, "images": _each(as_points), "points": rules.INVITE if as_points else 0, "image_invites": IMAGE_INVITES,
+        "goals": [{"need": n, "tier": t, "days": MONTH_DAYS} for t, n in goals],
         "next": goal and {"tier": goal[0], "need": goal[1]}, "paused": not on, "extra": left,
         "offer": _on_offer(on, sum(bool(r["qualified"]) for r in rows)),
         "waiting": [{"tier": m.tier, "for": "subscription" if subscribed else "plan"} for m in months(u) if m.started is None],

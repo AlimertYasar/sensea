@@ -303,6 +303,8 @@ class RenderRequest(BaseModel):
     locale: Locale = "tr"
     refs: Optional[list[RenderRef]] = Field(default=None, max_length=7)
     pieces: bool = False  # also send a picture of each suggested piece (shop-style gallery)
+    points: bool = False  # the person agreed to pay with a point once the plan's own images are gone
+    redraw: Optional[str] = Field(default=None, max_length=40)  # the id of a broken image they reported: drawn again for free
     # after swapping one piece the app names the ones it has no picture of; every suggested piece is sent anyway
     piece_indexes: Optional[list[int]] = Field(default=None, max_length=8)
 
@@ -312,6 +314,8 @@ class RenderResponse(BaseModel):
     provider: str
     remaining: int
     extra: int = 0  # images earned with invites that are left
+    points_left: Optional[int] = None  # None while points are off and the person has none
+    image_id: Optional[str] = None  # to report a broken image with
     # one picture per outfit item (same order); None where the user's own wardrobe photo is used
     pieces: list[Optional[str]] = []
 
@@ -378,6 +382,8 @@ class TryOnRequest(BaseModel):
     locale: Locale = "tr"
     early: bool = False  # the app can show a first drawing while it is being corrected (TryOnResponse.fixing)
     tuck: Optional[Tuck] = None  # the top inside or outside the trousers; older apps don't send it
+    points: bool = False  # as in RenderRequest
+    redraw: Optional[str] = Field(default=None, max_length=40)
 
     # an unknown choice, or one that doesn't apply to these pieces, is dropped without an error
     _tuck = field_validator("tuck", mode="before")(classmethod(lambda cls, v: v if v in ("in", "out") else None))
@@ -414,6 +420,8 @@ class TryOnResponse(BaseModel):
     pieces: list[TryOnVerdict] = []
     remaining: int  # try-ons left this month
     fixing: Optional[str] = None  # a fault was found and it is being drawn again: ask /v1/wardrobe/tryon/fixed with this
+    points_left: Optional[int] = None
+    image_id: Optional[str] = None
 
 
 class TryOnFixedRequest(BaseModel):
@@ -438,6 +446,7 @@ class ProductRequest(BaseModel):
     color_name: str = Field(default="", max_length=40)
     details: Optional[str] = Field(default=None, max_length=200)
     again: bool = False  # "try again" on a shot the user didn't like: start with the stronger model
+    points: bool = False  # the person agreed to a point for three studio photos
     colour_chosen: bool = False  # picked by hand in the app: never replaced by a new reading of the photo
 
     _hex = field_validator("color_hex")(classmethod(lambda cls, v: _norm_hex(v)))
@@ -449,6 +458,8 @@ class ProductResponse(BaseModel):
     remaining: int = 0
     credits: int = 0  # bought pack shots left
     today: Optional[int] = None  # attempts left today
+    studio_left: int = 0  # photos that came with points or as a present
+    points_left: Optional[int] = None
 
 
 class CreditsResponse(BaseModel):
@@ -504,6 +515,14 @@ class MeResponse(BaseModel):
     products_left: int = 0
     product_credits: int = 0
     tryons_left: int = 0
+    # with points (points.py). `points_on`: the new plans apply
+    points_on: bool = False
+    points: int = 0
+    studio_left: int = 0  # studio photos that came with points or as a present; used after the month's
+    outfits_left: Optional[int] = None  # of the free plan's month
+    outfits_limit: Optional[int] = None
+    pieces: Optional[int] = None  # in the wardrobe, and how many the plan takes; more than that stay usable
+    pieces_limit: Optional[int] = None
     # for the panel in Profile; earlier app versions don't know these
     daily_limit: Optional[int] = None
     renders_limit: Optional[int] = None  # of the plan itself: `renders_left` can be higher

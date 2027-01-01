@@ -15,7 +15,8 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from . import discover, invites, look_photos
+from . import discover, invites, look_photos, points
+from .points_rules import PACKS
 
 log = logging.getLogger("sensea")
 PAGE = 40
@@ -65,7 +66,7 @@ def _vote_page(s: dict) -> dict:
 
 async def _account(z: zipfile.ZipFile, accounts, usage, u: dict) -> dict:
     uid, key, q = u["id"], f"u:{u['id']}", accounts.q
-    consents, counters, activity, credits, purchases, reports, shares, invited = await asyncio.gather(
+    consents, counters, activity, credits, purchases, reports, shares, invited, pts = await asyncio.gather(
         accounts.consents(uid),
         q("SELECT kind, period, n FROM usage WHERE user IN (?, ?) ORDER BY period, kind", (key, u.get("store_sub") or key)),
         q("SELECT ts, kind, ip, device FROM activity WHERE user=? ORDER BY ts", (key,)),
@@ -73,20 +74,22 @@ async def _account(z: zipfile.ZipFile, accounts, usage, u: dict) -> dict:
         q("SELECT product, n, ts FROM credit_purchases WHERE user=? ORDER BY ts", (key,)),
         q("SELECT created, target, reason, note, summary FROM reports WHERE user_id=? ORDER BY created", (uid,)),
         q("SELECT id, created, up, down, payload FROM shares WHERE user_id=? ORDER BY created", (uid,)),
-        invites.for_export(q, u))
+        invites.for_export(q, u), points.for_export(q, uid))
     return {
         "id": uid, "email": u.get("email"), "name": u.get("name"), "created": _when(u.get("created")),
         "sign_in_with": [p for p in (u.get("providers") or "").split(",") if p], "last_used_day": u.get("seen_day"),
         "plan": {"store": u.get("store_tier"), "store_until": _when(u.get("store_until")),
                  "given": u.get("granted_tier"), "given_until": _when(u.get("granted_until"))},
         "invites": invited,
+        "points": pts,
         "consents": [{"text": c["kind"], "version": c["version"], "given": bool(int(c["given"])), "at": _when(c["at"]),
                       "where": c["via"]} for c in consents],
         "older_consent_at": _when(u.get("consent_at")),
         "usage_counters": counters,
         "security_log": [{"at": _when(a["ts"]), "what": a["kind"], "network_hash": a["ip"], "device_hash": a["device"]} for a in activity],
         "product_photo_credits": credits,
-        "product_photo_purchases": [{"product": p["product"], "photos": p["n"], "at": _when(p["ts"])} for p in purchases],
+        "product_photo_purchases": [{"product": p["product"], "photos": p["n"], "at": _when(p["ts"])} for p in purchases if p["product"] not in PACKS],
+        "point_purchases": [{"product": p["product"], "points": p["n"], "at": _when(p["ts"])} for p in purchases if p["product"] in PACKS],
         "content_reports": [{**r, "created": _when(r["created"]), "summary": json.loads(r["summary"] or "{}")} for r in reports],
         "vote_pages": [_lift(z, _vote_page(s), f"vote-{s['id']}") for s in shares],
     }

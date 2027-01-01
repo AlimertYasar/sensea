@@ -28,7 +28,7 @@ from typing import Any, NamedTuple
 import httpx
 import jwt
 
-from . import blocks, consent, invites, names, wardrobe_photos
+from . import blocks, consent, invites, names, points, wardrobe_photos
 from .entitlements import StorePlan, Usage, sign_in_key
 from .storage import StorageError
 
@@ -118,6 +118,7 @@ LATER_SCHEMA = [
     *blocks.SCHEMA,
     *invites.SCHEMA,
     *wardrobe_photos.SCHEMA,
+    *points.SCHEMA,
 ]
 SHARE_DAYS = 30
 REVIEW_KEY = "review:"  # settings key + account id: made for store reviewers, left out of the statistics
@@ -608,6 +609,7 @@ class Accounts:
             await blocks.keep(self.q, u, int(u.get("blocked_at") or _now()))
             await blocks.let_go(self.q, user_id)
         await invites.leave(self.q, {"id": user_id})
+        await points.leave(self.q, user_id)
         await self.sweep_user(user_id, email)
         await self.q("DELETE FROM users WHERE id=?", (user_id,))  # last: a failure above can be tried again
 
@@ -621,6 +623,7 @@ class Accounts:
     async def _sweep_rows(self, user_id: str, email: str) -> None:
         key = f"u:{user_id}"
         tries = [sign_in_key(kind, who) for kind in ("login", "reset") for who in (email.lower(), user_id.lower()) if who]
+        await points.sweep(self.q, user_id)
         await asyncio.gather(*(self.q(sql, params) for sql, params in (
             ("DELETE FROM user_data WHERE user_id=?", (user_id,)), ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
             ("DELETE FROM reports WHERE user_id=?", (user_id,)), ("DELETE FROM consents WHERE user_id=?", (user_id,)),

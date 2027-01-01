@@ -165,9 +165,9 @@ def test_no_promise_from_the_eleventh_on():
     me = person()
     code = screen(me)["code"]
     ask = lambda c: client.post("/v1/invite/check", json={"code": c}).json()  # noqa: E731
-    assert ask(code.lower()) == {"valid": True, "images": 2, "invites": 10}
+    assert ask(code.lower()) == {"valid": True, "images": 2, "invites": 10, "points": 0}
     counted(me, 10)
-    assert ask(code) == {"valid": True, "images": 0, "invites": 10}
+    assert ask(code) == {"valid": True, "images": 0, "invites": 10, "points": 0}
 
 
 def test_an_extra_image_is_used_after_the_week_s_own_and_comes_back_if_drawing_fails(monkeypatch):
@@ -510,7 +510,7 @@ def test_every_dead_code_gets_the_same_answer_and_never_stops_a_sign_up():
     block(blocked)
     delete(gone)
     answers = {json.dumps(client.post("/v1/invite/check", json={"code": c}).json()) for c in codes}
-    assert answers == {'{"valid": false, "images": 0, "invites": 10}'}
+    assert answers == {'{"valid": false, "images": 0, "invites": 10, "points": 0}'}
     for c in codes:
         friend = person(c)  # asserts that the account opened
         assert db("SELECT * FROM referrals WHERE invitee=?", friend["id"]) == []
@@ -601,7 +601,7 @@ def test_the_screen_never_tells_who_a_friend_is():
     text = json.dumps(screen(me))
     for secret in (friend["id"], friend["email"], "calm", "@"):
         assert secret not in text
-    assert set(screen(me)["friends"][0]) == {"n", "at", "counted", "why", "images"}
+    assert set(screen(me)["friends"][0]) == {"n", "at", "counted", "why", "images", "points"}
 
 
 def test_an_old_app_gets_the_fields_it_knows():
@@ -619,7 +619,7 @@ def test_pausing_stops_new_promises_and_keeps_what_was_earned():
     code = screen(me)["code"]
     before, _ = person(code), counted(me, 2)
     pause(False)
-    assert client.post("/v1/invite/check", json={"code": code}).json() == {"valid": True, "images": 0, "invites": 10}
+    assert client.post("/v1/invite/check", json={"code": code}).json() == {"valid": True, "images": 0, "invites": 10, "points": 0}
     during = person(code)
     s = screen(me)
     assert s["paused"] and not s["offer"] and s["extra"] == 4  # kept
