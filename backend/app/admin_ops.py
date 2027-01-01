@@ -10,7 +10,7 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import d1, invites, storage
+from . import d1, invites, points, storage
 from .accounts import REVIEW_EMAIL, REVIEW_KEY, TIER_RANK
 
 AUDIT_S = 365 * 86400
@@ -93,7 +93,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
     user, now = f"u:{uid}", int(time.time())
     first = int(datetime.fromisoformat(days(30)[0]).replace(tzinfo=timezone.utc).timestamp())
     kinds = [c for c in COUNTERS if limits.get(c[2])]
-    who, acts, nets, shares, got, sent, ban, credits, extra, *used = await asyncio.gather(
+    who, acts, nets, shares, got, sent, ban, credits, extra, held, *used = await asyncio.gather(
         q("SELECT id, email, created, providers, blocked, name_hidden, seen_day, granted_tier, granted_until, ref_rewards, blocked_at, block_reason FROM users WHERE id=?", (uid,)),
         q("SELECT date(ts, 'unixepoch') AS day, kind, COUNT(*) AS n, MAX(ts) AS last FROM activity WHERE user=? AND ts>=? "
           "GROUP BY day, kind", (user, first)),
@@ -103,7 +103,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
         q("SELECT (SELECT COUNT(*) FROM reports WHERE user_id=?) AS texts, (SELECT COUNT(*) FROM share_reports WHERE user_id=?) AS shares",
           (uid, uid)),
         q("SELECT 1 AS n FROM share_bans WHERE user_id=?", (uid,)),
-        usage.credits(user), invites.images_left(q, uid), *(usage.used(user, k) for *_, k in kinds))
+        usage.credits(user), invites.images_left(q, uid), points.balance(q, uid), *(usage.used(user, k) for *_, k in kinds))
     if not who:
         return None
     u, line, by_kind = who[0], {d: 0 for d in days(30)}, {}
@@ -119,7 +119,7 @@ async def user_page(q, usage, uid: str, plan: dict, limits: dict) -> dict | None
             "providers": [p for p in (u["providers"] or "").split(",") if p], "seen_day": u["seen_day"], "plan": plan,
             "granted": {"tier": u["granted_tier"], "until": u["granted_until"], "invites": bool(u["ref_rewards"])} if u["granted_tier"] else None,
             "counters": [{"label": a, "period": b, "used": n, "limit": limits[k]} for (a, b, k), n in zip(kinds, used)],
-            "credits": credits, "extra_images": extra, "activity": {"days": [{"day": d, "n": n} for d, n in line.items()], "networks": int(nets[0]["n"]),
+            "credits": credits, "extra_images": extra, "points": held._asdict(), "activity": {"days": [{"day": d, "n": n} for d, n in line.items()], "networks": int(nets[0]["n"]),
                                              "kinds": [{"kind": k, **v} for k, v in sorted(by_kind.items(), key=lambda x: -x[1]["n"])]},
             "shares": {"live": count.get("live", 0), "pending": count.get("pending", 0), "removed": count.get("removed", 0)},
             "reports": {"sent": int(sent[0]["texts"]) + int(sent[0]["shares"]), "received": int(got[0]["n"])}}
@@ -202,6 +202,20 @@ def costs(events: list[dict], rate: float | None = None) -> dict:
     return {"estimate": True, "rate": round(rate * BASE_RATE, 4), "days": [{"day": d, "tl": round(v, 2)} for d, v in per_day.items()],
             "today": round(per_day[line[-1]], 2), "week": round(sum(per_day[d] for d in week), 2), "month": round(sum(per_day.values()), 2),
             "items": sorted(items, key=lambda i: -i["tl30"])}
+
+
+# A drawing with the comparison that follows it; the stronger model makes the second one (the parts of the two prices above).
+DRAWING = {"draw": 1.5, "redraw": 3.3, "fallback": 3.3}
+
+
+async def image_cost(q) -> dict:
+    """What a finished image really costs on average over 30 days: every drawing that was paid for, those of failed images
+    too, over the images that came out. Realistic images and the try-on together, as both cost one point. None: no image yet."""
+    rows = {r["name"][4:]: int(r["n"]) for r in await q("SELECT name, SUM(n) AS n FROM events WHERE day>=? AND name IN "
+                                                       "('img_draw', 'img_redraw', 'img_fallback', 'img_done', 'img_failed') GROUP BY name", (days(30)[0],))}
+    n = {k: rows.get(k, 0) for k in (*DRAWING, "done", "failed")}
+    paid = sum(n[k] * tl for k, tl in DRAWING.items()) * USD_TRY / BASE_RATE
+    return {**n, "average": round(paid / n["done"], 2) if n["done"] else None}
 
 
 # ---------------------------------------------------------------- limits

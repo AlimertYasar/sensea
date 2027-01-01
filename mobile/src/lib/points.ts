@@ -26,6 +26,8 @@ export interface PointsView {
   first_steps: { steps: Step[]; points: number; ends_at: number } | null;
   task: Task | null;
   calm: boolean;
+  /** days the easier week asks for */
+  calm_days: number;
   packs: PackInfo[];
   history: Move[];
   invite_offer: boolean;

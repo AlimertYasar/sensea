@@ -1,5 +1,7 @@
 # Sensea mağaza içerikleri
 
+Bu metinler puan sistemi ve yeni planlar **açıkken** geçerlidir (admin paneli > Puan). Anahtar açılmadan mağazaya girme: eski planların hakları başka.
+
 Görseller bu klasörde:
 
 - `screenshots/<tr|en>/android-1080x1920/` ve `android-1080x2400/`: Google Play telefon ekran görüntüleri (6 adet: Bugün, kombin, Keşfet, gardırop, günlük, Kombinlerim)
@@ -43,6 +45,8 @@ Neler var:
 • Casual, Old Money, Klasik, Minimal, Streetwear, Sportif, Clean, Vintage ve Y2K dahil 22 stil
 • İş, buluşma, spor, gece ve seyahat için öneriler
 • Hava durumuna göre kombin (soğukta dış giyim eklenir)
+• Dijital gardırop: kıyafetlerini fotoğrafla, Sensea türünü ve rengini tanısın, kombinler kendi dolabından kurulsun
+• Model üzerinde dene: mankeni kendi kıyafetlerinle giydir (puanla ya da planınla)
 • Beğenmediğin parçayı tek dokunuşla değiştirme
 • Duygu günlüğü: haftalarını renklerle gör, aylık raporunu oku
 • Arkadaşlarına sor: kombinini paylaş, giriş yapmadan oy versinler
@@ -50,17 +54,22 @@ Neler var:
 
 Sensea Premium (aylık ya da yıllık):
 • Günde 60 kombin önerisi
-• Kombinlerinin gerçekçi yapay zeka fotoğrafları (ayda 30)
+• Ayda 30 gerçekçi yapay zeka görseli ya da model üzerinde deneme
+• Gardırobunda 50 parça, arka planları kendiliğinden temizlenir
+• Ayda 10 stüdyo fotoğrafı: kıyafetin beyaz fonda, mağaza tarzı
 
 Sensea Premium Plus (aylık ya da yıllık):
-• Premium'daki her şey
-• Dijital gardırop: kıyafetlerini fotoğrafla, Sensea türünü ve rengini tanısın
-• Gardırop fotoğrafların beyaz fonda, mağaza tarzı ürün fotoğrafına dönüşsün (ayda 60, istersen ek paket)
-• Kombinler kendi dolabından kurulsun
-• Kendi parçalarınla yapay zeka fotoğrafları (ayda 60)
-• Model üzerinde dene: mankeni kendi kıyafetlerinle giydir (60 fotoğrafın içinden)
+• Günde 100 kombin önerisi
+• Ayda 50 gerçekçi yapay zeka görseli ya da model üzerinde deneme
+• Gardırobunda 400 parça, arka planları kendiliğinden temizlenir
+• Ayda 60 stüdyo fotoğrafı
 
-Aylık abonelik her ay, yıllık abonelik her yıl otomatik yenilenir; yıllık abonelikte de haklar her ay yenilenir; istediğin zaman mağaza hesabının abonelikler bölümünden iptal edebilirsin. Ücretsiz planda günde 3 kombin ve haftada 1 gerçekçi görsel hakkın var.
+Puan:
+• 1 puanla 1 gerçekçi görsel ya da 3 stüdyo fotoğrafı oluştur
+• Haftalık görevle ve arkadaşlarını davet ederek puan kazan, istersen puan paketi al
+• Satın aldığın puanların süresi dolmaz; abonelik şart değil
+
+Aylık abonelik her ay, yıllık abonelik her yıl otomatik yenilenir; yıllık abonelikte de haklar her ay yenilenir; istediğin zaman mağaza hesabının abonelikler bölümünden iptal edebilirsin. Ücretsiz planda ayda 100 (günde en çok 10) kombin ve 15 gardırop parçası var; gerçekçi görseller puanla oluşturulur.
 
 Günlüğün ve gardırobun hesabında saklanır, tüm cihazlarında görünür. Hesabını ve verilerini uygulamadan tek adımda silebilirsin.
 
@@ -77,7 +86,8 @@ Sensea mağazada! Bu sürümde:
 • Ruh haline göre iki kombin ve sana özel renk paleti
 • Hava durumuna göre kombin
 • Duygu günlüğü ve aylık rapor
-• Premium ve Premium Plus abonelikleri
+• Dijital gardırop ve model üzerinde deneme
+• Premium ve Premium Plus abonelikleri, puanlar
 • Keşfet: kombinini paylaş, başkalarından ilham al
 • Yapay zeka içeriğini "Bildir" ile bize iletebilirsin
 
@@ -106,6 +116,8 @@ What's inside:
 • 22 styles, including Casual, Old Money, Classic, Minimal, Streetwear, Sporty, Clean, Vintage and Y2K
 • Suggestions for work, dates, workouts, nights out and travel
 • Weather-aware outfits (an outer layer when it's cold)
+• Digital wardrobe: photograph your clothes, Sensea recognizes type and color and builds outfits from your own closet
+• Try on a model: dress a model in your own clothes (with points or your plan)
 • Swap any piece you don't like with one tap
 • Mood journal: see your weeks in color and read your monthly report
 • Ask friends: share an outfit and let them vote without signing in
@@ -113,17 +125,22 @@ What's inside:
 
 Sensea Premium (monthly or yearly):
 • Up to 60 outfit suggestions a day
-• Realistic AI photos of your outfits (30 a month)
+• 30 realistic AI images or try-ons a month
+• 50 wardrobe pieces, with backgrounds removed for you
+• 10 studio photos a month: your clothes on white, shop style
 
 Sensea Premium Plus (monthly or yearly):
-• Everything in Premium
-• Digital wardrobe: photograph your clothes and Sensea recognizes type and color
-• Wardrobe photos turned into shop-style product shots on white (60 a month, extra packs available)
-• Outfits built from your own closet
-• AI photos with your own pieces (60 a month)
-• Try on a model: dress a model in your own clothes (part of the 60 photos)
+• Up to 100 outfit suggestions a day
+• 50 realistic AI images or try-ons a month
+• 400 wardrobe pieces, with backgrounds removed for you
+• 60 studio photos a month
 
-Monthly subscriptions renew every month and yearly ones every year; with a yearly one your limits still start anew each month. Cancel any time in the subscriptions section of your store account. The free plan includes 3 outfits a day and 1 realistic photo a week.
+Points:
+• 1 point makes 1 realistic image or 3 studio photos
+• Earn points with a weekly task and by inviting friends, or buy a point pack
+• Points you buy don't expire, and you don't need a subscription
+
+Monthly subscriptions renew every month and yearly ones every year; with a yearly one your limits still start anew each month. Cancel any time in the subscriptions section of your store account. The free plan includes 100 outfits a month (up to 10 a day) and 15 wardrobe pieces; realistic images are made with points.
 
 Your journal and wardrobe are kept with your account and appear on all your devices. You can delete your account and data from the app in one step.
 
@@ -140,7 +157,8 @@ Sensea is here! In this version:
 • Two outfits and a personal color palette for your mood
 • Weather-aware outfits
 • Mood journal and monthly report
-• Premium and Premium Plus subscriptions
+• Digital wardrobe and trying on a model
+• Premium and Premium Plus subscriptions, and points
 • Discover: share your outfits and get ideas from others
 • Report AI content with "Report"
 
@@ -150,7 +168,8 @@ Sensea is here! In this version:
 
 - Premium ve Premium Plus **aynı abonelik grubunda**, sırayla: Plus yıllık (seviye 1), Plus aylık (2), Premium yıllık (3), Premium aylık (4). Yoksa bir kişi ikisini birden alabilir; yıllık, aylıkla aynı seviyede olursa yıllığa geçiş hemen değil dönem sonunda başlar.
 - Abonelikler: `sensea_premium_monthly`, `sensea_premium_yearly`, `sensea_plus_monthly`, `sensea_plus_yearly`. 3 günlük deneme yalnızca `sensea_premium_monthly`'de.
-- Her ürün (dört abonelik, ek paketler) bir "Review Screenshot" ister ve ilk sürümle **birlikte** incelemeye gönderilir. Aboneliklerde ödeme ekranı, paketlerde gardırop ekranındaki paket kutusu.
+- Puan paketleri (tüketilebilir / consumable): `sensea_points_10` (79,99 TL), `sensea_points_50` (369,99 TL), `sensea_points_100` (699,99 TL). `sensea_points_500` ve `sensea_points_1000` kapalıdır; mağazada açmadan panelden açma. Eski `sensea_products_30` ve `sensea_products_100` artık satılmaz, mağazaya girme.
+- Her ürün (dört abonelik, üç puan paketi) bir "Review Screenshot" ister ve ilk sürümle **birlikte** incelemeye gönderilir. Aboneliklerde ödeme ekranı, paketlerde Puan ekranındaki "Puan al" bölümü.
 - Mağaza metinleri iki mağazada da aynıdır ve başka mağazanın adını anmaz; değiştirirken de yazma.
 
 ## App Store inceleme notu
@@ -164,17 +183,17 @@ Two accounts are ready. Passwords are in the fields above / below.
 
 Where things are
 - Subscriptions: "See the plans" (free plan) or "Manage" in Profile, or any locked feature. "Restore purchases", Terms of Use and Privacy are on the same screen.
-- Extra photo packs (consumables): only for Premium Plus members, on Wardrobe > add a piece, once the 60 photos of the month are used up.
+- Point packs (consumables): Profile > Points > "Get points". Open to everyone, no subscription needed. 1 point makes 1 realistic image or 3 studio photos. Bought points never expire. Points from tasks and invites are free gifts and are used first.
 - Discover (public outfits): compass icon at the top left. Every picture is checked before it is published. In the three-dot menu of an outfit: Report, and Block (also for people who share anonymously). Three reports hide an outfit; we look at reports within 24 hours. There are no comments or messages.
 - Account deletion: Profile > Account > Delete account. For accounts made with Sign in with Apple the link to Apple is ended as well.
 
 Why an account is needed: one outfit can be made without it. After that outfits, the journal, the wardrobe and Discover are stored in the account so that they appear on all devices.
 AI permission: the text a person writes and the photos they add are sent to our AI providers (Anthropic, fal.ai) only after they allow it in the window that names them. It can be taken back in Profile > Privacy.
-Invites: friends who join with an invite and really use the app earn both sides a few extra photos, and the inviter a free month at some milestones. Codes are never sold and unlock nothing by themselves.
+Invites: friends who join with an invite and really use the app earn both sides 1 point each, and the inviter a free month of Premium at 10 invites. Codes are never sold and unlock nothing by themselves.
 Location (approximate) is optional and only used for the weather, from Apple Weather. Sensea is a style app and gives no medical advice.
 ```
 
-Türkçesi (bilgi için): iki hesap hazır (Plus ve ücretsiz); abonelikler Profil'deki "Planları gör" / "Yönet" düğmesinde, ek paketler aylık 60 fotoğraf bitince gardırobun parça ekleme ekranında; Keşfet'te bildirme ve engelleme (anonim paylaşan dahil) üç nokta menüsünde; hesap silme Profil > Hesap'ta; hesapsız bir kombin yapılabilir, sonrası cihazlar arasında saklandığı için hesap ister; yapay zekaya izinsiz hiçbir şey gitmez; davet kodu satılmaz, tek başına bir şey açmaz; konum yalnızca hava durumu içindir.
+Türkçesi (bilgi için): iki hesap hazır (Plus ve ücretsiz); abonelikler Profil'deki "Planları gör" / "Yönet" düğmesinde, puan paketleri Profil > Puan'daki "Puan al" bölümünde, herkese açık; Keşfet'te bildirme ve engelleme (anonim paylaşan dahil) üç nokta menüsünde; hesap silme Profil > Hesap'ta; hesapsız bir kombin yapılabilir, sonrası cihazlar arasında saklandığı için hesap ister; yapay zekaya izinsiz hiçbir şey gitmez; davet kodu satılmaz, tek başına bir şey açmaz; konum yalnızca hava durumu içindir.
 
 ## App Store "App Privacy" formu
 
@@ -190,7 +209,7 @@ Türkçesi (bilgi için): iki hesap hazır (Plus ve ücretsiz); abonelikler Prof
 | User Content > Customer Support | Destek adresine yazılan e-posta | App Functionality | Evet |
 | Identifiers > User ID | Hesap kimliği, Google/Apple kimlik numarası, uygulama kurulum kimliği | App Functionality | Evet |
 | Identifiers > Device ID | Hesap güvenliği için cihaz kimliği; yalnızca `SENSEA_DEVICE_TRACE` açıksa işaretle | App Functionality | Evet |
-| Purchases > Purchase History | Abonelik ve ek paketler | App Functionality | Evet |
+| Purchases > Purchase History | Abonelik ve puan paketleri; kazanılan ve harcanan puanların kaydı | App Functionality | Evet |
 | Usage Data > Product Interaction | Son kullanım günü ve sınır sayaçları (hesapta); toplam olay sayıları | App Functionality, Analytics | Evet |
 | Diagnostics > Crash Data | Sentry çökme raporu | App Functionality | Hayır |
 | Other Data > Other Data Types | İsteğe bağlı yaş aralığı, giyim bölümü ve stil tercihleri | App Functionality, Product Personalization, Analytics | Evet |
@@ -218,28 +237,30 @@ Toplanan veriler (hepsi "toplanır", hiçbiri "paylaşılmaz", hiçbiri reklam i
 | Kişisel bilgiler > Diğer bilgiler | Kullanıcının profilinde isterse belirttiği yaş aralığı (ör. 25-34; doğum tarihi değil). Yalnızca toplam sayılar için kullanılır | Analiz | İsteğe bağlı | Evet |
 | Kişisel bilgiler > Kullanıcı kimlikleri | Hesap kimliği; Google/Apple ile girişte o hesabın kimlik numarası; kabul edilen metinlerin ve yapay zeka izninin sürümü ile zamanı | Hesap yönetimi | Zorunlu | Evet |
 | Konum > Yaklaşık konum | Hava durumu için yaklaşık konum (~10 km). Sunucumuz üzerinden Apple Weather'a gider, hesaba bağlanmaz, saklanmaz (geçici işleme) | Uygulama işlevi | İsteğe bağlı | Saklanmıyor |
-| Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları (Premium Plus); küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
+| Fotoğraflar ve videolar > Fotoğraflar | Gardıroba eklenen kıyafet fotoğrafları; küçültülmüş kopya hesapta | Uygulama işlevi | İsteğe bağlı | Evet |
 | Fotoğraflar ve videolar > Fotoğraflar | Keşfet'te kullanıcının paylaştığı kombin görselleri (yapay zeka ile üretilmiş model ve parça görselleri, temizlenmiş gardırop parçaları); herkese açık | Uygulama işlevi | İsteğe bağlı | Evet, paylaşımı kaldırınca ya da hesap silinince |
 | Fotoğraflar ve videolar > Fotoğraflar | "Arkadaşlarına sor" ile oylatılan kombinin yapay zeka ile üretilmiş model görseli (kombinin adı, parçaları ve duygu etiketiyle); bağlantıya sahip herkes görebilir | Uygulama işlevi | İsteğe bağlı | Evet; 30 gün sonra kendiliğinden ya da hesap silinince |
 | Fotoğraflar ve videolar > Fotoğraflar | Kombinlerin yapay zeka ile üretilmiş gerçekçi görselleri; hesapta gizli | Uygulama işlevi (yedek ve senkron) | İsteğe bağlı | Evet; favori değilse ~1 hafta sonra kendiliğinden, yoksa kombin ya da hesap silinince |
 | Uygulama etkinliği > Diğer kullanıcı tarafından oluşturulan içerik | Kombin için yazılan his metni, duygu günlüğü, kaydedilen kombinler, "Bildir" notları (90 gün) | Uygulama işlevi, kişiselleştirme | İsteğe bağlı (his metni yazmadan da gardıroptan kombin oluşturulabilir) | Evet |
 | Uygulama etkinliği > Uygulama etkileşimleri | Anonim olay sayıları (ör. "kombin oluşturuldu"), kimliğe bağlı değil | Analiz | Zorunlu | Günlük toplam sayı, kişiye bağlı değil |
 | Uygulama etkinliği > Uygulama etkileşimleri | Hesabın uygulamayı en son kullandığı gün | Analiz | Zorunlu | Evet, hesap silinince |
-| Finansal bilgiler > Satın alma geçmişi | Abonelik durumu (RevenueCat, mağaza) | Uygulama işlevi (abonelik) | İsteğe bağlı | Kısmen: ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki kayıtlar kalır |
+| Finansal bilgiler > Satın alma geçmişi | Abonelik durumu ve puan paketleri (RevenueCat, mağaza) | Uygulama işlevi (abonelik, puan) | İsteğe bağlı | Kısmen: puan paketlerinin mağaza işlem kaydı ile RevenueCat ve mağazadaki kayıtlar kalır |
 | Uygulama bilgileri ve performans > Kilitlenme günlükleri, Teşhis | Sentry çökme raporu (cihaz modeli, sistem sürümü, hata); metin ve fotoğraf eklenmez | Uygulama işlevi, hata ayıklama | Zorunlu | Sentry'de süre dolunca silinir |
 | Cihaz veya diğer kimlikler | Rastgele uygulama kurulum kimliği (kullanım sınırları ve abonelik eşleşmesi) | Uygulama işlevi, kötüye kullanımı önleme | Zorunlu | Evet |
 | Cihaz veya diğer kimlikler | Hesap güvenliği için cihaz kimliği (iPhone'da rastgele üretilir, Android'de ANDROID_ID); kayıt, giriş, hesapsız deneme ve davet ekranında gider, sunucuda yalnızca özeti durur (30 gün; davetle katılanlarda 90 gün; hesap engellenirse 1 yıl). Yalnızca `SENSEA_DEVICE_TRACE` açıkken; reklam ya da takip için kullanılmaz | Kötüye kullanımı önleme, güvenlik | Zorunlu | Süre dolunca kendiliğinden; engelli hesapta hesap silinse de süre dolana kadar kalır |
 | Kişisel bilgiler > E-posta adresi, Kullanıcı kimlikleri | Hesap engellenirse e-posta ile Google/Apple kimliğinin özeti (1 yıl), engelleme tarihi ve sebebi | Kötüye kullanımı önleme, güvenlik | Zorunlu | Özetler süre dolunca kendiliğinden, tarih ve sebep hesap silinince |
 | Kişisel bilgiler > Kullanıcı kimlikleri; Uygulama etkinliği > Diğer işlemler | Davetler: davet kodu, davet edenin hesap kimliği, davetin sayılması için kombin oluşturulan gün sayısı, kazanılan ödüller; davetle katılanların ağının, e-postasının ve Google/Apple kimliğinin özeti (90 gün) | Uygulama işlevi, kötüye kullanımı önleme | İsteğe bağlı (davetle katılma) | Hesap silinince; özetler süre dolunca kendiliğinden. Silinen hesabın davet kodu hesap bilgisi olmadan kalır |
+| Uygulama etkinliği > Diğer işlemler | Puan hareketleri (kazanılan, satın alınan, harcanan, iade edilen; tarih ve neden), haftalık görevdeki gün sayısı, son 30 günün görsellerinin kayıt numarası | Uygulama işlevi | İsteğe bağlı | Evet, hesap silinince |
+| Kişisel bilgiler > E-posta adresi, Kullanıcı kimlikleri | Hoş geldin ve davet hediyesi aynı kişiye bir kez verilsin diye e-posta ile Google/Apple kimliğinin özeti | Kötüye kullanımı önleme | Zorunlu | Hesap silindikten 90 gün sonra kendiliğinden |
 
 Notlar:
 - Aşağıdaki cümleler dört gizlilik metniyle aynıdır (`backend/app/legal.py`, test eder):
   - Anthropic, gönderilen metin ve fotoğrafları en fazla 30 gün içinde siler. Kullanım kurallarının ihlali olarak işaretlenen içeriği 2 yıla, buna ait güvenlik puanlarını 7 yıla kadar saklayabilir; yasal zorunluluklar bu süreleri değiştirebilir. Verilerini modellerini eğitmek için kullanamaz.
   - fal.ai’ye gönderdiğimiz istekleri geçmişinde saklamamasını, yüklenen fotoğrafları da bir saat sonra silmesini isteriz.
-  - Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rıza vermezsen yalnızca gardırobundan, duygu yazmadan kombin oluşturabilirsin (Premium Plus). Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.
+  - Yapay zeka için açık rıza vermeden de hesap açabilirsin. Rıza vermezsen yalnızca gardırobundan, duygu yazmadan kombin oluşturabilirsin. Rızanı Profil > Gizlilik’ten, hesabını silmeden geri alabilirsin.
   - Gerçekçi görsellerin hesabınla birlikte, yalnızca senin açabildiğin gizli bir alanda (Cloudflare R2) saklanır. Favori olmayanlar yaklaşık bir hafta sonra silinir.
   - Hesabını sildiğinde hesap verilerin uygulamanın veritabanından ve görsel deposundan silinir. Veritabanı sağlayıcımızın otomatik yedeklerinde en fazla 30 gün daha bulunabilir.
-  - Satın alma yaptıysan ek paketlerin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.
+  - Kalan puanların, satın aldıkların dahil, hesabınla birlikte silinir ve geri gelmez. Satın alma yaptıysan puan paketlerinin mağaza işlem kaydı ile RevenueCat ve mağazadaki satın alma kayıtların hesabını sildikten sonra da kalır.
   - Hava durumunu açarsan yaklaşık konumun (yaklaşık 10 km) hava bilgisini almak için sunucumuz üzerinden Apple Weather’a (Apple, ABD) gönderilir. Hesabınla birlikte saklanmaz, Apple’a kim olduğun iletilmez.
   - Hesabında uygulamayı en son kullandığın gün ve abonelik planın tutulur.
   - Kabul ettiğin metinlerin ve yapay zeka izninin sürümü ile zamanı hesabında tutulur.
@@ -248,6 +269,8 @@ Notlar:
   - Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin, Google/Apple kimliğinin ve cihaz kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır.
   - Cihaz izi kapalıyken: Hesabın engellenirse yeniden hesap açılmasını önlemek için e-posta adresinin ve Google/Apple kimliğinin özetleri engelleme gününden itibaren 1 yıl tutulur; hesabın silinse de bu süre dolana kadar kalır.
   - Davet kodun, seni kimin davet ettiği, davetinle katılanların sayısı, bir davetin sayılması için kaç ayrı günde kombin oluşturulduğu ve kazandığın ödüller hesabında tutulur. Seni davet eden kişi adını, e-postanı ya da duygularını görmez; yalnızca davetinin sayılıp sayılmadığını ve neyi beklediğini görür.
+  - Puan kullanıyorsan kazandığın, satın aldığın, harcadığın ve iade edilen puanların tarihi ve nedeni, haftalık görevindeki gün sayısı ve son 30 günde oluşturduğun görsellerin kayıt numarası hesabında tutulur.
+  - Hoş geldin ve davet hediyelerinin aynı kişiye bir kez verilmesi için e-posta adresinin ve Google/Apple kimliğinin gizli anahtarla üretilen özetleri hesabın açık olduğu sürece ve sildikten sonra 90 gün tutulur; yalnızca aynı hediyenin yeniden verilmesini önler, yeni hesap açmanı engellemez.
   - Davetle katıldığında, aynı kişinin birden çok kez sayılmasını önlemek için ağının, cihazının, e-posta adresinin ve Google/Apple kimliğinin özetleri 90 gün tutulur; hesabını silsen de bu süre dolana kadar kalır. Silinen hesabın davet kodu, hesap bilgisi olmadan saklanır ve başkasına verilmez. (Yalnızca `SENSEA_DEVICE_TRACE` açıkken.)
   - Cihaz izi kapalıyken: Davetle katıldığında, aynı kişinin birden çok kez sayılmasını önlemek için ağının, e-posta adresinin ve Google/Apple kimliğinin özetleri 90 gün tutulur; hesabını silsen de bu süre dolana kadar kalır. Silinen hesabın davet kodu, hesap bilgisi olmadan saklanır ve başkasına verilmez.
   - Giriş ve şifre sıfırlama denemelerini sınırlamak için yazılan e-posta adresinin yalnızca tuzlanmış özeti, en fazla iki gün tutulur.

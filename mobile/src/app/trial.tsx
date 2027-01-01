@@ -31,6 +31,7 @@ export default function Trial() {
   const locale = useLocale();
   const skipped = useSession((s) => s.skippedWelcome);
   const done = useStore((s) => s.profile.trialDone);
+  const pointsOn = useStore((s) => s.pointsOn);
   const entry = useStore((s) => s.entries.find((e) => e.trial));
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -125,7 +126,7 @@ export default function Trial() {
           {outfit.why}
         </Txt>
         <View style={styles.cta}>
-          <Txt v="bodySemi">{t.trialSignup}</Txt>
+          <Txt v="bodySemi">{pointsOn ? t.trialSignupPoints : t.trialSignup}</Txt>
           <Pressable accessibilityRole="button" onPress={() => toAuth('login')} style={{ minHeight: 44, justifyContent: 'center', marginVertical: -12 }}>
             <Txt v="smallSemi" color={C.brandSoft}>
               {t.trialLogin}

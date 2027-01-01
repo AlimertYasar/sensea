@@ -24,6 +24,7 @@ export default function Privacy() {
   const on = useAi() === 'on';
   const at = useSession((s) => s.account?.ai_at);
   const paid = useStore((s) => s.tier !== 'free');
+  const body = useStore((s) => s.pointsOn) ? t.aiWithdrawBodyPoints : t.aiWithdrawBody;
   const [busy, setBusy] = useState(false);
   const [proving, setProving] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -33,7 +34,7 @@ export default function Privacy() {
   const permission = async () => {
     setNote(null);
     if (!on) return void openPermission();
-    if (!(await ask(t.aiWithdrawTitle, paid ? `${t.aiWithdrawBody}\n\n${t.aiWithdrawPaid}` : t.aiWithdrawBody, t.aiWithdraw, t.cancel, true))) return;
+    if (!(await ask(t.aiWithdrawTitle, paid ? `${body}\n\n${t.aiWithdrawPaid}` : body, t.aiWithdraw, t.cancel, true))) return;
     try {
       await answerAi(false, true);
       setNote({ text: t.aiWithdrawn });

@@ -111,7 +111,7 @@ POSTS = {"queue": {"action": "approve", "items": [{"kind": "report", "id": "x"}]
          "users/open": {"id": "x"}, "users/plan": {"id": "x", "tier": "plus"}, "block": {"id": "x", "blocked": True}, "block/many": {"ids": ["x"]},
          "block/device": {"id": "x", "device": "y"}, "users/delete": {"id": "x", "word": "SİL"}, "traces/find": {"email": "ali@example.com"},
          "traces/lift": {"who": "x:1"},
-         "users/name": {"id": "x", "hidden": True}, "discover/switch": {"on": True}, "invites/switch": {"on": True}, "photos/move": {"on": True}, "points": {"on": True},
+         "users/name": {"id": "x", "hidden": True}, "users/points": {"id": "x", "n": 1, "reason": "test"}, "discover/switch": {"on": True}, "invites/switch": {"on": True}, "photos/move": {"on": True}, "points": {"on": True},
          "maintenance": {"on": True}, "review-account": {}, "logout": {}}
 
 

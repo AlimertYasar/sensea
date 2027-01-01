@@ -15,7 +15,7 @@ import pytest
 
 from app import main  # first: the other parts build on it
 from app import accounts as acc
-from app import blocks, entitlements, images, invites, points, points_api, retention
+from app import admin_ops, blocks, consent, entitlements, images, invites, legal, points, points_api, retention, tryon
 from app import points_rules as rules
 from app.entitlements import LIMITS, NEW_LIMITS, StorePlan, Usage
 from tests.test_accounts import _render_body, client
@@ -23,7 +23,7 @@ from tests.test_admin import db, fresh, panel  # noqa: F401  (a fixture)
 from tests.test_d1 import FakeD1
 from tests.test_invites import PW, counted, dbq, delete, person, screen, start  # noqa: F401  (a fixture)
 from tests.test_quota_rules import rc  # noqa: F401  (a fixture)
-from tests.test_tryon import JEANS, OK, SHOTS, TOP, Fal, use  # noqa: F401  (a fixture)
+from tests.test_tryon import JEANS, OK, SHOTS, TOP, Fal, _report, use  # noqa: F401  (a fixture)
 
 DAY = 86400
 _later = itertools.count()
@@ -38,6 +38,7 @@ def clean(start, monkeypatch):  # noqa: F811
         db(f"DELETE FROM {t}")
     db("DELETE FROM settings WHERE key='points'")
     db("DELETE FROM usage WHERE user='all'")
+    db("DELETE FROM events WHERE name LIKE 'img_%'")
     monkeypatch.setattr(points, "_config", points.Config())
     monkeypatch.setattr(points, "_read_at", None)
     monkeypatch.setattr(points, "_spent", None)
@@ -640,6 +641,85 @@ def test_the_admin_s_switch():
     assert p.post("/admin/api/users/open", json={"id": u["id"]}).status_code == 200
 
 
+def test_the_weekly_task_follows_the_panel():
+    p = panel()
+    assert p.post("/admin/api/points", json={"normal": 4, "hard": 3}).status_code == 422
+    for bad in ({"normal": 0}, {"hard": 8}, {"weeks": 3}):
+        assert p.post("/admin/api/points", json=bad).status_code == 422
+    assert p.post("/admin/api/points", json={"on": True}).json()["normal"] == 3
+    u, v = person(), person()
+    settled(u), settled(v)
+    for x in (u, v):  # somebody who was here lately, so not a week for coming back
+        db("INSERT INTO activity (ts, user, kind) VALUES (?, ?, 'recommend')", int(time.time()) - 5 * DAY, f"u:{x['id']}")
+    before = page(u)["task"]
+    p.post("/admin/api/points", json={"normal": 2, "weeks": 1})
+    assert page(u)["task"] == before  # a week that was shown stays
+    after = page(v)
+    assert before["need"] == 3 and after["task"]["need"] == 2 and after["calm_days"] == 2
+    shown = p.get("/admin/api/points").json()["shown"]
+    assert [(w["n"], w["done"]) for w in shown] == [(2, 0)]
+
+
+def test_the_admin_gives_points_with_a_reason():
+    p = panel()
+    switch(on=True)
+    u = person()
+    give = lambda n, why="Hata için özür": p.post("/admin/api/users/points", json={"id": u["id"], "n": n, "reason": why})  # noqa: E731
+    assert give(3, "").status_code == 422 and give(0).status_code == 422 and give(21).status_code == 422 and has(u) == (0, 0)
+    assert p.post("/admin/api/users/points", json={"id": "nobody", "n": 1, "reason": "x y"}).status_code == 404
+    assert give(8).json()["gift"] == 8
+    assert give(4).json() == {"gift": 10, "bought": 0, "studio": 0, "waiting": 2}  # above ten it waits, like every gift
+    assert p.post("/admin/api/users/open", json={"id": u["id"]}).json()["points"]["waiting"] == 2
+    log = [x for x in p.get("/admin/api/audit").json()["audit"] if x["action"] == "points_give"]
+    assert len(log) == 2 and log[0]["detail"] == "4 puan · Hata için özür"
+    assert p.get("/admin/api/points").json()["spent"] == 24  # it is a gift: the month's budget counts it
+    delete(u)
+    log = [x for x in p.get("/admin/api/audit").json()["audit"] if x["action"] == "points_give"]
+    assert {x["detail"] for x in log} == {""}
+
+
+def test_the_month_s_table(drawn):
+    p = panel()
+    switch(on=True)
+    u = person()
+    gift(u, 2), gift(u, 5, "bought")
+    assert draw(u, points=True).status_code == 200
+    drawn["fail"] = True
+    assert draw(u, points=True).status_code >= 500 and has(u) == (1, 5)  # given back: not spent, and not a new gift
+    now = int(time.time())
+    db("INSERT INTO credit_purchases (tx, user, product, n, ts) VALUES ('a', 'u:gone', 'sensea_points_50', 50, ?)", now)
+    db("INSERT INTO credit_purchases (tx, user, product, n, ts) VALUES ('b', 'u:gone', 'sensea_products_30', 30, ?)", now)
+    db("INSERT INTO points (id, user, kind, n, why, created, given) VALUES ('r', 'x', 'bought', -4, 'refund', ?, ?)", now, now)
+    d = p.get("/admin/api/points").json()
+    assert len(d["months"]) == 6 and d["months"][0] == {"month": points.today()[:7], "gifts": 2, "spent": 1, "spent_gifts": 1, "sold": 50, "refunded": 4}
+    assert all(not m["spent"] for m in d["months"][1:]) and len({m["month"] for m in d["months"]}) == 6
+    assert d["held"] == {"bought": 1, "gift": 1, "waiting": 0}
+
+
+def test_drawings_redraws_and_the_second_model_are_counted_apart(use):  # noqa: F811
+    wrong = _report("wrong_logo", "", "")
+
+    def made(fal, *reports):
+        tryon.made.set(got := [])
+        use(fal, *reports)()
+        return got
+    assert made(Fal(SHOTS[0]), OK) == ["draw"]
+    assert made(Fal(SHOTS[0], SHOTS[1]), wrong, OK) == ["draw", "redraw"]
+    assert made(Fal(500, SHOTS[1]), OK) == ["fallback"]
+    for made_, done in ((["draw"], True), (["draw", "redraw"], True), (["draw"], False), ([], True)):
+        run(main._count_drawings(made_, done, "free"))
+    d = run(admin_ops.image_cost(dbq()))
+    assert (d["draw"], d["redraw"], d["fallback"], d["done"], d["failed"]) == (3, 1, 0, 2, 1)
+    assert d["average"] == round((3 * 1.5 + 3.3) * admin_ops.USD_TRY / admin_ops.BASE_RATE / 2, 2)
+
+
+def test_what_was_accepted_says_whether_the_pages_told_about_points():
+    for on, mark in ((False, ""), (True, legal.POINTS_MARK)):
+        switch(on=on)
+        u = person()
+        assert db("SELECT legal_v FROM users WHERE id=?", u["id"])[0]["legal_v"] == consent.TEXTS_VERSION + mark
+
+
 def test_the_download_holds_the_points():
     switch(on=True)
     u = person()
@@ -691,6 +771,9 @@ def test_the_same_statements_run_on_d1(tmp_path, monkeypatch):
         assert (await points.view(q, me_))["task"]["days"] == 1
         iid = await points.note_image(q, uid, "look")
         assert await points.report_image(q, uid, iid) and await points.take_redraw(q, uid, iid, "look") and not await points.take_redraw(q, uid, iid, "look")
+        await points.give(q, uid, 2)
+        books = await points.panel(q)
+        assert books["months"][0]["month"] == "2027-02" and books["held"]["bought"] == 20 and len(books["shown"]) == 1
         await points.for_export(q, uid)
         await points.tick(q)
         await points.leave(q, uid)
