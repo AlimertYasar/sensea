@@ -5,7 +5,7 @@ import { CodeCard } from './CodeCard';
 import { useCodeAnswer } from './InviteCode';
 import { Button, Screen, Txt } from './ui';
 import { useT } from '@/lib/i18n';
-import { plain } from '@/lib/invite';
+import { promiseText } from '@/lib/invite';
 import { track } from '@/lib/monitoring';
 import { useSession } from '@/lib/session';
 import { S, useColors } from '@/lib/theme';
@@ -22,6 +22,7 @@ export function InviteLink() {
   const t = useT();
   const code = useSession((s) => s.invite) ?? '';
   const answer = useCodeAnswer(code);
+  const promise = answer && promiseText(t, answer);
   const gone = answer?.valid === false;
   useEffect(() => {
     track('invite_link');
@@ -40,9 +41,9 @@ export function InviteLink() {
         </Txt>
       ) : (
         <>
-          {!!answer?.images && (
+          {!!promise && (
             <Txt v="body" color={C.textDim} style={{ marginTop: S.md }}>
-              {plain(t.invitePromise, { n: answer.images, m: answer.invites })}
+              {promise}
             </Txt>
           )}
           <CodeCard label={t.inviteLinkCode} code={code} />

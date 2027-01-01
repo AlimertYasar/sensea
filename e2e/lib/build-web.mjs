@@ -14,6 +14,7 @@ const r = spawnSync('npx', ['expo', 'export', '-p', 'web', '--clear', '--output-
     EXPO_PUBLIC_CONTACT_EMAIL: 'help@example.com',
     EXPO_PUBLIC_FAKE_TRIAL: '1',
     EXPO_PUBLIC_FAKE_PACKS: '1',
+    EXPO_PUBLIC_FAKE_PLANS: '1', // plans come from the test itself (plans.spec.js); without them nothing is sold
     EXPO_PUBLIC_FAKE_DEVICE: '1', // a test can stand in for a phone (block.spec.js)
     EXPO_PUBLIC_TRYON_ONE_BY_ONE: process.env.E2E_ONE_BY_ONE ? '1' : '',
     EXPO_PUBLIC_TEST_FONT_SCALE: process.env.E2E_LARGE_TEXT ? '1.5' : '', // large-text.spec.js

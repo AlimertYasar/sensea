@@ -20,6 +20,8 @@ export interface Profile {
   fit: Fit; // clothing section: womenswear, menswear or both (unisex)
   /** how much of each style they wear, 0–1 (the style quiz); null = quiz not taken. `styles` = its strongest three */
   styleWeights: Partial<Record<Style, number>> | null;
+  /** styles were chosen by hand in Settings: with the section, that completes the profile (backend points.py) */
+  stylePicked?: boolean;
   /** preferred cut of tops and bottoms */
   fitPref: FitPref;
   /** how much outfits show (women's section); null = the feeling and the occasion decide */
@@ -79,6 +81,8 @@ interface State {
   tier: Tier; // cached; the server always re-checks
   /** what the store said since the app opened (null = nothing yet); `tier` is the higher of this and the account's own */
   storeTier: Tier | null;
+  /** points and the new plans are on (the admin's switch), as the server last said; see access.ts */
+  pointsOn: boolean;
   hydrated: boolean;
   setProfile: (p: Partial<Profile>) => void;
   setTier: (t: Tier) => void;
@@ -88,7 +92,7 @@ interface State {
   /** take outfits out of "Saved" (the journal entries stay) */
   unsave: (list: { id: string; index: number }[]) => void;
   saveMany: (list: { id: string; index: number }[]) => void;
-  setRender: (id: string, outfitIndex: number, uri: string, pieces?: (string | null)[]) => void;
+  setRender: (id: string, outfitIndex: number, uri: string, pieces?: (string | null)[], imageId?: string | null) => void;
   setFeedback: (id: string, outfitIndex: number, v: 'like' | 'dislike' | null) => void;
   setWorn: (id: string, outfitIndex: number) => void;
   /** the evening question was answered (or skipped) for this entry */
@@ -135,6 +139,12 @@ export const ownStyles = (p: Profile): Profile => inSection(p, stylesFor(p.fit),
 
 /** Notes when outfit `idx` was liked or disliked (just now). */
 const stamp = (e: Entry, idx: number): Entry => ({ ...e, fedAt: { ...e.fedAt, [idx]: Date.now() } });
+
+/** The photo's name on the server, or none any more. */
+const withId = (ids: Entry['imageIds'], idx: number, id?: string | null): Entry['imageIds'] => {
+  const { [idx]: _, ...rest } = ids ?? {};
+  return id ? { ...rest, [idx]: id } : Object.keys(rest).length ? rest : undefined;
+};
 
 const randomId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -186,6 +196,7 @@ export const useStore = create<State>()(
       plans: [],
       tier: 'free',
       storeTier: null,
+      pointsOn: false,
       hydrated: false,
       setProfile: (p) =>
         set((s) => {
@@ -216,11 +227,16 @@ export const useStore = create<State>()(
             return mine.reduce((acc, i) => (acc.feedback?.[i] === 'like' ? acc : stamp(withFeedback(acc, i, 'like'), i)), e);
           }),
         })),
-      setRender: (id, idx, uri, pieces) =>
+      setRender: (id, idx, uri, pieces, imageId) =>
         set((s) => ({
           entries: s.entries.map((e) =>
             e.id === id
-              ? { ...e, renders: { ...(e.renders ?? {}), [idx]: uri }, pieces: pieces ? { ...(e.pieces ?? {}), [idx]: pieces } : e.pieces }
+              ? {
+                  ...e,
+                  renders: { ...(e.renders ?? {}), [idx]: uri },
+                  pieces: pieces ? { ...(e.pieces ?? {}), [idx]: pieces } : e.pieces,
+                  imageIds: withId(e.imageIds, idx, imageId),
+                }
               : e,
           ),
         })),
@@ -280,6 +296,7 @@ export const useStore = create<State>()(
             );
             const renders = { ...(e.renders ?? {}) };
             delete renders[oi]; // the model photo no longer matches the outfit
+            const imageIds = withId(e.imageIds, oi, null);
             // the other pieces' shots still match: keep them, forget only the swapped one
             const pieces = { ...(e.pieces ?? {}) };
             if (pieces[oi]) pieces[oi] = pieces[oi].map((p, j) => (j === ii ? null : p));
@@ -289,7 +306,7 @@ export const useStore = create<State>()(
             // the one in Discover stays as it was shared; the changed outfit can be shared again
             const published = { ...(e.published ?? {}) };
             delete published[oi];
-            return { ...e, published, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, pieces, shares };
+            return { ...e, published, rec: { ...e.rec, outfits, uses_wardrobe: outfits.some((o) => o.items.some((x) => x.wardrobe_id)) }, renders, imageIds, pieces, shares };
           }),
         })),
       clearHistory: () => set({ entries: [] }),
@@ -322,7 +339,7 @@ export const useStore = create<State>()(
       name: 'sensea-v2',
       version: 21,
       storage: createJSONStorage(() => bigStorage),
-      partialize: ({ installId, profile, entries, wardrobe, plans, tier }) => ({ installId, profile, entries, wardrobe, plans, tier }),
+      partialize: ({ installId, profile, entries, wardrobe, plans, tier, pointsOn }) => ({ installId, profile, entries, wardrobe, plans, tier, pointsOn }),
       migrate: (persisted: any, from: number) => ({
         ...persisted,
         // v13: one heart = saved + liked (old favourites and likes both become saved; dislikes stay)

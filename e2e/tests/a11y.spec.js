@@ -40,10 +40,11 @@ test('pencerenin adı var, arkası ikinci bir "Kapat" değil', async ({ page }) 
 
 test('takvim: bugün ve boş gün söylenir, gelecek aya geçilmez; sayfa dilini söyler', async ({ page }) => {
   const user = await register();
-  await seed(page, { user, profile: { locale: 'en' }, entries: [await entryFor(user, { at: noon() })] });
+  await seed(page, { user, profile: { locale: 'en' }, entries: [await entryFor(user, { at: Date.now() })] });
   await open(page, '/journal');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(btn(page, `${new Date().getDate()}, today, Happy, 1 entry`)).toBeVisible();
+  const today = await page.evaluate(() => new Date().getDate()); // the browser's day, not this machine's
+  await expect(btn(page, `${today}, today, Happy, 1 entry`)).toBeVisible();
   const next = btn(page, 'Next month');
   await expect(next).toBeDisabled();
   await btn(page, 'Previous month').click();

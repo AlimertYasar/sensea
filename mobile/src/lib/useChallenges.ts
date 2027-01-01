@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
+import { useWardrobeOpen, wardrobeOpen } from './access';
 import { getMe } from './api';
 import {
   badgeStats, challengesOf, chooseWeek, freshBadges, isDue, outOfReach, replaceGoals, weekId, type World,
@@ -49,7 +50,7 @@ async function settle() {
     const due = isDue(challenge, new Date());
     const { discover } = useService.getState();
     const now = !due && challenge ? challengesOf(challenge, badges, s.entries, s.wardrobe, didAt) : [];
-    const gone = challenge ? outOfReach(challenge, now, { plus: s.tier === 'plus', discover }) : [];
+    const gone = challenge ? outOfReach(challenge, now, { plus: wardrobeOpen(s), discover }) : [];
     const shut = challenge ? outOfReach(challenge, now, { plus: true, discover }) : []; // whatever the plan
     return { s, due, gone, shut, discover, saved: { badges, challenge, didAt } };
   };
@@ -66,7 +67,7 @@ async function settle() {
       entries: s.entries,
       wardrobe: s.wardrobe,
       plans: s.plans,
-      tier: me?.tier ?? s.tier,
+      wardrobeOpen: wardrobeOpen({ tier: me?.tier ?? s.tier, pointsOn: s.pointsOn }),
       eveningOn: s.profile.eveningOn,
       avoidColors: s.profile.avoidColors,
       tryonsLeft: me?.tryons_left ?? null,
@@ -88,14 +89,14 @@ async function settle() {
 /** Keeps the list and the badges up to date. Lives in the main tabs, which stay open under every other page. */
 export function useKeepChallenges() {
   const { week, list } = useChallenges();
-  const tier = useStore((s) => s.tier);
+  const open = useWardrobeOpen();
   const now = useNow();
   const today = weekId(now);
   const discover = useDiscoverOpen();
   const sync = useSyncExternalStore(useSyncStatus.subscribe, useSyncStatus.get, useSyncStatus.get);
   useEffect(() => {
     void settle();
-  }, [today, tier, week, discover, sync.last, sync.error, sync.owner]);
+  }, [today, open, week, discover, sync.last, sync.error, sync.owner]);
 
   useEffect(() => {
     if (!week) return;

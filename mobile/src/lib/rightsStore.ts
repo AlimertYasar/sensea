@@ -44,6 +44,7 @@ export function useRights(): { panel: RightsPanel; inviteOffer: boolean } {
   const all = useRightsStore();
   const token = useSession((s) => s.token);
   const tier = useStore((s) => s.tier);
+  const pointsOn = useStore((s) => s.pointsOn);
   const focused = useIsFocused();
   const now = useNow();
   const [active, setActive] = useState(AppState.currentState !== 'background');
@@ -63,5 +64,5 @@ export function useRights(): { panel: RightsPanel; inviteOffer: boolean } {
     return () => clearTimeout(id);
   }, [token, tier, focused, active, asking, askedAt, stale]);
 
-  return { panel: rightsPanel(tier, s.me, !s.failed && (s.asking || stale), now.getTime()), inviteOffer: s.me?.invite_offer === true };
+  return { panel: rightsPanel(tier, s.me, !s.failed && (s.asking || stale), now.getTime(), pointsOn), inviteOffer: s.me?.invite_offer === true };
 }

@@ -8,11 +8,12 @@ import { PiecePic } from '@/components/PiecePic';
 import { ReportLink, ReportSheet } from '@/components/ReportSheet';
 import { confirmDelete } from '@/components/Selection';
 import { Button, IconButton, Screen, Txt } from '@/components/ui';
-import { useT } from '@/lib/i18n';
+import { useWardrobeOpen } from '@/lib/access';
+import { useLocale, useT } from '@/lib/i18n';
 import { goBack, openTab } from '@/lib/openTab';
 import { newId, useStore } from '@/lib/store';
 import { R, S, makeStyles, useColors } from '@/lib/theme';
-import { openLook } from '@/lib/tryonStore';
+import { dress, openLook } from '@/lib/tryonStore';
 
 /** A saved try-on, opened from "My outfits": the photo, how faithful each piece came out, and going on from it. */
 export default function SavedTryOn() {
@@ -24,7 +25,9 @@ export default function SavedTryOn() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const entry = useStore((s) => s.entries.find((e) => e.id === id && e.tryon));
   const wardrobe = useStore((s) => s.wardrobe);
-  const tier = useStore((s) => s.tier);
+  const wardrobeIsOpen = useWardrobeOpen();
+  const locale = useLocale();
+  const fit = useStore((s) => s.profile.fit);
   const [reporting, setReporting] = useState(false);
   if (!entry) return <Redirect href="/saved" />;
 
@@ -40,10 +43,17 @@ export default function SavedTryOn() {
     if (v.verdict === 'ok') return t.tryonOk;
     return v.note || (v.verdict === 'minor' ? t.tryonMinor : t.tryonWrong);
   };
+  const canGoOn = !!photo && wardrobeIsOpen && pieces.every(Boolean);
   const close = () => goBack('/saved');
   const goOn = () => {
     openLook({ pieces: pieces.flatMap((p) => p ?? []), image: photo!, verdicts, open: entry.tryon!.open, tuck: entry.tryon!.tuck }, entry.id);
     openTab(`/wardrobe?tab=try&at=${newId()}`);
+  };
+
+  // it was reported as broken: the same look again, free, on the try-on tab
+  const redraw = (imageId: string) => {
+    goOn();
+    void dress(pieces.flatMap((p) => p ?? []), fit, locale, entry.tryon!.open, entry.tryon!.tuck, imageId);
   };
 
   return (
@@ -62,7 +72,7 @@ export default function SavedTryOn() {
       </View>
 
       {/* going on needs the photo and every piece still in the wardrobe */}
-      {!!photo && tier === 'plus' && pieces.every(Boolean) && <Button label={t.tryonContinue} onPress={goOn} style={{ marginTop: S.lg }} />}
+      {canGoOn && <Button label={t.tryonContinue} onPress={goOn} style={{ marginTop: S.lg }} />}
 
       <View style={styles.rows}>
         {outfit.items.map((it, i) => (
@@ -92,7 +102,7 @@ export default function SavedTryOn() {
           </Txt>
         </Pressable>
       </View>
-      <ReportSheet target={reporting ? 'image' : null} onClose={() => setReporting(false)} entry={entry} outfit={outfit} index={0} />
+      <ReportSheet target={reporting ? 'image' : null} onClose={() => setReporting(false)} entry={entry} outfit={outfit} index={0} onRedraw={canGoOn ? redraw : undefined} />
     </Screen>
   );
 }

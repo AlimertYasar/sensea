@@ -5,7 +5,7 @@ import { Button, Txt } from './ui';
 import { checkInvite, type CodeAnswer } from '@/lib/api';
 import { readText } from '@/lib/clipboard';
 import { useT } from '@/lib/i18n';
-import { cleanCode, codeFrom, plain, wholeCode } from '@/lib/invite';
+import { cleanCode, codeFrom, promiseText, wholeCode } from '@/lib/invite';
 import { F, R, S, makeStyles, useColors } from '@/lib/theme';
 
 /** Whether a friend's code works. While it is being asked, or if it can't be, nothing is said: the code is sent all the same. */
@@ -41,7 +41,7 @@ export function InviteCode({ value, onChange, gone, error }: { value: string; on
     if (code) onChange(code);
   };
   const bad = !!error || failed || answer?.valid === false;
-  const said = error ?? (failed ? t.pasteFailed : !answer ? null : !answer.valid ? gone : answer.images ? plain(t.invitePromise, { n: answer.images, m: answer.invites }) : t.inviteAdded);
+  const said = error ?? (failed ? t.pasteFailed : !answer ? null : !answer.valid ? gone : (promiseText(t, answer) ?? t.inviteAdded));
 
   return (
     <View style={{ gap: 6 }}>

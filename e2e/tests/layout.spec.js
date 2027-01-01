@@ -1,28 +1,10 @@
 // Every screen on iPhone 13 and iPhone 17 Pro Max, light and dark, Turkish and English: no text sticks out
 // sideways, no errors in the console. Set E2E_SHOTS=<folder> to keep a picture of every screen.
 import path from 'node:path';
-import { api, btn, entryFor, expect, open, piece, register, seed, sql, test, text } from '../lib/fixtures.mjs';
+import { api, btn, entryFor, expect, open, piece, register, seed, sql, sticksOut, test, text } from '../lib/fixtures.mjs';
 
 const SIZES = { iphone13: { width: 390, height: 844 }, 'iphone17-pro-max': { width: 440, height: 956 } };
 const { E2E_SHOTS } = process.env;
-
-/** Visible elements that reach past the side of the screen without being inside something that scrolls sideways. */
-const sticksOut = (page) =>
-  page.evaluate(() => {
-    const w = document.documentElement.clientWidth;
-    const out = [];
-    if (document.documentElement.scrollWidth > w + 1) out.push(`page is ${document.documentElement.scrollWidth}px wide`);
-    for (const el of document.querySelectorAll('body *')) {
-      if (!(el.innerText || '').trim() || el.children.length) continue;
-      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-      const r = el.getBoundingClientRect();
-      if (!r.width || (r.left >= -1 && r.right <= w + 1)) continue;
-      let p = el.parentElement;
-      while (p && !/auto|scroll/.test(getComputedStyle(p).overflowX)) p = p.parentElement;
-      if (!p) out.push(`"${el.innerText.slice(0, 40)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
-    }
-    return out;
-  });
 
 for (const [device, viewport] of Object.entries(SIZES))
   for (const colorScheme of ['light', 'dark'])

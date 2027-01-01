@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button, Screen, TopBar, Txt, useLargeText } from '@/components/ui';
+import { useWardrobeOpen } from '@/lib/access';
 import { capsulePlan, type Look } from '@/lib/capsule';
 import { fmt, useT } from '@/lib/i18n';
 import { track } from '@/lib/monitoring';
@@ -17,14 +18,14 @@ export default function Capsule() {
   const styles = useStyles();
   const t = useT();
   const items = useStore((s) => s.wardrobe);
-  const tier = useStore((s) => s.tier);
+  const open = useWardrobeOpen();
   const plan = useMemo(() => capsulePlan(items), [items]);
 
   useEffect(() => {
     track('capsule_view');
   }, []);
 
-  if (tier !== 'plus') {
+  if (!open) {
     return (
       <Screen>
         <TopBar title={t.capsuleTitle} />

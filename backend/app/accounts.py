@@ -29,7 +29,7 @@ import httpx
 import jwt
 
 from . import blocks, consent, invites, names, points, wardrobe_photos
-from .entitlements import StorePlan, Usage, sign_in_key
+from .entitlements import StorePlan, Usage, carried, carry_params, saved_plan, sign_in_key
 from .storage import StorageError
 
 log = logging.getLogger("sensea")
@@ -485,6 +485,9 @@ class Accounts:
                1 if paid and plan.trial else None, int(plan.since.timestamp()) if paid and plan.since else None, plan.sub if paid else None)
         old = (u.get("store_tier"), *(int(u[k]) if u.get(k) is not None else None for k in ("store_until", "store_trial", "store_since")), u.get("store_sub"))
         if new != old:
+            before = saved_plan(u)
+            if paid and (carry := carried(before, plan)):  # first: if it fails, the next request tries both again
+                await self.q(carry, carry_params(before, plan))
             await self.q("UPDATE users SET store_tier=?, store_until=?, store_trial=?, store_since=?, store_sub=? WHERE id=?", (*new, u["id"]))
 
     async def note_seen(self, u: dict) -> bool:

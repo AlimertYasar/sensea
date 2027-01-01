@@ -38,15 +38,19 @@ export function ReportSheet({
   entry,
   outfit,
   index,
+  onRedraw,
 }: {
   target: ReportTarget | null;
   onClose: () => void;
   entry: Entry;
   outfit: Outfit;
   index: number;
+  /** makes the photo again for free, when the server offers it for one that came out broken */
+  onRedraw?: (imageId: string) => void;
 }) {
   const t = useT();
   const locale = useLocale();
+  const imageId = target === 'image' && onRedraw ? entry.imageIds?.[index] : undefined;
   return (
     <ReportForm<ReportReason>
       open={!!target}
@@ -58,10 +62,12 @@ export function ReportSheet({
         label: r === 'broken' ? (target === 'image' ? t.reportBrokenImage : t.reportBrokenText) : t.reportReason[r],
       }))}
       note={t.reportPrivacy}
+      offer={imageId ? { text: t.redrawReady, label: t.redrawCta, go: () => onRedraw!(imageId) } : undefined}
       send={async (reason, note) => {
         const text = splitLeak(outfit.why ?? '', outfit.tip);
-        await reportContent({
+        const { redraw } = await reportContent({
           target: target!,
+          ...(imageId ? { image_id: imageId } : {}),
           reason,
           note,
           entry_id: entry.id.slice(0, 64),
@@ -73,6 +79,7 @@ export function ReportSheet({
           locale,
         });
         track('content_report');
+        return !!redraw;
       }}
     />
   );
@@ -104,6 +111,7 @@ function ReportForm<K extends string>({
   sub,
   reasons,
   note: privacy,
+  offer,
   send: deliver,
 }: {
   open: boolean;
@@ -113,7 +121,9 @@ function ReportForm<K extends string>({
   reasons: { key: K; label: string }[];
   /** what happens to the note; without it there is no note field */
   note?: string;
-  send: (reason: K, note: string) => Promise<void>;
+  /** shown after sending when `send` answers true */
+  offer?: { text: string; label: string; go: () => void };
+  send: (reason: K, note: string) => Promise<boolean | void>;
 }) {
   const C = useColors();
   const styles = useStyles();
@@ -124,12 +134,14 @@ function ReportForm<K extends string>({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [offered, setOffered] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
     setReason(null);
     setNote('');
     setDone(false);
+    setOffered(false);
     setError(null);
     onClose();
   };
@@ -139,7 +151,7 @@ function ReportForm<K extends string>({
     setBusy(true);
     setError(null);
     try {
-      await deliver(reason, note.trim());
+      setOffered((await deliver(reason, note.trim())) === true);
       setDone(true);
     } catch (e) {
       setError(e instanceof ApiError && e.code === 'network' ? t.errNetwork : e instanceof ApiError && e.code === 'rate' ? t.reportTooMany : t.errGeneric);
@@ -163,8 +175,20 @@ function ReportForm<K extends string>({
             <>
               <Txt v="body" color={C.textDim} style={{ marginTop: S.sm }} accessibilityLiveRegion="polite">
                 {t.reportThanks}
+                {offered && offer ? ` ${offer.text}` : ''}
               </Txt>
-              <Button label={t.close} onPress={close} style={{ marginTop: S.xl }} />
+              {offered && offer && (
+                <Button
+                  label={offer.label}
+                  onPress={() => {
+                    close();
+                    offer.go();
+                  }}
+                  style={{ marginTop: S.xl }}
+                  testID="redraw"
+                />
+              )}
+              <Button label={t.close} kind={offered && offer ? 'ghost' : 'primary'} onPress={close} style={{ marginTop: offered && offer ? S.sm : S.xl }} />
             </>
           ) : (
             <ScrollView ref={scroller} {...reveal} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

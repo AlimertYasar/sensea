@@ -38,7 +38,7 @@ test('loading keeps the room, a failure hides the numbers, and no 0 is made up',
   const loading = rightsPanel('plus', null, true, NOW);
   assert.ok(loading.loading);
   assert.deepEqual(loading.meters.map((m) => m.left), [null, null]);
-  assert.deepEqual(rightsPanel('plus', null, false, NOW), { plan: 'plus', date: null, loading: false, meters: [] });
+  assert.deepEqual(rightsPanel('plus', null, false, NOW), { plan: 'plus', date: null, loading: false, meters: [], points: null });
   const older = { tier: 'plus', daily_left: null, renders_left: 9, tags_left: 1 }; // an older server
   assert.deepEqual(rightsPanel('plus', older, false, NOW).meters, [{ kind: 'images', left: 9, limit: null, part: 0 }]);
 });

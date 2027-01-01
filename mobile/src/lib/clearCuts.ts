@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import { cleansPhotos, useCleansPhotos } from './access';
 import { ApiError, clearShot } from './api';
 import { aiNow } from './askAi';
 import { deleteLocal, resizeToPng, savePng } from './media';
@@ -18,8 +19,9 @@ async function run() {
   running = true;
   try {
     for (;;) {
-      const { wardrobe, installId, tier } = useStore.getState();
-      const w = tier === 'plus' ? unclear(wardrobe).find((x) => !asked.has(x.id + x.cutoutUri)) : undefined;
+      const state = useStore.getState();
+      const { wardrobe, installId } = state;
+      const w = cleansPhotos(state) ? unclear(wardrobe).find((x) => !asked.has(x.id + x.cutoutUri)) : undefined;
       if (!w) return;
       const shot = w.cutoutUri!;
       asked.add(w.id + shot);
@@ -46,9 +48,9 @@ async function run() {
 
 /** For the screens that show wardrobe pieces on a tray. */
 export function useClearCuts() {
-  const tier = useStore((s) => s.tier);
+  const cleans = useCleansPhotos();
   const waiting = useStore((s) => unclear(s.wardrobe).length);
   useEffect(() => {
-    if (tier === 'plus' && waiting) void run();
-  }, [tier, waiting]);
+    if (cleans && waiting) void run();
+  }, [cleans, waiting]);
 }

@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Platform } from 'react-native';
 
+import { wardrobeOpen } from './access';
 import { ApiError, type ApiErrorCode, recommend } from './api';
 import type { ClosetNotice } from './closet';
 import { useLocale, useT } from './i18n';
@@ -35,11 +36,13 @@ export function useGenerate() {
     /** wardrobe mode: no suggested piece (`only`), and wear what doesn't suit the day too (`anyway`) */
     own: { only?: boolean; anyway?: boolean } = {},
   ): Promise<string | null> {
-    const { profile, installId, addEntry, tier, wardrobe, entries } = useStore.getState();
+    const state = useStore.getState();
+    const { profile, installId, addEntry, wardrobe, entries, pointsOn } = state;
+    const mine = wardrobeOpen(state);
     const clean = text.trim();
-    const anchors = tier === 'plus' ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
+    const anchors = mine ? (anchorIds ?? []).filter((a) => wardrobe.some((w) => w.id === a)) : [];
     // wardrobe mode: always send the wardrobe (even an empty one); the server uses what fits and suggests the rest
-    const sendWardrobe = tier === 'plus' && (anchors.length > 0 || mode === 'wardrobe');
+    const sendWardrobe = mine && (anchors.length > 0 || mode === 'wardrobe');
     const ownOnly = sendWardrobe && !!own.only;
     // the feeling is optional only when the outfit comes from the wardrobe
     if (!clean && !sendWardrobe) {
@@ -100,7 +103,8 @@ export function useGenerate() {
       setError(
         code === 'network' ? t.errNetwork
         : code === 'rate' ? t.errRate
-        : code === 'daily' ? t.errDaily
+        : code === 'daily' ? (pointsOn ? t.errDayMonth : t.errDaily)
+        : code === 'month' ? t.errMonth
         : code === 'AI_CONSENT_REQUIRED' ? t.aiWhy.outfit
         : t.errGeneric,
       );

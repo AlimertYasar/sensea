@@ -33,6 +33,7 @@ import { captureInvite, loadSession, useSession } from "@/lib/session";
 import { watchService } from "@/lib/serviceWatch";
 import { startSync } from "@/lib/sync";
 import { refreshAccount } from "@/lib/account";
+import { collectPoints } from "@/lib/pointsStore";
 import { useColors } from "@/lib/theme";
 import { spacePresses, warmUpApi } from "@/lib/web";
 
@@ -52,6 +53,7 @@ const PAGES = [
   "settings/reminders",
   "settings/account",
   "settings/invite",
+  "settings/points",
   "settings/help",
 ];
 
@@ -95,7 +97,9 @@ function RootLayout() {
     startSync();
   }, [hydrated, sessionReady]);
   useEffect(() => {
-    if (hydrated && signedIn) refreshAccount(); // picks up a tier granted to the account
+    if (!hydrated || !signedIn) return;
+    refreshAccount(); // picks up a tier granted to the account
+    collectPoints().catch(() => {}); // points paid for just before the app was closed
   }, [hydrated, signedIn]);
   const ready = (fontsLoaded || !!fontError || fontTimeout) && hydrated && sessionReady;
 
@@ -232,6 +236,13 @@ function RootLayout() {
             name="permission"
             options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}
           />
+          {/* asked before a point is spent */}
+          <Stack.Protected guard={signedIn && onboarded}>
+            <Stack.Screen
+              name="spend"
+              options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}
+            />
+          </Stack.Protected>
 
         </Stack>}
       </WebFrame>

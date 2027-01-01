@@ -327,7 +327,9 @@ async def steps(q, u: dict, c: Config) -> list[dict] | None:
     await admit(q, u, c)
     rows = await q("SELECT (SELECT welcome FROM points_people WHERE user=?) AS offer, "
                    "EXISTS (SELECT 1 FROM user_data WHERE user_id=? AND k='profile' AND json_extract(v, '$.fit') IN ('womenswear', 'menswear') "
-                   "AND json_extract(v, '$.styleWeights') IS NOT NULL) AS profile, "  # NULL until a style was chosen, by the test or by hand
+                   # the style: by the test, or by hand (an app from before the flag only shows it by what was chosen)
+                   "AND (json_extract(v, '$.styleWeights') IS NOT NULL OR json_extract(v, '$.stylePicked')=1 "
+                   "OR COALESCE(json_extract(v, '$.styles'), '[\"casual\"]')<>'[\"casual\"]')) AS profile, "
                    "EXISTS (SELECT 1 FROM activity WHERE user=? AND kind='recommend') AS outfit, "
                    "EXISTS (SELECT 1 FROM user_data WHERE user_id=? AND k>='w:' AND k<'w;' AND v IS NOT NULL) AS piece", (uid, uid, f"u:{uid}", uid))
     offer = int(rows[0]["offer"] or 0)

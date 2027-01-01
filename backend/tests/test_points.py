@@ -440,6 +440,24 @@ def test_the_first_three_steps_bring_three_points_once(drawn):
     assert [(h["why"], h["n"]) for h in page(u)["history"]][0] == ("image", -1)
 
 
+@pytest.mark.parametrize("profile, done", [
+    ({"styles": ["casual"], "styleWeights": None}, False),  # what everybody starts with
+    ({"styles": ["casual"], "styleWeights": None, "stylePicked": True}, True),
+    ({"styles": ["minimal"], "styleWeights": None}, True),
+    ({"styles": ["casual"], "styleWeights": {"casual": 1}}, True)])
+def test_a_style_chosen_by_hand_completes_the_profile(profile, done):
+    switch(on=True)
+    u = person()
+    put(u, "profile", {"fit": "womenswear", **profile})
+    assert has(u) == (int(done), 0)
+
+
+def test_the_app_hears_whether_points_are_on():
+    assert client.get("/v1/status").json()["points"] is False
+    switch(on=True)
+    assert client.get("/v1/status").json()["points"] is True
+
+
 def test_gifts_wait_until_the_address_is_confirmed():
     switch(on=True)
     u = person(proven=False)

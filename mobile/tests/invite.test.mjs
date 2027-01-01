@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-import { cleanCode, codeFrom, friendText, howText, plain, rewardText, wholeCode } from '../src/lib/invite.ts';
+import { cleanCode, codeFrom, friendText, howText, plain, promiseText, rewardText, wholeCode } from '../src/lib/invite.ts';
 
 // i18n.ts needs the app around it, so the invite texts are read out of the file
 const src = fs.readFileSync(new URL('../src/lib/i18n.ts', import.meta.url), 'utf8');
@@ -37,4 +37,11 @@ test('every reason has a sentence that blames nobody', () => {
   }
   assert.equal(friendText(tr, { counted: true, why: null, images: 2 }), 'İkiniz de 2 ek görsel kazandınız.');
   assert.equal(friendText(tr, { counted: true, why: null, images: 0 }), 'Davetin sayıldı.');
+});
+
+test('with points on, a code promises points and not images', () => {
+  const words = { invitePromise: '{n} görsel, {m} davet', invitePromisePoints: '{n} puan, {m} davet' };
+  assert.equal(promiseText(words, { points: 1, images: 0, invites: 10 }), '1 puan, 10 davet');
+  assert.equal(promiseText(words, { points: 0, images: 2, invites: 10 }), '2 görsel, 10 davet');
+  assert.equal(promiseText(words, { points: 0, images: 0, invites: 10 }), null); // the brake: nothing is promised
 });

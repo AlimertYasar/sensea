@@ -14,7 +14,7 @@ const MONDAY = new Date(2026, 11, 28, 9); // local
 const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours());
 const PLUS_KEYS = ['wardrobe2', 'tryon', 'unworn2'];
 const EMPTY = { badges: [], challenge: null, didAt: {} };
-const world = (over = {}) => ({ entries: [], wardrobe: [], plans: [], tier: 'free', eveningOn: true, avoidColors: [], tryonsLeft: 60, discover: true, now: MONDAY, ...over });
+const world = (over = {}) => ({ entries: [], wardrobe: [], plans: [], wardrobeOpen: false, eveningOn: true, avoidColors: [], tryonsLeft: 60, discover: true, now: MONDAY, ...over });
 const wardrobe = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}` }));
 const outfit = (hexes = ['#1C1C22'], ids = []) => ({ items: hexes.map((color_hex, i) => ({ slot: 'top', color_hex, wardrobe_id: ids[i] })) });
 let n = 0;
@@ -26,7 +26,7 @@ const one = (key, entries, { didAt = {}, pieces = [], badges = [] } = {}) => cha
 const often = (over, s = EMPTY, weeks = 60) =>
   new Set(Array.from({ length: weeks }, (_, i) => chooseWeek(world({ ...over, now: plus(over.now ?? MONDAY, 7 * i) }), s).keys).flat());
 
-for (const [name, over] of [['free', {}], ['Plus', { tier: 'plus', wardrobe: wardrobe(8) }]])
+for (const [name, over] of [['free', {}], ['Plus', { wardrobeOpen: true, wardrobe: wardrobe(8) }]])
   test(`52 weeks: one goal of each group, never last week's again (${name})`, () => {
     let s = { ...EMPTY, badges: Object.values(GROUPS).flat().map((k) => `2020-01-06:${k}`) }; // everything used before
     const seen = new Set();
@@ -63,11 +63,11 @@ test('goals that can’t be done are not chosen', () => {
   assert.ok(often({}, used).has('evening3'));
   assert.ok(!often({ eveningOn: false }, used).has('evening3'));
 
-  const own = { tier: 'plus', wardrobe: wardrobe(5) };
+  const own = { wardrobeOpen: true, wardrobe: wardrobe(5) };
   const worn = (k) => [entry(plus(MONDAY, -9), { worn: 0 }, [outfit(Array(k).fill('#1C1C22'), wardrobe(k).map((w) => w.id))])];
   assert.ok(often({ ...own, entries: worn(3) }).has('unworn2'));
   assert.ok(!often({ ...own, entries: worn(4) }).has('unworn2'), 'one unworn piece is too few');
-  for (const w of [{ wardrobe: wardrobe(9) }, { tier: 'premium', wardrobe: wardrobe(9) }, { tier: 'plus' }])
+  for (const w of [{ wardrobe: wardrobe(9) }, { wardrobeOpen: false, wardrobe: wardrobe(9) }, { wardrobeOpen: true }])
     for (const k of PLUS_KEYS) assert.ok(!often(w, used).has(k), `${k} ${JSON.stringify(w)}`);
   assert.ok(often(own, used).has('tryon'));
   for (const tryonsLeft of [0, null]) assert.ok(!often({ ...own, tryonsLeft }, used).has('tryon'));
@@ -89,7 +89,7 @@ test('a feature that was never used comes first', () => {
     const now = plus(MONDAY, 7 * i);
     assert.equal(chooseWeek(world({ now, eveningOn: false }), s).keys[1], 'discoverSave');
     const saved = [entry(plus(MONDAY, -20), { discover: { id: 'x', kind: 'saved' }, feedback: { 0: 'like' } })];
-    assert.equal(chooseWeek(world({ now, entries: saved, tier: 'plus', wardrobe: wardrobe(1), eveningOn: false }), s).keys[1], 'tryon');
+    assert.equal(chooseWeek(world({ now, entries: saved, wardrobeOpen: true, wardrobe: wardrobe(1), eveningOn: false }), s).keys[1], 'tryon');
   }
 });
 

@@ -45,7 +45,7 @@ export default function StyleSettings() {
           value={profile.styles}
           onChange={(st) => {
             // keep the quiz's shares in step with a change made by hand
-            setProfile({ styles: st, ...(profile.styleWeights ? { styleWeights: withStyles(profile.styleWeights, st, STYLES) } : {}) });
+            setProfile({ styles: st, stylePicked: true, ...(profile.styleWeights ? { styleWeights: withStyles(profile.styleWeights, st, STYLES) } : {}) });
             track('prefs_changed');
           }}
         />

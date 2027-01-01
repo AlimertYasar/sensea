@@ -345,10 +345,11 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <p><b>Sensea bir sağlık uygulaması değildir.</b> Tıbbi, psikolojik ya da terapötik destek, teşhis veya tedavi sunmaz ve bunların yerine geçmez. Kendini kötü hissediyorsan ya da desteğe ihtiyacın varsa bir sağlık profesyoneline başvur; acil bir durumda 112'yi ara.</p>
 <h2>2. Hesap</h2><p>Hizmeti kullanmak için bir hesap oluşturman gerekir. [[AGE]] Verdiğin bilgilerin doğru olmasından ve şifrenin güvenliğinden sen sorumlusun. Hesabını istediğin zaman uygulamada Profil &gt; Hesap &gt; Hesabı sil ile silebilirsin. Verilerinin nasıl işlendiği <a href="/privacy">Gizlilik Politikası</a> ve <a href="/kvkk">KVKK Aydınlatma Metni</a>'nde anlatılır.</p>
 <h2>3. Abonelik ve otomatik yenileme</h2><ul>
-<li>Sensea'nın ücretli planları (Premium ve Premium Plus) aylık aboneliklerdir. Güncel fiyat, satın almadan önce uygulamada ve mağaza ekranında gösterilir.</li>
+<li>Sensea'nın ücretli planları (Premium ve Premium Plus) aylık ya da yıllık aboneliklerdir. Yıllık abonelikte bir yılın ücreti baştan alınır; aylık haklar yine her ay yenilenir, kullanılmayanlar sonraki aya geçmez. Güncel fiyat, satın almadan önce uygulamada ve mağaza ekranında gösterilir.</li>
 <li>Ödeme, satın alma onayıyla birlikte Google Play veya Apple App Store hesabından alınır. Kart bilgilerin bize ulaşmaz.</li>
 <li>Ücretsiz deneme sunuluyorsa süresi ve sonraki fiyat, başlatmadan önce ekranda yazar. Mağaza başlarken bir ödeme yöntemi ister; deneme boyunca ücret alınmaz. Deneme bitmeden en az 24 saat önce iptal etmezsen abonelik kendiliğinden ücretli olarak başlar ve ilk ayın ücreti alınır.</li>
-<li>Abonelik, mevcut dönem bitmeden en az 24 saat önce iptal edilmezse her ay aynı fiyattan <b>otomatik olarak yenilenir</b>.</li>
+<li>Mevcut dönem bitmeden en az 24 saat önce iptal etmezsen aylık abonelik her ay, yıllık abonelik her yıl aynı fiyattan <b>otomatik olarak yenilenir</b>.</li>
+<li>Dönem bitmeden plan değiştirirsen mağaza kullanmadığın günlerin ücretini hesaba katar. O günlerin haklarından önceden kullandıkların, yeni planın ilk ayından düşülür.</li>
 <li>Aboneliğini istediğin zaman <b>mağaza hesabının abonelik ayarlarından</b> yönetebilir veya iptal edebilirsin (Google Play: Profil &gt; Ödemeler ve abonelikler; iPhone: Ayarlar &gt; adın &gt; Abonelikler). İptal, içinde bulunulan dönemin sonunda geçerli olur; o döneme kadar ücretli özellikleri kullanmaya devam edersin.</li>
 <li>Uygulamayı silmek veya Sensea hesabını kapatmak aboneliği iptal etmez; aboneliği mağazadan ayrıca iptal etmelisin.</li>
 <li>İade talepleri ilgili mağazanın (Google Play, Apple) iade kurallarına göre mağaza üzerinden değerlendirilir.</li>
@@ -385,10 +386,11 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <p><b>Sensea is not a health app.</b> It does not provide medical, psychological or therapeutic support, diagnosis or treatment, and it is no substitute for them. If you are struggling, please talk to a health professional; in an emergency call your local emergency number.</p>
 <h2>2. Account</h2><p>You need an account to use the service. [[AGE]] You are responsible for the accuracy of your details and for keeping your password safe. You can delete your account at any time in Profile &gt; Account &gt; Delete account. See the <a href="/privacy#en">Privacy Policy</a> and the <a href="/kvkk#en">Privacy Notice (KVKK)</a> for how your data is handled.</p>
 <h2>3. Subscriptions and auto-renewal</h2><ul>
-<li>Sensea's paid plans (Premium and Premium Plus) are monthly subscriptions. The current price is shown in the app and on the store sheet before you buy.</li>
+<li>Sensea's paid plans (Premium and Premium Plus) are monthly or yearly subscriptions. A yearly one is charged for the whole year at the start; its monthly limits still start anew each month, and what is left unused doesn't carry over. The current price is shown in the app and on the store sheet before you buy.</li>
 <li>Payment is charged to your Google Play or Apple App Store account when you confirm the purchase. We never see your card details.</li>
 <li>If a free trial is offered, its length and the price after it are shown before you start. The store asks for a payment method at the start; nothing is charged during the trial. Unless you cancel at least 24 hours before the trial ends, the paid subscription starts automatically and the first month is charged.</li>
-<li>Subscriptions <b>renew automatically</b> each month at the same price unless cancelled at least 24 hours before the end of the current period.</li>
+<li>Subscriptions <b>renew automatically</b> at the same price, a monthly one every month and a yearly one every year, unless cancelled at least 24 hours before the end of the current period.</li>
+<li>If you change plans before the period ends, the store takes your unused days into account. Limits of those days that you had already used are taken off the first month of the new plan.</li>
 <li>You can manage or cancel your subscription at any time <b>in your store account's subscription settings</b>. Cancellation takes effect at the end of the current period; you keep paid features until then.</li>
 <li>Deleting the app or your Sensea account does not cancel the subscription; cancel it in the store as well.</li>
 <li>Refunds are handled by the store (Google Play, Apple) under its own refund rules.</li>

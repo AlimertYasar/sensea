@@ -22,14 +22,14 @@ def switch(**body):
 def test_only_the_admin_can_switch():
     assert client.get("/admin/api/maintenance").status_code == 404
     assert client.post("/admin/api/maintenance", json={"on": True}, headers={"X-Admin-Key": "no"}).status_code == 404
-    assert client.get("/v1/status").json() == {"maintenance": False, "message": {"tr": "", "en": ""}, "discover": True}
+    assert client.get("/v1/status").json() == {"maintenance": False, "message": {"tr": "", "en": ""}, "discover": True, "points": False}
 
 
 def test_app_api_closes_and_reopens():
     assert client.get("/v1/me").status_code == 200
     r = switch(on=True, tr="  Bakımdayız ", en="").json()
     assert r["on"] and r["tr"] == "Bakımdayız" and r["since"]
-    assert client.get("/v1/status").json() == {"maintenance": True, "message": {"tr": "Bakımdayız", "en": ""}, "discover": True}
+    assert client.get("/v1/status").json() == {"maintenance": True, "message": {"tr": "Bakımdayız", "en": ""}, "discover": True, "points": False}
     r = client.get("/v1/me", headers={"Origin": "https://x.dev"})
     assert r.status_code == 503 and r.json()["detail"] == "MAINTENANCE"
     assert r.headers["access-control-allow-origin"] == "*"  # or the website sees a network error instead

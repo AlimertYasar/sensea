@@ -296,7 +296,7 @@ test('profil: Plus panelinde iki hak ve tarih; süresiz hediyede tarih yok', asy
   await expect(text(page, '12 Ocak’ta yenilenir')).toBeVisible();
   await expect(left(page, 'images')).toContainText('64görsel hakkın kaldı');
   await expect(page.getByRole('progressbar', { name: 'görsel hakkın kaldı' }), 'extras never pass the end').toHaveAttribute('aria-valuenow', '60');
-  await expect(left(page, 'products')).toContainText('51ürün fotoğrafı kaldı');
+  await expect(left(page, 'products')).toContainText('51stüdyo fotoğrafı kaldı');
   await btn(page, 'Yönet').click();
   await page.waitForURL('**/paywall');
 
