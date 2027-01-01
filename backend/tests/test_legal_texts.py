@@ -147,3 +147,17 @@ def test_the_vote_page_asks_no_other_company_for_anything():
         r = client.get(f"/fonts/{name}.woff2")
         assert r.status_code == 200 and r.content[:4] == b"wOF2" and r.headers["content-type"] == "font/woff2"
     assert client.get("/fonts/main.woff2").status_code == 422
+
+
+def test_legal_pages_show_updated_date_and_subscription_terms_match():
+    for path in PATHS:
+        tr, en = client.get(path).text.split("<hr>")
+        assert f"Son güncelleme: {legal.UPDATED['tr']}" in tr, path
+        assert f"Last updated: {legal.UPDATED['en']}" in en, path
+    tr_terms, en_terms = client.get("/terms").text.split("<hr>")
+    tr_sec3 = tr_terms.split("<h2>3.")[1].split("<h2>4.")[0]
+    en_sec3 = en_terms.split("<h2>3.")[1].split("<h2>4.")[0]
+    assert tr_sec3.count("<li>") == en_sec3.count("<li>") == 8
+    assert "Ücretsiz deneme" in tr_sec3 and "free trial" in en_sec3.lower()
+    assert "Fiyat değişiklikleri" in tr_sec3 and "Price changes" in en_sec3
+
