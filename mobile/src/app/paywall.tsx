@@ -47,7 +47,7 @@ export default function Paywall() {
   useEffect(() => {
     let live = true;
     const wait = FAKE_TRIAL ? Promise.resolve(FAKE_TRIAL) : purchasesAvailable ? getTrialOffer() : Promise.resolve(null);
-    // together: a price must not change to "free for 7 days" under the finger
+    // together: a price must not change to "free for 3 days" under the finger
     void Promise.all([getPlans().catch(() => []), tier === 'free' ? wait.catch(() => null) : null]).then(([p, o]) => {
       if (!live) return;
       setPlans(p);
@@ -164,7 +164,7 @@ export default function Paywall() {
             )}
             {!!free && (
               <Txt v="small" color={C.textDim} style={{ marginTop: 2 }}>
-                {fmt(t.trialNote, { price: free.price })}
+                {fmt(t.trialNote, { days: free.days, price: free.price })}
               </Txt>
             )}
           </View>
@@ -188,9 +188,9 @@ export default function Paywall() {
           <View style={{ gap: 8, marginTop: S.lg }}>
             {!!free && (
               <>
-                <Button label={t.trialOfferCta} onPress={() => startTrial(free)} loading={busy === 'trial'} />
+                <Button label={fmt(t.trialOfferCta, { days: free.days, price: free.price })} onPress={() => startTrial(free)} loading={busy === 'trial'} />
                 <Txt v="tiny" color={C.textDim}>
-                  {fmt(t.trialOfferTerms, { price: free.price })}
+                  {fmt(t.trialOfferTerms, { days: free.days, price: free.price })}
                 </Txt>
               </>
             )}
@@ -232,12 +232,12 @@ export default function Paywall() {
           {t.trialOfferTitle}
         </Txt>
         <Txt v="h2" style={{ marginTop: S.sm }}>
-          {t.trialOfferSub}
+          {fmt(t.trialOfferSub, { days: trial.days, price: trial.price })}
         </Txt>
         <View style={[styles.card, styles.cardOn, { marginTop: S.xl }]}>
           <Txt v="h2">{t.premium}</Txt>
           <Txt v="bodySemi" style={{ marginTop: 2 }}>
-            {fmt(t.trialThen, { price: trial.price })}
+            {fmt(t.trialThen, { days: trial.days, price: trial.price })}
           </Txt>
           <View style={{ gap: 8, marginTop: S.md }}>
             {t.trialFeatures.map((f) => (
@@ -251,9 +251,9 @@ export default function Paywall() {
           </View>
         </View>
         <AiNeeded />
-        <Button label={t.trialOfferCta} onPress={() => startTrial(trial)} loading={busy === 'trial'} style={{ marginTop: S.xl }} />
+        <Button label={fmt(t.trialOfferCta, { days: trial.days, price: trial.price })} onPress={() => startTrial(trial)} loading={busy === 'trial'} style={{ marginTop: S.xl }} />
         <Txt v="small" color={C.textDim} style={{ marginTop: S.md }}>
-          {fmt(t.trialOfferTerms, { price: trial.price })}
+          {fmt(t.trialOfferTerms, { days: trial.days, price: trial.price })}
         </Txt>
         {images === 'out' && <InviteOffer />}
         <Button label={t.trialOfferAll} kind="ghost" onPress={() => setAll(true)} style={{ marginTop: S.lg }} />

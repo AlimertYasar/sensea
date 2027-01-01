@@ -334,6 +334,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <h2>3. Abonelik ve otomatik yenileme</h2><ul>
 <li>Sensea'nın ücretli planları (Premium ve Premium Plus) aylık aboneliklerdir. Güncel fiyat, satın almadan önce uygulamada ve mağaza ekranında gösterilir.</li>
 <li>Ödeme, satın alma onayıyla birlikte Google Play veya Apple App Store hesabından alınır. Kart bilgilerin bize ulaşmaz.</li>
+<li>Ücretsiz deneme sunuluyorsa süresi ve sonraki fiyat, başlatmadan önce ekranda yazar. Mağaza başlarken bir ödeme yöntemi ister; deneme boyunca ücret alınmaz. Deneme bitmeden en az 24 saat önce iptal etmezsen abonelik kendiliğinden ücretli olarak başlar ve ilk ayın ücreti alınır.</li>
 <li>Abonelik, mevcut dönem bitmeden en az 24 saat önce iptal edilmezse her ay aynı fiyattan <b>otomatik olarak yenilenir</b>.</li>
 <li>Aboneliğini istediğin zaman <b>mağaza hesabının abonelik ayarlarından</b> yönetebilir veya iptal edebilirsin (Google Play: Profil &gt; Ödemeler ve abonelikler; iPhone: Ayarlar &gt; adın &gt; Abonelikler). İptal, içinde bulunulan dönemin sonunda geçerli olur; o döneme kadar ücretli özellikleri kullanmaya devam edersin.</li>
 <li>Uygulamayı silmek veya Sensea hesabını kapatmak aboneliği iptal etmez; aboneliği mağazadan ayrıca iptal etmelisin.</li>
@@ -372,6 +373,7 @@ TERMS = _fill("""<!doctype html><html lang="tr"><head><meta charset="utf-8"><met
 <h2>3. Subscriptions and auto-renewal</h2><ul>
 <li>Sensea's paid plans (Premium and Premium Plus) are monthly subscriptions. The current price is shown in the app and on the store sheet before you buy.</li>
 <li>Payment is charged to your Google Play or Apple App Store account when you confirm the purchase. We never see your card details.</li>
+<li>If a free trial is offered, its length and the price after it are shown before you start. The store asks for a payment method at the start; nothing is charged during the trial. Unless you cancel at least 24 hours before the trial ends, the paid subscription starts automatically and the first month is charged.</li>
 <li>Subscriptions <b>renew automatically</b> each month at the same price unless cancelled at least 24 hours before the end of the current period.</li>
 <li>You can manage or cancel your subscription at any time <b>in your store account's subscription settings</b>. Cancellation takes effect at the end of the current period; you keep paid features until then.</li>
 <li>Deleting the app or your Sensea account does not cancel the subscription; cancel it in the store as well.</li>

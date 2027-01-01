@@ -261,7 +261,7 @@ test('olmayan sayfa ve olmayan kombin çıkmaz sokak değildir', async ({ page }
 });
 
 test.describe('gerçekçi görsel', () => {
-  test('ücretsiz haftada 1; bitince 7 gün deneme teklifi, bir kez', async ({ page }) => {
+  test('ücretsiz haftada 1; bitince 3 gün deneme teklifi, bir kez', async ({ page }) => {
     const u = await register();
     const e = await entryFor(u);
     await seed(page, { user: u, entries: [e] });
@@ -271,7 +271,8 @@ test.describe('gerçekçi görsel', () => {
     await page.getByRole('tab', { name: 'Moral yükselt' }).click();
     await btn(page, /Gerçekçi görsel oluştur/).click();
     await expect(text(page, 'Bu haftaki ücretsiz görselin bitti.')).toBeVisible();
-    await expect(text(page, /7 gün ücretsiz, sonra .*otomatik yenilenir/)).toBeVisible();
+    await expect(btn(page, '3 gün ücretsiz başla')).toBeVisible();
+    await expect(text(page, /ödeme yöntemi ister. 3 gün ücret alınmaz, sonra .*otomatik yenilenir/)).toBeVisible();
     await btn(page, 'Kapat').click();
     await btn(page, /Gerçekçi görsel oluştur/).click();
     await expect(text(page, 'Sensea Premium'), 'the offer comes once a week').toBeVisible();

@@ -1,4 +1,4 @@
-"""Premium 7-day trial offer: analytics events and fresh entitlements after a purchase."""
+"""Premium 3-day trial offer: analytics events and fresh entitlements after a purchase."""
 import asyncio
 import time
 

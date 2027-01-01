@@ -1,13 +1,15 @@
-// Premium 7-day free trial offer, shown when a free user's weekly realistic images run out.
+// Premium 3-day free trial offer, shown when a free user's weekly realistic images run out.
 // Pure logic (no React Native imports) so it can be tested with `node --test`.
 //
+// The store asks for a payment method when the trial starts and renews it by itself into the paid month.
+//
 // We never promise a trial the store won't give:
-// - iOS: the product needs a free 7-day introductory offer AND RevenueCat must say the user is ELIGIBLE
+// - iOS: the product needs a free 3-day introductory offer AND RevenueCat must say the user is ELIGIBLE
 //   (UNKNOWN counts as not eligible, as RevenueCat recommends).
 // - Android: Google Play only lists "new customer acquisition" offers the user is eligible for, so a free
-//   7-day phase in `subscriptionOptions` is the signal. Offers tagged `rc-ignore-offer` are skipped.
+//   3-day phase in `subscriptionOptions` is the signal. Offers tagged `rc-ignore-offer` are skipped.
 
-export const TRIAL_DAYS = 7;
+export const TRIAL_DAYS = 3;
 
 export type Platform = 'ios' | 'android' | 'web';
 /** Mirrors RevenueCat's INTRO_ELIGIBILITY_STATUS values. */
@@ -49,16 +51,12 @@ export interface TrialOffer {
   days: number;
 }
 
-export function isSevenDays(unit: string, n: number): boolean {
-  return (unit === 'DAY' && n === TRIAL_DAYS) || (unit === 'WEEK' && n === 1);
-}
-
 const isPremiumMonthly = (p: PackageLike) =>
   !p.product.identifier.toLowerCase().includes('plus') &&
   (p.packageType ? p.packageType === 'MONTHLY' : p.product.subscriptionPeriod === 'P1M');
 
 /**
- * The Premium monthly package with a free 7-day trial the user can actually get, or null.
+ * The Premium monthly package with a free 3-day trial the user can actually get, or null.
  * `iosEligibility` maps product id → RevenueCat intro eligibility status (iOS only).
  */
 export function findTrialOffer(
@@ -69,14 +67,14 @@ export function findTrialOffer(
   for (const p of pkgs.filter(isPremiumMonthly)) {
     if (platform === 'ios') {
       const ip = p.product.introPrice;
-      if (ip && ip.price === 0 && isSevenDays(ip.periodUnit, ip.periodNumberOfUnits) && (ip.cycles ?? 1) === 1 &&
+      if (ip && ip.price === 0 && ip.periodUnit === 'DAY' && ip.periodNumberOfUnits === TRIAL_DAYS && (ip.cycles ?? 1) === 1 &&
         iosEligibility[p.product.identifier] === ELIGIBLE) {
         return { packageId: p.identifier, productId: p.product.identifier, optionId: null, price: p.product.priceString, days: TRIAL_DAYS };
       }
     } else if (platform === 'android') {
       const opt = (p.product.subscriptionOptions ?? []).find(
         (o) => !o.isBasePlan && !o.tags.includes('rc-ignore-offer') && o.freePhase && o.freePhase.price.amountMicros === 0 &&
-          isSevenDays(o.freePhase.billingPeriod.unit, o.freePhase.billingPeriod.value),
+          o.freePhase.billingPeriod.unit === 'DAY' && o.freePhase.billingPeriod.value === TRIAL_DAYS,
       );
       if (opt) {
         return { packageId: p.identifier, productId: p.product.identifier, optionId: opt.id, price: p.product.priceString, days: TRIAL_DAYS };

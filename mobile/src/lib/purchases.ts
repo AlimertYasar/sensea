@@ -107,7 +107,7 @@ export async function buy(plan: Plan): Promise<boolean> {
 }
 
 /**
- * The Premium 7-day free trial the store will really give this user, or null (then show the normal paywall).
+ * The Premium 3-day free trial the store will really give this user, or null (then show the normal paywall).
  * iOS asks RevenueCat for intro eligibility; Google Play only lists offers the user is eligible for.
  */
 export async function getTrialOffer(): Promise<TrialOffer | null> {
