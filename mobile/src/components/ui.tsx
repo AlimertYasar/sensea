@@ -521,8 +521,9 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
     const to = value ? 1 : 0;
     on.set(reduced ? to : withTiming(to, { duration: 180 }));
   }, [value, reduced, on]);
+  const empty = withAlpha(C.accent, 0); // out here: a plain function called on the UI thread closes the app
   const track = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [withAlpha(C.accent, 0), C.accent]),
+    backgroundColor: interpolateColor(on.value, [0, 1], [empty, C.accent]),
     borderColor: interpolateColor(on.value, [0, 1], [C.muted, C.accent]),
   }));
   const knob = useAnimatedStyle(() => ({
